@@ -43,20 +43,20 @@ namespace RebarX.UI.Tests.Drawing
             var names = Names(Print(Pile(fewer: fewer)));
             var labels = names.OfType<Label>().OrderByDescending(l => l.Anchor.Y).ToArray();
             Assert.Equal(fewer
-                ? new[] { "(03) \u00B7 H12 @150", "(02) \u00B7 6 H25", "(01) \u00B7 6 H25", "(05) \u00B7 H20" }
-                : new[] { "(02) \u00B7 H12 @150", "(01) \u00B7 12 H25", "(04) \u00B7 H20" }, labels.Select(l => l.Text));
-            int[] angles = fewer ? new[] { 75, 60, 30, 15 } : new[] { 75, 60, 15 };
-            for (int i = 0; i < labels.Length; i++)
+                ? new[] { "(03) H12 @150", "(01) 6 H25", "(05) H20", "(02) 6 H25" }
+                : new[] { "(02) H12 @150", "(01) 12 H25", "(04) H20" }, labels.Select(l => l.Text));
+            var angles = labels.Select(l =>
             {
-                var dot = names.OfType<Marker>().Single(m => m.Entity.Key == labels[i].Entity.Key);
-                Assert.InRange(Math.Atan2(dot.Point.Y, dot.Point.X) * 180 / Math.PI, angles[i] - 0.1, angles[i] + 0.1);
-            }
+                var dot = names.OfType<Marker>().Single(m => m.Entity.Key == l.Entity.Key);
+                return Math.Round(Math.Atan2(dot.Point.Y, dot.Point.X) * 180 / Math.PI, 1);
+            }).ToArray();
+            Assert.Equal(fewer ? new double[] { 45, 30, 15, 0 } : new double[] { 45, 30, 15 }, angles);
         }
 
         private static PileTypeSchedule Case16()
         {
             var project = new PileProject(
-                new PilePreferences(12000, 43.75, 50, 48, 80, cover: 100, projection: 53.125, embedment: 75, bottomCover: 100),
+                new PilePreferences(12000, 43.75, 50, 48, 80, cover: 100, projection: 53.125, embedment: 75, bottomCover: 100, showLapSections: true),
                 new[] { new PileTypeRow(0, "TP1", 1000, 100, 24900, 1) },
                 new[] { new LongitudinalZoneRow(0, "TP1", 0, 20900, 26, 32, 2), new LongitudinalZoneRow(1, "TP1", 20900, 24900, 13, 32) },
                 new[] { new SpiralZoneRow(0, "TP1", 0, 20900, 16, 150), new SpiralZoneRow(1, "TP1", 20900, 24900, 12, 150) },
@@ -160,7 +160,7 @@ namespace RebarX.UI.Tests.Drawing
                 var scene = Print(type, cut);
                 var dots = Bars(scene);
                 var counts = Names(scene).OfType<Label>().Where(l => dots.Any(d => d.Entity.Key == l.Entity.Key))
-                    .ToDictionary(l => l.Entity.Key, l => int.Parse(l.Text.Split(' ')[2]));
+                    .ToDictionary(l => l.Entity.Key, l => int.Parse(l.Text.Split(' ')[1]));
                 if (type == bundled && cut.Letter == "A") Assert.Equal(52, dots.Length);
                 Assert.Equal(dots.Length, counts.Values.Sum());
                 foreach (var mark in dots.GroupBy(d => d.Entity.Key))

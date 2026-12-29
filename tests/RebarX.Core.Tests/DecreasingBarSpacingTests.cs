@@ -14,7 +14,7 @@ namespace RebarX.Core.Tests
             var input = new Input
             {
                 Preferences = new PilePreferences(12000, 60, 60, 60, minimum, projection: 1700,
-                    projectionUnit: ProjectionUnit.Millimetres, embedment: 100, bottomCover: 100)
+                    projectionUnit: ProjectionUnit.Millimetres, embedment: 100, bottomCover: 100, showLapSections: true)
             };
             input.Types[0] = new PileTypeRow(0, "P1", 1000, 75, 25000, 14);
             input.Piles.Clear();

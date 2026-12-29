@@ -157,7 +157,7 @@ namespace RebarX.UI.Tests
                                              .Single(l => l.Id == "main-bars.texts").Primitives.OfType<Label>().ToList();
             string[] bars = words.Select(l => l.Text).Where(t => t.Contains("L = ")).ToArray();
             Assert.Equal(4, bars.Length);
-            Assert.All(bars, text => Assert.Contains(" \u00B7 13 H32 \u00B7 ", text));
+            Assert.All(bars, text => Assert.Contains(" 13 H32 \u00B7 ", text));
             Assert.Equal(new[] { "LAP 1920 mm (60d)", "LAP 1920 mm (60d)" }, words.Select(l => l.Text).Where(t => t.StartsWith("LAP", StringComparison.Ordinal)));
         }
 

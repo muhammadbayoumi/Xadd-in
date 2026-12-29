@@ -130,7 +130,7 @@ namespace mbi.rebarx.ui.drawing
             {
                 if (group.Key == null) continue;
                 string marks = BarLabels.Numbers(group.Select(bar => bar.Mark).Distinct());
-                foreach (string line in Lines("(" + marks + ") \u00B7 " + group.Key, room))
+                foreach (string line in Lines(BarLabels.Of(marks, group.Key, null), room))
                 {
                     // Even the marks and count before "AT" can be wider than a narrow detail.
                     string rest = line;

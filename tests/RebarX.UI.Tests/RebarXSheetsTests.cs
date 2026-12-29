@@ -741,7 +741,7 @@ namespace RebarX.UI.Tests
 
             KeyValuePair<string, string> warning = Assert.Single(sheets.ScaleWarnings);
             Assert.Equal("P1", warning.Key);
-            Assert.Contains("head detail at 1:50", warning.Value);
+            Assert.Contains("head detail at 1:40", warning.Value);
             Assert.Equal(new[] { "Pile types, row 1, Diameter. " + warning.Value }, log.Warnings);
         }
 

@@ -104,15 +104,15 @@ namespace RebarX.UI.Tests
             Assert.Contains(drawn.Layers.Single(l => l.Id == "title").Primitives.OfType<Label>(), l => l.Text.Contains("AT LAP"));
         }
 
-        [Fact]
-        public void Lap_detail_does_not_duplicate_a_cut_in_a_zone_wholly_inside_the_lap()
+        [Theory]
+        [InlineData(true)]
+        [InlineData(false)]
+        public void A_zone_wholly_inside_the_lap_keeps_its_only_section(bool show)
         {
-            var type = RisingCount(10720).Types.Single();
+            var type = RisingCount(10720, show: show).Types.Single();
             var cuts = PileSections.CutsOf(type);
             Assert.Equal(3, cuts.Count);
             Assert.True(Assert.Single(cuts, c => c.At > 8800 && c.At < 10720).AtLap);
-            Assert.True(Assert.Single(PileSections.CutsOf(RisingCount(10720, show: false).Types.Single()),
-                c => c.At > 8800 && c.At < 10720).AtLap);
         }
 
         [Fact]
@@ -137,7 +137,7 @@ namespace RebarX.UI.Tests
 
         private static PileTypeSchedule RiseThenFall(double stop)
         {
-            return PileSchedule.Build(new PileProject(new PilePreferences(12000, 60, 60, 40, 100, projection: 40),
+            return PileSchedule.Build(new PileProject(new PilePreferences(12000, 60, 60, 40, 100, projection: 40, showLapSections: true),
                 new[] { new PileTypeRow(0, "P1", 1000, 100, 18000, 1) },
                 new[] { new LongitudinalZoneRow(0, "P1", 0, 10000, 10, 32), new LongitudinalZoneRow(1, "P1", 10000, stop, 14, 32),
                         new LongitudinalZoneRow(2, "P1", stop, 18000, 10, 32) },
@@ -175,7 +175,7 @@ namespace RebarX.UI.Tests
         [Fact]
         public void Close_lap_and_ordinary_letters_stay_legible_on_the_right_of_the_elevation()
         {
-            var type = PileSchedule.Build(new PileProject(new PilePreferences(12000, 60, 60, 40, 100, projection: 40),
+            var type = PileSchedule.Build(new PileProject(new PilePreferences(12000, 60, 60, 40, 100, projection: 40, showLapSections: true),
                 new[] { new PileTypeRow(0, "P1", 1000, 100, 18000, 1) },
                 new[] { new LongitudinalZoneRow(0, "P1", 0, 10710, 10, 32), new LongitudinalZoneRow(1, "P1", 10710, 18000, 14, 32) },
                 new[] { new SpiralZoneRow(0, "P1", 0, 10800, 16, 150), new SpiralZoneRow(1, "P1", 10800, 18000, 16, 125) },
@@ -288,7 +288,7 @@ namespace RebarX.UI.Tests
         [Fact]
         public void Bundled_cages_meet_in_the_same_order_in_section_and_elevation()
         {
-            var type = ElevationSceneTests.PairedPile(fewer: true, change: 18000);       // the bars that stop are shorter, so the lower pair has two marks (#1459)
+            var type = ElevationSceneTests.PairedPile(fewer: true, change: 18000, showLapSections: true);       // the bars that stop are shorter, so the lower pair has two marks (#1459)
             var cut = PileSections.CutsOf(type).First(c => c.AtLap);
             var dots = Dots(SectionScene.Draw(type, cut, "v1"), "bar.1");
             var lines = ElevationScene.Draw(type, "v1").Layers.Single(l => l.Id == "bar.1").Primitives.Cast<Polyline>();
@@ -316,16 +316,16 @@ namespace RebarX.UI.Tests
         /// it the words are in mark order.
         /// </summary>
         [Theory]
-        [InlineData(19, "A", null, false, "(01) \u00B7 12 H25|(03) \u00B7 H12 @150|(05) \u00B7 H20", 12)]
-        [InlineData(19, "B", null, false, "(02) \u00B7 12 H20|(03) \u00B7 H12 @150|(06) \u00B7 H20", 12)]
-        [InlineData(19, "C", "NO MAIN BARS", false, "(03) \u00B7 H12 @150|(06) \u00B7 H20", 0)]
-        [InlineData(16, "A", "13\u00D72H32", true, "(01) \u00B7 52 H32|(03) \u00B7 H16 @150|(08) \u00B7 H20", 52)]
-        [InlineData(16, "B", "13\u00D72H32", false, "(01) \u00B7 26 H32|(03) \u00B7 H16 @150|(08) \u00B7 H20", 26)]
-        [InlineData(16, "C", "13 H32", false, "(02) \u00B7 13 H32|(06) \u00B7 H12 @150|(08) \u00B7 H20", 13)]
-        [InlineData(21, "A", "13\u00D72H32", true, "(01) \u00B7 52 H32|(04) \u00B7 H16 @150|(09) \u00B7 H20", 52)]
-        [InlineData(21, "B", "13\u00D72H32", false, "(01) \u00B7 26 H32|(04) \u00B7 H16 @150|(09) \u00B7 H20", 26)]
-        [InlineData(21, "C", "13\u00D72H32", true, "(01) \u00B7 26 H32|(02) \u00B7 26 H32|(04) \u00B7 H16 @150|(09) \u00B7 H20", 52)]
-        [InlineData(21, "D", "13\u00D72H25", false, "(03) \u00B7 26 H25|(07) \u00B7 H12 @150|(10) \u00B7 H20", 26)]
+        [InlineData(19, "A", null, false, "(01) 12 H25|(03) H12 @150|(05) H20", 12)]
+        [InlineData(19, "B", null, false, "(02) 12 H20|(03) H12 @150|(06) H20", 12)]
+        [InlineData(19, "C", "NO MAIN BARS", false, "(03) H12 @150|(06) H20", 0)]
+        [InlineData(16, "A", "13\u00D72H32", true, "(01) 52 H32|(03) H16 @150|(08) H20", 52)]
+        [InlineData(16, "B", "13\u00D72H32", false, "(01) 26 H32|(03) H16 @150|(08) H20", 26)]
+        [InlineData(16, "C", "13 H32", false, "(02) 13 H32|(06) H12 @150|(08) H20", 13)]
+        [InlineData(21, "A", "13\u00D72H32", true, "(01) 52 H32|(04) H16 @150|(09) H20", 52)]
+        [InlineData(21, "B", "13\u00D72H32", false, "(01) 26 H32|(04) H16 @150|(09) H20", 26)]
+        [InlineData(21, "C", "13\u00D72H32", true, "(01) 26 H32|(02) 26 H32|(04) H16 @150|(09) H20", 52)]
+        [InlineData(21, "D", "13\u00D72H25", false, "(03) 26 H25|(07) H12 @150|(10) H20", 26)]
         public void A_section_says_when_no_main_bar_reaches_it_and_when_its_cut_is_in_a_lap_of_bundles(int number, string letter, string middle,
                                                                                                       bool atLap, string names, int bars)
         {
@@ -381,8 +381,8 @@ namespace RebarX.UI.Tests
             Label[] names = Layer(sheet, "callouts").Primitives.OfType<Label>().ToArray();
             Assert.Equal(circles.Split('|'), drawn);
             Assert.Equal(drawn.Select(id => Circle(sheet, id).Entity.Key), names.Select(l => l.Entity.Key));
-            Assert.Equal(drawn.Select(id => id == "spiral" ? "H12 @150" : "H20"), names.Select(l => l.Text.Substring(7)));
-            Assert.All(names, l => Assert.StartsWith("(" + BarLabels.Number(l.Entity.Key) + ") \u00B7 ", l.Text));
+            Assert.Equal(drawn.Select(id => id == "spiral" ? "H12 @150" : "H20"), names.Select(l => l.Text.Substring(5)));
+            Assert.All(names, l => Assert.StartsWith("(" + BarLabels.Number(l.Entity.Key) + ") ", l.Text));
 
             Marker[] dots = Layer(sheet, "callouts").Primitives.OfType<Marker>().ToArray();
             Assert.Equal(names.Length, dots.Length);
@@ -869,7 +869,7 @@ namespace RebarX.UI.Tests
                                           : number == 21 ? new[] { new LongitudinalZoneRow(0, mark, 0, 20900, 26, 32, 2), new LongitudinalZoneRow(1, mark, 20900, length, 26, 25, 2) }
                                                          : new[] { new LongitudinalZoneRow(0, mark, 0, 5000, 12, 25), new LongitudinalZoneRow(1, mark, 5000, 8000, 12, 20) };
             var project = new PileProject(
-                proof ? new PilePreferences(12000, 43.75, 50, 48, 80, cover: 100, projection: 53.125, embedment: 75, bottomCover: 100)
+                proof ? new PilePreferences(12000, 43.75, 50, 48, 80, cover: 100, projection: 53.125, embedment: 75, bottomCover: 100, showLapSections: true)
                       : new PilePreferences(12000, 60, 48, 48, 100, cover: 100, projection: 40, embedment: 75, bottomCover: 100),
                 new[] { new PileTypeRow(0, mark, proof ? 1000 : 1200, 100, length, 1) }, bars,
                 proof ? new[] { new SpiralZoneRow(0, mark, 0, 20900, 16, 150), new SpiralZoneRow(1, mark, 20900, length, 12, 150) }
@@ -911,7 +911,7 @@ namespace RebarX.UI.Tests
         /// their joint, four at each place, where the lap fails the spacing check and a section is cut on purpose.
         /// </summary>
         private static PileTypeSchedule SmallPile() => PileSchedule.Build(new PileProject(
-            new PilePreferences(12000, 60, 48, 48, 100, cover: 75, projection: 40, embedment: 75, bottomCover: 100),
+            new PilePreferences(12000, 60, 48, 48, 100, cover: 75, projection: 40, embedment: 75, bottomCover: 100, showLapSections: true),
             new[] { new PileTypeRow(0, "P1", 400, 75, 14000, 1) }, new[] { new LongitudinalZoneRow(0, "P1", 0, 14000, 10, 12, 2) },
             new[] { new SpiralZoneRow(0, "P1", 0, 14000, 12, 150) }, new[] { new RingZoneRow(0, "P1", 0, 14000, 20, 2000) }, Array.Empty<PileRow>(), null)).Types.Single();
 

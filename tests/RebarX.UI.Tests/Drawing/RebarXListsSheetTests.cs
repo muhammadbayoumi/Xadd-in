@@ -24,7 +24,7 @@ namespace RebarX.UI.Tests.Drawing
 
         // Case 21, as in SectionsSheetTests.
         private static readonly PileSchedule Trial = PileSchedule.Build(new PileProject(
-            new PilePreferences(12000, 43.75, 50, 48, 80, cover: 100, projection: 53.125, embedment: 75, bottomCover: 100),
+            new PilePreferences(12000, 43.75, 50, 48, 80, cover: 100, projection: 53.125, embedment: 75, bottomCover: 100, showLapSections: true),
             new[] { new PileTypeRow(0, "TP1", 1000, 100, 24900, 4) },
             new[] { new LongitudinalZoneRow(0, "TP1", 0, 20900, 26, 32, 2), new LongitudinalZoneRow(1, "TP1", 20900, 24900, 26, 25, 2) },
             new[] { new SpiralZoneRow(0, "TP1", 0, 20900, 16, 150), new SpiralZoneRow(1, "TP1", 20900, 24900, 12, 150) },

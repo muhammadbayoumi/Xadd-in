@@ -112,12 +112,15 @@ namespace RebarX.UI.Tests.Drawing
         [InlineData(300, 100)]
         [InlineData(300, 75)]
         [InlineData(350, 100)]
-        public void Narrow_A_reads_below_the_line(int diameter, int cover)
+        public void Narrow_A_reads_above_the_line_with_the_diameter_below(int diameter, int cover)
         {
             var type = Pile(diameter, cover, 12);
             var scene = DetailsScene.Draw(type, new[] { new DetailItem(DetailKind.Spiral, type.SpiralZones[0], 0) }, 10, "v1");
             var a = scene.Layers.SelectMany(l => l.Primitives).OfType<Dimension>().Single(d => d.Text.StartsWith("A = "));
-            Assert.Equal(DimensionTextSide.Below, a.TextSide);
+            Assert.Equal(DimensionTextSide.Above, a.TextSide);
+            var note = scene.Layers.SelectMany(l => l.Primitives).OfType<Label>().Single(l => l.Text.StartsWith("CENTRELINE"));
+            Assert.True(note.Anchor.Y < a.From.Y);
+            Assert.Equal((a.From.X + a.To.X) / 2, note.Anchor.X, 8);
             // On the sheet, the words end over the first mark's row.
             var font = new TrueTypeFont(File.ReadAllBytes(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Fonts), "segoeui.ttf")));
             var layout = RebarXSheet3.Needed(type) ? RebarXSheet3.Layout(type) : RebarXSheet2.Layout.Of(type).Sections;

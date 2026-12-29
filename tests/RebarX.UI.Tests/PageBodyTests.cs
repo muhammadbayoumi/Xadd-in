@@ -707,7 +707,7 @@ namespace RebarX.UI.Tests
                     { H(PileTables.ConcreteGrade), "The engineer" },
                     { H(PileTables.Slump), "The engineer" },
                     { H(PileTables.MaxAggregateSize), "Leave blank to keep the minimum clear spacing at laps." },
-                    { H(PileTables.ShowLapSections), "Show the tightest gap where spacing fails or the bar count changes within a lap." },
+                    { H(PileTables.ShowLapSections), "Add a section at the tightest gap if lap spacing fails or the bar count changes. Off by default." },
                     { H(PileTables.SteelGrade), "The engineer" },
                     { H(PileTables.OverCasting), "Blank = 1,000 mm" },
                     { H(PileTables.PositionTolerance), "The engineer; blank = 75 mm" },
@@ -806,7 +806,7 @@ namespace RebarX.UI.Tests
                 Assert.Equal(true, box.Value);
                 var lapBox = Row(sections, H(PileTables.ShowLapSections)).Cells["Value"];
                 Assert.IsAssignableFrom<DataGridViewCheckBoxCell>(lapBox);
-                Assert.Equal(true, lapBox.Value);
+                Assert.Equal(false, lapBox.Value);
                 foreach (KeyValuePair<string, string> option in expected)
                 {
                     DataGridViewRow row = sections.SelectMany(g => g.Rows.Cast<DataGridViewRow>())

@@ -57,7 +57,7 @@ namespace RebarX.UI.Tests.Drawing
             Assert.Contains("SPIRAL · CAGES 01–03", labels);
             Assert.Equal(6, labels.Count(l => l.Contains("L =")));
             foreach (var cut in cuts.Where(p => p.Bar.Length == 12000))
-                Assert.Contains($"CAGE {DetailItem.CageAt(type, cut.To):00}: (03) · {cut.PerPile} H12 · L = 12000", labels);
+                Assert.Equal($"(03) {cut.PerPile} H12 · L = 12000", labels[Array.IndexOf(labels, $"CAGE {DetailItem.CageAt(type, cut.To):00}") + 1]);
             Assert.Equal(1, DetailItem.CageAt(type, type.Cages[0].To));
             Assert.Equal(2, DetailItem.CageAt(type, type.Cages[0].To + 1));
         }
@@ -92,7 +92,10 @@ namespace RebarX.UI.Tests.Drawing
             Assert.Equal(3, dims.Length);
             Dimension a = dims[0], b = dims[1], rise = dims[2];
             Near(1.05, a.To.X - a.From.X);
-            Near(4 * Mm, a.Offset);
+            Near(7 * Mm, a.Offset);
+            var note = LayerOf(scene, "details.texts").Primitives.OfType<Label>().Single(l => l.Text.StartsWith("CENTRELINE"));
+            Near((a.From.X + a.To.X) / 2, note.Anchor.X);
+            Assert.True(note.Anchor.Y > a.From.Y && note.Anchor.Y + 4.8 * Mm < a.From.Y + a.Offset);
             Assert.Equal("A = 1050", a.Text);
             Assert.Equal(DimensionTextSide.Above, a.TextSide);
             Near(a.To.X, b.From.X);
@@ -230,7 +233,7 @@ namespace RebarX.UI.Tests.Drawing
             BarPlacement[] bars = type.Zones.First(z => z.Table == PileTables.Spiral).Placements.ToArray();
             string[] narrow = SpiralWinding.DetailLines(type, bars, 25);
             Assert.All(narrow, line => Assert.True(DetailParts.Width(line) <= 25, line));
-            Assert.Equal("(03, 04) \u00B7 +1.5 TURNS AT TOP (03, 05) \u00B7 +1.5 TURNS AT TOE", string.Join(" ", narrow));
+            Assert.Equal("(03, 04) +1.5 TURNS AT TOP (03, 05) +1.5 TURNS AT TOE", string.Join(" ", narrow));
         }
 
         [Fact]
@@ -242,13 +245,13 @@ namespace RebarX.UI.Tests.Drawing
             Assert.Equal("CENTRELINE DIAMETER = 1038 mm", spiral[1].Text);
             Assert.Equal("LAP 720 mm (60d)", spiral[2].Text);
             Assert.StartsWith("ANGLE ", spiral[3].Text);
-            Assert.Equal(new[] { "(04) · 8 H12 · L = 12000", "(05) · 1 H12 · L = 10083", "+1.5 TURNS AT TOP", "SPIRAL · CAGE 01", "SCALE 1:10" },
+            Assert.Equal(new[] { "(04) 8 H12 · L = 12000", "(05) 1 H12 · L = 10083", "+1.5 TURNS AT TOP", "SPIRAL · CAGE 01", "SCALE 1:10" },
                          spiral.Skip(4).Select(l => l.Text));
             Near(5.2 * Mm, spiral[4].Anchor.Y - spiral[5].Anchor.Y);
             Assert.Equal(new EntityRef(PileEntities.Bar, "P1-05"), spiral[5].Entity);
 
             Label[] ring = LayerOf(DetailsScene.Draw(type, new[] { Ring(type, 9000) }, Ratio, "v1"), "details.texts").Primitives.Cast<Label>().ToArray();
-            Assert.Equal(new[] { "(08) · 10 H20 · L = 4204", "RING · CAGE 01", "SCALE 1:10" }, ring.Select(l => l.Text));
+            Assert.Equal(new[] { "(08) 10 H20 · L = 4204", "RING · CAGE 01", "SCALE 1:10" }, ring.Select(l => l.Text));
             // The ring's own: 13.167 mm down, and its label's foot as far under it as the lap's dimension, 1 mm and 4.8 mm of
             // capitals (#1745); s2:771's 6.5 mm where the lap stays beside the ring.
             Assert.Equal(-(13.1669 + 97.6 + 13.4669), ring[0].Anchor.Y / Mm, 3);
@@ -447,7 +450,7 @@ namespace RebarX.UI.Tests.Drawing
             Assert.Equal("A", Assert.Single(LayerOf(scene, "details.dims").Primitives.OfType<Dimension>()).Text);
 
             Label[] lines = Lines(scene);
-            Assert.Equal(rings.Select(b => "(" + BarLabels.Number(b.Mark) + ") \u00B7 " + b.PerPile + " H20 \u00B7 A = " + Count(b.A.Value)
+            Assert.Equal(rings.Select(b => "(" + BarLabels.Number(b.Mark) + ") " + b.PerPile + " H20 \u00B7 A = " + Count(b.A.Value)
                                            + " \u00B7 L = " + Count(b.Length)), lines.Select(l => l.Text));
             Assert.Equal(rings.Select(b => new EntityRef(PileEntities.Bar, b.Mark)), lines.Select(l => l.Entity));
             Near(5 * Mm, lines[0].Anchor.Y - lines[1].Anchor.Y);
@@ -464,7 +467,7 @@ namespace RebarX.UI.Tests.Drawing
 
             Scene scene = DetailsScene.Draw(type, new[] { RingItems(type).First() }, Ratio, "v1");
             Assert.Equal("A = " + Count(rings[0].A.Value), Assert.Single(LayerOf(scene, "details.dims").Primitives.OfType<Dimension>()).Text);
-            Assert.Equal(rings.Select(b => "(" + BarLabels.Number(b.Mark) + ") \u00B7 " + b.PerPile + " H20 \u00B7 L = " + Count(b.Length)),
+            Assert.Equal(rings.Select(b => "(" + BarLabels.Number(b.Mark) + ") " + b.PerPile + " H20 \u00B7 L = " + Count(b.Length)),
                          Lines(scene).Select(l => l.Text));
         }
 

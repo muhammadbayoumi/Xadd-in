@@ -194,7 +194,7 @@ namespace mbi.rebarx.ui
             // join when they land.
             new RecordSection(SheetTitle, SheetLine, Shown(
                 Row(PileTables.KeyPlanPiles),
-                Row(PileTables.ShowLapSections, "Show the tightest gap where spacing fails or the bar count changes within a lap."),
+                Row(PileTables.ShowLapSections, "Add a section at the tightest gap if lap spacing fails or the bar count changes. Off by default."),
                 Row(PileTables.ZoneLengths),
                 Row(PileTables.VaryingLevels),
                 // What the sheet prints of #1132's, after Key plan piles and, as it, with no Source. The section's line stays as

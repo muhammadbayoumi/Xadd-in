@@ -32,18 +32,18 @@
 <path data-entity="type:P1" stroke="var(--drawing-annotation,#000)" stroke-width="0.25" d="M265.68 376.275L255.556 376.275"/>
 <path data-entity="type:P1" fill="var(--drawing-paper)" d="M250.986 370.913L260.127 370.913L260.127 375.611L250.986 375.611Z"/>
 <text data-entity="type:P1" fill="var(--drawing-annotation,#000)" x="251.515" y="375.02" font-size="4.999" textLength="8.083" xml:space="preserve">100</text>
-<path data-entity="bar:P1-01" fill="var(--drawing-annotation,#000)" d="M345.055 335.095C345.055 334.764 344.786 334.495 344.455 334.495C344.124 334.495 343.855 334.764 343.855 335.095C343.855 335.427 344.124 335.695 344.455 335.695C344.786 335.695 345.055 335.427 345.055 335.095Z"/>
-<path data-entity="bar:P1-01" stroke="var(--drawing-annotation,#000)" stroke-width="0.25" d="M344.455 335.095L376.18 335.095"/>
-<path data-entity="bar:P1-01" fill="var(--drawing-paper)" d="M376.451 333.058L405.436 333.058L405.436 338.49L376.451 338.49Z"/>
-<text data-entity="bar:P1-01" fill="var(--drawing-annotation,#000)" x="376.98" y="337.165" font-size="4.999" textLength="27.927" xml:space="preserve">(01) · 12 H25</text>
-<path data-entity="bar:P1-02" fill="var(--drawing-annotation,#000)" d="M334.066 328.558C334.066 328.227 333.797 327.958 333.466 327.958C333.134 327.958 332.866 328.227 332.866 328.558C332.866 328.89 333.134 329.158 333.466 329.158C333.797 329.158 334.066 328.89 334.066 328.558Z"/>
-<path data-entity="bar:P1-02" stroke="var(--drawing-annotation,#000)" stroke-width="0.25" d="M333.466 328.558L370.682 328.558"/>
-<path data-entity="bar:P1-02" fill="var(--drawing-paper)" d="M370.952 326.521L407.406 326.521L407.406 331.953L370.952 331.953Z"/>
-<text data-entity="bar:P1-02" fill="var(--drawing-annotation,#000)" x="371.482" y="330.628" font-size="4.999" textLength="35.395" xml:space="preserve">(02) · H12 @150</text>
+<path data-entity="bar:P1-01" fill="var(--drawing-annotation,#000)" d="M362.46 352.5C362.46 352.169 362.191 351.9 361.86 351.9C361.528 351.9 361.26 352.169 361.26 352.5C361.26 352.831 361.528 353.1 361.86 353.1C362.191 353.1 362.46 352.831 362.46 352.5Z"/>
+<path data-entity="bar:P1-01" stroke="var(--drawing-annotation,#000)" stroke-width="0.25" d="M361.86 352.5L381.678 352.5"/>
+<path data-entity="bar:P1-01" fill="var(--drawing-paper)" d="M381.949 350.462L408.48 350.462L408.48 355.895L381.949 355.895Z"/>
+<text data-entity="bar:P1-01" fill="var(--drawing-annotation,#000)" x="382.478" y="354.57" font-size="4.999" textLength="25.473" xml:space="preserve">(01) 12 H25</text>
+<path data-entity="bar:P1-02" fill="var(--drawing-annotation,#000)" d="M356.211 341.344C356.211 341.013 355.942 340.744 355.611 340.744C355.28 340.744 355.011 341.013 355.011 341.344C355.011 341.675 355.28 341.944 355.611 341.944C355.942 341.944 356.211 341.675 356.211 341.344Z"/>
+<path data-entity="bar:P1-02" stroke="var(--drawing-annotation,#000)" stroke-width="0.25" d="M355.611 341.344L376.18 341.344"/>
+<path data-entity="bar:P1-02" fill="var(--drawing-paper)" d="M376.451 339.306L410.45 339.306L410.45 344.739L376.451 344.739Z"/>
+<text data-entity="bar:P1-02" fill="var(--drawing-annotation,#000)" x="376.98" y="343.414" font-size="4.999" textLength="32.941" xml:space="preserve">(02) H12 @150</text>
 <path data-entity="bar:P1-04" fill="var(--drawing-annotation,#000)" d="M364.988 364.563C364.988 364.232 364.72 363.963 364.388 363.963C364.057 363.963 363.788 364.232 363.788 364.563C363.788 364.895 364.057 365.163 364.388 365.163C364.72 365.163 364.988 364.895 364.988 364.563Z"/>
-<path data-entity="bar:P1-04" stroke="var(--drawing-annotation,#000)" stroke-width="0.25" d="M364.388 364.563L384.428 364.563"/>
-<path data-entity="bar:P1-04" fill="var(--drawing-paper)" d="M384.699 362.545L406.926 362.545L406.926 367.958L384.699 367.958Z"/>
-<text data-entity="bar:P1-04" fill="var(--drawing-annotation,#000)" x="385.228" y="366.633" font-size="4.999" textLength="21.169" xml:space="preserve">(04) · H20</text>
+<path data-entity="bar:P1-04" stroke="var(--drawing-annotation,#000)" stroke-width="0.25" d="M364.388 364.563L389.926 364.563"/>
+<path data-entity="bar:P1-04" fill="var(--drawing-paper)" d="M390.197 362.545L409.97 362.545L409.97 367.958L390.197 367.958Z"/>
+<text data-entity="bar:P1-04" fill="var(--drawing-annotation,#000)" x="390.726" y="366.633" font-size="4.999" textLength="18.715" xml:space="preserve">(04) H20</text>
 <text data-entity="type:P1" fill="var(--drawing-annotation,#000)" x="299.215" y="445.275" font-size="7.141" textLength="42.931" xml:space="preserve">SECTION A–A</text>
 <text data-entity="type:P1" fill="var(--drawing-annotation,#000)" x="308.483" y="450.525" font-size="4.999" textLength="24.393" xml:space="preserve">SCALE 1:10</text>
 </g>
@@ -64,13 +64,13 @@
 <path data-entity="bar:P1-04" stroke="var(--drawing-ring,#000)" stroke-width="0.5" d="M640.22 376.275C640.22 350.732 619.513 330.025 593.97 330.025C568.427 330.025 547.72 350.732 547.72 376.275C547.72 401.818 568.427 422.525 593.97 422.525C619.513 422.525 640.22 401.818 640.22 376.275Z"/>
 <path data-entity="bar:P1-04" stroke="var(--drawing-ring,#000)" stroke-width="0.5" d="M616.061 415.766C630.361 407.767 639.22 392.661 639.22 376.275C639.22 359.889 630.361 344.783 616.061 336.784"/>
 <path data-entity="type:P1" stroke="var(--drawing-annotation,#000)" stroke-width="0.25" d="M481.72 404.648L481.72 409.138"/>
-<path data-entity="bar:P1-02" stroke="var(--drawing-annotation,#000)" stroke-width="0.25" d="M431.72 345.383L431.72 340.325"/>
-<path data-entity="bar:P1-02" stroke="var(--drawing-annotation,#000)" stroke-width="0.25" d="M531.72 345.383L531.72 340.325"/>
-<path data-entity="bar:P1-02" stroke="var(--drawing-annotation,#000)" stroke-width="0.25" d="M431.72 341.912L531.72 341.912"/>
-<path data-entity="bar:P1-02" stroke="var(--drawing-annotation,#000)" stroke-width="0.25" d="M430.662 342.971L432.778 340.854"/>
-<path data-entity="bar:P1-02" stroke="var(--drawing-annotation,#000)" stroke-width="0.25" d="M530.662 342.971L532.778 340.854"/>
-<path data-entity="bar:P1-02" fill="var(--drawing-paper)" d="M471.111 336.021L492.329 336.021L492.329 340.719L471.111 340.719Z"/>
-<text data-entity="bar:P1-02" fill="var(--drawing-annotation,#000)" x="471.64" y="340.129" font-size="4.999" textLength="20.159" xml:space="preserve">A = 1000</text>
+<path data-entity="bar:P1-02" stroke="var(--drawing-annotation,#000)" stroke-width="0.25" d="M431.72 345.383L431.72 337.325"/>
+<path data-entity="bar:P1-02" stroke="var(--drawing-annotation,#000)" stroke-width="0.25" d="M531.72 345.383L531.72 337.325"/>
+<path data-entity="bar:P1-02" stroke="var(--drawing-annotation,#000)" stroke-width="0.25" d="M431.72 338.912L531.72 338.912"/>
+<path data-entity="bar:P1-02" stroke="var(--drawing-annotation,#000)" stroke-width="0.25" d="M430.662 339.971L432.778 337.854"/>
+<path data-entity="bar:P1-02" stroke="var(--drawing-annotation,#000)" stroke-width="0.25" d="M530.662 339.971L532.778 337.854"/>
+<path data-entity="bar:P1-02" fill="var(--drawing-paper)" d="M471.111 333.021L492.329 333.021L492.329 337.719L471.111 337.719Z"/>
+<text data-entity="bar:P1-02" fill="var(--drawing-annotation,#000)" x="471.64" y="337.129" font-size="4.999" textLength="20.159" xml:space="preserve">A = 1000</text>
 <path data-entity="bar:P1-02" stroke="var(--drawing-annotation,#000)" stroke-width="0.25" d="M532.249 361.796L535.808 361.796"/>
 <path data-entity="bar:P1-02" stroke="var(--drawing-annotation,#000)" stroke-width="0.25" d="M532.249 376.796L535.808 376.796"/>
 <path data-entity="bar:P1-02" stroke="var(--drawing-annotation,#000)" stroke-width="0.25" d="M534.22 361.796L534.22 376.796"/>
@@ -98,15 +98,15 @@
 <path data-entity="bar:P1-04" fill="var(--drawing-paper)" d="M584.708 370.404L603.232 370.404L603.232 375.081L584.708 375.081Z"/>
 <text data-entity="bar:P1-04" fill="var(--drawing-annotation,#000)" x="585.237" y="374.491" font-size="4.999" textLength="17.465" xml:space="preserve">A = 925</text>
 <text data-entity="bar:P1-02" fill="var(--drawing-annotation,#000)" x="443.563" y="327.658" font-size="4.999" textLength="76.314" xml:space="preserve">3.8616 TURNS PER 12000 mm BAR</text>
-<text data-entity="bar:P1-02" fill="var(--drawing-annotation,#000)" x="443.593" y="332.858" font-size="4.999" textLength="76.254" xml:space="preserve">CENTRELINE DIAMETER = 988 mm</text>
+<text data-entity="bar:P1-02" fill="var(--drawing-annotation,#000)" x="443.593" y="344.058" font-size="4.999" textLength="76.254" xml:space="preserve">CENTRELINE DIAMETER = 988 mm</text>
 <text data-entity="bar:P1-02" fill="var(--drawing-annotation,#000)" x="461.456" y="413.183" font-size="4.999" textLength="40.529" xml:space="preserve">LAP 576 mm (48d)</text>
 <text data-entity="bar:P1-02" fill="var(--drawing-annotation,#000)" x="448.257" y="418.383" font-size="4.999" textLength="66.926" xml:space="preserve">ANGLE 66.73° · RISE 27.80 mm</text>
-<text data-entity="bar:P1-02" fill="var(--drawing-annotation,#000)" x="421.72" y="425.383" font-size="4.999" textLength="53.735" xml:space="preserve">(02) · 16 H12 · L = 12000</text>
-<text data-entity="bar:P1-03" fill="var(--drawing-annotation,#000)" x="421.72" y="430.583" font-size="4.999" textLength="51.041" xml:space="preserve">(03) · 1 H12 · L = 11450</text>
+<text data-entity="bar:P1-02" fill="var(--drawing-annotation,#000)" x="421.72" y="425.383" font-size="4.999" textLength="51.281" xml:space="preserve">(02) 16 H12 · L = 12000</text>
+<text data-entity="bar:P1-03" fill="var(--drawing-annotation,#000)" x="421.72" y="430.583" font-size="4.999" textLength="48.586" xml:space="preserve">(03) 1 H12 · L = 11450</text>
 <text data-entity="type:P1" fill="var(--drawing-annotation,#000)" x="421.72" y="435.783" font-size="4.999" textLength="66.591" xml:space="preserve">+1.5 TURNS AT TOP AND TOE</text>
 <text data-entity="type:P1" fill="var(--drawing-annotation,#000)" x="454.428" y="445.275" font-size="7.141" textLength="54.585" xml:space="preserve">SPIRAL · CAGE 01</text>
 <text data-entity="type:P1" fill="var(--drawing-annotation,#000)" x="469.523" y="450.525" font-size="4.999" textLength="24.393" xml:space="preserve">SCALE 1:10</text>
-<text data-entity="bar:P1-04" fill="var(--drawing-annotation,#000)" x="547.72" y="430.435" font-size="4.999" textLength="48.347" xml:space="preserve">(04) · 6 H20 · L = 3850</text>
+<text data-entity="bar:P1-04" fill="var(--drawing-annotation,#000)" x="547.72" y="430.435" font-size="4.999" textLength="45.892" xml:space="preserve">(04) 6 H20 · L = 3850</text>
 <text data-entity="type:P1" fill="var(--drawing-annotation,#000)" x="569.438" y="445.275" font-size="7.141" textLength="49.065" xml:space="preserve">RING · CAGE 01</text>
 <text data-entity="type:P1" fill="var(--drawing-annotation,#000)" x="581.773" y="450.525" font-size="4.999" textLength="24.393" xml:space="preserve">SCALE 1:10</text>
 </g>

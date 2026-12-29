@@ -142,12 +142,20 @@ namespace RebarX.UI.Tests.Drawing
                 var words = sheet.Find("details-" + cut).Scene.Layers.SelectMany(l => l.Primitives).OfType<Label>()
                     .Select(l => l.Text).Where(t => t.Contains("L = ") || t.Contains(" OF ") || t.StartsWith("SPIRAL ")
                         || t.StartsWith("RING ") || t.StartsWith("SCALE ")).ToArray();
-                Assert.Equal(new[] { stock, end, "SPIRAL · CAGE " + cage, "SCALE 1:10", count + " OF 13",
-                    "(08) · 13 H20 · L = 3125", "RING · CAGE " + cage, "SCALE 1:10" }, words);
+                void CheckDetail(string title, string first, string second)
+                {
+                    int i = Array.IndexOf(words, title + " · CAGE " + cage);
+                    Assert.True(i >= 2);
+                    Assert.Equal(first, words[i - 2]);
+                    Assert.Equal(second, words[i - 1]);
+                    Assert.Equal("SCALE 1:10", words[i + 1]);
+                }
+                CheckDetail("SPIRAL", stock, end);
+                CheckDetail("RING", count + " OF 13", "(08) 13 H20 · L = 3125");
             }
-            Check("A", "01", "(03) · 15 H16 · L = 12000", "(04) · 1 H16 · L = 4725", "5");
-            Check("B", "02", "(03) · 15 H16 · L = 12000", "(05) · 1 H16 · L = 7200", "6");
-            Check("C", "03", "(06) · 6 H12 · L = 12000", "(07) · 1 H12 · L = 1025", "2");
+            Check("A", "01", "(03) 15 H16 · L = 12000", "(04) 1 H16 · L = 4725", "5");
+            Check("A", "02", "(03) 15 H16 · L = 12000", "(05) 1 H16 · L = 7200", "6");
+            Check("B", "03", "(06) 6 H12 · L = 12000", "(07) 1 H12 · L = 1025", "2");
         }
 
         [Fact]
@@ -170,19 +178,18 @@ namespace RebarX.UI.Tests.Drawing
                     Assert.Contains(" · CAGE", title);
                     Assert.Equal("SCALE " + SectionUnits.Scale(ratio), words.Last());
                     if (type.Cages.Count == 1) Assert.DoesNotContain(words, w => w.Contains(" OF "));
-                    int first = item.Cage(type), last = first;
-                    var shares = new Dictionary<int, int>();
-                    foreach (string line in words)
+                    int current = item.Cage(type);
+                    string ringMark = null;
+                    int ringTotal = 0;
+                    foreach (string value in words)
                     {
-                        var prefix = System.Text.RegularExpressions.Regex.Match(line, @"^CAGES? (\d+)(?:–(\d+))?: ");
-                        if (prefix.Success)
+                        if (value.StartsWith("CAGE ")) current = int.Parse(value.Substring(5));
+                        if (value.Contains(" OF ") && item.Shared != null)
                         {
-                            first = int.Parse(prefix.Groups[1].Value);
-                            last = prefix.Groups[2].Success ? int.Parse(prefix.Groups[2].Value) : first;
+                            Assert.EndsWith(" OF " + ringTotal, value);
+                            counts.Add((ringMark, current, -1), int.Parse(value.Split(' ')[0]));
                         }
-                        string value = line.Substring(prefix.Length);
-                        if (value.Contains(" OF ")) shares.Add(first, int.Parse(value.Split(' ')[0]));
-                        var match = System.Text.RegularExpressions.Regex.Match(value, @"^(?:CAP )?\((\d+)\) · (\d+) .* L = ");
+                        var match = System.Text.RegularExpressions.Regex.Match(value, @"^(?:CAP )?\((\d+)\) (\d+) .* L = ");
                         if (!match.Success) continue;
                         int count = int.Parse(match.Groups[2].Value);
                         void Record(int cage, int amount)
@@ -194,14 +201,20 @@ namespace RebarX.UI.Tests.Drawing
                         if (value.StartsWith("CAP ")) Record(0, count);
                         else if (item.Kind == DetailKind.Ring && type.Cages.Count > 1)
                         {
-                            Assert.NotEmpty(shares);
-                            foreach (var share in shares) Record(share.Key, share.Value);
-                            Assert.All(words.Where(w => w.Contains(" OF ")), w => Assert.EndsWith(" OF " + count, w));
-                            shares.Clear();
+                            if (item.Shared == null)
+                            {
+                                string share = Assert.Single(words, w => w.Contains(" OF "));
+                                Assert.EndsWith(" OF " + count, share);
+                                Record(current, int.Parse(share.Split(' ')[0]));
+                            }
+                            else
+                            {
+                                ringMark = match.Groups[1].Value;
+                                ringTotal = count;
+                            }
                         }
-                        else for (int cage = first; cage <= last; cage++) Record(cage, count);
+                        else Record(current, count);
                     }
-                    Assert.Empty(shares);
                 }
                 foreach (var bar in type.Bars.Where(b => b.Role != BarRole.Longitudinal))
                     Assert.Equal(bar.PerPile, counts.Where(p => p.Key.Mark == BarLabels.Number(bar.Mark)).Sum(p => p.Value));
@@ -260,21 +273,34 @@ namespace RebarX.UI.Tests.Drawing
         }
 
         [Fact]
-        public void Shared_lines_group_identical_cages_and_print_the_ring_mark_once()
+        public void Shared_lines_align_each_cage_separately_and_print_the_ring_mark_first()
         {
             var type = FourCages();
             var scene = DetailsScene.Draw(type, SharedItems(type), 10, "shared");
             var labels = scene.Layers.SelectMany(l => l.Primitives).OfType<Label>().Select(l => l.Text).ToArray();
             Assert.Contains("SPIRAL · CAGES 01–04", labels);
-            Assert.Equal(new[] { "CAGE 01: (03) · 20 H12 · L = 12000", "CAGES 02–03: (03) · 19 H12 · L = 12000",
-                "CAGE 04: (03) · 11 H12 · L = 12000" }, labels.Where(t => t.Contains("(03) ·")));
-            Assert.Single(labels, l => l == "(05) · 1 H12 · L = 1050");
-            Assert.Single(labels, l => l == "(07) · 20 H20 · L = 3850");
-            Assert.Contains("RING · CAGES 01–04", labels);
-            Assert.Equal(new[] { 6, 5, 5, 4 }.Select((n, i) => $"CAGE {i + 1:00}: {n} OF 20"),
-                labels.Where(t => t.Contains(" OF ")));
-            var counts = scene.Layers.SelectMany(l => l.Primitives).OfType<Label>().Where(l => l.Text.Contains(" OF ")).ToArray();
-            Near(5, (counts[0].Anchor.Y - counts[1].Anchor.Y) * 100);
+            var rows = scene.Layers.SelectMany(l => l.Primitives).OfType<Label>().ToArray();
+            int first = Array.IndexOf(labels, "CAGE 01");
+            var body = rows.Skip(first).TakeWhile(l => !l.Text.StartsWith("SPIRAL")).ToArray();
+            Assert.Equal(new[] { "CAGE 01", "(03) 20 H12 · L = 12000", "(04) 1 H12 · L = 3100", "+1.5 TURNS AT TOP",
+                "CAGE 02", "(03) 19 H12 · L = 12000", "(05) 1 H12 · L = 1050",
+                "CAGE 03", "(03) 19 H12 · L = 12000", "(05) 1 H12 · L = 1050",
+                "CAGE 04", "(03) 11 H12 · L = 12000", "(06) 1 H12 · L = 3300", "+1.5 TURNS AT TOE" }, body.Select(l => l.Text));
+            Assert.True(body[1].Anchor.X > body[0].Anchor.X);
+            foreach (int i in new[] { 0, 4, 7, 10 }) Near(body[i].Anchor.Y, body[i + 1].Anchor.Y);
+            Assert.All(body, l => Near(body[l.Text.StartsWith("CAGE ") ? 0 : 1].Anchor.X, l.Anchor.X));
+            Near(5.2, (body[1].Anchor.Y - body[2].Anchor.Y) * 100);
+            Near(6.2, (body[3].Anchor.Y - body[4].Anchor.Y) * 100);
+            Assert.Single(labels, l => l == "(07) 20 H20 · L = 3850");
+            int ring = Array.IndexOf(labels, "(07) 20 H20 · L = 3850");
+            Assert.Equal(new[] { "CAGE 01", "6 OF 20", "CAGE 02", "5 OF 20", "CAGE 03", "5 OF 20", "CAGE 04", "4 OF 20" },
+                         labels.Skip(ring + 1).Take(8));
+            for (int i = ring + 1; i < ring + 9; i += 2)
+            {
+                Near(rows[i].Anchor.Y, rows[i + 1].Anchor.Y);
+                Near(rows[ring + 2].Anchor.X, rows[i + 1].Anchor.X);
+            }
+            Near(6, (rows[ring + 2].Anchor.Y - rows[ring + 4].Anchor.Y) * 100);
         }
 
         private const double Tolerance = 1e-6;
@@ -483,7 +509,7 @@ namespace RebarX.UI.Tests.Drawing
             bool bundled = number == 16 || number == 21;
             string id = bundled ? "TP1" : "P1";
             var project = new PileProject(
-                bundled ? new PilePreferences(12000, 43.75, 50, 48, 80, cover: 100, projection: 53.125, embedment: 75, bottomCover: 100)
+                bundled ? new PilePreferences(12000, 43.75, 50, 48, 80, cover: 100, projection: 53.125, embedment: 75, bottomCover: 100, showLapSections: true)
                         : new PilePreferences(12000, 60, 48, 48, 100, cover: 100, projection: 40, embedment: 75, bottomCover: 100,
                                               fullStockBars: number == 22 ? FullStockBars.FromBottom : FullStockBars.FromTop),
                 new[] { new PileTypeRow(0, id, bundled ? 1000 : 1200, 100, length, 1) },
@@ -869,7 +895,7 @@ namespace RebarX.UI.Tests.Drawing
             Assert.Null(RebarXSheet2.DetailsWarning(type));
         }
 
-        // A section at a lap, as RebarX cuts them unless a project turns them off, names both of the bars that lap.
+        // A section at a lap, when the project requests one, names both of the bars that lap.
         [Theory]
         [InlineData(2700.0, 1)]
         [InlineData(3000.0, 1)]
@@ -937,12 +963,12 @@ namespace RebarX.UI.Tests.Drawing
             Assert.All(two.Concat(three), v => NamesClear(v, v.Transform.Ratio == 25 ? DetailParts.Line : 1.45 * RebarXSheet2.TextMm));
         }
 
-        // The names at 1:10 and 1:20 stand where they stood before 1:25 came: the places as main printed them on 2026-12-27 (5078ebbc).
+        // The shorter bar labels change where the leaders can end at 1:10 and 1:20.
         [Theory]
-        [InlineData(1200.0, 20, 1, 10.0, "56.3,29.213 50.802,46.243 64.548,7.368")]
-        [InlineData(1200.0, 20, 2, 10.0, "56.3,-40.51 56.3,40.51 50.802,49.36 64.548,0")]
-        [InlineData(2000.0, 28, 1, 20.0, "46.3,27.964 40.802,38.907 54.548,4.876")]
-        [InlineData(2000.0, 28, 2, 20.0, "46.3,-27.821 46.3,27.821 40.802,35.925 54.548,0")]
+        [InlineData(1200.0, 20, 1, 10.0, "61.798,15.358 56.3,36.699 70.046,7.368")]
+        [InlineData(1200.0, 20, 2, 10.0, "61.798,-14.274 61.798,14.274 56.3,30.506 70.046,0")]
+        [InlineData(2000.0, 28, 1, 20.0, "51.798,9.98 46.3,32.492 60.046,4.876")]
+        [InlineData(2000.0, 28, 2, 20.0, "51.798,-9.363 51.798,9.363 46.3,35.925 60.046,0")]
         public void Section_AtTheFinerScales_KeepsItsNamesPlaces(double diameter, int bars, int bundle, double ratio, string places)
         {
             PileTypeSchedule type = RebarXSheet2Tests.Type(diameter, 18000, new[] { new LongitudinalZoneRow(0, "P1", 0, 18000, bars, 32, bundle) },
@@ -1970,7 +1996,7 @@ namespace RebarX.UI.Tests.Drawing
                 });
             });
 
-        // The names move out to clear their section at 1:20, where the sheet has the width: same scale, every detail drawn (#2604).
+        // The shorter names clear their section at 1:20 without moving the detail boxes.
         [Theory]
         [InlineData(5, 1400.0)]
         [InlineData(5, 1800.0)]
@@ -1981,19 +2007,19 @@ namespace RebarX.UI.Tests.Drawing
             PileTypeSchedule type = Counts(counts, diameter);
             SectionsLayout laid = RebarXSheet3.Layout(type);
             Assert.Equal(20, laid.Ratio);
-            Assert.True(laid.NamesCover(type));          // at the units' own width
+            Assert.False(laid.NamesCover(type));         // shorter labels now fit the original width
             PlatformSheet sheet = Sheet3(type);
             Assert.Equal(0, NamesOnSections(sheet, diameter));
             Assert.Equal(laid.Units.Where(u => u.Details.Count > 0).Select(u => u.DetailsBox.Value.MinX), Named(sheet, "details-").Select(v => v.Transform.Paper.MinX));
             Assert.Null(RebarXSheet2.DetailsWarning(type));
-            Assert.All(laid.Units, u => Assert.InRange(u.Section.Width - SectionUnits.Width(type, 20), 1, 11.96 + 1e-6));
+            Assert.All(laid.Units, u => Assert.Equal(SectionUnits.Width(type, 20), u.Section.Width, 6));
             double right = laid.Units.Max(u => u.DetailsBox?.MaxX ?? u.Section.MaxX);
             // In the room's middle, save that the Ø2200's words stand 3.3 mm off it, clear of the frame's centring mark.
             double off = (laid.Units.Min(u => u.Section.MinX) - RebarXSheet3.Room.MinX - (RebarXSheet3.Room.MaxX - right)) / 2;
             Assert.InRange(Math.Abs(off), 0, diameter == 2200 ? 3.5 : 1e-6);
         }
 
-        // The same on the elevation sheet, whose empty details boxes move with the names.
+        // The elevation sheet also keeps its original section width.
         [Fact]
         public void Sheet2_the_names_stand_clear_of_their_section()
         {
@@ -2002,7 +2028,7 @@ namespace RebarX.UI.Tests.Drawing
             Assert.All(Named(sheet, "section-"), v => Assert.Equal(20, v.Transform.Ratio));
             Assert.Equal(0, NamesOnSections(sheet, 1400));
             Bounds section = Named(sheet, "section-").First().Transform.Paper;
-            Assert.Equal(SectionUnits.Width(type, 20) + 11.96, section.Width, 6);
+            Assert.Equal(SectionUnits.Width(type, 20), section.Width, 6);
             var details = Named(sheet, "details-");
             Assert.Equal(3, details.Length);
             Assert.All(details, v => Assert.Equal(section.MaxX + SectionUnits.DetailsGapMm, v.Paper.MinX, 6));

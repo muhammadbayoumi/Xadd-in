@@ -751,6 +751,8 @@ namespace RebarX.UI.Tests
         {
             object[] row = Example.SettingsRow();
             var fields = RebarXTables.CoreColumns(PileTables.Settings).ToList();
+            Array.Resize(ref row, fields.Count);
+            row[fields.IndexOf(PileTables.ShowLapSections)] = true;
             row[fields.IndexOf(PileTables.AddedBarsStart)] = option;
             row[fields.IndexOf(PileTables.Projection)] = 40;
             var input = PileInput.Read(Example.Workbook(Example.Settings(row),
@@ -777,7 +779,7 @@ namespace RebarX.UI.Tests
         }
 
         [Theory]
-        [InlineData(null, 3)]
+        [InlineData(null, 2)]
         [InlineData(true, 3)]
         [InlineData(false, 2)]
         public void Lap_detail_switch_only_changes_the_drawing(bool? enabled, int sections)
@@ -797,7 +799,11 @@ namespace RebarX.UI.Tests
             var type = Assert.Single(schedule.Types);
             Assert.Equal(24, type.Lines.Sum(l => l.Bars.Count));
             Assert.Equal(2, schedule.Issues.Count(i => i.RuleId == PileRules.ClearSpacing));
-            Assert.Equal(sections, mbi.rebarx.ui.drawing.PileSections.CutsOf(type).Count);
+            var cuts = mbi.rebarx.ui.drawing.PileSections.CutsOf(type);
+            Assert.Equal(sections, cuts.Count);
+            Assert.Equal(enabled == true, input.Project.Preferences.ShowLapSections);
+            Assert.Equal(enabled == true ? new[] { "A", "B", "C" } : new[] { "A", "B" }, cuts.Select(c => c.Letter));
+            Assert.Equal(enabled == true, cuts.Any(c => c.AtLap));
         }
 
         [Theory]
@@ -1201,7 +1207,7 @@ namespace RebarX.UI.Tests
             Assert.Equal(ZoneLengths.BesideTheLine, input.Project.Preferences.ZoneLengths);
             Assert.Equal(SpiralAtCageJoint.Lap, input.Project.Preferences.SpiralAtCageJoint);
             Assert.True(double.IsNaN(input.Project.Preferences.MaxLiftedCageLength));
-            Assert.True(input.Project.Preferences.ShowLapSections);
+            Assert.False(input.Project.Preferences.ShowLapSections);
             Assert.True(double.IsNaN(input.Project.Preferences.MaxAggregateSize));
             Assert.Equal(ProjectionUnit.BarDiameters, input.Project.Preferences.ProjectionUnit);
             Assert.All(settings.Problems, p => Assert.True(PileInput.IsWarning(p), p.ToString()));

@@ -510,8 +510,8 @@ namespace mbi.rebarx.ui.drawing
             string Split(string line)
             {
                 if (FitsLine(line)) return line;
-                const string separator = " \u00B7 ";
-                if (line.Contains(separator)) return string.Join("\n", InTwo(line, separator).Split('\n').Select(Split));
+                int mark = BarLabels.AfterMark(line);
+                if (mark >= 0) return line.Substring(0, mark) + "\n" + Split(line.Substring(mark + 1));
                 int space = line.LastIndexOf(' ');
                 if (space < 0) return line;
                 return Split(line.Substring(0, space)) + "\n" + line.Substring(space + 1);

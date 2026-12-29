@@ -974,8 +974,8 @@ namespace mbi.rebarx.core
         /// <summary>Maximum aggregate size, mm. NaN means unknown.</summary>
         public double MaxAggregateSize { get; }
 
-        /// <summary>Show additional sections at critical laps in new projects and where the setting is blank.</summary>
-        public const bool DefaultShowLapSections = true;
+        /// <summary>Leave additional sections at critical laps off in new projects and where the setting is blank.</summary>
+        public const bool DefaultShowLapSections = false;
 
         /// <summary>Whether to show additional sections at critical laps.</summary>
         public bool ShowLapSections { get; }

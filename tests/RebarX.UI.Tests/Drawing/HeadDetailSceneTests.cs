@@ -267,7 +267,7 @@ namespace RebarX.UI.Tests.Drawing
             double[] round = SectionBars(sheet);
             Assert.Equal(26, round.Length);
             Assert.Equal(round, Drawn<Polyline>(detail, "head.bar.").Select(b => Math.Round(b.Points[0].X, 6)).OrderBy(x => x));
-            Assert.Contains(Texts(detail), t => t.EndsWith(" \u00B7 26 H25", StringComparison.Ordinal));
+            Assert.Contains(Texts(detail), t => t.EndsWith(" 26 H25", StringComparison.Ordinal));
         }
 
         // The places across the pile of the bars section A draws, each once, from the left.
@@ -428,7 +428,7 @@ namespace RebarX.UI.Tests.Drawing
             // No short zone of smaller bars between larger ones: those would take the larger size (#1822).
             var runs = Enumerable.Range(0, 5).Select(i =>
                 new LongitudinalZoneRow(i, "P1", i * 600, (i + 1) * 600, 24 - 2 * i, i < 3 ? 25 : 20)).ToArray();
-            PileTypeSchedule type = PileBottomTests.Type(new double?[] { 75, 300 }, 2500, 3000, runs: runs);
+            PileTypeSchedule type = PileBottomTests.Type(new double?[] { 75, 300 }, 2600, 3000, runs: runs);
             PlatformSheet sheet = CheckEnlargement(type, 25, 30);
             Assert.Equal(30, sheet.Find(RebarXSheet2.ToeDetailSlot).Transform.Ratio, 6);
             Assert.Equal(30, sheet.Find(RebarXSheet2.HeadDetailSlot).Transform.Ratio, 6);
@@ -728,7 +728,7 @@ namespace RebarX.UI.Tests.Drawing
                                          new[] { new RingZoneRow(0, "P1", 0, 9000, 20, 2000) }, distribution: distribution);
             string mark = type.Bars.Single(b => b.Role == BarRole.Ring).Mark;
             var labels = Sheet(type).Find(slot).Scene.Layers.SelectMany(l => l.Primitives).OfType<Label>();
-            string first = "(" + BarLabels.Number(mark) + ") \u00B7 6 H20 @" + spacing;
+            string first = "(" + BarLabels.Number(mark) + ") 6 H20 @" + spacing;
             bool last = slot == RebarXSheet2.ToeDetailSlot && distribution == RingDistribution.FromTopWithBottomRing;
             Assert.Equal(last ? new[] { first, "LAST 925" } : new[] { first }, labels.Where(l => l.Entity.Key == mark).Select(l => l.Text));
         }
@@ -740,11 +740,11 @@ namespace RebarX.UI.Tests.Drawing
             string Marks(BarRole role) => "(" + string.Join(", ", type.Bars.Where(b => b.Role == role).Select(b => BarLabels.Number(b.Mark))) + ")";
             string[] words = Texts(Detail(type)).Where(t => t.StartsWith("(", StringComparison.Ordinal)).ToArray();
             Assert.Equal(3, words.Length);
-            Assert.Equal(Marks(BarRole.Ring) + " \u00B7 10 H20 @2000", words[0]);
-            Assert.EndsWith(" \u00B7 H12 @100", words[1]);
+            Assert.Equal(Marks(BarRole.Ring) + " 10 H20 @2000", words[0]);
+            Assert.EndsWith(" H12 @100", words[1]);
             // Mark 02's bars start lower down: at the cut-off, each of the 20 bar lines holds 01 or 03.
             Assert.Equal(new[] { "P1-01", "P1-03" }, type.Lines.Select(l => l.Bars.Single(b => b.From <= 0 && b.To >= 0).Mark).Distinct().OrderBy(m => m));
-            Assert.Equal("(01, 03) \u00B7 20 H25", words[2]);
+            Assert.Equal("(01, 03) 20 H25", words[2]);
         }
 
         [Fact]

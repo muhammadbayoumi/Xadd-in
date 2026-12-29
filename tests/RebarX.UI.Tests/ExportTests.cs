@@ -696,12 +696,17 @@ namespace RebarX.UI.Tests
             int length = paired ? 24900 : 9000;
             object[] settings = Example.SettingsRow();
             settings[14] = paired ? 53.125 : 40;
+            settings = settings.Concat(new object[] { "Bridge", null, null, null,
+                lists ? string.Join("\n", Enumerable.Range(1, 8).Select(i => "Note " + i)) : null }).ToArray();
             if (paired)
             {
                 settings[1] = 43.75;
                 settings[2] = 50;
                 settings[3] = 48;
                 settings[4] = 80;
+                var fields = RebarXTables.CoreColumns(PileTables.Settings).ToList();
+                Array.Resize(ref settings, fields.Count);
+                settings[fields.IndexOf(PileTables.ShowLapSections)] = true;
             }
             return new[]
             {
@@ -717,8 +722,7 @@ namespace RebarX.UI.Tests
                     Sheet.Row("A" + i, "P1", 1000 + 3 * (i % 2), 2000 + 3 * (i / 2), -2, paired ? -27 : -11.1, null, null, "PC1")).ToArray()),
                 Sheet.Read(RebarXTables.PileCaps, Sheet.Row("PC1", paired ? 2500 : 1500)),
                 References(lists ? 38 : 0),
-                Example.Settings(settings.Concat(new object[] { "Bridge", null, null, null,
-                    lists ? string.Join("\n", Enumerable.Range(1, 8).Select(i => "Note " + i)) : null }).ToArray()),
+                Example.Settings(settings),
             };
         }
 
@@ -927,7 +931,7 @@ namespace RebarX.UI.Tests
                 string text = PdfText(Path.Combine(_folder, "Bridge - Warnings.pdf"));
                 int p4 = text.IndexOf(Squeezed("Pile type P4"), StringComparison.Ordinal), p5 = text.IndexOf(Squeezed("Pile type P5"), StringComparison.Ordinal);
                 Assert.True(p4 >= 0 && p4 < p5, text);
-                Assert.Contains(Squeezed("P5 has no Sheet 4: its Cage length, 9 mm, is too short to draw. Lengths are in mm."), text.Substring(p5));
+                Assert.Contains(Squeezed("P5 has no Sheet 3: its Cage length, 9 mm, is too short to draw. Lengths are in mm."), text.Substring(p5));
                 // The state stands at the right of its head, and the text has it first.
                 Assert.EndsWith(Squeezed("No sheet"), text.Substring(0, p5));
                 Assert.Contains("(1 pile type not drawn, 1 pile type with no sheet, ", Assert.Single(content.Content.StatusItems, i => i.Text.StartsWith("Saved", StringComparison.Ordinal)).Text);
@@ -1313,7 +1317,7 @@ namespace RebarX.UI.Tests
             string text = PdfText(Path.Combine(_folder, "Bridge - Warnings.pdf"));
             Assert.Contains(Squeezed("Pile type P1"), text);
             Assert.Contains(Squeezed("Warning"), text);
-            Assert.Contains(Squeezed("head detail at 1:50 and the toe detail at 1:50"), text);
+            Assert.Contains(Squeezed("head detail at 1:40 and the toe detail at 1:40"), text);
             Assert.Contains(Squeezed("no room at the elevation's 1:22.7"), text);
             Assert.Contains(Squeezed("Pile types · P1 · Diameter"), text);
         }

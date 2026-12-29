@@ -16,7 +16,7 @@ namespace RebarX.UI.Tests.Drawing
             // Book1. At C-C, 13 of the 26 H32s lap their successors and the other 13 end at 20,100 mm.
             var schedule = PileSchedule.Build(new PileProject(
                 new PilePreferences(12000, 60, 60, 60, 100, cover: 75, projection: 1700,
-                                    projectionUnit: ProjectionUnit.Millimetres, bottomCover: 100),
+                                    projectionUnit: ProjectionUnit.Millimetres, bottomCover: 100, showLapSections: true),
                 new[] { new PileTypeRow(0, "P1", 1000, 75, 25000, 1) },
                 new[] { new LongitudinalZoneRow(0, "P1", 0, 20100, 26, 32), new LongitudinalZoneRow(1, "P1", 20100, 25000, 13, 32) },
                 new[] { new SpiralZoneRow(0, "P1", 0, 20100, 16, 150), new SpiralZoneRow(1, "P1", 20100, 25000, 12, 150) },

@@ -75,12 +75,12 @@ namespace RebarX.Core.Tests.Support
                                         BarsPastZoneChange pastChange = BarsPastZoneChange.None,
                                         double pastChangeLength = double.NaN,
                                         BundleLapStagger stagger = BundleLapStagger.OnePointThreeLaps,
-                                        string steel = null, string concrete = null, double lifted = AnyCage)
+                                        string steel = null, string concrete = null, double lifted = AnyCage, bool showLapSections = PilePreferences.DefaultShowLapSections)
         {
             return new PilePreferences(stock, lapLong, lapSpiral, lapRing, minimum, pastSize, addedStart, lapSpacing,
                                     rings, endTurns, roundAsCode, shapes, keyPlan, projection: projection, embedment: embedment,
                                     barsPastZoneChange: pastChange, barsPastZoneChangeLength: pastChangeLength,
-                                    bundleLapStagger: stagger, steelGrade: steel, concreteGrade: concrete, maxLiftedCageLength: lifted, bottomCover: 75);
+                                    bundleLapStagger: stagger, steelGrade: steel, concreteGrade: concrete, maxLiftedCageLength: lifted, bottomCover: 75, showLapSections: showLapSections);
         }
 
         /// <summary>P1's longitudinal zones, each (from, to, count, bar), in place of the one full-length zone.</summary>

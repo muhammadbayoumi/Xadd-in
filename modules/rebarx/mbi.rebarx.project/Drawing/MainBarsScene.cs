@@ -448,7 +448,7 @@ namespace mbi.rebarx.ui.drawing
                 // the column too, on the side already clear of the preceding bar.
                 else if (piece.Foot || (open && j == pieces.Count - 1 && j > 0))
                 {
-                    double extent = open ? 0.8 * half : half;
+                    double extent = open ? 0.8 * half + 0.5 : half;
                     if (piece.Foot && open && size == SmallMm) extent -= FootTitleMm - TitleLineMm - 1;
                     high = Math.Min(high, low -= extent);
                 }

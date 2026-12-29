@@ -394,10 +394,9 @@ namespace mbi.rebarx.ui.drawing
         internal DetailCallout Fit(double width)
         {
             if (Width <= width) return this;
-            const string separator = " \u00B7 ";
-            int i = Words.IndexOf(separator, StringComparison.Ordinal);
-            if (i < 0) return this;
-            return new DetailCallout(Entity, Words.Substring(0, i) + "\n" + Words.Substring(i + separator.Length), X, Places);
+            int space = BarLabels.AfterMark(Words);
+            if (space < 0) return this;
+            return new DetailCallout(Entity, Words.Substring(0, space) + "\n" + Words.Substring(space + 1), X, Places);
         }
 
         internal double X { get; }

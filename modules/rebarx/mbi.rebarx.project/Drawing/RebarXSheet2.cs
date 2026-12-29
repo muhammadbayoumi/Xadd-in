@@ -187,8 +187,8 @@ namespace mbi.rebarx.ui.drawing
         internal static double CentringMarkMm(PileTypeSchedule type) => AboveCutOffMm(type) + Margin - Size.Height / 2;
 
         // The widest a pile is drawn, mm: the elevation's box reaches 108.24 mm right of its axis, and a callout's
-        // words start 8.97 mm out from the face and take up to 55 mm at the sheet's text height ("(07, 08) \u00B7 10 H20 @2000" is
-        // 51 mm, "LAP 1400 mm (43.75d)" 50). On the other side the cap's words fit beside a pile of this width. The session's own (#1261); the elevation says it is not to scale.
+        // words start 8.97 mm out from the face. Allow 55 mm for a bar label or a lap such as
+        // "LAP 1400 mm (43.75d)". On the other side the cap's words fit beside a pile of this width. The session's own (#1261); the elevation says it is not to scale.
         private const double WidestPileMm = 88;
 
         /// <summary>The room a line of the elevation's callouts has beside the widest pile, mm of paper (<see cref="WidestPileMm"/>).</summary>
@@ -1067,9 +1067,13 @@ namespace mbi.rebarx.ui.drawing
                 var cuts = step.Sections.Units.Select(u => u.Cut).ToArray();
                 var rows = step.Sections.Units.Select(u => u.Details).ToArray();
                 var alternatives = BesideSteps(rows);
-                if (rows.All(r => r.Count == 2 && r[0].Kind == DetailKind.Spiral && r[1].Kind == DetailKind.Ring &&
-                    DetailsScene.Geometry(type, r[0]).A / step.Sections.Ratio >= 35))
-                    alternatives = alternatives.Concat(new[] { rows.Select(r => (IReadOnlyList<DetailItem>)r.Select(i => i.TopLine()).ToArray()).ToArray() });
+                bool CanSpan(IReadOnlyList<DetailItem> row) => row.Count == 2 && row[0].Kind == DetailKind.Spiral &&
+                    row[1].Kind == DetailKind.Ring && DetailsScene.Geometry(type, row[0]).A / step.Sections.Ratio >= 35;
+                // Spanning only some rows can displace both winding notes when the cap
+                // has its own spiral. Keep the paired layout for those heads.
+                if (rows.All(CanSpan) || rows.Any(CanSpan) && !type.Placements.Any(p => p.InCap && p.Role == BarRole.Spiral))
+                    alternatives = alternatives.Concat(new[] { rows.Select(r => CanSpan(r)
+                        ? r.Select(i => i.TopLine()).ToArray() : r).ToArray() });
                 foreach (var items in alternatives)
                 {
                     Layout At((double Width, double Height) head, double aside)

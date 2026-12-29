@@ -109,14 +109,16 @@ namespace RebarX.UI.Tests.Drawing
             }
         }
 
-        /// <summary>Where the details have no room above the elevation's scale, they take the elevation's and are no smaller.</summary>
-        [Fact]
-        public void Sheet2_2575_EqualWhereNoLargerFits()
+        /// <summary>Shorter labels let pile 75 grow one step. Pile 79 still fits only at the elevation scale.</summary>
+        [Theory]
+        [InlineData(75, true)]
+        [InlineData(79, false)]
+        public void Sheet2_2575_EnlargeWhereTheLabelsFit(int number, bool enlarged)
         {
-            var type = HardPiles(75, 0).Last();
+            var type = HardPile(number);
             double elevation = RebarXSheet2.ElevationRatioOf(type);
             Assert.True(RebarXSheet2.Layout.BeforeEnlargement(type, SheetFont.Read(out _)).HeadPlan.Ratio > elevation);
-            CheckPair(SheetOf(type), elevation);
+            CheckPair(SheetOf(type), enlarged ? 15 : elevation);
         }
 
         /// <summary>Check both sheets with and without caps and lap sections.</summary>
@@ -633,7 +635,7 @@ namespace RebarX.UI.Tests.Drawing
             // No RING detail gives the rings' bar and spacing here, so the elevation's callout does: b3 lists every ring zone on
             // every sheet, this one included (the coordinator's ruling on #1328, -7958417386).
             string[] callouts = sheet.Find(RebarXSheet2.ElevationId).Scene.Layers.SelectMany(l => l.Primitives).OfType<Label>().Select(l => l.Text).ToArray();
-            foreach (string ring in new[] { " \u00B7 3 H16 @2000,", " \u00B7 6 H20 @2000", " \u00B7 2 H25 @925" }) Assert.Single(callouts, t => t.Contains(ring));
+            foreach (string ring in new[] { " 3 H16 @2000,", " 6 H20 @2000", " 2 H25 @925" }) Assert.Single(callouts, t => t.Contains(ring));
             Assert.Empty(RebarXSheet2.Slots(type).Where(s => s.Id.StartsWith("details-")));
             Assert.Equal(6, RebarXSheet3.Pages(type).Sum(p => p.AllDetails.Count()));
             Assert.All(RebarXSheet3.Pages(type), p => Near(10, p.Ratio));
@@ -1333,7 +1335,7 @@ namespace RebarX.UI.Tests.Drawing
                 i == 0 ? 0 : zones[3 * i - 3], zones[3 * i], zones[3 * i + 1], zones[3 * i + 2], bundle));
             var project = new PileProject(
                 new PilePreferences(stock, double.NaN, double.NaN, double.NaN, 25, past, AddedBarsStart.OneLapAbove,
-                                    roundAsCode: true, cover: 100, projection: 40, embedment: 75, bottomCover: bottom),
+                                    roundAsCode: true, cover: 100, projection: 40, embedment: 75, bottomCover: bottom, showLapSections: true),
                 new[] { new PileTypeRow(0, "P1", diameter, 100, cage, 1) }, main,
                 new[] { new SpiralZoneRow(0, "P1", 0, cage, 12, 150) },
                 new[] { new RingZoneRow(0, "P1", 0, cage, 20, 2000) },
@@ -1800,7 +1802,7 @@ namespace RebarX.UI.Tests.Drawing
         }
 
         [Theory]
-        // #1734: a bar's words give its mark in brackets, «(01) \u00B7 12 H25», and are the longer for them.
+        // #1734: a bar's words give its mark in brackets, «(01) 12 H25», and are the longer for them.
         // Beside the bars, in the elevation's callouts and under the details, they print whole and over no other text of their view,
         // what its dimensions write included (#1762).
         // The next two are wide piles without a cap, at 1:20, whose callouts reach nearest the view's edge: the first with two sizes

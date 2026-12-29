@@ -68,9 +68,9 @@ namespace RebarX.UI.Tests.Drawing
             Assert.True(RebarXSheet2Tests.OnPaper(view, name, SheetFont.Read(out _)).MaxX <= slot.MaxX + 1e-6);
         }
 
-        /// <summary>A bar's level on a second row takes the room of LAST, which the elevation gives too, and not the scale (#1920, #2244).</summary>
+        /// <summary>A shorter bar label leaves room for the last gap and the stop level at the same scale.</summary>
         [Fact]
-        public void A_level_that_takes_a_second_row_leaves_the_scale_and_drops_LAST()
+        public void Shorter_marks_leave_room_for_the_level_and_LAST()
         {
             var project = new PileProject(
                 new PilePreferences(12000, 60, 48, 48, 100, cover: 100, projection: 40, embedment: 75, bottomCover: 100),
@@ -83,7 +83,7 @@ namespace RebarX.UI.Tests.Drawing
             Assert.Contains("DETAIL: PILE TOE   SCALE 1:25", words);
             Assert.Contains("BOTTOM \u221210.300", words);
             Assert.Contains("+1.5 TURNS", words);
-            Assert.DoesNotContain("LAST", words);
+            Assert.Contains("LAST 925", words);
         }
 
         private static Viewport Toe(PileTypeSchedule type) => PileBottomTests.Sheet(type).Find(RebarXSheet2.ToeDetailSlot);
@@ -168,7 +168,7 @@ namespace RebarX.UI.Tests.Drawing
         {
             var view = Toe(PileBottomTests.Type(new double?[] { 100 }));
             Assert.DoesNotContain(view.Scene.Layers, l => l.Id == "toe.lap");
-            Assert.Equal(new[] { "(01) \u00B7 12 H25", "(02, 03) \u00B7 H12 @150", "+1.5 TURNS", "(04) \u00B7 6 H20 @2000" },
+            Assert.Equal(new[] { "(01) 12 H25", "(02, 03) H12 @150", "+1.5 TURNS", "(04) 6 H20 @2000" },
                 Labels(view).Where(t => t.StartsWith("(") || t.StartsWith("+") || t.StartsWith("BOTTOM ")));
         }
 
@@ -177,7 +177,7 @@ namespace RebarX.UI.Tests.Drawing
             // No short zone of smaller bars between larger ones: those would take the larger size (#1822).
             var runs = Enumerable.Range(0, 5).Select(i =>
                 new LongitudinalZoneRow(i, "P1", i * 600, (i + 1) * 600, 24 - 2 * i, i < 3 ? 25 : 20)).ToArray();
-            return PileBottomTests.Type(new double?[] { 75, 300 }, 2500, 3000, runs: runs);
+            return PileBottomTests.Type(new double?[] { 75, 300 }, 2600, 3000, runs: runs);
         }
 
         private static PileTypeSchedule Stops(double[] cutOffs = null) => PileBottomTests.Type(
@@ -349,8 +349,8 @@ namespace RebarX.UI.Tests.Drawing
         public void Both_lapped_marks_keep_the_full_count()
         {
             var words = Labels(Toe(Lapped()));
-            Assert.Contains("(01) \u00B7 12 H25", words);
-            Assert.Contains("(02) \u00B7 12 H25", words);
+            Assert.Contains("(01) 12 H25", words);
+            Assert.Contains("(02) 12 H25", words);
         }
 
         /// <summary>Without a lap, an odd cage retains even the rear lines that have no front counterpart.</summary>

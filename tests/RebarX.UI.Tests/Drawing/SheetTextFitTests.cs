@@ -154,7 +154,7 @@ namespace RebarX.UI.Tests.Drawing
             Project("Lists", Example.Workbook(Sheet.Read(RebarXTables.References,
                 Enumerable.Range(1, 50).Select(i => Sheet.Row("GENERAL ARRANGEMENT", "GA-" + i)).ToArray())));
             Assert.Equal(drawings + 2, schedules);
-            Assert.Equal((32, 4, 1), (drawings, sections, lists));
+            Assert.Equal((32, 1, 1), (drawings, sections, lists));
             Assert.True(failures.Count == 0, string.Join(Environment.NewLine, failures));
         }
 

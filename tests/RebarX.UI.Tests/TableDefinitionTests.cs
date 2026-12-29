@@ -375,7 +375,7 @@ namespace RebarX.UI.Tests
                 CellValue.FromText("TEST PILE TYPE <type>"), CellValue.FromText("Key plan piles"), CellValue.FromText("WGS 84 / UTM zone 38N"),
                 CellValue.FromText("d"),
                 CellValue.Empty,   // Maximum aggregate size
-                CellValue.FromBoolean(true),   // Show lap sections
+                CellValue.FromBoolean(false),  // Show lap sections
                 CellValue.Empty,     // the crane's limit, blank for the stock length (#1222)
                 CellValue.FromText("Lap"), CellValue.FromText("From top"),     // the spiral at a joint between cages
                 CellValue.FromText("ACI 318-25"),   // the code a cage is checked against (#1522)
