@@ -4,6 +4,7 @@ using System.Globalization;
 using System.Linq;
 using System.Runtime.ExceptionServices;
 using mbi.platform;
+using mbi.platform.drawing.pdf;
 using mbi.platform.editing;
 using mbi.platform.modules;
 using mbi.platform.projects;
@@ -79,6 +80,9 @@ namespace mbi.window.web
         private Table recordTable;
         private RecordMessages record;
         private string lastRecord;
+        private readonly TrueTypeFont font;
+        private readonly Action<string, Exception> error;
+        private string setting, lastFigure;
         // Whether a page that was loaded again has yet to hear the highest edit number, from which it counts on.
         private bool uncounted;
         // The table that takes what the page sent, and what the others tell meanwhile: that goes after its answer.
@@ -97,8 +101,13 @@ namespace mbi.window.web
         /// <param name="later">Runs something on the window's thread after what runs now.</param>
         /// <param name="separators">The user's separators.</param>
         /// <param name="clipboard">The window's clipboard, or null for an empty clipboard.</param>
-        internal TablesView(WindowFrame frame, Action<string> send, Action<Action> later, NumberFormatInfo separators, IWindowClipboard clipboard = null)
+        /// <param name="font">The font for setting figures.</param>
+        /// <param name="error">Reports a drawing problem.</param>
+        internal TablesView(WindowFrame frame, Action<string> send, Action<Action> later, NumberFormatInfo separators,
+            IWindowClipboard clipboard = null, TrueTypeFont font = null, Action<string, Exception> error = null)
         {
+            this.font = font;
+            this.error = error;
             this.clipboard = clipboard;
             this.frame = frame ?? throw new ArgumentNullException(nameof(frame));
             this.send = send ?? throw new ArgumentNullException(nameof(send));
@@ -481,7 +490,7 @@ namespace mbi.window.web
 
         private void ShowRecord(Table table, RecordMessages messages)
         {
-            if (recordTable != table) lastRecord = null;
+            if (recordTable != table) lastRecord = setting = lastFigure = null;
             if (record != null) record.Edits.ModelChanged -= HistoryChanged;
             recordTable = table;
             record = messages;
@@ -510,6 +519,15 @@ namespace mbi.window.web
             Deliver(recordTable, record.Whole(frame.PartOf(open.Name)));
         }
 
+        private void SendFigure()
+        {
+            if (setting == null) return;
+            string text = record.Figure(setting, font, error);
+            if (text == lastFigure) return;
+            lastFigure = text;
+            Deliver(recordTable, text);
+        }
+
         private void Send(Table table, string text)
         {
             table.Due = false;
@@ -525,6 +543,7 @@ namespace mbi.window.web
             drawn = true;
             Deliver(table, text);
             if (!whole && table == recordTable) SendRecord();
+            if (table == recordTable) SendFigure();
         }
 
         private void Deliver(Table table, string text)
@@ -566,10 +585,17 @@ namespace mbi.window.web
         internal FrameAnswer Receive(PageMessage message)
         {
             if (message.Name == WebMessages.Finished) return Finished(message.Number("turn"));
-            if (message.Name == WebMessages.Topic)
-                return frame.BringUpToDate() && !frame.PageDue && record != null && open.Name == message.Text("page") &&
-                    record.TableId == message.Text("table") && frame.OpenPart(message.Text("topic"))
-                    ? FrameAnswer.Done : FrameAnswer.Dropped;
+            if (message.Name == WebMessages.Topic || message.Name == WebMessages.Look)
+            {
+                if (!frame.BringUpToDate() || frame.PageDue || record == null || open.Name != message.Text("page") ||
+                    record.TableId != message.Text("table")) return FrameAnswer.Dropped;
+                if (message.Name == WebMessages.Topic)
+                    return frame.OpenPart(message.Text("topic")) ? FrameAnswer.Done : FrameAnswer.Dropped;
+                setting = message.Text("setting");
+                lastFigure = null;
+                SendFigure();
+                return FrameAnswer.Done;
+            }
             bool cursor = message.Name == WebMessages.Select;
             bool step = message.Name == WebMessages.Undo || message.Name == WebMessages.Redo;
             bool block = TableMessages.IsBlock(message.Name);
@@ -726,7 +752,7 @@ namespace mbi.window.web
         /// <summary>The page was loaded again and has no table: each goes whole at its next body, or before it with an answer.</summary>
         internal void Ready()
         {
-            lastRecord = null;
+            lastRecord = setting = lastFigure = null;
             reload = true;
             drawn = false;
             uncounted = true;

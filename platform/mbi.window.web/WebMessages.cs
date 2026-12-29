@@ -106,6 +106,12 @@ namespace mbi.window.web
         /// <summary>A topic opened on the page or reached through history.</summary>
         public const string Topic = "topic";
 
+        /// <summary>The setting chosen on the record.</summary>
+        public const string Look = "look";
+
+        /// <summary>The chosen setting's drawing, or no drawing.</summary>
+        public const string Figure = "figure";
+
         /// <summary>A whole table: its columns and its rows.</summary>
         public const string Table = "table";
 
@@ -142,14 +148,14 @@ namespace mbi.window.web
         /// <summary>Message names the page sends to the window.</summary>
         public static readonly IReadOnlyList<string> ToWindow = Array.AsReadOnly(new[]
         {
-            Ready, Failed, Picked, Press, Open, Topic, Drag, Setting, Select,
+            Ready, Failed, Picked, Press, Open, Topic, Look, Drag, Setting, Select,
             Draft, Typed, Switch, Add, Delete, Paste, Fill, Clear, Undo, Redo, Choose, Finished
         });
 
         /// <summary>Message names the window sends to the page.</summary>
         public static readonly IReadOnlyList<string> ToPage = Array.AsReadOnly(new[]
         {
-            Theme, Drawing, Words, Frame, Widths, Settings, Record, Topic, Table, Rows,
+            Theme, Drawing, Words, Frame, Widths, Settings, Record, Topic, Figure, Table, Rows,
             Answer, Go, Pane, Marked, Caption, Finish, Findings, Facts, Pressed
         });
 

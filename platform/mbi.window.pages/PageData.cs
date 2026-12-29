@@ -184,14 +184,20 @@ namespace mbi.window.pages
     /// <summary>A table of one row, such as a project's settings, arranged in topics.</summary>
     public sealed class RecordBody : PageData
     {
+        /// <summary>Draws a setting from the current row, or null where there are no figures.</summary>
+        public Func<string, Func<string, CellValue>, RecordFigure> Figure { get; }
+
         /// <summary>Creates the body of a record.</summary>
         /// <param name="table">The table whose one row it is, with its lists and what a blank cell shows.</param>
         /// <param name="topics">The topics in display order, grouped together.</param>
         /// <param name="opening">The id of the topic shown first.</param>
+        /// <param name="figure">An optional drawing by setting id and record values.</param>
         /// <exception cref="ArgumentNullException"><paramref name="table"/> is null.</exception>
         /// <exception cref="ArgumentException">Topics are missing, repeat an id, split a group, name an unknown column or omit the opening topic.</exception>
-        public RecordBody(TablePart table, IEnumerable<RecordTopic> topics, string opening)
+        public RecordBody(TablePart table, IEnumerable<RecordTopic> topics, string opening,
+            Func<string, Func<string, CellValue>, RecordFigure> figure = null)
         {
+            Figure = figure;
             Table = table ?? throw new ArgumentNullException(nameof(table));
             Topics = Copy(topics, nameof(topics));
             if (Topics.Count == 0) throw new ArgumentException("A record has at least one topic.", nameof(topics));

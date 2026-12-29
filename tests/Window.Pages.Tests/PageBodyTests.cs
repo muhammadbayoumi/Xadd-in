@@ -18,6 +18,19 @@ namespace Window.Pages.Tests
         private static readonly TablePart Ducts = new TablePart(DuctX.Ducts), Sizes = new TablePart(DuctX.Sizes);
 
         [Fact]
+        public void A_record_figure_needs_a_scene_room_and_words()
+        {
+            var scene = DuctX.SizeGuide().Scene;
+            Assert.Throws<ArgumentNullException>(() => new RecordFigure(null, 96, 48, "Side", true));
+            Assert.Throws<ArgumentException>(() => new RecordFigure(scene, 0, 48, "Side", true));
+            Assert.Throws<ArgumentException>(() => new RecordFigure(scene, 96, -1, "Side", true));
+            Assert.Throws<ArgumentException>(() => new RecordFigure(scene, double.NaN, 48, "Side", true));
+            Assert.Throws<ArgumentException>(() => new RecordFigure(scene, 96, 48, " ", true));
+            Assert.Throws<ArgumentException>(() => RecordFigure.MarkOf(" "));
+            Assert.Equal(new EntityRef("setting", "Air density"), RecordFigure.MarkOf("Air density"));
+        }
+
+        [Fact]
         public void A_guide_needs_two_names_and_room_for_its_scene()
         {
             var scene = DuctX.SizeGuide().Scene;
