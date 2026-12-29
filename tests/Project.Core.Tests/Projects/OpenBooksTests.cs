@@ -130,7 +130,7 @@ namespace Platform.Tests.ProjectList
             public string WriteResults(ProjectFileResults results) => throw new NotSupportedException();
             public WriteResult CanSave() => throw new NotSupportedException();
             public WriteResult Save() => throw new NotSupportedException();
-            public void Show() => throw new NotSupportedException();
+            public void Show(string tableName) => throw new NotSupportedException();
         }
 
         private readonly MadeUp _excel = new MadeUp();

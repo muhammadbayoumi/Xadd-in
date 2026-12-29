@@ -86,6 +86,22 @@ namespace mbi.window.web
             Publish();
         }
 
+        // A draft row can have a table before it has a saved row or a PageSelection.
+        // Only use a table that still belongs to the page on screen.
+        internal string CurrentTableName
+        {
+            get
+            {
+                if (frame.PageDue) return null;
+                if (frame.PageBody is ResultsBody results)
+                    return results.Copy ?? results.Blocks.First(block => block.Table != null).Table.Name;
+                var parts = TablesView.PartsOf(frame.PageBody);
+                if (parts == null) return null;
+                var selected = parts.FirstOrDefault(part => part.Schema.TableId == table);
+                return (selected ?? parts[0]).Schema.DefaultName;
+            }
+        }
+
         // A new row has a session id even before it has a place in the project.
         internal bool RowBlocked => followed != null && followed.CellsOf(row).Any(cell =>
             cell.State == CellState.Refused || cell.State == CellState.Waiting);

@@ -104,7 +104,8 @@ namespace mbi.platform.projects
         /// </summary>
         WriteResult Save();
 
-        /// <summary>Brings its window to the front.</summary>
-        void Show();
+        /// <summary>Brings its window to the front, showing the visible sheet that holds the requested table if available.</summary>
+        /// <param name="tableName">The workbook table name, or null to keep the current sheet.</param>
+        void Show(string tableName);
     }
 }

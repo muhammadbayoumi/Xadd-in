@@ -299,7 +299,7 @@ namespace mbiXaddin.PlatformBridge
         /// The first table in the workbook whose name equals <paramref name="tableName"/>, ignoring case, with its sheet, as
         /// <see cref="ExcelTables.ReadTable"/> finds it. Both are the caller's to release.
         /// </summary>
-        private static bool Find(Excel.Workbook book, string tableName, out Excel.Worksheet worksheet, out Excel.ListObject listObject)
+        internal static bool Find(Excel.Workbook book, string tableName, out Excel.Worksheet worksheet, out Excel.ListObject listObject)
         {
             worksheet = null;
             listObject = null;
