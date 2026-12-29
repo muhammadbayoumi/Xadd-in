@@ -32,7 +32,7 @@ namespace Platform.Tests.Editing
         private static CellValue[] Row(double no, string name, double length) => new[] { N(no), T(name), N(length) };
 
         /// <summary>The in-memory store, with refused reads and a throwing call on request (gate #555, R1).</summary>
-        private sealed class Script : ITableStore
+        private sealed class Script : ITableStore, IRowGate
         {
             private readonly InMemoryTableStore _inner;
 
@@ -47,6 +47,17 @@ namespace Platform.Tests.Editing
 
             /// <summary>After the next write that is written, the reads are refused this many times.</summary>
             public int ReadsRefusedAfterWrite;
+
+            /// <summary>Whether the tables take a row at their end only, as Excel's under a filter; and each question for it.</summary>
+            public bool IsFiltered;
+            public readonly List<bool> AskedAtEnd = new List<bool>();
+            public int Writes;
+
+            public WriteResult CanChangeRows(TableSchema schema, bool isAtEnd)
+            {
+                AskedAtEnd.Add(isAtEnd);
+                return IsFiltered && !isAtEnd ? WriteResult.Fail(WriteOutcome.RowsHidden, "Filtered as asked.") : WriteResult.Written;
+            }
 
             /// <summary>The next write, insert or delete throws.</summary>
             public bool ThrowNext;
@@ -89,6 +100,7 @@ namespace Platform.Tests.Editing
 
             public WriteResult Write(TableSchema schema, IReadOnlyList<CellWrite> writes) => After(() =>
             {
+                Writes++;
                 WriteResult result = _inner.Write(schema, writes);
                 Action during = DuringWrite;
                 DuringWrite = null;
@@ -977,6 +989,36 @@ namespace Platform.Tests.Editing
             rig.Store.Remove("items");
             rig.Store.Add("items", "Demo_Items", HeaderRow, new[] { "No", "Name", "Length", "Mine" }, new[] { new[] { N(1), T("x"), N(10), T("a") }, new[] { N(2), T("x"), None, T("b") } });
             Assert.Equal(EditStatus.Written, rig.Service.Submit(new EditBatch("L").Set("items", two, "Length", N(25))).Status);
+        }
+
+        /// <summary>
+        /// A table that is filtered in Excel takes no row in its middle and none out. An edit that would change a cell first and then find that out goes in not at all
+        /// (#2697), and what could be undone before it can be undone after it. A row at the end goes in, with its cells.
+        /// </summary>
+        [Theory]
+        [InlineData("a row above the end", false)]
+        [InlineData("a row out", false)]
+        [InlineData("a row at the end", true)]
+        public void An_edit_with_rows_that_a_filtered_table_does_not_take_changes_nothing(string what, bool goesIn)
+        {
+            var rig = new Rig(Row(1, "a", 5), Row(2, "b", 6), Row(3, "c", 7));
+            Assert.Equal(EditStatus.Written, rig.Service.Submit(new EditBatch("Before").Set("items", Named(rig, "a"), "Length", N(9))).Status);
+            rig.Script.IsFiltered = true;
+            rig.Script.Writes = 0;
+            EditBatch edit = new EditBatch("Both").Set("items", Named(rig, "b"), "Length", N(8));
+            if (what == "a row out") edit.DeleteRow("items", Named(rig, "c"));
+            else edit.InsertRow("items", goesIn ? 3 : 1, new Dictionary<string, CellValue> { ["No"] = N(4), ["Name"] = T("d"), ["Length"] = N(1) });
+
+            EditTicket ticket = rig.Service.Submit(edit);
+
+            Assert.Equal(goesIn, rig.Script.AskedAtEnd.Last());
+            Assert.Equal(goesIn ? EditStatus.Written : EditStatus.Refused, ticket.Status);
+            string lengths = string.Join(" ", rig.Store.Read(Items()).Snapshot.Rows.Select(r => r["Name"] + "=" + r["Length"]));
+            Assert.Equal(goesIn ? "a=9 b=8 c=7 d=1" : "a=9 b=6 c=7", lengths);
+            if (goesIn) return;
+            Assert.Equal((0, "Filtered as asked.", false), (rig.Script.Writes, ticket.Detail, ticket.PartlyWritten));
+            Assert.Equal(EditStatus.Written, rig.Service.Undo().Status);
+            Assert.Equal("a=5 b=6 c=7", string.Join(" ", rig.Store.Read(Items()).Snapshot.Rows.Select(r => r["Name"] + "=" + r["Length"])));
         }
 
         [Theory]

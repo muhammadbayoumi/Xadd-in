@@ -832,7 +832,14 @@ namespace mbi.platform.editing
             List<PlannedDelete> deletes = work.Deletes.Where(d => d.TableId == tableId).ToList();
             // Each set's row as the window saw it: once the deletes have moved the rows up, its sheet row names another there.
             Dictionary<PlannedSet, RowSnapshot> was = sets.ToDictionary(s => s, s => RowAt(table, s.Row.SheetRow));
-            if (deletes.Count > 0 && work.Batch.DeletesFirst) WriteDeletes();
+            // Asked before the first write: a table that takes no row now, as one that is filtered in Excel, is not left with the other half of the edit (#2697).
+            List<PlannedInsert> inserts = work.Inserts.Where(i => i.Source.TableId == tableId).ToList();
+            if ((deletes.Count > 0 || inserts.Count > 0) && _store is IRowGate gate)
+            {
+                WriteResult rows = gate.CanChangeRows(schema, deletes.Count == 0 && inserts.All(i => i.Position >= table.BodyRowCount));
+                if (rows.Outcome != WriteOutcome.Written) end = Stop(work, rows);
+            }
+            if (end == null && deletes.Count > 0 && work.Batch.DeletesFirst) WriteDeletes();
             // Written at once, in this one table, with nothing of it written before: what it writes here can be taken back.
             bool canTakeBack = work.AtOnce && work.Tables.Count == 1 && !work.PartlyWritten;
             // Restore the deleted rows before changing the numbers below them. An immediate undo never queues a remainder.

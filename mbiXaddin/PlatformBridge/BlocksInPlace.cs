@@ -14,14 +14,31 @@ namespace mbiXaddin.PlatformBridge
     }
 
     /// <summary>
-    /// Puts the blocks of one plan into a table, each value in the row that it is for, or none of them (#2697). Under a filter Excel gives an array that spans a hidden
-    /// row to the rows that show, from its beginning for each group of them, and says nothing of it: seen in Excel on 2026-12-29. One cell by itself is right there.
+    /// Puts the blocks of one plan into a table, each value in the row that it is for, or none of them (#2697). Under a filter Excel gives an array over several rows
+    /// to those of them that show, from its beginning for each group, and says nothing of it: seen in Excel on 2026-12-29. The cells of one row are right there, in a
+    /// hidden row too. Rows that a filter hides cannot be shown for the moment of a write: Excel leaves them hidden.
     /// </summary>
     internal static class BlocksInPlace
     {
         /// <summary>Whether each block can go in with one call. All of them are looked at before the first is written.</summary>
         internal static bool CanPut(ITableBody body, IReadOnlyList<TableCellBlock> blocks) =>
-            blocks.All(block => (block.Rows == 1 && block.Columns == 1) || (body.RowsHidden(block) is bool hidden && !hidden));
+            blocks.All(block => block.Rows == 1 || (body.RowsHidden(block) is bool hidden && !hidden));
+
+        /// <summary>Puts a block into rows that were just added, and that nobody has seen yet: row by row where one of them is hidden, as under a folded group.</summary>
+        internal static void PutNew(ITableBody body, TableCellBlock block)
+        {
+            if (CanPut(body, new[] { block }))
+            {
+                body.Write(block);
+                return;
+            }
+            for (int r = 0; r < block.Rows; r++)
+            {
+                var row = new object[1, block.Columns];
+                for (int c = 0; c < block.Columns; c++) row[0, c] = block.Values[r, c];
+                body.Write(new TableCellBlock(block.BodyRow + r, block.Column, row));
+            }
+        }
 
         /// <summary>Writes them, or nothing at all. False where a row of one of them is hidden.</summary>
         internal static bool Put(ITableBody body, IReadOnlyList<TableCellBlock> blocks)

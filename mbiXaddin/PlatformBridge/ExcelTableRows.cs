@@ -97,7 +97,7 @@ namespace mbiXaddin.PlatformBridge
             try
             {
                 body = _table.DataBodyRange;
-                if (!ExcelTableStore.SetBlocks(_worksheet, body, new[] { block })) throw new InvalidOperationException("Rows that were just added are hidden.");
+                using (var into = new ExcelTableBody(_worksheet, body)) BlocksInPlace.PutNew(into, block);
             }
             finally { ComInterop.Release(body); }
         }

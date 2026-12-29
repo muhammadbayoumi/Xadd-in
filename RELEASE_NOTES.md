@@ -17,7 +17,7 @@ asks for a release. A release fails when its top heading is not its version. The
 
 ## Unreleased
 
-- When a RebarX or StationX table is filtered in Excel, changing several of its rows at once from the add-in's window, or adding or deleting rows, now tells you to clear the filter and writes nothing. Before, values could go into other rows without a word: check the rows that you changed that way under a filter.
+- When rows of a RebarX or StationX table are hidden in Excel, by a filter or by hand, a paste, a fill or another change over them in the add-in's window is now refused, and tells you to clear the filter or show the rows. The same goes for deleting rows, or adding one above the end, under a filter. Before, values could go into other rows without a word: check the rows that you changed that way under a filter.
 - In a workbook made by an earlier version, a value or a unit that came with a later version can now be typed: its column is added as the table's last one, the first time you use it. Before, the edit was refused, or you had to add the column in Excel yourself.
 - In RebarX, an empty Piles table now says that you may leave it empty: the schedule then uses the count typed for each pile type.
 - RebarX: the new Legal owner column of the Settings table chooses which party the title block names as the drawing's legal owner. Left blank, it is the contractor.

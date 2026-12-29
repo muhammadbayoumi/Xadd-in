@@ -395,8 +395,12 @@ namespace mbiXaddin.PlatformBridge
         internal static WriteResult NoRoom(string header, string sheetName) => WriteResult.Fail(WriteOutcome.NoColumn,
             "The column '" + header + "' has no room on the sheet '" + sheetName + "': something stands to the right of the table, or the sheet ends there. Make room, then try again.");
 
+        /// <summary>Whether Excel takes a plan's rows under a filter (#2697, seen in Excel on 2026-12-29): none out, and in at the table's end only.</summary>
+        internal static bool TakesRows(TableWritePlan plan) => plan.Deletes.Count == 0 && plan.Inserts.All(insert => insert.AtEnd);
+
         /// <summary>
-        /// Rows of the table are hidden, and what was asked for spans them (#2697): several cells at once, a row to add or a row to delete. Nothing was written.
+        /// Rows of the table are hidden, and what was asked for spans them (#2697): cells of several rows at once, a row to delete, or one to add above the end.
+        /// Nothing was written.
         /// </summary>
         /// <param name="sheetName">The table's sheet.</param>
         /// <param name="isFiltered">Whether a filter hides them; else they are hidden by hand.</param>

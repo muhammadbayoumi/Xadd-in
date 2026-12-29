@@ -125,12 +125,12 @@ namespace mbiXaddin.PlatformBridge
             }
         }
 
-        // Why a plan cannot go in while rows of the table are hidden, or null (#2697). Excel takes no row in or out under a filter, with the code of a busy Excel, so
-        // the edit would wait for good; and it gives an array over a hidden row to other rows.
+        // Why a plan cannot go in while rows of the table are hidden, or null (#2697). Under a filter Excel takes a row only at the end, and refuses any other with the
+        // code of a busy Excel, so that the edit would wait for good; and it gives an array over a hidden row to other rows.
         private static WriteResult Hidden(Excel.Worksheet worksheet, Excel.ListObject listObject, TableWritePlan plan)
         {
             bool isFiltered = ExcelTableBody.IsFiltered(listObject);
-            if (isFiltered && (plan.Inserts.Count > 0 || plan.Deletes.Count > 0)) return TableWriteMap.RowsHidden(worksheet.Name, true);
+            if (isFiltered && !TableWriteMap.TakesRows(plan)) return TableWriteMap.RowsHidden(worksheet.Name, true);
             if (plan.Cells.Count == 0) return null;
             Excel.Range within = null;
             try
@@ -141,6 +141,27 @@ namespace mbiXaddin.PlatformBridge
                     return BlocksInPlace.CanPut(body, TableWriteMap.Blocks(plan.Cells)) ? null : TableWriteMap.RowsHidden(worksheet.Name, isFiltered);
             }
             finally { ComInterop.Release(within); }
+        }
+
+        // Whether a table takes rows anywhere now. What cannot be asked is left to the call itself, which tells it.
+        private WriteResult TakesRows(WorkbookRef workbook, TableSchema schema)
+        {
+            OnExcelThread();
+            Excel.Workbook book;
+            if (!_services().ExcelAnchors.TryFindHeld(workbook, out book)) return WriteResult.Written;
+            Excel.Worksheet worksheet = null;
+            Excel.ListObject listObject = null;
+            try
+            {
+                return Find(book, schema.DefaultName, out worksheet, out listObject) && ExcelTableBody.IsFiltered(listObject) ? TableWriteMap.RowsHidden(worksheet.Name, true) : WriteResult.Written;
+            }
+            catch (COMException) { return WriteResult.Written; }
+            catch (InvalidComObjectException) { return WriteResult.Written; }
+            finally
+            {
+                ComInterop.Release(listObject);
+                ComInterop.Release(worksheet);
+            }
         }
 
         // Adds the columns that the plan needs and the table lacks (#2643), and then carries it out. The window reads the table again after its own write, so it
@@ -186,7 +207,8 @@ namespace mbiXaddin.PlatformBridge
         private static WriteResult ApplyInserts(Excel.Worksheet worksheet, Excel.ListObject listObject, TableWritePlan plan)
         {
             if (worksheet.ProtectContents) return TableWriteMap.Locked(worksheet.Name);
-            if (RowsInOneCall.IsFor(plan.Inserts))
+            // Several rows in one call are pushed in above the last one, which Excel takes under no filter.
+            if (RowsInOneCall.IsFor(plan.Inserts) && !ExcelTableBody.IsFiltered(listObject))
             {
                 // No macro of the workbook's sorts the table between two of these calls. The project looks at it again by itself then (OpenProject.WriteTo).
                 Excel.Application app = null;
@@ -214,7 +236,8 @@ namespace mbiXaddin.PlatformBridge
                         Excel.Range added = range;
                         Func<int, bool> filled = _ => false;
                         if (insert.KeepsFormulas && !(range.HasFormula is bool any && !any)) filled = column => ExcelTables.HoldsFormula(added, 0, column);
-                        if (!SetBlocks(worksheet, range, TableWriteMap.Blocks(TableWriteMap.Beside(insert.Cells, filled)))) throw new InvalidOperationException("A row that was just added is hidden.");
+                        using (var into = new ExcelTableBody(worksheet, range))
+                            foreach (TableCellBlock block in TableWriteMap.Blocks(TableWriteMap.Beside(insert.Cells, filled))) BlocksInPlace.PutNew(into, block);
                     }
                     finally
                     {
@@ -314,7 +337,7 @@ namespace mbiXaddin.PlatformBridge
         }
 
         /// <summary>One workbook's store: the workbook's key, and nothing of Excel's.</summary>
-        private sealed class Store : ITableStore
+        private sealed class Store : ITableStore, IRowGate
         {
             private readonly ExcelTableStore _tables;
             private readonly WorkbookRef _workbook;
@@ -326,6 +349,8 @@ namespace mbiXaddin.PlatformBridge
             }
 
             public ReadResult Read(TableSchema schema) => _tables.Read(_workbook, schema);
+
+            public WriteResult CanChangeRows(TableSchema schema, bool isAtEnd) => isAtEnd ? WriteResult.Written : _tables.TakesRows(_workbook, schema);
 
             public WriteResult Write(TableSchema schema, IReadOnlyList<CellWrite> writes)
             {
