@@ -290,6 +290,29 @@ namespace RebarX.Pages.Tests
             Assert.True(errored, "P2 is not a row of the table.");
         }
 
+        [Fact]
+        public void A_type_without_zones_says_what_its_checks_cell_says()
+        {
+            Open("12-three-types");
+            _pages.Opened("pile-types");
+            using var session = Session();
+            var types = _project.Edits.Current.Tables["PileTypes"];
+            Write(new EditBatch("Add").InsertRow("PileTypes", types.BodyRowCount, new Dictionary<string, CellValue>
+            {
+                ["Type"] = CellValue.FromText("P4"), ["Diameter"] = CellValue.FromNumber(800),
+                ["Cover"] = CellValue.FromNumber(75), ["Cage length"] = CellValue.FromNumber(9000)
+            }));
+            SelectType("P4", SelectionSource.Opened);
+            string Checks() => Details.Sections.Single().Facts.Single(f => f.Name == "Checks").Value;
+            Assert.Equal("Cage not entered yet", Checks());
+            Assert.Equal(Cell(session, "Checks", session.Rows.Last()).Text, Checks());
+            // The end of the typing counts what was left blank: the tab is told, though no table changed.
+            var told = new List<string>();
+            _pages.BodyChanged += told.Add;
+            _pages.Typing(null);
+            Assert.Contains("rebarx.details", told);
+        }
+
         private RebarXParts HelpParts()
         {
             Open("12-three-types");

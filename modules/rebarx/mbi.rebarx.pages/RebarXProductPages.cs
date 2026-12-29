@@ -424,6 +424,8 @@ namespace mbi.rebarx.pages
         {
             _work.Typed = row == null ? null : new ui.results.TypedRow(row.TableId, row.SheetRow);
             _project.Check();
+            // A type's Checks leaves out the blank cells of a row that is still being typed.
+            BodyChanged?.Invoke(RebarXTabs.DetailsId);
         }
 
         /// <inheritdoc/>
