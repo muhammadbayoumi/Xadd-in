@@ -52,16 +52,17 @@ namespace mbi.excelrun
             return one;
         }
 
-        /// <summary>Presses one of its buttons, and waits until what it says stands still. Gives what the user reads then.</summary>
+        /// <summary>Presses one of its buttons, and waits until its work has ended and what it says stands still. Gives what the user reads then.</summary>
         internal string Press(ProjectActions project, PageAction button)
         {
-            if (!new ButtonSlot(ButtonScope.PerProduct, button.Id, null, button.Action).Press()) return "The button " + button.Label + " is off. " + Says(project);
+            var slot = new ButtonSlot(ButtonScope.PerProduct, button.Id, null, button.Action);
+            if (!slot.Press()) return "The button " + button.Label + " is off. " + Says(project);
             string said = null;
             var still = Stopwatch.StartNew();
             Until(() =>
             {
                 string now = Says(project);
-                if (now != said) { said = now; still.Restart(); }
+                if (now != said || slot.Running?.IsRunning == true || project.Project.IsSaving) { said = now; still.Restart(); }
                 return still.Elapsed.TotalSeconds > 1.5;
             }, 120, button.Label);
             return said;

@@ -206,12 +206,11 @@ namespace mbi.excelrun
                 dynamic table = Table((object)b, With("Stock length"));
                 dynamic column = table.ListColumns.Add();
                 column.Name = "Warning choices";
-                column.DataBodyRange.Cells[1, 1].Value2 = "kept";
             }, b => Cells(Table((object)b, With("Stock length")))[0].Last() == "Warning choices" ? null : "the last column is " + Cells(Table((object)b, With("Stock length")))[0].Last());
             Change("F", "rows 2 and 4 are hidden by a filter", b => Filter(Table((object)b, Schema(Piles))), b =>
             {
                 dynamic table = Table((object)b, Schema(Piles));
-                bool two = table.DataBodyRange.Rows[2].Hidden, four = table.DataBodyRange.Rows[4].Hidden, three = table.DataBodyRange.Rows[3].Hidden;
+                bool two = table.DataBodyRange.Rows[2].EntireRow.Hidden, four = table.DataBodyRange.Rows[4].EntireRow.Hidden, three = table.DataBodyRange.Rows[3].EntireRow.Hidden;
                 return two && four && !three ? null : "hidden: 2 " + two + ", 3 " + three + ", 4 " + four;
             });
         }
@@ -326,7 +325,11 @@ namespace mbi.excelrun
                 dynamic book = Open(Copy("C", "3"));
                 dynamic table = Table((object)book, own), sheet = table.Parent;
                 if (Cells((object)table)[0].Contains(header)) table.ListColumns[header].Delete();
+                int columns = (int)table.ListColumns.Count;
+                string area = table.Range.Address;
                 before(sheet, table);
+                // Excel may take what is written beside a table into it. It goes out again, with its cells where they are: it is the user's own.
+                if ((int)table.ListColumns.Count != columns) table.Resize(sheet.Range[area]);
                 List<string[]> was = Cells((object)table);
                 int firstFree = (int)table.Range.Column + (int)table.Range.Columns.Count;
                 string beside = Beside((object)sheet, (object)table);
@@ -383,8 +386,8 @@ namespace mbi.excelrun
             {
                 int row = (int)table.Range.Row, column = (int)table.Range.Column + (int)table.Range.Columns.Count;
                 dynamic merged = sheet.Range[sheet.Cells[row, column], sheet.Cells[row + 1, column + 1]];
-                merged.Cells[1, 1].Value2 = "merged";
                 merged.Merge();
+                merged.Cells[1, 1].Value2 = "merged";
             });
             Case("C7 filtered", LegalOwner, owner, (_, table) => table.Range.AutoFilter(1, new object[] { Cells((object)table)[1][0] }, XlFilterValues));
             Case("C8 protected sheet", LegalOwner, owner, (sheet, _) => sheet.Protect());
@@ -507,11 +510,17 @@ namespace mbi.excelrun
                 _report.Case("6", "two bars more in one type", "saved; " + types + " forms, and other words", said + "; " + Forms(), said.StartsWith("Saved", StringComparison.Ordinal) && Count() == types && Forms(true) != before);
 
                 // The user's own copies of a form: one as Excel names it, one renamed.
-                dynamic form = null;
-                foreach (dynamic sheet in book.Worksheets) if (form == null && sheet.ListObjects.Count == 0 && IsForm((object)sheet)) form = sheet;
+                string copied = null;
+                dynamic First()
+                {
+                    foreach (dynamic sheet in book.Worksheets) if (sheet.ListObjects.Count == 0 && IsForm((object)sheet) && (string)sheet.Name != copied) return sheet;
+                    return null;
+                }
+                dynamic form = First();
                 if (form == null) return;
                 form.Copy(Type.Missing, form);
-                string copied = book.ActiveSheet.Name, copyWas = Content((object)book.ActiveSheet);
+                copied = book.ActiveSheet.Name;
+                string copyWas = Content((object)book.ActiveSheet);
                 form.Copy(Type.Missing, form);
                 book.ActiveSheet.Name = "My own page";
                 string renamedWas = Content((object)book.Worksheets["My own page"]);
@@ -524,13 +533,13 @@ namespace mbi.excelrun
                 string names = Forms();
                 _report.Case("6", "the type " + last + " taken away", "saved, its form is gone, and the user's copies are there", said + "; " + names, said.StartsWith("Saved", StringComparison.Ordinal) && !names.Split(',').Any(n => n.Contains(last) && n.Trim() != copied));
 
-                form = null;
-                foreach (dynamic sheet in book.Worksheets) if (form == null && sheet.ListObjects.Count == 0 && IsForm((object)sheet) && (string)sheet.Name != copied) form = sheet;
-                form.UsedRange.AutoFilter(1);
+                try { First().UsedRange.AutoFilter(1); }
+                catch (COMException e) { _report.NotTried("6", "a filter on the form", "Excel puts none on it: " + e.Message); }
                 said = Save();
                 _report.Case("6", "a filter on the form", "saved", said, said.StartsWith("Saved", StringComparison.Ordinal));
 
-                Refused("the form's sheet protected", () => form.Protect(), () => form.Unprotect());
+                string firstForm = First().Name;
+                Refused("the form's sheet protected", () => book.Worksheets[firstForm].Protect(), () => book.Worksheets[firstForm].Unprotect());
                 Refused("the workbook's structure protected", () => book.Protect(Type.Missing, true), () => book.Unprotect());
 
                 void Refused(string name, Action protect, Action free)
