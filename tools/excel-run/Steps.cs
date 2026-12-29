@@ -50,6 +50,12 @@ namespace mbi.excelrun
             Console.WriteLine(report.File_);
             string addins = Traces.AddIns(out string starts);
             report.Note("Excel's add-ins before: " + addins + ". " + starts + ".");
+            if (Traces.First(copies, addins) != addins)
+            {
+                report.Note("**STOPPED.** Excel's add-ins do not stand as before the first run with these copies: " + Traces.First(copies, addins) + ". Nothing was started.");
+                Console.Error.WriteLine("STOPPED. Excel's add-ins changed since the first run with these copies.");
+                return 3;
+            }
             int answer = 3;
             try
             {
@@ -71,7 +77,7 @@ namespace mbi.excelrun
                 }
                 // An Excel that was ended leaves its lines: they go before the user's next one.
                 try { Traces.See(new Traces.OfExcel(), copies, Program.MayClear, report.Note); }
-                catch (StopException stop) { report.Note("After the run: " + stop.Message); }
+                catch (Exception e) { report.Note("After the run: " + (e is StopException ? e.Message : e.GetType().Name + ": " + e.Message)); }
             }
             return answer;
         }
