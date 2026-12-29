@@ -216,6 +216,16 @@ namespace Window.Web.Tests
         }
 
         [Fact]
+        public void A_tab_returned_from_the_page_opens_in_the_pane()
+        {
+            var talk = WithTabs(out _, "tab", "two", "three");
+            Ready(talk, Run);
+            Title(talk, "two");
+            Assert.DoesNotContain("\"tab\":\"two\"", Frame(Title(talk, "", "page")));
+            Assert.Contains("\"tab\":\"two\"", Frame(Title(talk, "two", "return")));
+        }
+
+        [Fact]
         public void The_side_pane_is_after_a_title_tab_as_it_was_before()
         {
             var talk = WithTabs(out _, "tab", "two", "three");

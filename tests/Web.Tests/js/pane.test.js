@@ -475,6 +475,8 @@ test('An interrupted tab drag drops nothing', async () => {
     pointer: tab => { tab.releasePointerCapture(1); return mouse('mouseMoved', 600, 300, { button: 'left', buttons: 1 }); },
     focus: () => page.dispatchEvent(new page.Event('blur')),
     hidden: () => widths(page, 0),
+    // The product takes the tab away. A tab that is no longer in the page hears of no lost pointer.
+    gone: () => { page.say({ ...frame, tabs: frame.tabs.filter(each => each.id !== 'issues') }); },
     project: () => page.say(JSON.parse(JSON.stringify(frame).replaceAll(project, 'project-2'))),
   })) {
     equal([name, ...await interrupted(page, async tab => { await happen(tab); await drawn(page); })], [name, false, []]);
