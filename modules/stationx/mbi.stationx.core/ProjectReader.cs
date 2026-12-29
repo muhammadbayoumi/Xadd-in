@@ -8,10 +8,11 @@ namespace mbi.stationx.core
     /// Reads T1, the project's table, into the model (design 4.2.6, 4.4.4; #126, the second piece of 1b-1): the
     /// project's settings, the alignment's start and the table layout version, with the issues found on the way.
     /// <see cref="TableLocator"/> finds the table and says what is wrong with it and with its headers, and its issues
-    /// come first. Then each row is matched to a setting of the layout by its Setting cell, trimmed and without case,
-    /// and each setting's Value cell is read: T-03 for a setting on two rows or more, T-04 for a setting the layout
-    /// does not have, C-01 to C-03 through <see cref="ValueRules"/>, G-01 for the matching tolerance and H-01 for a
-    /// start that is not complete.
+    /// come first; <see cref="FormulaRules"/> then says, as C-05, which cells StationX reads hold a formula. Then each
+    /// row is matched to a setting of the layout by its Setting cell, trimmed and without case, and each setting's
+    /// Value cell is read: T-03 for a setting on two rows or more, T-04 for a setting the layout does not have, C-01
+    /// to C-03 through <see cref="ValueRules"/>, G-01 for the matching tolerance and H-01 for a start that is not
+    /// complete.
     /// </summary>
     public static class ProjectReader
     {
@@ -31,11 +32,13 @@ namespace mbi.stationx.core
         /// <summary>
         /// Reads T1. When the table is missing, or has no Setting column or no Value column, no row is read and the
         /// locator's issues are the only ones: the texts are null, the matching tolerance is the layout's default, the
-        /// start is null and the version is 0. Otherwise a setting on two rows or more is T-03 and none of its values
-        /// is read; a setting with one row is read through <see cref="ValueRules"/>, and one with no row gives no
-        /// value: G-01 for the matching tolerance and H-01 for each setting of the start, and no issue for the others.
-        /// The issues come in this order: the locator's, then the rows' in the sheet's order, then the settings' in the
-        /// layout's order.
+        /// start is null and the version is 0, and no formula is looked for. Otherwise a setting on two rows or more
+        /// is T-03 and none of its values is read; a setting with one row is read through <see cref="ValueRules"/>,
+        /// and one with no row gives no value: G-01 for the matching tolerance and H-01 for each setting of the start,
+        /// and no issue for the others. A formula is read through its value, as any cell is, and it hides no other
+        /// issue: <see cref="FormulaRules"/> gives C-05 for the cells StationX reads that hold one.
+        /// The issues come in this order: the locator's, then C-05 for the formulas, then the rows' in the sheet's
+        /// order, then the settings' in the layout's order.
         /// </summary>
         /// <param name="tables">Every table of the workbook that was read, StationX's and the user's, by name.</param>
         /// <param name="frame">The frame T1 is written in: it turns the start azimuth into the core's heading.</param>
@@ -67,6 +70,12 @@ namespace mbi.stationx.core
                 return new ReadOutcome(new ProjectInput(empty, null, 0), issues);
             }
             var sheet = new Sheet(located.Table, settingAt, valueAt, settingColumn.Header, valueColumn.Header);
+
+            // C-05: a formula in a cell StationX reads. It comes before the rows' issues, and the rows are read as if
+            // there were none: a formula's value is the cell's value, and nothing the rows would say is hidden.
+            Issue formulas = FormulaRules.Check(layout, located);
+            if (formulas != null)
+                issues.Add(formulas);
 
             // The rows, in the sheet's order. Each names at most one setting of the layout, which it finds by its
             // Setting cell; rowsOf holds, for each setting in the layout's order, the rows that name it.
