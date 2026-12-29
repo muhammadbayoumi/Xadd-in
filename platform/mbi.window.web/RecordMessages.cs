@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
 using mbi.platform.editing;
@@ -34,11 +35,26 @@ namespace mbi.window.web
 
         internal string TableId => body.Table.Schema.TableId;
 
-        internal string Whole(string opening)
+        internal bool Switch(PageMessage message)
+        {
+            string topic = message.Text("topic"), line = message.Text("line");
+            int option = message.Number("option");
+            var choices = body.Topics.FirstOrDefault(t => t.Id == topic)?.Choices;
+            var item = choices?.Items.FirstOrDefault(i => i.Id == line);
+            if (item == null || option < 0 || option >= item.Options.Count) return false;
+
+            int row = session.Rows.FirstOrDefault();
+            var value = Values(row, out _);
+            string text = choices.With(value(choices.Header), line, option);
+            session.Type(message.Number("edit"), row, choices.Header, text);
+            return true;
+        }
+
+        private Func<string, CellValue> Values(int row, out Dictionary<string, ShownCell> cellsByHeader)
         {
             string id = TableId;
-            int row = session.Rows.FirstOrDefault();
             var shown = session.CellsOf(row).ToDictionary(c => c.Header, StringComparer.OrdinalIgnoreCase);
+            cellsByHeader = shown;
             int sheet = session.SheetRowOf(row);
             var saved = Edits.Current.Tables.TryGetValue(id, out TableSnapshot table)
                 ? table.Rows.FirstOrDefault(r => r.SheetRow == sheet) : null;
@@ -55,22 +71,30 @@ namespace mbi.window.web
                 return input.Typed(cell.Opens, header, held);
             }
 
+            return Value;
+        }
+
+        internal string Whole(string opening)
+        {
+            string id = TableId;
+            var value = Values(session.Rows.FirstOrDefault(), out var shown);
+
             JsonText Topic(RecordTopic topic)
             {
                 var json = new JsonText().Add("id", topic.Id).Add("group", topic.Group).Add("title", topic.Title)
-                    .Add("icon", topic.Icon.Select(FrameProject.Shape)).Add("own", cells.Own(topic, Value));
+                    .Add("icon", topic.Icon.Select(FrameProject.Shape)).Add("own", cells.Own(topic, value));
                 var choices = topic.Choices;
                 var headers = choices == null
                     ? topic.Settings.SelectMany(s => new[] { s.Row.Header, s.Row.UnitHeader })
                     : new[] { choices.Header };
                 var marks = headers.Where(h => h != null && shown.ContainsKey(h)).Select(h => shown[h].Mark).Where(m => m != null);
                 if (marks.Any()) json.Add("fault", marks.Any(m => m.Severity == Severity.Error) ? "error" : "warning");
-                if (choices == null) return json.Add("rows", cells.Lines(topic, Value).Select(Row));
+                if (choices == null) return json.Add("rows", cells.Lines(topic, value).Select(Row));
 
                 var words = choices.Words;
                 return json.Add("choices", new JsonText().Add("name", words.Name).Add("value", words.Value)
                     .Add("usual", words.Usual).Add("one", words.One).Add("all", words.All).Add("note", words.Note)
-                    .Add("line", choices.Line(Value(choices.Header))).Add("items", cells.Choices(topic, Value).Select(Item)));
+                    .Add("line", choices.Line(value(choices.Header))).Add("items", cells.Choices(topic, value).Select(Item)));
             }
 
             return WebMessages.Message(WebMessages.Record).Add("page", page).Add("id", id)
