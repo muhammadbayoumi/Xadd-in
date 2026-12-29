@@ -7,7 +7,7 @@ import '../../controls/checkbox.css';
 
 type Props = { row: RecordRow; column: string; description: string; unit?: boolean };
 
-function List({ value, choices, blank, select, said }: {
+export function List({ value, choices, blank, select, said }: {
   value: string; choices: string[]; blank: boolean; select: (text: string) => void;
   said: { 'aria-label': string; 'aria-describedby': string };
 }) {
