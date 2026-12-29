@@ -145,6 +145,12 @@ test('A guide keeps the standard colours', async () => {
   page.say({ ...guide, project: frame.open.project, tab: 'details' });
   const line = () => page.getComputedStyle(panel(page).querySelector('.guides path')).stroke;
   equal([line(), page.getComputedStyle(panel(page)).getPropertyValue('--drawing-structure')], ['rgb(2, 2, 2)', 'rgb(1, 1, 1)']);
+  // Each part of the steel that a user can colour, on the sketch and beside it.
+  const steel = ['bar', 'bar-1', 'bar-2', 'bar-3', 'bar-4', 'spiral', 'ring'];
+  const values = Object.fromEntries(steel.flatMap((role) => [['--drawing-' + role, 'chosen'], ['--standard-' + role, 'own-' + role]]));
+  page.say({ t: 'theme', v: 1, id: 'clay.light', dark: false, contrast: false, values });
+  const on = (element, role) => page.getComputedStyle(element).getPropertyValue('--drawing-' + role);
+  for (const role of steel) equal([on(panel(page).querySelector('.guides'), role), on(panel(page), role)], ['own-' + role, 'chosen']);
   // The next look leaves nothing of it.
   page.say({ t: 'theme', v: 1, id: 'clay.light', dark: false, contrast: false, values: { '--drawing-structure': 'rgb(3, 3, 3)' } });
   equal(line(), 'rgb(3, 3, 3)');

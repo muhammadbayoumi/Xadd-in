@@ -105,6 +105,10 @@ test('A colour stands as a patch before its name', async () => {
   // The gap to the words is the list's 8, and the whole list is on the window.
   const [first] = open(), side = (what) => first.querySelector(what).getBoundingClientRect(), list = first.closest('.list').getBoundingClientRect();
   equal([side('span').left - side('i').right, list.top >= 8, list.bottom <= 632], [8, true, true]);
+  // Office can change between light and dark under an open list.
+  theme('clay.dark', { ...values, '--choice-teal': 'rgb(7, 8, 9)' });
+  equal(patch(open()[2]), 'rgb(7, 8, 9)');
+  theme('clay.light', values);
   await click(open()[2]);
   equal(sent(), [setting('ring-colour', 'teal')]);
   say(false, { 'ring-colour': { value: 'teal' } });

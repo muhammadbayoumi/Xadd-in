@@ -50,8 +50,8 @@ namespace mbi.platform.drawing
             ["drawing.lap"] = 0x256EDC,
         };
 
-        // The colours a user can choose for the steel, light and dark (#2920; docs/rebarx/pages/2026-12-29-colour-choice, whose
-        // check.py holds each to the paper and the concrete, and apart from every look's selection and from each other).
+        // The colours a user can choose for the steel, light and dark. The study of #2920 holds each to
+        // the paper and the concrete, and apart from every look's selection and from the others.
         private static readonly IReadOnlyDictionary<DrawingColour, (int Light, int Dark)> Choices =
             new Dictionary<DrawingColour, (int Light, int Dark)>
             {
