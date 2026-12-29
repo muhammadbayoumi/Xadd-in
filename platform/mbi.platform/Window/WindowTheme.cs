@@ -239,7 +239,7 @@ namespace mbi.platform.window
         public ChoiceRowColours Choice { get; private set; }
 
         /// <summary>
-        /// The colours a module's drawing canvases are drawn in: <see cref="DrawingPalettes.From"/> of the pack, or
+        /// The colours a module's drawing canvases are drawn in: <see cref="DrawingPalettes.From(Pack)"/> of the pack, or
         /// <see cref="DrawingPalettes.Contrast"/> in a contrast theme (#149; T6a, #1167).
         /// </summary>
         internal DrawingPalette Drawing { get; }

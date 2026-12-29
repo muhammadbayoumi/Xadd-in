@@ -37,3 +37,15 @@ export const inputs = { ...values, last: 9,
   })) },
   rows: [{ id: 7, texts: ['50.0', '', '', '', '', 'mm'], more: [{ at: 0, open: '50' }] }],
 };
+
+export const searchable = { ...settings, undo: true, topics: [
+  { ...settings.topics[0], title: 'Loads', own: 1, rows: [
+    { ...editing.topics[0].rows[0], name: 'Air density', own: true }, editing.topics[0].rows[4],
+  ] },
+  { ...settings.topics[1], title: 'Spacing', own: 1, rows: [
+    { ...editing.topics[0].rows[2], name: 'Air gap', own: true },
+  ] },
+  { ...settings.topics[0], id: 'c', title: 'Heating', choices: {
+    items: [{ id: 'H7', group: 'Warm', title: 'Rate', words: 'Flow', options: ['Low', 'High'], chosen: 0, usual: 0 }],
+  } },
+] };

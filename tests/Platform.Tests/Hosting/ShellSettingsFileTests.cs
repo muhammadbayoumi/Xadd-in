@@ -23,7 +23,8 @@ namespace Platform.Tests.Hosting
         // Settings other than Install's in every value, so a read that took a value from the wrong name, or gave another
         // value Install's, shows.
         private static readonly WindowSettings Apart = new WindowSettings(
-            WindowLook.Mint, WindowThemeChoice.Dark, BannerTime.CloseByItself, false, true, SidebarCollapse.Icons);
+            WindowLook.Mint, WindowThemeChoice.Dark, BannerTime.CloseByItself, false, true, SidebarCollapse.Icons, false,
+            new DrawingColours(DrawingColour.Ochre, DrawingColour.Teal, DrawingColour.Magenta));
 
         private readonly string _root = Path.Combine(Path.GetTempPath(), "mbi-shell-settings-" + Guid.NewGuid().ToString("N"));
         private readonly RecordingLog _log = new RecordingLog();
@@ -367,7 +368,7 @@ namespace Platform.Tests.Hosting
         }
 
         // A case names the value under test and gives the JSON the entry holds for it, or null where the entry lacks
-        // it. The other five values are Apart's, as the file writes them.
+        // it. The others are Apart's, as the file writes them.
         [Theory]
         [InlineData("look", null)]
         [InlineData("look", "\"Purple\"")]
@@ -395,6 +396,18 @@ namespace Platform.Tests.Hosting
         [InlineData("collapse", "\"Shown\"")]
         [InlineData("collapse", "\"icons\"")]
         [InlineData("collapse", "1")]
+        [InlineData("barColour", null)]
+        [InlineData("barColour", "\"Red\"")]
+        [InlineData("barColour", "\"teal\"")]
+        [InlineData("barColour", "2")]
+        [InlineData("spiralColour", null)]
+        [InlineData("spiralColour", "\"Red\"")]
+        [InlineData("spiralColour", "\"teal\"")]
+        [InlineData("spiralColour", "2")]
+        [InlineData("ringColour", null)]
+        [InlineData("ringColour", "\"Red\"")]
+        [InlineData("ringColour", "\"teal\"")]
+        [InlineData("ringColour", "2")]
         public void A_value_missing_or_not_taken_is_the_install_value_and_the_others_are_kept(string name, string json)
         {
             var entry = new JObject
@@ -405,6 +418,9 @@ namespace Platform.Tests.Hosting
                 ["sidebarAtStart"] = Apart.SidebarAtStart,
                 ["sidePaneAtStart"] = Apart.SidePaneAtStart,
                 ["collapse"] = Apart.Collapse.ToString(),
+                ["barColour"] = "Ochre",
+                ["spiralColour"] = "Teal",
+                ["ringColour"] = "Magenta",
             };
             entry.Remove(name);
             if (json != null) entry[name] = JToken.Parse(json);
@@ -421,6 +437,9 @@ namespace Platform.Tests.Hosting
             Assert.Equal(name == "sidePaneAtStart" ? WindowSettings.Install.SidePaneAtStart : Apart.SidePaneAtStart,
                 read.SidePaneAtStart);
             Assert.Equal(name == "collapse" ? WindowSettings.Install.Collapse : Apart.Collapse, read.Collapse);
+            Assert.Equal(name == "barColour" ? DrawingColour.Standard : DrawingColour.Ochre, read.Drawing.Bars);
+            Assert.Equal(name == "spiralColour" ? DrawingColour.Standard : DrawingColour.Teal, read.Drawing.Spiral);
+            Assert.Equal(name == "ringColour" ? DrawingColour.Standard : DrawingColour.Magenta, read.Drawing.Rings);
         }
 
         [Fact]

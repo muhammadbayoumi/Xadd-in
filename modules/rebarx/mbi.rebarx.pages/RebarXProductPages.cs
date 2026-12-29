@@ -129,7 +129,7 @@ namespace mbi.rebarx.pages
         public PageData Body(string pageOrTabId)
         {
             if (pageOrTabId == RebarXTabs.DetailsId)
-                return RebarXDetails.Of(_work.Read, _open?.Id, _open?.Selection.Current, NumberFormatInfo.CurrentInfo);
+                return RebarXProperties.Of(_work.Read, _open?.Id, _open?.Selection.Current, NumberFormatInfo.CurrentInfo);
             if (pageOrTabId == RebarXTabs.HelpId)
             {
                 var selection = _open?.Selection.Current;
@@ -282,7 +282,7 @@ namespace mbi.rebarx.pages
 
         private string _opened;
         private bool OnCage => _opened == RebarXPages.CagePage;
-        // The page in front, the page Drawing too: Details and Help are about it.
+        // The page in front, the page Drawing too: Properties and Help are about it.
         private WindowPage _open;
 
         public void Opened(string pageId)
@@ -424,6 +424,8 @@ namespace mbi.rebarx.pages
         {
             _work.Typed = row == null ? null : new ui.results.TypedRow(row.TableId, row.SheetRow);
             _project.Check();
+            // A type's Checks leaves out the blank cells of a row that is still being typed.
+            BodyChanged?.Invoke(RebarXTabs.DetailsId);
         }
 
         /// <inheritdoc/>
