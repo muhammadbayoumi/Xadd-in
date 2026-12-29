@@ -1023,7 +1023,7 @@ namespace RebarX.Pages.Tests
         [Theory]
         [InlineData("01-simple-pile", 31, 0)]
         [InlineData("13-wrong-input", 33, 0)]
-        [InlineData("16-bundled-bars", 33, 3)]
+        [InlineData("16-bundled-bars", 34, 3)]
         public void Status_counts_only_errors_and_warnings_and_opens_issues(string file, int warnings, int infos)
         {
             Open(file, holdChecks: true);

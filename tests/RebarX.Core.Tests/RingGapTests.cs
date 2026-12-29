@@ -178,7 +178,7 @@ namespace RebarX.Core.Tests
         public void Told_only_the_zones_whose_every_gap_changed()
         {
             Told(Build(Even, (0, 9000, 2000), (9000, 18000, 1500)), (0, 1785));
-            Told(Build(Bottom, (0, 9000, 2000), (9000, 10000, 2000), (10000, 18000, 2500)), (1, 1000));
+            Told(Build(Bottom, (0, 9000, 2000), (9000, 10000, 2000), (10000, 18000, 2200)), (1, 1000));
         }
 
         /// <summary>Its one gap is all it has, so the whole zone changed.</summary>
@@ -200,6 +200,53 @@ namespace RebarX.Core.Tests
                     for (int i = 1; i < at.Length; i++)
                         Assert.True(at[i] - at[i - 1] <= (at[i - 1] < joint - 0.001 ? 2000 : 3000) + 0.001, option + " " + joint + ": " + at[i - 1] + " to " + at[i]);
                 }
+        }
+
+        // ---- The ring left out at the cage's end (#298) ----
+
+        /// <summary>The cage here is 18 m, so the spacing leaves the rest: the owner's rule keeps each gap as typed and tells the room at the ends.</summary>
+        [Theory]
+        [InlineData(2200, true, 9, "200", "200")]           // 400 left, shared
+        [InlineData(1790, true, 11, "75", "25")]            // 100 left: the first ring stays at 75
+        [InlineData(1790, false, 11, "50", "50")]
+        [InlineData(5000, true, 5, null, null)]             // 3,000 left, over half
+        [InlineData(1800, true, 11, null, null)]            // ten whole spacings, but not under 75
+        [InlineData(2400, true, 9, null, null)]             // 1,200 left: half a spacing exactly
+        public void The_cages_last_ring_is_left_out_where_little_is_left(double spacing, bool below, int rings, string top, string bottom)
+        {
+            Input input = Of(Bottom, (0, 18000, spacing));
+            input.Preferences = new PilePreferences(18000, 40, 60, 40, 100, maxLiftedCageLength: Input.AnyCage, transverseBelowHead: below);
+            PileSchedule schedule = input.Build();
+            Assert.Equal(rings, Levels(schedule).Length);
+            if (top == null)
+            {
+                Assert.DoesNotContain(schedule.Issues, i => i.RuleId == PileRules.CageEndRingLeftOut);
+                Assert.Equal(18000, Levels(schedule).Last());
+                return;
+            }
+            Assert.All(Gaps(schedule), gap => Assert.Equal(spacing, gap, 6));
+            Issue issue = Expect.Single(schedule, PileRules.CageEndRingLeftOut);
+            Assert.Equal(IssueSeverity.Warning, issue.Severity);
+            Assert.Equal((top, bottom, "P1"), (issue.Data["top"], issue.Data["bottom"], issue.Data["type"]));
+            Assert.Equal(new[] { PileTables.To, PileTables.Spacing }, issue.Cells.Select(c => c.Column));
+            Assert.Equal(double.Parse(top), Levels(schedule)[0], 6);
+            Assert.Equal(18000 - double.Parse(bottom), Levels(schedule).Last(), 6);
+        }
+
+        /// <summary>Under another zone the rest stays at the cage's end, up to a quarter of the spacing; a zone that does not end the cage keeps its bottom ring.</summary>
+        [Fact]
+        public void Under_another_zone_up_to_a_quarter_of_a_spacing_is_left_at_the_bottom()
+        {
+            PileSchedule schedule = Build(Bottom, (0, 9100, 1000), (9100, 18000, 2100));        // 500 left of 2,100
+            Issue issue = Expect.Single(schedule, PileRules.CageEndRingLeftOut);
+            Assert.False(issue.Data.ContainsKey("top"));
+            Assert.Equal("500", issue.Data["bottom"]);
+            Assert.All(issue.Cells, c => Assert.Equal(1, c.Row));
+            Assert.Contains(9100.0, Levels(schedule));
+            Assert.Equal(17500, Levels(schedule).Last());
+            schedule = Build(Bottom, (0, 9100, 1000), (9100, 18000, 2080));                     // 580 of 2,080
+            Expect.Only(schedule);
+            Assert.Equal(18000, Levels(schedule).Last());
         }
 
         private static Input Of(RingDistribution option, params (double From, double To, double Spacing)[] zones)

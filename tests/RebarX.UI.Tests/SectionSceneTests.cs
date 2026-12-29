@@ -928,10 +928,10 @@ namespace RebarX.UI.Tests
             return PileSchedule.Build(project);
         }
 
-        /// <summary>The schedule's one type and its cuts; the schedule holds no issue but its cutting notices.</summary>
+        /// <summary>The schedule's one type and its cuts; the schedule holds no issue but its cutting notices and the ring left out at a cage's end (#298).</summary>
         private static (PileTypeSchedule Type, IReadOnlyList<SectionCut> Cuts) Sectioned(PileSchedule schedule)
         {
-            Assert.Empty(Cutting.ButNotices(schedule.Issues).Select(Show.Issue));
+            Assert.Empty(Cutting.ButNotices(schedule.Issues).Where(i => i.RuleId != PileRules.CageEndRingLeftOut).Select(Show.Issue));
             PileTypeSchedule type = Assert.Single(schedule.Types);
             return (type, Cuts(type));
         }

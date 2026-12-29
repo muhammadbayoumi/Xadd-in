@@ -181,9 +181,9 @@ namespace Gallery.Tests
         [InlineData("01-simple-pile", 4, "2800.0")]
         [InlineData("11-four-sections", 8, "2615.7")]
         [InlineData("12-three-types", 12, "6554.4")]
-        [InlineData("16-bundled-bars", 8, "20569.9")]
+        [InlineData("16-bundled-bars", 8, "20539.0")]
         [InlineData("18-all-in-metres", 1, "189.6")]
-        [InlineData("21-pairs-change-size", 10, "22239.4")]
+        [InlineData("21-pairs-change-size", 10, "22208.5")]
         public void Figures(string name, int marks, string kg) => Run(name + ".xlsx", p =>
         {
             Open(p);

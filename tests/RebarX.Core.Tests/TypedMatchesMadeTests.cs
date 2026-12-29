@@ -101,10 +101,11 @@ namespace RebarX.Core.Tests
                     }
                     Check(own.All(r => r.Bar == z.Bar), label + "bar");
                     double first = Math.Max(head, z.From);
-                    Check(rings.Any(r => Math.Abs(r.At - first) < Tol), label + "from");
+                    bool leftOut = On("Z-13", PileTables.Rings, z.Row, PileTables.To);     // the ring left out at the cage's end (#298)
+                    Check(rings.Any(r => Math.Abs(r.At - first) < Tol) || leftOut && z.From == 0, label + "from");
                     // From the top, the typed Spacing sets the last ring: less than one spacing above the zone's end.
                     double least = input.Preferences.RingDistribution == RingDistribution.FromTop ? z.Spacing : Tol;
-                    Check(Math.Abs(own.Last().At - z.To) < least || Toe("rings"), label + "to");
+                    Check(Math.Abs(own.Last().At - z.To) < least || Toe("rings") || leftOut, label + "to");
                     // A ring on the zone's own top can be the zone above's: the gap below it is still this zone's.
                     var levels = rings.Where(r => r.Placement.Row == z.Row || Math.Abs(r.At - z.From) < Tol).Select(r => r.At).ToList();
                     var steps = levels.Zip(levels.Skip(1), (a, b) => b - a).ToList();

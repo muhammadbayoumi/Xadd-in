@@ -240,6 +240,12 @@ namespace mbi.rebarx.core
         public const string TransverseAtHead = "Z-11";
 
         /// <summary>
+        /// Z-13, Warning on To and Spacing: the cage's last ring zone leaves out the ring at the cage's end, since little is left there under the last
+        /// whole spacing (#298). Data: type, spacing, bottom (the last ring to the cage's end) and, where the zone is the cage's only one, top (the head to the first ring).
+        /// </summary>
+        public const string CageEndRingLeftOut = "Z-13";
+
+        /// <summary>
         /// F-01, Error for the cage, a Warning for a ring, whose zone is left out (#1839): the bars do not fit inside the pile (data: part = cage, the largest longitudinal bar inside the
         /// spiral; or part = ring, a ring inside the largest longitudinal bar where it sits; room).
         /// </summary>

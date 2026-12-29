@@ -985,7 +985,9 @@ namespace mbi.rebarx.core
             {
                 var madeZones = ringZones.Where(z => !ringsLeftOut.Contains(z)).ToList();
                 bars.AddRange(RingBars(type, madeZones, rings, inner, sizes));
-                RingFindings(type, madeZones.Where(z => rings.ContainsKey(z) && rings[z].Count > 0).ToList(), rings);
+                var ringed = madeZones.Where(z => rings.ContainsKey(z) && rings[z].Count > 0).ToList();
+                RingFindings(type, ringed, rings);
+                CageEndFinding(type, ringed, rings);
                 EmptyRingZones(type, ringZones, rings, ringsAsTyped);
             }
             EndsAboveToe(type, type.IsBlocked(BarRole.Spiral) ? new List<PileZoneRow>() : spiralZones,
@@ -3663,7 +3665,7 @@ namespace mbi.rebarx.core
                     last = null;
                     continue;
                 }
-                List<double> at = Spread(zone, asTyped);
+                List<double> at = Spread(zone, type.Row.CageLength, asTyped);
                 if (at.Count == 0)
                 {
                     positions[zone] = at;
@@ -3816,9 +3818,9 @@ namespace mbi.rebarx.core
         /// <summary>
         /// One ring zone's rings, top down: from its top at its spacing, with a ring at its bottom where the spacing leaves
         /// none; or evenly, as few as keep the spacing at most the zone's, with a ring at each end; or from its top at its
-        /// spacing alone (#231 issuecomment-7550283817).
+        /// spacing alone (#231 issuecomment-7550283817). <see cref="CageEndRings"/> can leave out the ring at the cage's end.
         /// </summary>
-        private List<double> Spread(PileZoneRow zone, bool asTyped)
+        private List<double> Spread(PileZoneRow zone, double cage, bool asTyped)
         {
             double from = FirstTransverse(zone), to = asTyped ? zone.To : LastTransverse(zone);
             double length = to - from;
@@ -3840,9 +3842,41 @@ namespace mbi.rebarx.core
             int count = (int)Math.Floor((length + Tol) / spacing) + 1;
             for (int i = 0; i < count; i++)
                 at.Add(from + i * spacing);
-            if (_preferences.RingDistribution == RingDistribution.FromTopWithBottomRing && at[count - 1] < to - Tol)
+            if (_preferences.RingDistribution == RingDistribution.FromTopWithBottomRing && at[count - 1] < to - Tol && !CageEndRings(zone, at, to, cage))
                 at.Add(to);
             return at;
+        }
+
+        /// <summary>
+        /// Whether the zone that ends the cage leaves out the ring at its bottom, since little is left under the last whole spacing (the owner,
+        /// #298): every gap stays the spacing typed. One zone takes a rest under half a spacing, shared by the cage's two ends, its first ring
+        /// no higher than it stood, and its rings move down for that. A zone under another takes up to a quarter of one, at the cage's end.
+        /// </summary>
+        private static bool CageEndRings(PileZoneRow zone, List<double> at, double to, double cage)
+        {
+            if (at.Count < 2 || Math.Abs(zone.To - cage) > Tol) return false;
+            double spacing = ((RingZoneRow)zone).Spacing, deep = at[at.Count - 1] - at[0], rest = cage - deep;
+            if (zone.From > Tol) return cage - at[at.Count - 1] <= spacing / 4 + Tol;
+            if (rest >= spacing / 2 - Tol) return false;
+            double down = Math.Min(Math.Max(at[0], rest / 2), to - deep) - at[0];
+            for (int i = 0; i < at.Count; i++) at[i] += down;
+            return true;
+        }
+
+        /// <summary>Z-13 (#298): the cage's last ring zone leaves out the ring at its end. A first zone's rest is at both ends, so it gives both.</summary>
+        private void CageEndFinding(TypeState type, List<PileZoneRow> made, Dictionary<PileZoneRow, List<double>> rings)
+        {
+            var zone = made.LastOrDefault() as RingZoneRow;
+            double cage = type.Row.CageLength;
+            if (zone == null || _preferences.RingDistribution != RingDistribution.FromTopWithBottomRing || Math.Abs(zone.To - cage) > Tol) return;
+            double last = rings[zone].Last();
+            bool only = zone.From <= Tol;
+            if (last >= LastTransverse(zone) - Tol && !(only && rings[zone][0] > FirstTransverse(zone) + Tol)) return;     // no ring was left out
+            var data = new List<KeyValuePair<string, string>> { IssueText.Pair("type", type.Mark), IssueText.Pair("spacing", zone.Spacing) };
+            if (only) data.Add(IssueText.Computed("top", rings[zone][0]));
+            data.Add(IssueText.Computed("bottom", cage - last));
+            Add(PileRules.CageEndRingLeftOut, IssueSeverity.Warning,
+                new[] { Cell(zone.Table, zone.Row, PileTables.To), Cell(zone.Table, zone.Row, PileTables.Spacing) }, null, data);
         }
 
         /// <summary>Each ring zone's rings, a bar mark for each longitudinal bar size they sit inside.</summary>

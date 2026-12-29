@@ -512,7 +512,7 @@ namespace mbi.rebarx.core
     {
         /// <summary>
         /// From the zone's top at its spacing, with a ring at its bottom where the spacing leaves none: the default, the
-        /// owner's choice.
+        /// owner's choice. Where little is left at the cage's end, no ring stands there and every gap stays the spacing (Z-13, #298).
         /// </summary>
         FromTopWithBottomRing = 0,
 

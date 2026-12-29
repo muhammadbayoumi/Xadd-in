@@ -52,8 +52,8 @@ namespace RebarX.Pages.Tests
         public void Groups_in_display_order()
         {
             var items = Choices.Items;
-            Assert.Equal(60, items.Count);
-            Assert.Equal(new[] { ("Piles", 15), ("Cage", 9), ("Laps and bars", 11), ("Rings and spiral", 9),
+            Assert.Equal(61, items.Count);
+            Assert.Equal(new[] { ("Piles", 15), ("Cage", 9), ("Laps and bars", 11), ("Rings and spiral", 10),
                 ("Code checks", 8), ("Pile cap", 7), ("Sheet", 1) }, items.GroupBy(i => i.Group).Select(g => (g.Key, g.Count())));
         }
 
@@ -172,6 +172,7 @@ namespace RebarX.Pages.Tests
                 ("Z-08", "Empty spiral zone", "One spiral zone makes no turn while another makes turns."),
                 ("Z-09", "Ring spacing", "The rings of a zone are closer together than the spacing entered."),
                 ("Z-11", "Ties at the head", "The first ring or spiral turn starts at the pile head."),
+                ("Z-13", "Ring left out at the cage end", "One ring fewer keeps every spacing as you entered it."),
                 ("K-02", "Ring longer than stock", "A ring needs more than one stock length."),
                 ("K-16", "Spiral lap crosses a joint", "The lap between two spiral sizes extends past a cage joint."),
                 ("K-17", "Rounded ring lap", "Rounding changes the typed ring lap."),

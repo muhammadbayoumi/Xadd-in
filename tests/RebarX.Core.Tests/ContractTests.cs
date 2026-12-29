@@ -136,6 +136,7 @@ namespace RebarX.Core.Tests
                 { "TransverseAboveToe", "Z-06" },
                 { "SpiralPitchRounded", "Z-07" },
                 { "TransverseAtHead", "Z-11" },
+                { "CageEndRingLeftOut", "Z-13" },
                 { "EmptySpiralZone", "Z-08" },
                 { "RingGapsDiffer", "Z-09" },
                 { "LastRingGapDiffers", "Z-12" },
