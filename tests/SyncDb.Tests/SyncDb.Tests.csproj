@@ -6,8 +6,10 @@
     <Nullable>disable</Nullable>
     <IsPackable>false</IsPackable>
     <LangVersion>latest</LangVersion>
-    <PlatformTarget>x64</PlatformTarget>
+    <PlatformTarget>AnyCPU</PlatformTarget>
     <Prefer32Bit>false</Prefer32Bit>
+    <!-- CI runs it as x64 and as x86, for a 32-bit Excel (#2675). -->
+    <CiX86Leg>net48</CiX86Leg>
   </PropertyGroup>
 
   <ItemGroup>
@@ -20,6 +22,7 @@
   <ItemGroup>
     <!-- Compile the exact production write path under .NET Framework with the production
          System.Data.SQLite provider. No VSTO/Office or net8 SQLite substitute is involved. -->
+    <Compile Include="..\Platform.Tests\RuntimeLegTests.cs" Link="RuntimeLegTests.cs" />
     <Compile Include="..\..\mbiXaddin\Infrastructure\Database\LocalDbManager.cs"
              Link="LocalDbManager.cs" />
     <!-- LocalDbManager is now a partial class (#10): its atomic write path lives in the .WriteSession
