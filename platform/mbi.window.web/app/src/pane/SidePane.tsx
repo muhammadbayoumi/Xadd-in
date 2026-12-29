@@ -46,15 +46,8 @@ function Move({ buttons, region }: { buttons: FrameButton[]; region: Widths['pan
 
 function AllTabs({ frame, press }: { frame: ToPage['frame']; press: (id: string) => void }) {
   const trigger = useRef<HTMLButtonElement>(null), menu = useRef<HTMLDivElement>(null);
-  useLayoutEffect(() => {
-    const button = trigger.current!, list = menu.current!;
-    const remove = putMenuOn(button, list, { line: 'end' });
-    return () => {
-      const focused = button === document.activeElement || list.contains(document.activeElement);
-      remove();
-      if (focused) button.parentElement?.querySelector<HTMLElement>('[role=tab][aria-selected=true]')?.focus();
-    };
-  }, []);
+  // When a wider pane takes the button away, keyboard.ts puts the focus on the open tab.
+  useLayoutEffect(() => putMenuOn(trigger.current!, menu.current!, { line: 'end' }), []);
   return <>
     <button className="button pane-all" data-kind="icon" aria-label="All tabs" ref={trigger}><Icon name="chevron-down" /></button>
     <div className="menu" role="menu" aria-label="All tabs" ref={menu}>

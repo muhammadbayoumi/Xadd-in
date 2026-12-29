@@ -496,7 +496,8 @@ test('Crowded tabs list every name beside Move', async () => {
   send('summary');
   equal([visible(), active().textContent], [true, 'Summary']);
   await click(drop);
-  widths(page, 780, true);
+  // Not over the page: the window gives the open tab the focus there by itself.
+  widths(page, 780);
   await drawn(page);
   equal([get('.pane-all'), get('.menu:popover-open'), page.document.activeElement === active()], [null, null, true]);
   equal(tabs(page).every(({ firstChild: name }) => name.scrollWidth <= name.clientWidth), true);
