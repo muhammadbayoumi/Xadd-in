@@ -20,6 +20,8 @@ namespace mbi.window.webview
         /// Watches the thread for as long as the result lives. Where the thread has no turn for <paramref name="most"/>, the browser's own
         /// window is asked, from another thread. Without an answer within <paramref name="answer"/>, <paramref name="hangs"/> runs there,
         /// and again as long as that does not help. A thread that is only busy, as in a long calculation, is left alone while the browser answers.
+        /// Where the last turn said that the browser was silent already, both together are what is left of <paramref name="answer"/>, and two
+        /// seconds at least.
         /// </summary>
         /// <param name="browser">The id of the browser's process: only a window of its own is asked.</param>
         /// <param name="most">How long the thread may be without a turn.</param>
@@ -36,6 +38,7 @@ namespace mbi.window.webview
     {
         /// <summary>The thread has a turn.</summary>
         /// <param name="control">The control the browser's window stands in.</param>
-        void Turn(IntPtr control);
+        /// <param name="silent">How long the browser has owed an answer by now; zero where it owes none.</param>
+        void Turn(IntPtr control, TimeSpan silent);
     }
 }
