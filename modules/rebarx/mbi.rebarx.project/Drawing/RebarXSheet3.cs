@@ -203,7 +203,7 @@ namespace mbi.rebarx.ui.drawing
                 }
             }
 
-            double unitWidth = SectionUnits.Width(type, ratio) + wider, unitHeight = SectionUnits.Height(type, ratio);
+            double unitWidth = SectionUnits.Width(type, ratio) + wider;
             double stack = columns.Max(column => column.Sum(i => heights[i]) + (column.Count - 1) * SectionUnits.GapMm);
             double[] widths = columns.Select(column => unitWidth + column.Max(i => details[i].Count == 0
                 ? 0 : SectionUnits.DetailsGapMm + SectionUnits.DetailsWidth(type, ratio, details[i]))).ToArray();
@@ -221,7 +221,7 @@ namespace mbi.rebarx.ui.drawing
                     foreach (int i in columns[m])
                     {
                         double start = y - SectionUnits.Offset(type, details[i], ratio);
-                        laid.Add(cuts[i], new Bounds(x, start - unitHeight, x + unitWidth, start),
+                        laid.Add(cuts[i], new Bounds(x, y - heights[i], x + unitWidth, start),
                             details[i], details[i].Count == 0 ? (Bounds?)null
                                 : new Bounds(detailsX, y - heights[i], detailsX + SectionUnits.DetailsWidth(type, ratio, details[i]), y));
                         y -= heights[i] + SectionUnits.GapMm;

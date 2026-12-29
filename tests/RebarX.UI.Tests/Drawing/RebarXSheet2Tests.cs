@@ -428,7 +428,8 @@ namespace RebarX.UI.Tests.Drawing
                 Assert.NotNull(section);
                 Near(20, section.Transform.Ratio);
                 Near(107.04, section.Paper.Width);
-                Near(90.25, section.Paper.Height);
+                Assert.True(section.Paper.Height >= 90.25 - Tolerance);
+                Near(sheet.Find(RebarXSheet2.DetailsSlotId(cut)).Paper.MinY, section.Paper.MinY);
                 Point2 axis = section.Transform.ToPaper(new Point2(0, 0));
                 Near(section.Paper.MinX + 42, axis.X);
                 Near(section.Paper.MaxY - 43, axis.Y);
@@ -563,9 +564,10 @@ namespace RebarX.UI.Tests.Drawing
             var items = RebarXSheet2.Assign(PileSections.CutsOf(type))[0];
             double ratio = details.Transform.Ratio;
             Assert.Equal(2, DetailsScene.Columns(items).Count);
-            Near(SectionUnits.Height(type, ratio), section.Paper.Height);
+            Near(details.Paper.Height - SectionUnits.Offset(type, items, ratio), section.Paper.Height);
             Near(SectionUnits.HeightWith(type, items, ratio), details.Paper.Height);
-            Assert.True(details.Paper.Height >= DetailsScene.Height(type, items, ratio) + 6 - Tolerance);
+            double scaleDescent = Label.DescentPerEm * RebarXSheet2.TextMm / Label.CapHeightPerEm;
+            Assert.True(details.Paper.Height >= DetailsScene.Height(type, items, ratio) + 6 - scaleDescent - Tolerance);
             Assert.Empty(RebarXSheet2.Slots(type));
         }
 
@@ -693,7 +695,8 @@ namespace RebarX.UI.Tests.Drawing
             Viewport section = sheet.Viewports.Single(v => v.Id.StartsWith("section-", StringComparison.Ordinal));
 
             Near(122.04, section.Paper.Width);
-            Near(105.25, section.Paper.Height);
+            Assert.True(section.Paper.Height >= 105.25 - Tolerance);
+            Near(sheet.Find("details-A").Paper.MinY, section.Paper.MinY);
             Point2 axis = section.Transform.ToPaper(new Point2(0, 0));
             Near(section.Paper.MinX + 49.5, axis.X);
             Near(section.Paper.MaxY - 50.5, axis.Y);

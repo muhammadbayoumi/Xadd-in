@@ -16,7 +16,7 @@ namespace RebarX.UI.Tests.Drawing
         [InlineData("dxf")]
         public void Spiral_and_ring_text_on_the_detail_edge_matches_the_PDF(string format)
         {
-            // Case 01 at 1,350 mm (#1928). Both headings and both A dimensions begin on the left clip edge.
+            // Case 01 at 1,350 mm (#1928). Check centred captions and the marks on the cut lines.
             var project = new PileProject(
                 new PilePreferences(12000, 60, 48, 48, 100, cover: 100, projection: 40, embedment: 75, bottomCover: 100),
                 new[] { new PileTypeRow(0, "P1", 1350, 100, 9000, 1) },
@@ -30,8 +30,10 @@ namespace RebarX.UI.Tests.Drawing
             string[] pdf = CadSheetText.FromPdf(SheetPdf.Write(sheet, font));
             Assert.Contains("A = 1150", pdf);
             Assert.Contains("A = 1075", pdf);
-            Assert.Contains(pdf, text => text.StartsWith("SPIRAL 02, 03"));
-            Assert.Contains(pdf, text => text.StartsWith("RING 04"));
+            Assert.Contains("SPIRAL · CAGE 01", pdf);
+            Assert.Contains("RING · CAGE 01", pdf);
+            foreach (string mark in new[] { "(02)", "(03)", "(04)" })
+                Assert.Contains(pdf, text => text.StartsWith(mark, StringComparison.Ordinal) && text.Contains("L = "));
 
             using (var stream = new MemoryStream())
             {

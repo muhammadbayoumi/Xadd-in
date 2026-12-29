@@ -19,6 +19,8 @@ An older workbook without the new headings opens with Standard. To store other p
 
 Each row shows the section, spiral and ring at one scale. A repeated detail keeps its mark. Its presence in several rows does not multiply quantities. For a spiral zone spanning several cages, a single representative cut can list the zone total. Where the zone has several cuts, use the cage at the cut. Closing turns are shown separately.
 
+The three titles line up beneath the drawings, with the scale under each title. The spiral and ring titles show the detail and cage at the cut, such as `SPIRAL · CAGE 01` and `RING · CAGE 01`. The cut lines carry the bar marks. Above the spiral, the turns refer to one bar of the stated length and the diameter is measured along the bar centreline. At the splice, `LAP` gives the length along the bar. The angle and rise immediately below it describe the same overlap in plan and elevation.
+
 The typical spiral is the actual scheduled cut projected from its centreline. For outside diameter D, bar diameter d and pitch p, one turn measures `sqrt((π × (D − d))² + p²)`. Divide the cut length by that length to obtain the turns, including any fractional last turn. A shared arc is measured along each bar. The lighter stroke distinguishes the start of the following bar on a monochrome print.
 
 For TP1 in case 16, the 12,000 mm H16 piece makes 4.8631 turns and rises 729.46 mm. Its 800 mm internal lap spans 116.71° and rises 48.63 mm. The H12 piece makes 4.8693 turns and rises 730.39 mm. Its 600 mm internal lap spans 87.65° and rises 36.52 mm.

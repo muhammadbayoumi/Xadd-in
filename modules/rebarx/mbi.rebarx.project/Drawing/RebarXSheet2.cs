@@ -1155,14 +1155,14 @@ namespace mbi.rebarx.ui.drawing
                     .Select(plan => (Head: plan, Toe: ToeDetailScene.PlanAt(type, toeWidth, ToeHeight, plan.Ratio)))
                     .First(pair => pair.Toe != null);
 
-                double unitWidth = SectionUnits.Width(type, ratio), unitHeight = SectionUnits.Height(type, ratio);
+                double unitWidth = SectionUnits.Width(type, ratio);
                 double detailsX = middleX + unitWidth + SectionUnits.DetailsGapMm;
                 y += rowHeight + clear;
                 for (int i = 0; i < cuts.Count; i++)
                 {
                     y += SectionUnits.GapMm;
                     double start = y + SectionUnits.Offset(type, details[i], ratio);
-                    layout.Sections.Add(cuts[i], new Bounds(middleX, Up(start + unitHeight), middleX + unitWidth, Up(start)), details[i],
+                    layout.Sections.Add(cuts[i], new Bounds(middleX, Up(y + units[i]), middleX + unitWidth, Up(start)), details[i],
                                         details[i].Count == 0 ? (Bounds?)null
                                             : new Bounds(detailsX, Up(y + units[i]), detailsX + SectionUnits.DetailsWidth(type, ratio, details[i]), Up(y)));
                     y += units[i];

@@ -30,8 +30,7 @@ namespace mbi.rebarx.ui.drawing
         }
 
         /// <summary>
-        /// Marks' numbers in a title: "05, 06", and three or more that follow one another as "03–06", so a pile of several
-        /// cages, with two spiral marks in each, keeps its title inside the details' box (#1222).
+        /// Lists mark numbers such as "05, 06", shortening runs of three or more to "03–06" in bar notes (#1222).
         /// </summary>
         internal static string Numbers(IEnumerable<string> marks)
         {

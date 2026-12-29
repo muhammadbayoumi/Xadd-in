@@ -342,7 +342,12 @@ namespace RebarX.UI.Tests.Drawing
             PileTypeSchedule type = Type(9000, ends, (0, 9000, 12, 150));
             Label[] texts = Details(type, 0, "details.texts").Cast<Label>().ToArray();
             Assert.Equal(words, texts.SingleOrDefault(l => l.Text.StartsWith("+", StringComparison.Ordinal))?.Text);
-            if (words != null) Assert.Equal(texts.Min(l => l.Anchor.Y), texts.Single(l => l.Text == words).Anchor.Y);
+            if (words != null)
+            {
+                double turns = texts.Single(l => l.Text == words).Anchor.Y;
+                Assert.All(texts.Where(l => l.Text.StartsWith("(", StringComparison.Ordinal)), mark => Assert.True(mark.Anchor.Y > turns));
+                Assert.True(turns > texts.Single(l => l.Text.StartsWith("SPIRAL ", StringComparison.Ordinal)).Anchor.Y);
+            }
         }
 
         [Fact]
@@ -403,7 +408,8 @@ namespace RebarX.UI.Tests.Drawing
                         foreach (Viewport view in PileBottomTests.Sheet(type).Viewports.Where(v => v.Id == "elevation" || v.Id.StartsWith("details-", StringComparison.Ordinal)))
                             foreach (Label words in view.Scene.Layers.SelectMany(l => l.Primitives).OfType<Label>().Where(l => l.Text.Contains(" TURNS") || l.Text.StartsWith("AT ", StringComparison.Ordinal)))
                             {
-                                double right = view.Transform.ToPaper(words.Anchor).X + DetailParts.Width(words.Text);
+                                double right = view.Transform.ToPaper(words.Anchor).X
+                                    + DetailParts.Width(words.Text) * (words.Alignment == LabelAlignment.BottomCentre ? 0.5 : 1);
                                 Assert.True(right <= view.Paper.MaxX, $"{words.Text} on {diameter} mm, cover {cover}, {view.Id}: {right} past {view.Paper.MaxX}");
                                 if (words.Text == "+1.5 TURNS AT TOP AND TOE") whole++;
                                 if (words.Text == "AT TOP AND TOE") split++;
@@ -447,7 +453,8 @@ namespace RebarX.UI.Tests.Drawing
             Label[] labels = scene.Layers.Single(l => l.Id == "details.texts").Primitives.OfType<Label>().ToArray();
             double last = labels.Min(l => l.Anchor.Y);
             Assert.EndsWith("AT TOP AND TOE", labels.Last().Text);
-            Assert.Equal(DetailsScene.Height(type, items, ratio), -last * 1000 / ratio + 3.2, 6);
+            Assert.Equal(SectionUnits.Scale(ratio), labels.Single(l => l.Anchor.Y == last).Text);
+            Assert.Equal(DetailsScene.Height(type, items, ratio), -last * 1000 / ratio, 6);
         }
 
         // The bottom's own words stand under the cage's foot whatever the callouts do, so they are not callouts pushed there.
@@ -472,7 +479,9 @@ namespace RebarX.UI.Tests.Drawing
 
             PileTypeSchedule one = Type(9000, SpiralEndTurns.OneAndAHalf, (0, 300, 12, 150), (300, 9000, 12, 100));
             Assert.Null(Zones(one)[0].SpiralLap);
-            Assert.DoesNotContain(Details(one, 0, "details.texts").Cast<Label>(), l => l.Text.StartsWith("LAP", StringComparison.Ordinal));
+            var labels = Details(one, 0, "details.texts").Cast<Label>().ToArray();
+            Assert.DoesNotContain(labels, l => l.Text.StartsWith("LAP", StringComparison.Ordinal) || l.Text.StartsWith("ANGLE ", StringComparison.Ordinal));
+            Assert.Contains(labels, l => l.Text.Contains(" TURNS PER "));
             Polyline[] piece = Details(one, 0, "details").Cast<Polyline>().ToArray();
             var shortBar = Zones(one)[0].Placements.Single().Bar;
             Assert.True(shortBar.Length < 12000);
