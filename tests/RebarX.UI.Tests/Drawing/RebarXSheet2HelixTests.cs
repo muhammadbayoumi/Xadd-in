@@ -32,6 +32,20 @@ namespace RebarX.UI.Tests.Drawing
 
         private static readonly IReadOnlyList<string> Notes = new[] { "ALL DIMENSIONS ARE IN mm AND LEVELS IN m. DO NOT SCALE." };
 
+        // The print settings before #2890, independent of the product's current choices.
+        private static PlatformSheet Original(PlatformSheet sheet) => new PlatformSheet(sheet.Size, sheet.Viewports,
+            new PrintPalette("RX-", new[] { "drawing.bar", "drawing.bar.1", "drawing.bar.2", "drawing.bar.3",
+                "drawing.bar.4", "drawing.ring", "drawing.spiral" }, new[] { "drawing.spiral" }));
+
+        private static CadDocument Read(string format, PlatformSheet sheet)
+        {
+            var stream = new MemoryStream();
+            if (format == "dwg") SheetCad.WriteDwg(stream, sheet);
+            else SheetCad.WriteDxf(stream, sheet);
+            byte[] bytes = stream.ToArray();
+            return format == "dwg" ? DwgReader.Read(new MemoryStream(bytes), null) : DxfReader.Read(new MemoryStream(bytes), null);
+        }
+
         private static PlatformSheet Sheet2() => RebarXSheet2.Of(RebarXSheet2Tests.P1(), Title, Notes, 3, "v1");
 
         // P1's spiral bar, mm: both its zones are H12.
@@ -182,6 +196,7 @@ namespace RebarX.UI.Tests.Drawing
             // and in the pile head's detail at 1:20 (#1359) an H12's 0.6 and 0.42; its bars and ring print at the reinforcement's weight.
             PlatformSheet sheet = Sheet2();
             var font = new TrueTypeFont(File.ReadAllBytes(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Fonts), "segoeui.ttf")));
+            Assert.Equal(SheetPdf.Write(Original(sheet), font), SheetPdf.Write(sheet, font));
             string content = SheetPdf.Content(sheet, font, FontSubset.Of(font, SheetPdf.TextOf(sheet))).Text;
 
             double[] widths = content.Split('\n').Where(line => line.EndsWith(" w", StringComparison.Ordinal))
@@ -195,15 +210,15 @@ namespace RebarX.UI.Tests.Drawing
         public void Sheet2_s_cad_file_carries_the_helix_light_and_the_details_at_the_bar_s_width(string format)
         {
             PlatformSheet sheet = Sheet2();
-            var stream = new MemoryStream();
-            if (format == "dwg") SheetCad.WriteDwg(stream, sheet);
-            else SheetCad.WriteDxf(stream, sheet);
-            byte[] bytes = stream.ToArray();
-            CadDocument read = format == "dwg" ? DwgReader.Read(new MemoryStream(bytes), null) : DxfReader.Read(new MemoryStream(bytes), null);
+            CadDocument read = Read(format, sheet);
+            var expected = Read(format, Original(sheet));
+            Assert.Equal(expected.Entities.Select(Signature), read.Entities.Select(Signature));
+
+            static object Signature(Entity e) => (e.GetType(), e.Layer.Name, e.Layer.LineWeight, e.LineWeight, e.LineType.Name);
 
             // The elevation's helix and the sections' cut share the spiral's layer, at the role's 0.50: the helix's lines
             // carry 0.35, and the cut's circles the layer's own.
-            List<Entity> spiral = read.Entities.Where(e => e.Layer.Name == SheetCad.LayerName(PileRoles.Spiral, "spiral")).ToList();
+            List<Entity> spiral = read.Entities.Where(e => e.Layer.Name == "RX-drawing.spiral-spiral").ToList();
             Assert.Equal(LineWeightType.W50, spiral[0].Layer.LineWeight);
             List<LwPolyline> helix = spiral.OfType<LwPolyline>().ToList();
             Assert.NotEmpty(helix);
@@ -212,7 +227,7 @@ namespace RebarX.UI.Tests.Drawing
             Assert.All(spiral.OfType<Circle>(), circle => Assert.Equal(LineWeightType.ByLayer, circle.LineWeight));
 
             // The details' helix: an H12 at 1:10, 1.2 mm in front and 0.84 behind, the nearest standard lineweights 1.20 and 0.80.
-            List<LwPolyline> details = read.Entities.Where(e => e.Layer.Name == SheetCad.LayerName(PileRoles.Spiral, "details"))
+            List<LwPolyline> details = read.Entities.Where(e => e.Layer.Name == "RX-drawing.spiral-details")
                 .OfType<LwPolyline>().ToList();
             Assert.Equal(new[] { LineWeightType.W80, LineWeightType.W120 }, details.Select(line => line.LineWeight).Distinct().OrderBy(w => (short)w));
         }

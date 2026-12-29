@@ -37,7 +37,7 @@ namespace Platform.Tests.Drawing
 
         // The pane of SceneSvgTests: 60 x 100 mm at 1:50, where the label's point is (30, 30).
         private static XElement Svg(params Primitive[] shapes)
-            => XDocument.Parse(SceneSvg.Write(SceneOf(shapes), PaperTransform.AtRatio(new Bounds(0, 0, 60, 100), 50, 1, Origin), SegoeUI)).Root;
+            => XDocument.Parse(SceneSvg.Write(SceneOf(shapes), PaperTransform.AtRatio(new Bounds(0, 0, 60, 100), 50, 1, Origin), SegoeUI, PrintPalette.Default)).Root;
 
         // ---------- what it is ----------
 
@@ -117,7 +117,7 @@ namespace Platform.Tests.Drawing
         [InlineData(12, 144, 27.9, 24, 426)]
         public void The_fit_leaves_room_for_the_offset_too(double across, int dpi, double scale, double left, double right)
         {
-            var line = new Polyline(P1, new[] { Origin, new Point2(10, 0) }, false, new StrokeStyle("drawing.bar.1", LineKind.Solid, 1, SizeUnit.Device));
+            var line = new Polyline(P1, new[] { Origin, new Point2(10, 0) }, false, new StrokeStyle("drawing.rail.1", LineKind.Solid, 1, SizeUnit.Device));
             var label = new DrawingLabel(P1, new Point2(10, 0), "ABCDEFGHIJ", 14 * DrawingLabel.CapHeightPerEm, SizeUnit.Device, LabelAlignment.MiddleLeft, 0,
                                          "drawing.annotation", false, across, 0);
             Scene scene = SceneOf(line, label);
@@ -156,7 +156,7 @@ namespace Platform.Tests.Drawing
             Point2 Corner(double across, double above)
             {
                 DrawingLabel placed = Label(across, above, 3.5, SizeUnit.Paper, angle: degrees * Math.PI / 180);
-                var sheet = new Sheet(SheetSize.A4, new[] { new Viewport("model", SceneOf(placed), PaperTransform.AtRatio(new Bounds(20, 20, 120, 120), 50, 1, Origin)) });
+                var sheet = new Sheet(SheetSize.A4, new[] { new Viewport("model", SceneOf(placed), PaperTransform.AtRatio(new Bounds(20, 20, 120, 120), 50, 1, Origin)) }, PrintPalette.Default);
                 DrawingLabel flat = Assert.Single(SheetScene.Of(sheet).Layers.SelectMany(l => l.Primitives).OfType<DrawingLabel>(), l => l.Text == "P1");
                 (double left, double down) = flat.BoxCorner(0, 0, 1);
                 return new Point2(flat.Anchor.X + left * Math.Cos(flat.Angle) + down * Math.Sin(flat.Angle), flat.Anchor.Y + left * Math.Sin(flat.Angle) - down * Math.Cos(flat.Angle));

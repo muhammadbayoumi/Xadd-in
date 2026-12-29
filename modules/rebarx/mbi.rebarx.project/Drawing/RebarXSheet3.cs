@@ -139,7 +139,7 @@ namespace mbi.rebarx.ui.drawing
             var paper = RebarXSheet2.Paper(type, heading, titleBlock, notes, parties, revisions, references, keyPlan,
                                           sheets, version, size, projectWidth, viewports.Select(v => v.Scene));
             viewports.Insert(0, Viewport.PaperSpace(RebarXSheet2.PaperId, paper, size));
-            return new Sheet(size, viewports);
+            return RebarXPrint.Sheet(size, viewports);
         }
 
         private static string NoSectionsSheet
