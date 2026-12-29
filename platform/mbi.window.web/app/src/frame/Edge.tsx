@@ -5,6 +5,7 @@ import type { Limits } from './messages';
 
 // How far one press of an arrow key moves the edge: the drawn frame, 2026-12-26.
 const STEP = 16;
+const HELP = 'Drag or use ← → to resize. Double-click to reset.';
 
 interface Props {
   edge: 'sidebar' | 'pane';
@@ -68,7 +69,7 @@ export function Edge({ edge, name, width, limits, grows }: Props) {
   useLayoutEffect(() => { if (still) letGo(); }, [still]);
 
   return <div className="edge" hidden={still} role="separator" tabIndex={0} aria-orientation="vertical" aria-label={name}
-    aria-valuemin={limits?.least} aria-valuemax={limits?.most} aria-valuenow={width}
+    aria-valuemin={limits?.least} aria-valuemax={limits?.most} aria-valuenow={width} data-tip={HELP} aria-description={HELP}
     // The focus stays in the cell where the user was, and no text is selected. Not at the pointer's own event: no mousedown would
     // come after it, and an open menu closes by that.
     onMouseDown={(event) => { if (event.button === 0) event.preventDefault(); }}

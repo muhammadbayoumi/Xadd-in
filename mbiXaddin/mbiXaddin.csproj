@@ -470,6 +470,8 @@
     <Compile Include="PlatformBridge\TableWriteMap.cs" />
     <Compile Include="PlatformBridge\ExcelTableStore.cs" />
     <Compile Include="PlatformBridge\RowsInOneCall.cs" />
+    <Compile Include="PlatformBridge\BlocksInPlace.cs" />
+    <Compile Include="PlatformBridge\ExcelTableBody.cs" />
     <Compile Include="PlatformBridge\NewColumns.cs" />
     <Compile Include="PlatformBridge\ExcelTableColumns.cs" />
     <Compile Include="PlatformBridge\ExcelTableRows.cs" />
