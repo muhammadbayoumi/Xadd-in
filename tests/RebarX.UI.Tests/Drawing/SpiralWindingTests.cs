@@ -31,6 +31,96 @@ namespace RebarX.UI.Tests.Drawing
 
         private static BarPlacement Bar(CageZone zone) => zone.Placements[0];
 
+        private static void CheckDiagram(Scene scene, string id, string title)
+        {
+            var layer = Assert.Single(scene.Layers, l => l.Id == "spiral." + id);
+            Assert.Contains(layer.Primitives, p => p is Polyline || p is Arc || p is Polygon);
+            Assert.Single(scene.Layers.SelectMany(l => l.Primitives).OfType<Label>(), l => l.Text == title);
+        }
+
+        private static void CheckSpiralDimensions(Scene scene, bool lap)
+        {
+            var dimensions = scene.Layers.SelectMany(l => l.Primitives).OfType<Dimension>().ToArray();
+            foreach (string name in new[] { "A", "Centreline diameter" })
+                Assert.Contains(dimensions, d => d.Text == name && d.From.X != d.To.X && d.From.Y == d.To.Y);
+            foreach (string name in new[] { "B", "Turns per bar" })
+                Assert.Contains(dimensions, d => d.Text == name && d.From.X == d.To.X && d.From.Y != d.To.Y);
+            if (lap)
+                Assert.Contains(dimensions, d => d.Text == "Vertical rise over lap" && d.From.X == d.To.X && d.From.Y != d.To.Y);
+            else
+                Assert.DoesNotContain(dimensions, d => d.Text == "Vertical rise over lap");
+        }
+
+        [Fact]
+        public void SpiralKey_OneSheetForDifferentZones_ShowsAllSevenDiagrams()
+        {
+            var type = Type(18000, SpiralEndTurns.OneAndAHalf, (0, 12000, 16, 150), (12000, 18000, 12, 150));
+            var sheet = SpiralDetailSheet.Of(type, "key");
+            Assert.Equal(SheetSize.A4, sheet.Size);
+            var scene = Assert.Single(sheet.Viewports).Scene;
+            CheckDiagram(scene, "oblique", "SPIRAL BAR");
+            CheckDiagram(scene, "elevation", "ELEVATION");
+            CheckDiagram(scene, "plan", "LAP IN PLAN");
+            CheckDiagram(scene, "contact", "SPLICE IN CONTACT");
+            CheckDiagram(scene, "developed", "DEVELOPED LAP");
+            CheckDiagram(scene, "head", "HEAD TURNS");
+            CheckDiagram(scene, "toe", "TOE TURNS");
+            CheckSpiralDimensions(scene, true);
+            var labels = scene.Layers.SelectMany(l => l.Primitives).OfType<Label>();
+            Assert.Contains(labels, l => l.Text == "LAP");
+            Assert.Contains(labels, l => l.Text == "Lap angle");
+            Assert.DoesNotMatch(@"\d", mbi.platform.drawing.pdf.SheetPdf.TextOf(sheet));
+        }
+
+        [Theory]
+        [InlineData(500, SpiralEndTurns.None, false)]
+        [InlineData(500, SpiralEndTurns.OneAndAHalf, false)]
+        [InlineData(9000, SpiralEndTurns.None, true)]
+        public void SpiralKey_LapsAndClosuresDependOnTheScheduledSteel(int length, SpiralEndTurns ends, bool lap)
+        {
+            // The 500 mm run fits in one bar even with closing turns.
+            var type = Type(length, ends, 800, 75, (0, length, 12, 200));
+            Assert.Equal(lap, Zones(type).Single().SpiralLap > 0);
+            var sheet = SpiralDetailSheet.Of(type, "key");
+            var scene = Assert.Single(sheet.Viewports).Scene;
+            CheckDiagram(scene, "oblique", "SPIRAL BAR");
+            CheckDiagram(scene, "elevation", "ELEVATION");
+            CheckSpiralDimensions(scene, lap);
+            foreach (string id in new[] { "spiral.plan", "spiral.contact", "spiral.developed" })
+                Assert.Equal(lap, scene.Layers.Any(l => l.Id == id));
+            foreach (string id in new[] { "spiral.head", "spiral.toe" })
+                Assert.Equal(ends != SpiralEndTurns.None, scene.Layers.Any(l => l.Id == id));
+            var words = mbi.platform.drawing.pdf.SheetPdf.TextOf(sheet);
+            if (ends == SpiralEndTurns.None) Assert.DoesNotContain("TURNS", words);
+            if (!lap)
+            {
+                Assert.DoesNotContain("LAP", words, StringComparison.OrdinalIgnoreCase);
+                Assert.DoesNotContain("SPLICE", words);
+            }
+            Assert.DoesNotMatch(@"\d", words);
+        }
+
+        [Fact]
+        public void SpiralKey_ClosingTurnsAtCageJointsAreNotPileEnds()
+        {
+            var type = AtJoints(18000, SpiralEndTurns.None, 1200, 75, SpiralAtCageJoint.ClosingTurns, (0, 18000, 12, 150));
+            Assert.True(type.Cages.Count > 1);
+            var sheet = SpiralDetailSheet.Of(type, "key");
+            var scene = Assert.Single(sheet.Viewports).Scene;
+            CheckDiagram(scene, "head", "UPPER JOINT");
+            CheckDiagram(scene, "toe", "LOWER JOINT");
+            string words = mbi.platform.drawing.pdf.SheetPdf.TextOf(sheet);
+            Assert.DoesNotContain("HEAD TURNS", words);
+            Assert.DoesNotContain("TOE TURNS", words);
+            Assert.DoesNotMatch(@"\d", words);
+        }
+
+        [Fact]
+        public void SpiralKey_NoSheetWithoutASpiral()
+        {
+            Assert.Null(SpiralDetailSheet.Of(Type(9000, SpiralEndTurns.OneAndAHalf), "key"));
+        }
+
         private static CageZone[] Zones(PileTypeSchedule type) => type.Zones.Where(z => z.Table == PileTables.Spiral).ToArray();
 
         private static Primitive[] Details(PileTypeSchedule type, int zone, string layer)
