@@ -49,8 +49,7 @@
 
 .account {
   flex: none;
-  padding: 8px;
-  border-top: 1px solid var(--color-border);
+  padding: 9px 8px 8px;
 }
 
 /* The account popup follows its button even when the sidebar is very narrow. */
@@ -192,26 +191,25 @@
   box-sizing: border-box;
   display: flex;
   align-items: center;
-  border-bottom: 1px solid var(--color-border);
 }
 
 .top-side {
   flex: none;
   gap: 4px;
-  padding: 1px 0 0 13px;                     /* Claude: the first icon is 19 in */
+  padding: 1px 0 1px 13px;                   /* Claude: the first icon is 19 in */
 }
 
 .top-side[data-beside] {
   width: var(--side-width);
   border-right: 1px solid var(--color-border);
-  border-bottom: 0;
+  padding-bottom: 0;
   background: var(--window-side);
 }
 
 .top-page {
   flex: 1;
   min-width: 0;
-  padding: 0 8px 0 16px;
+  padding: 0 8px 1px 16px;
 }
 
 .top-side[data-beside] + .top-page {

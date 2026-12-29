@@ -246,6 +246,7 @@ test('The account opens its menu over its button', async () => {
   const foot = get('.nav-foot');
   // At the bottom, under a list that does not fill the window.
   const bar = get('.account').getBoundingClientRect();
+  equal(page.getComputedStyle(get('.account')).borderTopWidth, '0px');
   equal([bar.bottom, bar.height, get('.navigation').getBoundingClientRect().bottom], [640, 45, bar.top]);
   equal([foot.offsetHeight, foot.getBoundingClientRect().left, foot.getBoundingClientRect().bottom], [28, 8, 632]);
   equal([foot.querySelector('.fade').textContent, foot.querySelector('.nav-letter').textContent], ['Sample user · Premium', 'S']);
