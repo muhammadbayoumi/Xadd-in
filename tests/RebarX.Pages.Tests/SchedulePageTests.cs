@@ -433,5 +433,61 @@ namespace RebarX.Pages.Tests
             Edit();
             Assert.DoesNotContain("schedule", _events);
         }
+
+        private ResultsBody ScheduleBody => Assert.IsType<ResultsBody>(_pages.Body("schedule"));
+
+        // The window draws a Copy button over that table alone, and the other tables of the page have none.
+        [Theory]
+        [InlineData("01-simple-pile")]
+        [InlineData("11-four-sections")]
+        [InlineData("12-three-types")]
+        [InlineData("16-bundled-bars")]
+        [InlineData("18-all-in-metres")]
+        [InlineData("21-pairs-change-size")]
+        public void The_Copy_button_stands_over_the_bar_bending_schedule_alone(string name)
+        {
+            Open(name);
+            string table = Assert.Single(Blocks, b => b.Title == "Bar bending schedule").Table.Name;
+            Assert.Equal(BbsSchedule.TableName, table);
+            Assert.Equal(table, ScheduleBody.Copy);
+            Assert.Equal(new[] { "Mass by bar size", "Mass by pile type" },
+                Blocks.Where(b => b.Table != null && b.Table.Name != table).Select(b => b.Title));
+        }
+
+        // An old schedule can be copied as well: the page names its table still, and the banner says that it is old.
+        [Fact]
+        public void An_old_schedule_keeps_its_Copy_button()
+        {
+            Open();
+            var old = Blocks;
+            ChangeCount();
+            Assert.Same(old[1], Blocks[1]);
+            Assert.Equal(old[1].Table.Name, ScheduleBody.Copy);
+            string warning = "The inputs changed since this schedule was calculated.";
+            Assert.Equal(warning, Assert.Single(Schedule.Banners).Text);
+            Assert.True(Calculate.Place.Press());
+            Assert.Equal(BbsSchedule.TableName, ScheduleBody.Copy);
+            Assert.NotSame(old[1], Blocks[1]);
+        }
+
+        // Where no bar is written, the page shows no schedule to copy and names none. A name that no table has is refused, as
+        // Excel's tables are named.
+        [Fact]
+        public void No_Copy_button_where_the_page_shows_no_schedule()
+        {
+            Open("18-all-in-metres");
+            Assert.Equal(BbsSchedule.TableName, ScheduleBody.Copy);
+            DeleteFirst("LongitudinalZones");
+            Assert.True(Calculate.Place.Press());
+            var body = ScheduleBody;
+            Assert.Equal(new[] { "Summary", "Mass by pile type" }, body.Blocks.Select(b => b.Title));
+            Assert.Null(body.Copy);
+            Assert.Throws<ArgumentException>(() => new ResultsBody(body.Blocks, BbsSchedule.TableName));
+            // Whatever its case, a table's name is its own.
+            var columns = new[] { new ResultColumn("Member", ResultColumnKind.Text) };
+            var table = new ResultTable(BbsSchedule.TableName, columns, Array.Empty<CellValue[]>());
+            var named = new ResultsBody(new[] { new ResultBlock("End", table: table) }, "rebarx_bbs");
+            Assert.Equal("rebarx_bbs", named.Copy);
+        }
     }
 }
