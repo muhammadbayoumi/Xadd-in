@@ -36,7 +36,7 @@ Missing: the cap's plan size and turn, its covers, its bars, its starters and ch
 | Effective depth of the bottom steel | 300 mm or more | 13.4.6.2 |
 | Shrinkage and temperature steel, each way | 0.0018 of the gross area or more | 24.4.3.2 |
 | Spacing of that steel | the lesser of 5h and 450 mm | 24.4.3.3 |
-| Tail of a standard 90° hook | 12 bar diameters | 25.3.1 |
+| Straight tail of a standard 90° hook, beyond the bend | 12 bar diameters | 25.3.1 |
 | Steel across the joint of column and foundation | 0.005 of the column's area or more | 16.3.4.1 |
 
 SBC 304-CR-18 gives the same depth and joint limits, but the lesser of 4h and 300 mm for the spacing. RebarX has no SBC choice in `DetailingReference`, so this is recorded and not planned.
@@ -48,7 +48,7 @@ SBC 304-CR-18 gives the same depth and joint limits, but the lesser of 4h and 30
 1. Bars along the cap's length are the outer layer of each mat.
 2. A blank bottom cover rests the bottom mat on the pile heads: its underside is at the greater of 75 mm and the embedment. A typed cover is drawn as typed, with a warning where the mat would cut the pile's head.
 3. A layer's bars are spread evenly, as few as keep the spacing at or under the typed one. Where the spacing made differs, one warning for each type says so, as Z-09 does for rings.
-4. A blank leg is the standard hook's tail, 12 bar diameters. A typed leg is made as typed.
+4. A blank leg is the standard hook. The 12 bar diameters are its straight tail beyond the bend, so the leg over its outside is 12d + r + d: about 415 mm for H25. A typed leg is made as typed.
 5. Side bars are two U-bars at each level, lapped on the two shorter sides.
 6. A cap's centre is the middle of its piles, so no coordinate is typed twice. Its turn is typed, 0 when blank.
 7. Bar marks start with the cap type, as a pile's do: PC1-01.
