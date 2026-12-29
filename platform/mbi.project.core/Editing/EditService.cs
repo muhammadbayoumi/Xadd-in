@@ -446,11 +446,11 @@ namespace mbi.platform.editing
             return part == null ? problems : problems.Where(p => !part.SharedKeys.Contains(p.Key)).ToList();
         }
 
-        /// <summary>Whether another row of the table held this key too.</summary>
+        /// <summary>Whether another row of the table held this key too, or had none as well where this is blank.</summary>
         private static bool Shared(TableSnapshot table, string key)
         {
             List<RowSnapshot> same;
-            return key.Length > 0 && RowIndex.Of(table).ByKey.TryGetValue(key, out same) && same.Count > 1;
+            return RowIndex.Of(table).ByKey.TryGetValue(key, out same) && same.Count > 1;
         }
 
         private void CheckNames(EditBatch batch)

@@ -674,6 +674,30 @@ namespace Platform.Tests.ProjectList
             Assert.Equal("K1 P2 -2; K1 P1 -2", Rows(_project.Tables.ContentOf("piles")));
         }
 
+        // The same with two piles that had no mark yet: both have none again, and stand the other way round. With isAlone, only the edited one had
+        // none, so it is still told by that, and all is undone.
+        [Theory]
+        [InlineData(false)]
+        [InlineData(true)]
+        public void A_step_is_not_undone_once_its_row_is_one_of_several_without_a_name_again(bool isAlone)
+        {
+            _rig.Projects.Close(_project);
+            Excel(piles: isAlone ? "_ P1 -1; K5 P2 -2" : "_ P1 -1; _ P2 -2");
+            _project = _rig.Opened();
+            void Set(int row, string header, CellValue value) => _project.Do(b => b.Set("piles", new RowRef("", _project.Edits.Current.Tables["piles"].Rows[row].SheetRow), header, value));
+            Set(0, "Level", CellValue.FromNumber(-2));
+            Set(0, "Mark", CellValue.FromText("K4"));
+            if (!isAlone) Set(1, "Mark", CellValue.FromText("K5"));
+            Saved();
+            Excel(piles: isAlone ? "K4 P1 -2; K5 P2 -7" : "K5 P2 -2; K4 P1 -2");
+            Assert.Equal(FileProblem.None, Save().Result.Problem);
+            _project.TakeIn();
+            if (!isAlone) Assert.Equal(EditStatus.Written, _project.Edits.Undo().Status);
+            Assert.Equal(EditStatus.Written, _project.Edits.Undo().Status);
+            Assert.Equal(isAlone ? EditRefusal.None : EditRefusal.Conflict, _project.Edits.Undo().Refusal);
+            Assert.Equal(isAlone ? "_ P1 -1; K5 P2 -7" : "_ P2 -2; _ P1 -2", Rows(_project.Tables.ContentOf("piles")));
+        }
+
         // Two saves join one after the other before the window takes anything in, and the piles stay as they are through both.
         [Theory]
         [InlineData("K1 P1 {0}; K1 P2 -2")]
