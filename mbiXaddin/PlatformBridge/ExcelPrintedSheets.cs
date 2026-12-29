@@ -146,7 +146,7 @@ namespace mbiXaddin.PlatformBridge
                 object active = _workbook.ActiveSheet;
                 try
                 {
-                    _sheet = WorksheetRenderer.AddSheetAtEnd(_workbook, name);
+                    _sheet = WorksheetRenderer.AddProjectSheet(_workbook, name);
                     _added = name;
                 }
                 finally

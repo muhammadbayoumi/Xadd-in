@@ -379,7 +379,8 @@ namespace mbi.project.file
                 x.WriteEndElement();
             }
             Start(x, "sheetViews");
-            Start(x, "sheetView", "tabSelected", isFirst ? "1" : null, "workbookViewId", "0", "showGridLines", printed == null ? null : "0");
+            Start(x, "sheetView", "tabSelected", isFirst ? "1" : null, "workbookViewId", "0", "rightToLeft", "0",
+                  "showGridLines", printed == null ? null : "0");
             if (sheet.FrozenRows > 0)
             {
                 string under = "A" + Text(sheet.FrozenRows + 1);
