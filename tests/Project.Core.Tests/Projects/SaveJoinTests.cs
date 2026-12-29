@@ -653,6 +653,21 @@ namespace Platform.Tests.ProjectList
             Assert.Equal(after, Rows(_project.Tables.ContentOf("piles")));
         }
 
+        // Excel puts a pile of the same mark in the place of the one edited here, with the same level, and deletes another.
+        [Fact]
+        public void A_step_is_not_undone_in_a_new_row_of_its_rows_name()
+        {
+            _project.Set("piles", "K1", "Level", -2);
+            Saved();
+            string after = "K1 P2 -2; K1 P1 -2; K2 P1 -2";
+            Excel(piles: after);
+            Assert.Equal(FileProblem.None, Save().Result.Problem);
+            _project.TakeIn();
+            Assert.Equal(after, Rows(_project.Tables.ContentOf("piles")));
+            Assert.Equal(EditRefusal.Conflict, _project.Edits.Undo().Refusal);
+            Assert.Equal(after, Rows(_project.Tables.ContentOf("piles")));
+        }
+
         // Excel deletes the row that was added here, and adds one of its own that is alike in every cell.
         [Fact]
         public void Undo_never_deletes_the_other_programs_row_that_is_like_the_one_added_here()
