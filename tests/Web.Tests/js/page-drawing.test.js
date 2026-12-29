@@ -117,6 +117,27 @@ test('Twenty types fold and notes scroll after two', async () => {
   equal([list.scrollHeight > list.clientHeight, get('main .drawing').clientHeight >= 200], [true, true]);
 });
 
+test('One central link takes click Enter and Space', async () => {
+  const { page, get } = await open(1100, 640, 300);
+  const text = 'A reason', notes = [{ text, go: true }, { text: 'Count', go: true }];
+  page.say({ ...body, none: text, notes });
+  page.say({ ...pane, none: text, notes });
+  equal(get('main .pane-notes').innerText, 'Count');
+  equal(get('.pane .pane-notes button').textContent, text);
+  const link = get('main .pane-none a[href]');
+  equal([link.textContent, link.tabIndex], [text, 0]);
+  const box = link.getBoundingClientRect(), area = get('main .drawing-body').getBoundingClientRect();
+  near(box.left + box.right, area.left + area.right);
+  equal(box.top > area.top + area.height / 3 && box.bottom < area.bottom - area.height / 3, true);
+  link.focus();
+  for (const key of [null, 'Enter', ' ']) {
+    const count = page.sent.length;
+    if (key) await press(key);
+    else link.click();
+    equal(page.sent.slice(count), [{ t: 'choose', v: 1, project: frame.open.project, page: frame.open.page, tab: '', what: 'note', value: text }]);
+  }
+});
+
 test('No sheet keeps the labelled choices and waits', async () => {
   const { page, get } = await open();
   page.say({ ...body, none: 'No sheet available' });
