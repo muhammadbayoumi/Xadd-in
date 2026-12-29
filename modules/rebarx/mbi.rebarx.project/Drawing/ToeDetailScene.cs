@@ -28,7 +28,7 @@ namespace mbi.rebarx.ui.drawing
         private const double LineMm = 4, WordsMm = 2, CalloutOutMm = 7, LeastLeftMm = 12;
 
         // The session's own, mm: clearance from the shaft dimension line and extra room for CAGE BOTTOM on its own line.
-        private const double LineClearMm = 1.5, NameOverMm = 3.5;
+        private const double NameOverMm = 3.5;
 
         // A pitch drawn shorter than this has no dimension, mm: its two ticks would meet. The session's own.
         private const double LeastPitchMm = 2;
@@ -193,12 +193,14 @@ namespace mbi.rebarx.ui.drawing
             return plan.Left + type.Row.Diameter / plan.Ratio + right;
         }
 
-        // How far past the pile's face the levels' marks stand, mm: clear of the shaft's length, whose line stands there over the toe's.
-        private static double Past(PileTypeSchedule type) => PileBottom.Broken(type) && type.Toe != null ? LineMm + LineClearMm : DetailParts.Past;
+        // How far past the pile's face the levels' marks stand, mm. Where the shaft's length is dimensioned on that side, its line
+        // comes down on the toe's between the mark and the text: 0.8 mm after the one and 0.9 mm before the other.
+        private const double SideLineMm = 4.4;
+        private static double Past(PileTypeSchedule type) => PileBottom.Broken(type) && type.Toe != null ? 0.4 : DetailParts.Past;
 
         // How far past the face the levels reach, mm. CAGE BOTTOM on a line of its own, all capitals, runs over Width's estimate.
         private static double LevelsWidth(PileTypeSchedule type, Plan plan, IReadOnlyList<LevelText> levels)
-            => DetailParts.LevelsWidth(levels, Past(type)) + (plan.TwoLines && type.CutOff.HasValue ? NameOverMm : 0);
+            => DetailParts.LevelsWidth(levels) + (plan.TwoLines && type.CutOff.HasValue ? NameOverMm : 0);
 
         // The plan at one scale, or null where the height does not hold it; with always, the nearest to it. Words that a detail of
         // widthMm has no room for take two lines.
@@ -315,7 +317,7 @@ namespace mbi.rebarx.ui.drawing
                 var bottom = new[] { new LevelText(words, -lowest / sc) };
                 if (DetailParts.LevelsTop(bottom) <= levels.Min(l => l.Y) - DetailParts.Hangs(levels))
                     notes.AddRange(DetailParts.Levels(pile, paper, face, bottom, Past(type),
-                                                      Math.Max(LevelsWidth(type, plan, levels), DetailParts.LevelsWidth(bottom, Past(type)))));
+                                                      Math.Max(LevelsWidth(type, plan, levels), DetailParts.LevelsWidth(bottom))));
             }
             // A ring drawn level with the upper callouts is called out over them, and one over the spiral's row before the spiral, so
             // that no leader crosses another.
@@ -334,7 +336,7 @@ namespace mbi.rebarx.ui.drawing
             // A dimension down the pile's side, its words level beside its line, a first line over them: left of the pile, or right with side 1.
             void Down(double high, double low, string words, int side = -1)
             {
-                double line = side * (face + LineMm), start = line + side * WordsMm, end = start + side * DetailParts.Width(words), middle = (high + low) / 2;
+                double off = side > 0 ? SideLineMm : LineMm, line = side * (face + off), start = side * (face + LineMm + WordsMm), end = start + side * DetailParts.Width(words), middle = (high + low) / 2;
                 string[] lines = words.Split('\n');
                 double centre = (start + end) / 2;
                 if (plan.Measure != null)
@@ -345,7 +347,7 @@ namespace mbi.rebarx.ui.drawing
                 }
                 if (lines.Length > 1)
                     notes.Add(new Label(pile, paper.P(centre, middle + DetailParts.RowMm), lines[0], RebarXSheet2.TextMm, SizeUnit.Paper, LabelAlignment.BottomCentre, 0, PileRoles.Annotation));
-                notes.Add(new Dimension(pile, paper.P(side * face, high), paper.P(side * face, low), side * LineMm * paper.Mm, lines[lines.Length - 1], RebarXSheet2.TextMm, SizeUnit.Paper,
+                notes.Add(new Dimension(pile, paper.P(side * face, high), paper.P(side * face, low), side * off * paper.Mm, lines[lines.Length - 1], RebarXSheet2.TextMm, SizeUnit.Paper,
                                         paper.P(centre, middle), PileRoles.Annotation, DimensionTextSide.Above, false));
                 notes.Add(new Polyline(pile, new[] { paper.P(centre, middle), paper.P(end, middle) }, false, DetailParts.Leader));
             }

@@ -241,9 +241,9 @@ namespace mbi.rebarx.ui.drawing
             Label text = Draw(type, plan, "place").Layers.SelectMany(l => l.Primitives).OfType<Label>()
                                              .FirstOrDefault(l => l.Text.StartsWith("CAP TOP ", StringComparison.Ordinal));
             if (text == null) return null;
-            double right = origin.X + text.Anchor.X * 1000 / plan.Ratio, foot = origin.Y + text.Anchor.Y * 1000 / plan.Ratio;
+            double left = origin.X + text.Anchor.X * 1000 / plan.Ratio, foot = origin.Y + text.Anchor.Y * 1000 / plan.Ratio;
             // Its box stands on the anchor: the capitals begin the font's descent over it.
-            return new Bounds(right - DetailParts.Width(text.Text), foot, right, foot + Label.DescentPerEm * text.Em + text.Size);
+            return new Bounds(left, foot, left + DetailParts.Width(text.Text), foot + Label.DescentPerEm * text.Em + text.Size);
         }
 
         /// <summary>Draws the detail as <paramref name="plan"/> gives it.</summary>
