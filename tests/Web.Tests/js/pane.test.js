@@ -497,10 +497,39 @@ test('A highlighted stroke stays behind fixed labels', async () => {
   const page = await open();
   const label = '<g data-anchor="30 15"><text x="30" y="15" font-size="3" textLength="2">A</text></g>';
   draw(page, part('First', 300, paper().replace('</svg>', label + '</svg>')), part('Next', 240));
-  page.say({ t: 'marked', v: 1, room: 'side', entities: ['a:1'] });
-  const svg = drawings(page)[0];
-  equal(svg.querySelector('.ink').compareDocumentPosition(svg.querySelector('text')) & Node.DOCUMENT_POSITION_FOLLOWING,
-    Node.DOCUMENT_POSITION_FOLLOWING);
+  for (const width of [332, 600, 780]) {
+    widths(page, width, width !== 332);
+    page.say({ t: 'marked', v: 1, room: 'side', entities: ['a:1'] });
+    const svg = drawings(page)[0];
+    equal(svg.querySelector('.ink').compareDocumentPosition(svg.querySelector('text')) & Node.DOCUMENT_POSITION_FOLLOWING,
+      Node.DOCUMENT_POSITION_FOLLOWING);
+  }
+});
+
+test('A single expanded drawing keeps its own height', async () => {
+  const page = await open();
+  widths(page, 780, true);
+  draw(page, part('Elevation', 480));
+  equal(drawings(page)[0].clientHeight, 480);
+  draw(page, part('Plan'));
+  equal(drawings(page)[0].clientHeight, page.document.querySelector('.pane .drawings').clientHeight);
+});
+
+test('A cut and a bar pick in offscreen sections', async () => {
+  const page = await open();
+  widths(page, 780, true);
+  const letter = '<text data-entity="type:P1" x="10" y="12" font-size="3">D</text>';
+  const svg = paper().replace('</svg>', letter + '</svg>');
+  draw(page, part('Elevation', 400, svg), part('A', 600), part('D', 240, svg));
+  const [elevation, , last] = drawings(page);
+  equal(last.getBoundingClientRect().top > page.innerHeight, true);
+  const cut = elevation.querySelector('text').getBoundingClientRect();
+  await drag([[cut.x + cut.width / 2, cut.y + cut.height / 2]]);
+  equal(last.querySelectorAll('.ink text').length, 1);
+  const { x, y } = new DOMPoint(30, 20).matrixTransform(elevation.getScreenCTM());
+  await drag([[x, y]]);
+  equal(last.querySelectorAll('.ink path').length, 1);
+  equal(page.sent.filter(m => m.t === 'picked').map(m => m.entity), ['type:P1', 'a:1']);
 });
 
 test('Scrolling alone makes Fit available', async () => {
@@ -517,6 +546,110 @@ test('Scrolling alone makes Fit available', async () => {
   widths(page, 0);
   widths(page, 332);
   equal([room.scrollTop, fit.ariaDisabled !== 'true'], [100, true]);
+});
+
+test('Fit resets the stack and both expanded columns', async () => {
+  const page = await open();
+  draw(page, part('First', 900), part('Next', 450), part('Last', 450));
+  const room = page.document.querySelector('.pane .drawings');
+  const column = room.querySelector('.drawing-column');
+  const fit = page.document.querySelector('.pane-tools > button');
+  for (const width of [600, 780]) {
+    widths(page, width, true);
+    await drawn(page);
+    const sections = width === 600 ? room : column;
+    sections.scrollTop = 100;
+    equal(sections.scrollTop, 100);
+    await until(() => fit.ariaDisabled !== 'true');
+    page.say({ ...frame, open: { ...frame.open, tab: 'issues' } });
+    page.say(frame);
+    widths(page, 0);
+    widths(page, width, true);
+    equal([sections.scrollTop, fit.ariaDisabled !== 'true'], [100, true]);
+    widths(page, 332);
+    equal(column.clientWidth, 0);
+    widths(page, width, true);
+    equal([sections.scrollTop, fit.ariaDisabled !== 'true'], [100, true]);
+    fit.click();
+    equal(sections.scrollTop, 0);
+    await until(() => fit.ariaDisabled === 'true');
+  }
+  const left = drawings(page)[0].closest('.drawing-part').parentElement;
+  const top = column.getBoundingClientRect().top;
+  left.scrollTop = left.scrollHeight;
+  equal(left.scrollTop > 0, true);
+  equal(column.getBoundingClientRect().top, top);
+  await until(() => fit.ariaDisabled !== 'true');
+  column.scrollTop = 100;
+  fit.click();
+  equal([left.scrollTop, column.scrollTop], [0, 0]);
+});
+
+test('The section being read stays in either column', async () => {
+  const page = await open();
+  const show = (height, name = 'Elevation') => draw(page, part(name, height), ...['A', 'B', 'C', 'D'].map(caption => part(caption, 400)));
+  show(400);
+  let room = page.document.querySelector('.pane .drawings');
+  const column = room.querySelector('.drawing-column');
+  const fit = page.document.querySelector('.pane-tools > button');
+  const to = async (width, expanded) => {
+    widths(page, width, expanded);
+    // In the window the browser says that the stack moved before it says the new size; in this one, after it.
+    room.dispatchEvent(new page.Event('scroll'));
+    await drawn(page);
+    await drawn(page);
+  };
+  const top = at => Math.round(room.querySelectorAll('.drawing-part')[at].getBoundingClientRect().top - room.getBoundingClientRect().top);
+  room.scrollTop = 1210; // Ten pixels into section C.
+  await drawn(page);
+  equal(top(3), -10);
+  await to(780, true);
+  equal([top(0), top(3)], [0, -10]);
+  await to(332);
+  equal(top(3), -10);
+  // What the user scrolls to beside the elevation counts from then on, also while the pane is closed.
+  await to(780, true);
+  column.scrollTop = 405;
+  await drawn(page);
+  await to(0);
+  await to(600, true);
+  equal(top(2), -5);
+  await to(780, true);
+  column.scrollTop = 0;
+  await drawn(page);
+  await to(332);
+  equal([top(0), fit.ariaDisabled], [0, 'true']);
+  room.scrollTop = 100;
+  await drawn(page);
+  await to(780, true);
+  equal([top(0), top(1), fit.ariaDisabled], [0, 0, 'true']);
+  await to(332);
+  equal([top(0), fit.ariaDisabled !== 'true'], [-100, true]);
+  // The place counts from the sections, whatever height the elevation gets.
+  room.scrollTop = 0;
+  await drawn(page);
+  show(600);
+  await to(780, true);
+  await to(332);
+  equal(top(0), 0);
+  room.scrollTop = 1010;
+  await drawn(page);
+  show(400);
+  await drawn(page);
+  const seen = top(2);
+  await to(780, true);
+  equal([seen, top(2)], [-10, -10]);
+  // Another pile's drawings, and the same ones after words in their place, are other boxes.
+  for (const next of [() => show(400, 'Other'), () => { page.say({ ...pane, none: 'Empty' }); page.say(pane); }]) {
+    await to(332);
+    next();
+    room = page.document.querySelector('.pane .drawings');
+    equal(room.scrollTop, 0);
+    room.scrollTop = 1210;
+    await drawn(page);
+    await to(780, true);
+    equal(top(3), -10);
+  }
 });
 
 test('Another tab keeps the place in a stack', async () => {
