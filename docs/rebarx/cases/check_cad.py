@@ -55,7 +55,7 @@ def check(exe, root):
             title = sheet["name"]
             if sheet["refused"]:
                 if (name not in KNOWN_REFUSALS or KNOWN_REFUSALS[name] not in sheet["refused"]
-                        or title != "P1 - Sheet 2" or (folder / (title + ".pdf")).exists()):
+                        or title != "P1 - Sheet 1" or (folder / (title + ".pdf")).exists()):
                     raise ValueError(f"{name} {title} failed to export: {sheet['refused']}")
                 print(name, title, sheet["refused"], flush=True)
                 refused += 1

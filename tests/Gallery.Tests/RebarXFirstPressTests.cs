@@ -28,7 +28,7 @@ namespace Gallery.Tests
         private static readonly Point OffScreen = new Point(-20000, -20000);
 
         private const string DrawingsView = "Elevation and sections";
-        private const string SheetView = "Sheet 2";
+        private const string SheetView = "Sheet 1";
 
         private const int WM_LBUTTONDOWN = 0x0201;
         private const int WM_LBUTTONUP = 0x0202;
@@ -191,7 +191,7 @@ namespace Gallery.Tests
         // The same press drags the drawing, on the elevation and on the sheet.
         [Theory]
         [InlineData("clay-light-data-drawing", "Elevation, P1")]
-        [InlineData("clay-light-data-sheet-2", "Sheet 2, P1")]
+        [InlineData("clay-light-data-sheet-2", "Sheet 1, P1")]
         public void One_drag_on_a_drawing_moves_it_and_confirms_a_value_left_open(string state, string caption)
         {
             With(state, form =>

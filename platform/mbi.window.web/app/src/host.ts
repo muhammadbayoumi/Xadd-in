@@ -30,6 +30,13 @@ export interface ToWindow extends FrameToWindow, BodyToWindow, PaneToWindow {
   failed: { text: string; at: string };
 }
 export interface ToPage extends FrameToPage, BodyToPage, PaneToPage {
+  pane: PaneToPage['pane'] & { firstGroup?: string };
+  drawing: {
+    room: PaneToPage['drawing']['room'];
+    parts: (PaneToPage['drawing']['parts'][number] & {
+      groupId?: string; groupTitle?: string; secondColumn?: boolean; main?: boolean; words?: string; ratio?: string;
+    })[];
+  };
   theme: { id: string; dark: boolean; contrast: boolean; values: Record<string, string> };
   words: { text: string };
 }

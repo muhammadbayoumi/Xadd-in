@@ -137,6 +137,23 @@ namespace Window.Pages.Tests
         }
 
         [Fact]
+        public void A_group_can_mix_paper_and_an_explanation()
+        {
+            var scene = new Scene(default, new Layer[0], 1, "v");
+            var paper = Viewport.PaperSpace("paper", scene, SheetSize.A4);
+            var part = new DrawingPart("Detail", paper, "details", "Details", secondColumn: true);
+            var words = new DrawingPart("Other", "Nothing here", "details", "Details", secondColumn: true);
+            var view = DrawingView.Of("v", "View", new[] { words, part });
+            var body = new DrawingBody(new[] { view }, "v", firstGroup: "details", mainPart: part);
+            Assert.Same(part, body.MainPart);
+            Assert.Same(paper, part.Viewport);
+            Assert.Equal(body.FirstGroup, words.Group);
+            Assert.Equal("Nothing here", words.Words);
+            Assert.True(part.SecondColumn);
+            Assert.Throws<ArgumentException>(() => new DrawingPart("Bad", scene, 20, group: "missingTitle"));
+        }
+
+        [Fact]
         public void A_drawing_shows_one_of_its_views_and_that_one_is_made()
         {
             var scene = new Scene(new Point2(0, 0), new Layer[0], 1, "v1");

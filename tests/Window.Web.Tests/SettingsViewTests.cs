@@ -16,7 +16,7 @@ namespace Window.Web.Tests
     public class SettingsViewTests
     {
         private static readonly string[] Ids =
-            { "look", "theme", "zone", "pane-side", "sidebar-at-start", "pane-at-start", "reset", "version" };
+            { "look", "theme", "bar-colour", "spiral-colour", "ring-colour", "zone", "pane-side", "sidebar-at-start", "pane-at-start", "reset", "version" };
 
         private readonly List<string> sent = new();
         private readonly List<Func<WindowSettings, WindowSettings>> kept = new();
@@ -99,14 +99,17 @@ namespace Window.Web.Tests
                 sections.Select(s => Of(s, "title") + " " + Of(s, "glyph")));
             Assert.Equal("A Windows contrast theme is on, so its colours are used.", Of(sections[0], "note"));
             Assert.All(sections.Skip(1), s => Assert.Equal("null", (string)s.Element("note").Attribute("type")));
-            Assert.Equal(new[] { 3, 4, 1 }, sections.Select(s => s.Element("rows").Elements().Count()));
+            Assert.Equal(new[] { 6, 4, 1 }, sections.Select(s => s.Element("rows").Elements().Count()));
 
             var rows = Rows(sent[0]);
             Assert.Equal(Ids, rows.Select(r => Of(r, "id")));
             Assert.Equal(new[] {
                 "Look | The colours of the window. | list | clay | clay Clay, mint Mint",
                 "Theme | The same as Office, until you choose. | list | system | system Same as Office, light Light, dark Dark",
-                "Selected zone in the drawing |  | list | bars | bars Coloured bars, band Light band",
+                "Main bars in the drawing | On the screen. The PDF and CAD files keep theirs. | list | standard | standard Standard, ochre Ochre, teal Teal, magenta Magenta",
+                "Spiral in the drawing |  | list | standard | standard Standard, ochre Ochre, teal Teal, magenta Magenta",
+                "Rings in the drawing |  | list | standard | standard Standard, ochre Ochre, teal Teal, magenta Magenta",
+                "Selected zone in the drawing |  | list | bars | bars Theme colour, band Light band",
                 "Side pane | The side of the page it stands on. | list | right | left Left, right Right, top Top, bottom Bottom",
                 "Sidebar at start | Shows the sidebar when the window opens. | switch | true | ",
                 "Side pane at start | Opens the side pane when the window opens. | switch | false | ",
@@ -115,6 +118,9 @@ namespace Window.Web.Tests
             }, rows.Select(r => string.Join(" | ", new[] { "title", "help", "kind", "value" }.Select(n => Of(r, n))
                 .Concat(new[] { string.Join(", ", r.Element("choices").Elements().Select(c => Of(c, "value") + " " + Of(c, "text"))) }))));
             Assert.Equal("null", (string)rows.Last().Element("help").Attribute("type"));
+            Assert.Equal(new[] { "bar", "spiral", "ring" }.Select(part => "--standard-" + part + " --choice-ochre --choice-teal --choice-magenta"),
+                rows.Where(r => Of(r, "id").EndsWith("-colour")).Select(r => string.Join(" ", r.Element("choices").Elements().Select(c => Of(c, "colour")))));
+            Assert.DoesNotContain(rows.Where(r => !Of(r, "id").EndsWith("-colour")), r => r.Descendants("colour").Any());
             Assert.Empty(kept);
         }
 
@@ -136,9 +142,9 @@ namespace Window.Web.Tests
             Assert.Equal(Other.WithLook(WindowLook.Mint), Assert.Single(kept)(Other));
         }
 
-        // Six values that are all unlike those at install, as another Excel may have written them.
+        // Values that are all unlike those at install, as another Excel may have written them.
         private static readonly WindowSettings Other = new(WindowLook.Mint, WindowThemeChoice.Dark, BannerTime.CloseByItself,
-            false, true, SidebarCollapse.Icons);
+            false, true, SidebarCollapse.Icons, true, new DrawingColours(DrawingColour.Ochre, DrawingColour.Teal, DrawingColour.Magenta));
 
         [Theory]
         [InlineData("look", "clay")]
@@ -167,6 +173,27 @@ namespace Window.Web.Tests
         }
 
         [Theory]
+        [InlineData("bar-colour")]
+        [InlineData("spiral-colour")]
+        [InlineData("ring-colour")]
+        public void A_part_s_colour_is_sent_with_the_look_and_kept_alone(string id)
+        {
+            theme = s => $"{s.Drawing.Bars} {s.Drawing.Spiral} {s.Drawing.Rings}";
+            view.LookAgain();
+            foreach (var (value, colour) in new[] { ("magenta", DrawingColour.Magenta), ("teal", DrawingColour.Teal), ("ochre", DrawingColour.Ochre), ("standard", DrawingColour.Standard) })
+            {
+                sent.Clear();
+                kept.Clear();
+                Choose(id, value);
+                DrawingColours Changed(DrawingColours of) => id == "bar-colour" ? of.WithBars(colour) : id == "spiral-colour" ? of.WithSpiral(colour) : of.WithRings(colour);
+                var now = Changed(DrawingColours.Standard);
+                Assert.Equal(new[] { $"{now.Bars} {now.Spiral} {now.Rings}", "settings", "kept" }, Sent());
+                Assert.Equal(value, Value(sent[1], id));
+                Assert.Equal(Other.WithDrawing(Changed(Other.Drawing)), Assert.Single(kept)(Other));
+            }
+        }
+
+        [Theory]
         [InlineData("band", false)]
         [InlineData("bars", true)]
         public void A_saved_zone_choice_survives_another_change_and_reopening(string choice, bool bars)
@@ -183,7 +210,7 @@ namespace Window.Web.Tests
         {
             Start(Regions(new KeptParts(null, null, true)), Other);
             string card = Opened();
-            Assert.Equal(new[] { "mint", "dark", "bars", "left", "false", "true", "", "Version 1.2.3" }, Ids.Select(id => Value(card, id)));
+            Assert.Equal(new[] { "mint", "dark", "ochre", "teal", "magenta", "bars", "left", "false", "true", "", "Version 1.2.3" }, Ids.Select(id => Value(card, id)));
         }
 
         [Fact]
@@ -251,7 +278,7 @@ namespace Window.Web.Tests
             Choose("reset");
             Assert.Equal(new[] { "Clay System", "kept", "widths", "settings", "kept" }, Sent());
             Assert.Equal(Regions(KeptParts.Install).Message(), sent[2]);
-            Assert.Equal(new[] { "clay", "system", "bars", "right", "true", "false" }, Ids.Take(6).Select(id => Value(sent[3], id)));
+            Assert.Equal(new[] { "clay", "system", "standard", "standard", "standard", "bars", "right", "true", "false" }, Ids.Take(9).Select(id => Value(sent[3], id)));
             Assert.Equal(WindowSettings.Install, Assert.Single(kept)(Other));
             Assert.Equal(KeptParts.Install, Assert.Single(parts)(new KeptParts(270, 410, true)));
         }
@@ -269,6 +296,7 @@ namespace Window.Web.Tests
         [Theory]
         [InlineData("look", "blue", "no choice \"blue\" for \"look\".")]
         [InlineData("look", "Mint", "no choice \"Mint\" for \"look\".")]
+        [InlineData("ring-colour", "Teal", "no choice \"Teal\" for \"ring-colour\".")]
         [InlineData("theme", "1", "no choice \"1\" for \"theme\".")]
         [InlineData("pane-side", "true", "no choice \"true\" for \"pane-side\".")]
         [InlineData("sidebar-at-start", "", "no choice \"\" for \"sidebar-at-start\".")]
@@ -281,7 +309,7 @@ namespace Window.Web.Tests
             var error = Assert.Throws<PageMessageException>(() => view.Receive(Setting(id, value)));
             Assert.Equal("The page's message \"setting\" has " + reason, error.Message);
             Assert.Empty(sent);
-            Assert.Equal(new[] { "clay", "system", "bars", "right", "true", "false" }, Ids.Take(6).Select(row => Value(Opened(), row)));
+            Assert.Equal(new[] { "clay", "system", "standard", "standard", "standard", "bars", "right", "true", "false" }, Ids.Take(9).Select(row => Value(Opened(), row)));
         }
 
         [Fact]

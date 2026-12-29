@@ -24,6 +24,15 @@ async function open() {
   return page;
 }
 
+test('Only the named drawing gets the range', async () => {
+  const page = await open();
+  draw(page, { ...part('One', 600), groupId: 'a', groupTitle: 'One' },
+    { ...part('Two', 600), groupId: 'b', groupTitle: 'Two', main: true });
+  page.say({ t: 'marked', v: 1, room: 'side', entities: [], band: { x: '1', y: '1', width: '2', height: '2' } });
+  equal(drawings(page).map(svg => !!svg.querySelector('.band')), [false, true]);
+  equal(page.document.querySelector('.drawings').scrollTop, 0);
+});
+
 test('Page messages leave the side drawing alone', async () => {
   const page = await open();
   draw(page, part('One'));

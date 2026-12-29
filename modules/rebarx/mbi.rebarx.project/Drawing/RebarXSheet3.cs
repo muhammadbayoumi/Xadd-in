@@ -9,26 +9,26 @@ using mbi.rebarx.core;
 namespace mbi.rebarx.ui.drawing
 {
     /// <summary>
-    /// A pile type's sections sheet (#1521): its sheet 3, titled "PILE TYPE &lt;mark&gt;", made whenever the type has
-    /// more than <see cref="RebarXSheet2.MostSections"/> cuts. Every section of the type is drawn here and none on sheet 2, each
+    /// A pile type's sections sheet (#1521), titled "PILE TYPE &lt;mark&gt;", made whenever the type has
+    /// more than <see cref="RebarXSheet2.MostSections"/> cuts. Every section of the type is drawn here and none on the elevation sheet, each
     /// with its spiral and ring details beside it at the same scale. These are the owner's answers on #1521 (2026-12-22,
     /// -7961376045): (a) «بجانب قطاعاتها 1:10», (b) «اللوحة 3 من 4», (c) «لا، كلها على لوحة القطاعات» and (d) «دائمًا عند
     /// أكثر من 3». The bar schedule's own sheet (#788) comes after it.
     /// <para>
-    /// The paper space is sheet 2's: the frame, its grid reference and the blocks column, with the title block naming this
+    /// The paper space is the elevation sheet's: the frame, its grid reference and the blocks column, with the title block naming this
     /// sheet. So the blocks stand in the same place on every sheet of a type, as the owner said of the notes on #660
     /// (-7834871397). The sections fill the room left of the blocks column (<see cref="Room"/>) as the owner's page placed
     /// them (docs/rebarx/pages/2026-12-22-four-points-1521, the harness's PlaceSheet). Each section's unit has its details
-    /// beside it, sized as on sheet 2 (<see cref="SectionUnits"/>). The units go down a column in the cuts' order, 2 mm apart,
+    /// beside it, sized as on the elevation sheet (<see cref="SectionUnits"/>). The units go down a column in the cuts' order, 2 mm apart,
     /// and a new column starts 6 mm to the right where the next unit would pass the room's height. The group is centred in
-    /// the room both ways. The scale is 1:10, or 1:20 where 1:10 does not fit, as sheet 2's middle column takes it (#1521's
+    /// the room both ways. The scale is 1:10, or 1:20 where 1:10 does not fit, as the elevation sheet's middle column takes it (#1521's
     /// choice A), else 1:25 (#1670's), else 1:30 or 1:40 (#2575's).
     /// </para>
     /// </summary>
     public static class RebarXSheet3
     {
-        /// <summary>The sections sheet's number among its type's sheets: 3, the owner's answer (b) on #1521.</summary>
-        public const int Number = 3;
+        // Local layout role only. Printed sheet numbers come from ProjectSheets.
+        internal const int Number = 2;
 
         /// <summary>The room the sections are laid out in: the frame's drawing area left of the blocks column, 671 by 574 mm.</summary>
         public static Bounds Room
@@ -53,23 +53,19 @@ namespace mbi.rebarx.ui.drawing
         }
 
         /// <summary>
-        /// The number of the sheet a type's sections are drawn on: its sections sheet's, 3, where it has one (<see cref="Needed"/>),
-        /// else its sheet 2. The one value a cut mark reads to name that sheet: «The cut identifies the section number and the
+        /// The number of the sheet a type's sections are drawn on: its sections sheet where it has one (<see cref="Needed"/>),
+        /// else its elevation sheet. The one value a cut mark reads to name that sheet: «The cut identifies the section number and the
         /// sheet number where the section is drawn» (ACI 315R-18 §4.7; the coordinator's ruling on #1521's Q4, for #1412's marks).
         /// </summary>
         /// <param name="type">The pile type's schedule.</param>
         /// <exception cref="ArgumentNullException"><paramref name="type"/> is null.</exception>
-        public static int SectionsSheetOf(PileTypeSchedule type) => Needed(type) ? Number : 2;
+        public static int SectionsSheetOf(PileTypeSchedule type) => ProjectSheets.ScheduleOf(type) - 1;
 
         /// <summary>
-        /// How many sheets a type has, for SHEET n OF this. Its bar schedule's sheet is its last: sheet 2 holds no bar schedule
-        /// in this build (#1315, the task owner's answer 4;
-        /// docs/rebarx/pages/2026-12-18-drawing-sheet-arranged/build.py:309-310),
-        /// so it is sheet 3, or sheet 4 where the sections sheet comes before it (the owner's answer (b) on #1521, «اللوحة 3 من 4»).
-        /// </summary>
+        /// Sheet count for one type through its schedule, before any continuation of the lists.</summary>
         /// <param name="type">The pile type's schedule.</param>
         /// <exception cref="ArgumentNullException"><paramref name="type"/> is null.</exception>
-        public static int SheetsOf(PileTypeSchedule type) => Needed(type) ? Number + 1 : Number;
+        public static int SheetsOf(PileTypeSchedule type) => ProjectSheets.ScheduleOf(type);
 
         /// <summary>
         /// The scale of a type's sections and their details on its sections sheet, as 1:this: 1:10 where they fit the room,
@@ -87,17 +83,17 @@ namespace mbi.rebarx.ui.drawing
         }
 
         /// <summary>
-        /// Composes a pile type's sections sheet: the paper space first, as sheet 2's with the title block naming this sheet,
+        /// Composes a pile type's sections sheet: the paper space first, as the elevation sheet's with the title block naming this sheet,
         /// then each section in the cuts' order, each followed by its details where it has some.
         /// </summary>
         /// <param name="type">The pile type's schedule, as the core computed it.</param>
         /// <param name="titleBlock">The title block's values, from Settings (#1184).</param>
-        /// <param name="notes">The notes block's lines, as sheet 2 takes them.</param>
+        /// <param name="notes">The notes block's lines, as the elevation sheet takes them.</param>
         /// <param name="parties">The parties, one block each by role (#1264).</param>
         /// <param name="revisions">The revisions, oldest first (#1264).</param>
         /// <param name="references">The references, in the sheet's order (#1264).</param>
         /// <param name="keyPlan">The key plan's piles, or null for none (#736).</param>
-        /// <param name="sheets">How many sheets the type has, for SHEET 3 OF n: 3 or more.</param>
+        /// <param name="sheets">Total project sheets, including the schedule for this type.</param>
         /// <param name="projectWidth">Width at one em, or null to keep the project on one line.</param>
         /// <param name="version">The fingerprint of the inputs, kept as each scene's version.</param>
         /// <returns>The sheet, its viewports in drawing order.</returns>
@@ -114,9 +110,10 @@ namespace mbi.rebarx.ui.drawing
         /// The sections do not fit the room even at 1:40, or a drawing passes its box: the message names the box. Or a
         /// detail's zone has no bar to draw: the message names the zone.
         /// </exception>
+        /// <param name="first">Elevation sheet number.</param>
         public static Sheet Of(PileTypeSchedule type, TitleBlock titleBlock, IReadOnlyList<string> notes, IReadOnlyList<Party> parties,
                                IReadOnlyList<Revision> revisions, IReadOnlyList<Reference> references, IReadOnlyList<KeyPlanPile> keyPlan,
-                               int sheets, string version, Func<string, double> projectWidth = null)
+                               int sheets, string version, Func<string, double> projectWidth = null, int first = 1)
         {
             if (type == null) throw new ArgumentNullException(nameof(type));
             if (titleBlock == null) throw new ArgumentNullException(nameof(titleBlock));
@@ -128,16 +125,16 @@ namespace mbi.rebarx.ui.drawing
             RebarXSheet2.NoNullItem(revisions, nameof(revisions));
             RebarXSheet2.NoNullItem(references, nameof(references));
             if (keyPlan != null) RebarXSheet2.NoNullItem(keyPlan, nameof(keyPlan));
-            if (sheets < Number)
+            if (sheets < ProjectSheets.ScheduleOf(type, first))
                 throw new ArgumentOutOfRangeException(nameof(sheets), sheets,
-                                                      "The sections sheet is one of " + Number.ToString(CultureInfo.InvariantCulture) + " sheets or more.");
+                                                      "The sections sheet is one of 3 sheets or more. The total must include the bar schedule.");
             if (string.IsNullOrWhiteSpace(version)) throw new ArgumentException("The version is null, empty or white space.", nameof(version));
             if (PileScenes.Stops(type)) throw new ArgumentException("The pile type is not drawn: its drawing stops.", nameof(type));
             if (!Needed(type)) throw new ArgumentException(NoSectionsSheet, nameof(type));
 
             SheetSize size = RebarXSheet2.Size;
             SectionsLayout sections = Layout(type);
-            var heading = new RebarXSheet2.SheetTitle(Shows(sections), Number);
+            var heading = new RebarXSheet2.SheetTitle(Shows(sections), first + 1);
             var viewports = sections.Viewports(type, version).ToList();
             var paper = RebarXSheet2.Paper(type, heading, titleBlock, notes, parties, revisions, references, keyPlan,
                                           sheets, version, size, projectWidth, viewports.Select(v => v.Scene));
@@ -148,7 +145,7 @@ namespace mbi.rebarx.ui.drawing
         private static string NoSectionsSheet
             => "The pile type has no sections sheet: it has " + RebarXSheet2.MostSections.ToString(CultureInfo.InvariantCulture) + " cuts or fewer.";
 
-        // The ladder: the sections and their details at 1:10, else at 1:20 (#1521's choice A, as sheet 2's middle column takes
+        // The ladder: the sections and their details at 1:10, else at 1:20 (#1521's choice A, as the elevation sheet's middle column takes
         // it), else at 1:25 (#1670's), each with fewer spiral turns and then with the rings elsewhere before the next. Where no
         // scale holds every detail, the same again with one detail fewer at a time, the rings' first and the lowest first (the
         // session's own order), as findings never stop the drawing (#1839): RebarXSheet2.DetailsWarning names what is left out.
@@ -178,14 +175,14 @@ namespace mbi.rebarx.ui.drawing
                 List<IReadOnlyList<DetailItem>> kept = Kept(left);
                 foreach (double ratio in SectionUnits.Ratios)
                 {
-                    // The spirals' three turns, or fewer where the sheet is short of room for them, as on sheet 2 (#1374).
+                    // The spirals' three turns, or fewer where the sheet is short of room for them, as on the elevation sheet (#1374).
                     foreach (int halves in DetailItem.HalfTurnSteps)
                     {
                         SectionsLayout sections = Place(type, cuts, RebarXSheet2.With(kept, halves), ratio, out refusal);
                         if (refusal == null) return sections;
                     }
 
-                    // Then the rings beside the cuts with the most room, as on sheet 2 (#1976).
+                    // Then the rings beside the cuts with the most room, as on the elevation sheet (#1976).
                     foreach (int halves in DetailItem.HalfTurnSteps)
                     {
                         SectionsLayout sections = Place(type, cuts, RebarXSheet2.RingsWithMostRoom(type, RebarXSheet2.With(kept, halves), ratio), ratio, out refusal);
@@ -288,7 +285,7 @@ namespace mbi.rebarx.ui.drawing
                 return laid;
             }
 
-            // The columns too wide for the room pass the frame or the blocks column: sheet 2's check says which box.
+            // The columns too wide for the room pass the frame or the blocks column: the elevation sheet's check says which box.
             SectionsLayout sections = Laid(left);
             var boxes = sections.Drawn().Concat(sections.Slots().Select(slot => (slot.Id, slot.Paper))).ToList();
             boxes.Add((RebarXSheet2.BlocksBoxId, RebarXSheet2.BlocksColumn));

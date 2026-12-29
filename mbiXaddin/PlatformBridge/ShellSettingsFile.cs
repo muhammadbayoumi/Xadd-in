@@ -39,6 +39,9 @@ namespace mbiXaddin.PlatformBridge
         private const string PlacementsName = "placements";
         private const string WindowSettingsName = "windowSettings";
         private const string ColouredBarsName = "colouredBars";
+        private const string BarColourName = "barColour";
+        private const string SpiralColourName = "spiralColour";
+        private const string RingColourName = "ringColour";
         private const string LookName = "look";
         private const string ThemeName = "theme";
         private const string BannersName = "banners";
@@ -120,6 +123,9 @@ namespace mbiXaddin.PlatformBridge
                 root[WindowSettingsName] = new JObject
                 {
                     [ColouredBarsName] = now.ColouredBars,
+                    [BarColourName] = now.Drawing.Bars.ToString(),
+                    [SpiralColourName] = now.Drawing.Spiral.ToString(),
+                    [RingColourName] = now.Drawing.Rings.ToString(),
                     [LookName] = now.Look.ToString(),
                     [ThemeName] = now.Theme.ToString(),
                     [BannersName] = now.Banners.ToString(),
@@ -225,7 +231,11 @@ namespace mbiXaddin.PlatformBridge
                 BoolOf(entry, SidebarAtStartName, install.SidebarAtStart),
                 BoolOf(entry, SidePaneAtStartName, install.SidePaneAtStart),
                 EnumOf(entry, CollapseName, install.Collapse),
-                BoolOf(entry, ColouredBarsName, install.ColouredBars));
+                BoolOf(entry, ColouredBarsName, install.ColouredBars),
+                new DrawingColours(
+                    EnumOf(entry, BarColourName, install.Drawing.Bars),
+                    EnumOf(entry, SpiralColourName, install.Drawing.Spiral),
+                    EnumOf(entry, RingColourName, install.Drawing.Rings)));
         }
 
         // The parts a file's object holds, or null with no entry. A width that is missing, not a whole number or under 1 is

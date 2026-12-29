@@ -46,6 +46,9 @@ namespace mbi.window.webview
         {
         }
 
+        // One name for the main window and every detached tab, so that Windows keeps them on one taskbar button.
+        private const string TaskbarIdentity = "mbi.window";
+
         /// <summary>The same, with a page of the caller's.</summary>
         internal ProductWindow(IShellWindowApi api, IDpiApi dpiApi, IWindowFrameApi frameApi, Func<WebWindow, WebPage> page, IShellSettingsStore store, IModuleLog log, string title,
                                IntPtr near, string oldModule, Func<WindowSettings, WindowTheme> theme, string product, string version, NumberFormatInfo separators,
@@ -62,7 +65,7 @@ namespace mbi.window.webview
             Window = WebWindow.Create(api, dpiApi, log, title, near, saved, true);
             try
             {
-                Window.TakeTaskbarIdentity(frameApi, "mbi.window");
+                Window.TakeTaskbarIdentity(frameApi, TaskbarIdentity);
                 _page = page(Window);
                 // Post catches nothing, and what a product throws in it would reach Excel.
                 void Later(Action action) => Window.Post(() => ModuleGuard.Run(log, "Bringing the window up to date", action));
@@ -81,7 +84,7 @@ namespace mbi.window.webview
                 edge = theme(settings).Edge;
                 // A choice is kept after the page has got its look: the file can keep its writer waiting.
                 _talk = new WindowTalk(_page.Send, Later, log, inside.Width, inside.Height, settings, store.ReadParts() ?? KeptParts.Install, store.ChangeParts,
-                                       now => Message(Look(now)), change => Later(() => store.ChangeWindowSettings(change)), product, version, separators, font, places,
+                                       now => Message(Look(now), now.Drawing), change => Later(() => store.ChangeWindowSettings(change)), product, version, separators, font, places,
                                        clipboard == null ? null : new QuietClipboard(clipboard, _page));
                 later = Later;
             }
@@ -216,7 +219,7 @@ namespace mbi.window.webview
             try
             {
                 window = WebWindow.Create(api, dpiApi, _log, tab.Title, Window.Handle, null);
-                window.TakeTaskbarIdentity(frameApi, "mbi.window");
+                window.TakeTaskbarIdentity(frameApi, TaskbarIdentity);
                 void Close() => ModuleGuard.Run(_log, "Closing a detached tab", window.Dispose);
                 void Activate() => ModuleGuard.Run(_log, "Bringing a detached tab into sight", window.ComeInSight);
                 tab.Closed += Close;
@@ -260,9 +263,9 @@ namespace mbi.window.webview
             }
         }
 
-        private static string Message(WindowTheme theme) => theme.IsContrast
+        private static string Message(WindowTheme theme, DrawingColours drawing) => theme.IsContrast
             ? WebMessages.ThemeText("contrast", theme.IsDark, true, PackVariables.Contrast())
-            : WebMessages.ThemeText(theme.Pack.Id, theme.IsDark, false, PackVariables.Of(theme.Pack));
+            : WebMessages.ThemeText(theme.Pack.Id, theme.IsDark, false, PackVariables.Of(theme.Pack, drawing));
 
         // In logical pixels, by the scale the page is drawn at: the window's DPI and Windows' text size (#2336). By the DPI
         // alone a bigger text gave the page half the room the window counted.
