@@ -593,10 +593,9 @@ test('The section being read stays in either column', async () => {
   const column = room.querySelector('.drawing-column');
   const fit = page.document.querySelector('.pane-tools > button');
   const to = async (width, expanded) => {
-    // The host's word comes between two frames, and the new layout is read before the next one.
-    await new Promise(done => setTimeout(done));
     widths(page, width, expanded);
-    equal(room.scrollTop >= 0, true);
+    // In the window the browser says that the stack moved before it says the new size; in this one, after it.
+    room.dispatchEvent(new page.Event('scroll'));
     await drawn(page);
     await drawn(page);
   };

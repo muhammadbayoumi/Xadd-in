@@ -54,6 +54,7 @@ export function Drawings({ pane, parts, open, visible, normal }: {
     const turned = () => room.clientWidth > 0 && wide !== column.clientWidth > 0; // A hidden pane is neither.
     let wide = false, at = 0, into = -1; // How far down the stack, and down its sections. Less than none is the first drawing.
     const note = ({ target }: Event) => {
+      // The browser moves the stack to its top for the columns, and can say so before the new size.
       if (target !== (wide ? column : room) || turned()) return;
       at = room.scrollTop;
       into = wide ? column.scrollTop || -1 : at - above();
