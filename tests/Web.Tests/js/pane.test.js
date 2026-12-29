@@ -587,12 +587,16 @@ test('Fit resets the stack and both expanded columns', async () => {
 
 test('The section being read stays in either column', async () => {
   const page = await open();
-  const show = height => draw(page, part('Elevation', height), ...['A', 'B', 'C', 'D'].map(caption => part(caption, 400)));
+  const show = (height, name = 'Elevation') => draw(page, part(name, height), ...['A', 'B', 'C', 'D'].map(caption => part(caption, 400)));
   show(400);
-  const room = page.document.querySelector('.pane .drawings'), column = room.querySelector('.drawing-column');
+  let room = page.document.querySelector('.pane .drawings');
+  const column = room.querySelector('.drawing-column');
   const fit = page.document.querySelector('.pane-tools > button');
   const to = async (width, expanded) => {
+    // The host's word comes between two frames, and the new layout is read before the next one.
+    await new Promise(done => setTimeout(done));
     widths(page, width, expanded);
+    equal(room.scrollTop >= 0, true);
     await drawn(page);
     await drawn(page);
   };
@@ -636,6 +640,17 @@ test('The section being read stays in either column', async () => {
   const seen = top(2);
   await to(780, true);
   equal([seen, top(2)], [-10, -10]);
+  // Another pile's drawings, and the same ones after words in their place, are other boxes.
+  for (const next of [() => show(400, 'Other'), () => { page.say({ ...pane, none: 'Empty' }); page.say(pane); }]) {
+    await to(332);
+    next();
+    room = page.document.querySelector('.pane .drawings');
+    equal(room.scrollTop, 0);
+    room.scrollTop = 1210;
+    await drawn(page);
+    await to(780, true);
+    equal(top(3), -10);
+  }
 });
 
 test('Another tab keeps the place in a stack', async () => {
