@@ -348,6 +348,8 @@ namespace mbi.excelrun
                 catch (StopException stop) { words = stop.Message; }
                 Say("the watch on a program that comes to: " + one.Item1, words.Contains(one.Item2), words);
             }
+            string names = DialogWords.Wrong();
+            Say("the words of a dialog, on a made-up one", names == null, names ?? "the known ones are told, and no name, account or file");
             string choice = Traces.Wrong(copies);
             Say("the choice of the lines that an ended Excel leaves, on made-up ones", choice == null, choice ?? "ours alone, and none where one of the user's stands beside them");
             var lines = new Traces.OfExcel().Lines();

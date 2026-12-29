@@ -182,7 +182,7 @@ namespace mbi.excelrun
                     GetWindowThreadProcessId(window, out int owner);
                     if (owner != _process.Id || !IsWindowVisible(window)) return true;
                     string kind = Text(GetClassName, window), title = Text(GetWindowText, window);
-                    lock (_seen) _seen.Add(kind + (title.Length == 0 ? "" : " \"" + title + "\""));
+                    lock (_seen) _seen.Add(kind + DialogWords.Title(title));
                     // A dialog, or any other window with a title that nobody named.
                     if (kind == "#32770" || kind == "NUIDialog" || kind.StartsWith("bosa_sdm", StringComparison.Ordinal) || (title.Length > 0 && !Known.Contains(kind)))
                     {
@@ -194,7 +194,7 @@ namespace mbi.excelrun
                             if (!notices.TryGetValue(window, out bool isNotice)) notices[window] = isNotice = kind == "NUIDialog" && DialogWords.IsAboutTheSubscription(window);
                             if (isNotice) { lock (_seen) _seen.Add("(Microsoft's notice about the subscription, left as it is)"); return true; }
                         }
-                        if ((DateTime.UtcNow - first).TotalSeconds > (isExport ? Exports : Stays)) why = why ?? "Excel showed a dialog or a window during " + _step + ": " + kind + " \"" + title + "\"" + Inside(window) + DialogWords.Of(window, Folder) + ".";
+                        if ((DateTime.UtcNow - first).TotalSeconds > (isExport ? Exports : Stays)) why = why ?? "Excel showed a dialog or a window during " + _step + ": " + kind + DialogWords.Title(title) + "." + DialogWords.Of(window, Folder) + ".";
                     }
                     return true;
                 }, IntPtr.Zero);
