@@ -257,6 +257,22 @@ namespace Window.Pages.Tests
             Assert.Equal((2, 1, "Project 1"), (_places.All.Count, _window.Shows, _window.Shown.Name));
         }
 
+        // A program that opens the file it was given has the unsaved work back before there is a window.
+        [Fact]
+        public void It_takes_no_ones_place_that_was_there_before_the_window()
+        {
+            foreach (string path in new[] { Rig.TowerA, Rig.Ramp }) _rig.Opened(path).Add("P9");
+            _rig.CopyTimePasses();
+            var rig = new Rig(_rig);
+            Assert.Equal(2, rig.Projects.BringBackAsync().Result.Count);
+            using (var places = new ProjectPlaces(rig.Projects, _window))
+            {
+                _window.Show(places.All[1].Project);
+                _window.RunAfter(places.Begin, 1);
+                Assert.Same(places.All[1].Project, _window.Shown);
+            }
+        }
+
         // Its file is on its way from a place that does not answer, and the other one waits for nobody.
         [Fact]
         public void The_first_that_is_back_is_shown_while_another_one_is_waited_for()

@@ -209,10 +209,15 @@ namespace mbi.window.pages
             if (_projects.All.Contains(file.Project)) _window.Show(file.Project);
         }
 
-        /// <summary>The project is closed: whoever waits for a save of it hears that there is none.</summary>
+        /// <summary>The project is closed, or its window is: whoever waits for a save of it hears that there is none.</summary>
         internal void Gone()
         {
             _isGone = true;
+
+            // The project can live on without its window (a page that hung). Nobody hears of the workbook then, so the next window meets it anew: what it holds by that
+            // time is no change of the user's by itself.
+            if (_book != null) Project.BookClosed();
+            _book = null;
             List<Job> jobs = new[] { _job }.Where(j => j != null).Concat(_signals).Concat(_next).ToList();
             List<Waiter> quiet = _quiet.ToList();
             _job = null;

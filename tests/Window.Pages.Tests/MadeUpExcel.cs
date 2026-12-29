@@ -127,7 +127,7 @@ namespace Window.Pages.Tests
             /// <summary>Whether it answers no question for the names, as while a cell is typed in.</summary>
             internal bool NamesNothing;
 
-            public IReadOnlyCollection<string> TableNames => NamesNothing ? null : OtherTables ?? _program._format.Tables.Where(t => Sheets.Read(t).Found).Select(t => t.DefaultName).ToArray();
+            public IReadOnlyCollection<string> TableNames => NamesNothing || _isClosed ? null : OtherTables ?? _program._format.Tables.Where(t => Sheets.Read(t).Found).Select(t => t.DefaultName).ToArray();
 
             public ITableStore Cells
             {
