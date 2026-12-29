@@ -1,0 +1,206 @@
+{
+  "1616": [
+    {
+      "point": "Square dash ends on the PDF page are tested for dashed lines only, not for dash-dot or phantom lines",
+      "verdict": "small",
+      "why": "The page still ends a line's dashes square on one condition for all three non-solid kinds, and no test strokes a DashDot or a Phantom line on a PDF page. A check that takes Dashed alone would fail nothing.",
+      "file": "platform/mbi.drawing.core/Pdf/SheetPdf.cs",
+      "line": 582,
+      "quote": "bool square = kind != LineKind.Solid;"
+    },
+    {
+      "point": "PrintedMm's null check is held by a test for the spiral's own-width stroke alone",
+      "verdict": "small",
+      "why": "The only test that passes a null transform passes a spiral's stroke, which returns its own width. For a bar's stroke a check that threw only for the spiral would answer 0.5 untested, against the documented exception.",
+      "file": "platform/mbi.drawing.core/PrintPalette.cs",
+      "line": 70,
+      "quote": "if (paper == null) throw new ArgumentNullException(nameof(paper));"
+    },
+    {
+      "point": "Four UI tests failed at random on the hidden desktop under mutants that cannot reach them",
+      "verdict": "unclear",
+      "why": "The four tests are still in Platform.Tests. Whether they still fail at random, and whether they got the issue the text calls for, cannot be read from the code: several runs of that project on the hidden desktop would tell.",
+      "file": "tests/Platform.Tests/Hosting/NativeKeyRouteTests.cs",
+      "line": 501,
+      "quote": "public void A_refused_value_keeps_the_cell_on_Tab(string layout)"
+    },
+    {
+      "point": "The chorded-turn test checks the printed width of an arc's chords, not their unit",
+      "verdict": "small",
+      "why": "The test still asserts the chords' 1.2 mm and never their SizeUnit.World, and the scene's own chord tests check points or width. A scene that printed a cut or exaggerated turn in device units would fail nothing; only the native drawing tab draws this scene.",
+      "file": "platform/mbi.drawing.core/SheetScene.cs",
+      "line": 162,
+      "quote": "Lines(arc.Entity, chords, full, stroke, paper, window, drawn);"
+    }
+  ],
+  "1647": [
+    {
+      "point": "Sheet 3's line under the title prints variants of the subtitle that no source gave",
+      "verdict": "done",
+      "why": "The variants are kept and their source is now named in the code: the coordinator's ruling on #1521, where each kind of detail is named only where the sheet draws it. That is the second road the finding offered.",
+      "file": "modules/rebarx/mbi.rebarx.project/Drawing/RebarXSheet3.cs",
+      "line": 315,
+      "quote": "ruling on #1521, -7968882412). The line says what the layout holds, so it"
+    },
+    {
+      "point": "RebarXSheet3.Room and SectionRatioOf are public while only tests, or the same assembly, read them",
+      "verdict": "small",
+      "why": "Both are still public. SectionRatioOf is called by tests alone. Room is read now by the lists sheet and the schedule sheet, both of the same assembly, so neither needs to be public.",
+      "file": "modules/rebarx/mbi.rebarx.project/Drawing/RebarXSheet3.cs",
+      "line": 34,
+      "quote": "public static Bounds Room"
+    },
+    {
+      "point": "MostSections' summary described the sections sheet's hand-off, which part 1 had not wired",
+      "verdict": "done",
+      "why": "The summary now says only the threshold: a type with more cuts has a sections sheet with every section on it. The hand-off is in force too: the layout of such a type keeps the head and toe row alone and names sheet 3.",
+      "file": "modules/rebarx/mbi.rebarx.project/Drawing/RebarXSheet2.cs",
+      "line": 109,
+      "quote": "The most cuts a type can have without a sections sheet ("
+    },
+    {
+      "point": "Sheet 2's number is written as a literal in several places, while sheet 3's has a constant",
+      "verdict": "small",
+      "why": "Part is done: the guard on the sheet count reads RebarXSheet3.Number, and sheet 3's two messages are built from the constants. Sheet 2 still has no Number: its title, Holding's default, its sections' layout and SectionsSheetOf write 2.",
+      "file": "modules/rebarx/mbi.rebarx.project/Drawing/RebarXSheet2.cs",
+      "line": 695,
+      "quote": "internal static Viewport Holding(Viewport viewport, int sheet = 2)"
+    },
+    {
+      "point": "Both sheets' builders check the paper space's inputs apart, and the caller passes them twice",
+      "verdict": "small",
+      "why": "Each Of still repeats the null checks and Paper still takes the title block, notes, parties, revisions, references and key plan one by one; RebarXSheets hands them to both builders. Only the null-item check is one helper, NoNullItem.",
+      "file": "modules/rebarx/mbi.rebarx.project/Drawing/RebarXSheet3.cs",
+      "line": 122,
+      "quote": "if (titleBlock == null) throw new ArgumentNullException(nameof(titleBlock));"
+    },
+    {
+      "point": "RebarXSheet3's public surface is wider than its callers need: Room and SectionRatioOf",
+      "verdict": "small",
+      "why": "Room and SectionRatioOf are still public. The lists and schedule sheets read Room from the same assembly and the tests alone read SectionRatioOf; neither doc says a page harness is meant to read it.",
+      "file": "modules/rebarx/mbi.rebarx.project/Drawing/RebarXSheet3.cs",
+      "line": 82,
+      "quote": "public static double SectionRatioOf(PileTypeSchedule type)"
+    },
+    {
+      "point": "SectionRatioOf is public with test callers only, and lacks Of's check that the type's drawing does not stop",
+      "verdict": "small",
+      "why": "It is still public and called by tests alone. It refuses a type without a sections sheet, but makes no check that the type's drawing does not stop, which Of makes, so it answers a scale for a type that Of refuses.",
+      "file": "modules/rebarx/mbi.rebarx.project/Drawing/RebarXSheet3.cs",
+      "line": 86,
+      "quote": "return Layout(type).Ratio;"
+    },
+    {
+      "point": "Comments cite lines of the page builders that are off, and credit the owner for what the coordinator ruled",
+      "verdict": "small",
+      "why": "Still so: the unit's width and ty are cited as s3:166 and s3:167 and stand at 171 and 172 of the page's builder as it is today; the details' centring is cited as s2:855 and stands at 858; Paper's doc still credits the owner on #660 for the blocks.",
+      "file": "modules/rebarx/mbi.rebarx.project/Drawing/SectionUnits.cs",
+      "line": 18,
+      "quote": "ty = cy + R + 9 (s3:167, H = 3.5 at s3:45; the call-outs, beside"
+    },
+    {
+      "point": "Sheet 2's and sheet 3's Of each check what the shared paper space needs",
+      "verdict": "small",
+      "why": "Nothing moved beside Paper: null inputs, null items, a blank version and a stopped drawing are checked in RebarXSheet2.Of and again in RebarXSheet3.Of. A new input of Paper would still need its check in both places.",
+      "file": "modules/rebarx/mbi.rebarx.project/Drawing/RebarXSheet3.cs",
+      "line": 121,
+      "quote": "if (type == null) throw new ArgumentNullException(nameof(type));"
+    },
+    {
+      "point": "No test produces the sections sheet's own refusal for a unit taller than the room",
+      "verdict": "small",
+      "why": "The refusal is still written for a unit that stands taller than the room, and no test holds its words. A break that removes the check or changes the words fails nothing.",
+      "file": "modules/rebarx/mbi.rebarx.project/Drawing/RebarXSheet3.cs",
+      "line": 241,
+      "quote": "need more than the frame's drawing area has, {3:0.##} mm: the pile type does not fit its sections sheet."
+    },
+    {
+      "point": "RebarXSheet2.Check had no production caller left, only two tests",
+      "verdict": "done",
+      "why": "Of calls Check again on the layout's boxes before it composes the sheet, so the box check has a production caller and the two tests are no longer its only ones.",
+      "file": "modules/rebarx/mbi.rebarx.project/Drawing/RebarXSheet2.cs",
+      "line": 517,
+      "quote": "Check(layout.Boxes(), Inside);"
+    },
+    {
+      "point": "No test gives the sections sheet the least sheet count it accepts, 3",
+      "verdict": "small",
+      "why": "The tests pass 4 or 5 sheets, or SheetsOf, which is 4, and 2 for the refusal. A guard that refused 3 as well, sheets <= Number, would still fail nothing.",
+      "file": "modules/rebarx/mbi.rebarx.project/Drawing/RebarXSheet3.cs",
+      "line": 131,
+      "quote": "if (sheets < Number)"
+    },
+    {
+      "point": "No test asserted sheet 2's stack refusal whole, with its count of sections and their height",
+      "verdict": "done",
+      "why": "A committed test now asserts the whole message word for word: the head's box and 3 sections at 1:25, each 154.25 mm tall, need 583 mm down the middle column against 574 mm. A wrong count or height fails it.",
+      "file": "tests/RebarX.UI.Tests/Drawing/SectionsSheetTests.cs",
+      "line": 284,
+      "quote": "and 3 sections at 1:25, each 154.25 mm tall, need 583 mm down the middle"
+    },
+    {
+      "point": "The four-points page's probe reads sheet 2 constants by names that no longer exist, so it would throw",
+      "verdict": "small",
+      "why": "The probe still reads UnitEdge, UnitLeft, UnitLead, DetailsGap and more from RebarXSheet2 by reflection. Those fields are gone: the values live in SectionUnits under other names, most of them private, so the probe stops on a null.",
+      "file": "modules/rebarx/mbi.rebarx.project/Drawing/SectionUnits.cs",
+      "line": 32,
+      "quote": "private const double Edge = 3, LeastLeft = 9, Top = 10, Lead = 6, Under = 9;"
+    },
+    {
+      "point": "Sheet 3's second subtitle line, for a type with no ring detail, had no source and was not recorded",
+      "verdict": "done",
+      "why": "The line is kept for a type without a ring detail, and the tests that assert it name its source: the coordinator's ruling on #1521, where each kind of detail is named only where the sheet draws it. Asking the coordinator was the finding's other road.",
+      "file": "tests/RebarX.UI.Tests/Drawing/SectionsSheetTests.cs",
+      "line": 921,
+      "quote": "details as Assign places them, its spirals alone, its ring alone, or none. A type drawn today"
+    },
+    {
+      "point": "Sheet 2's Place measured every height from A1's own height, not from the sheet's one size",
+      "verdict": "done",
+      "why": "Place now takes its height from Size, the one source both sheets read, and RebarXSheet2.cs writes SheetSize.A1 once now, in Size itself.",
+      "file": "modules/rebarx/mbi.rebarx.project/Drawing/RebarXSheet2.cs",
+      "line": 1310,
+      "quote": "double h = Size.Height;"
+    },
+    {
+      "point": "Sheet 2's middle column still read A1's height itself, beside the Size that says it is the one source",
+      "verdict": "done",
+      "why": "The line is changed: Place reads Size.Height, so a new size would centre the column and place it in one height. SheetSize.A1 remains written once, in Size.",
+      "file": "modules/rebarx/mbi.rebarx.project/Drawing/RebarXSheet2.cs",
+      "line": 1310,
+      "quote": "double h = Size.Height;"
+    },
+    {
+      "point": "Three comments in the sections sheet tests named the main branch instead of the behaviour they meant",
+      "verdict": "done",
+      "why": "The three comments are rewritten or gone with their tests: the class doc says where the scales come from and names no branch. Two later comments still name main, but with a date and a commit.",
+      "file": "tests/RebarX.UI.Tests/Drawing/SectionsSheetTests.cs",
+      "line": 19,
+      "quote": "sections and their details go (#1521). Sheet 2"
+    },
+    {
+      "point": "Sheet 2's sections' sheet number, a literal 2 in its layout, was pinned by no committed test",
+      "verdict": "done",
+      "why": "A committed test now reads the layout class, which is internal, and asserts that sheet 2 lays its sections out as sheet 2, so a layout that named sheet 3 fails it.",
+      "file": "tests/RebarX.UI.Tests/Drawing/SectionsSheetTests.cs",
+      "line": 1350,
+      "quote": "Assert.Equal(2, RebarXSheet2.Layout.Of(p1).Sections.Sheet);"
+    },
+    {
+      "point": "A test comment credited 1:20 to the owner's answers, and Shows' comment gave a wrong reason for the subtitle",
+      "verdict": "done",
+      "why": "Both are rewritten. The test's doc now credits 1:20 to the owner's choice A as the coordinator ruled on Q2, and Shows' comment no longer says a drawn type always has a spiral detail: the line names each kind only where the sheet draws it.",
+      "file": "tests/RebarX.UI.Tests/Drawing/SectionsSheetTests.cs",
+      "line": 20,
+      "quote": "as the coordinator ruled on #1521"
+    },
+    {
+      "point": "The sections sheet's width refusal names section A at a place off the paper, not the width the sections need",
+      "verdict": "small",
+      "why": "Place still centres a group wider than its room, so Conflict names section A there, and there is still no refusal by the width. No user meets the words now: the sheet's view and the export give RebarXSheets' own words for a no-fit refusal.",
+      "file": "modules/rebarx/mbi.rebarx.project/Drawing/RebarXSheet3.cs",
+      "line": 295,
+      "quote": "refusal = RebarXSheet2.Conflict(boxes, RebarXSheet2.Inside);"
+    }
+  ]
+}
