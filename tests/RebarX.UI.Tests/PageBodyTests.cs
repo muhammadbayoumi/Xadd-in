@@ -145,7 +145,7 @@ namespace RebarX.UI.Tests
                     for (int i = 0; i < grid.RowCount; i++)
                     {
                         PileZoneRow zone = zones[t].Single(z => z.Row == i);
-                        Assert.Equal(CellValue.FromText(zone.From.ToString("#,##0") + "\u2013" + zone.To.ToString("#,##0")),
+                        Assert.Equal(CellValue.FromText(zone.From.ToString("#,##0.##########") + "\u2013" + zone.To.ToString("#,##0.##########")),
                                      grid.Rows[i].Cells[RebarXDerived.SpanHeader].Value);
                         // Text, set on the right as the numbers beside it are.
                         Assert.Equal(DataGridViewContentAlignment.MiddleRight,
@@ -709,14 +709,14 @@ namespace RebarX.UI.Tests
                     { H(PileTables.MaxAggregateSize), "Leave blank to keep the minimum clear spacing at laps." },
                     { H(PileTables.ShowLapSections), "Show the tightest gap where spacing fails or the bar count changes within a lap." },
                     { H(PileTables.SteelGrade), "The engineer" },
-                    { H(PileTables.OverCasting), "Blank = 1000 mm" },
+                    { H(PileTables.OverCasting), "Blank = 1,000 mm" },
                     { H(PileTables.PositionTolerance), "The engineer; blank = 75 mm" },
                     { H(PileTables.VerticalityTolerance), "The engineer; blank = 75, for 1:75" },
                     { H(PileTables.ConcreteTests), "The engineer" },
                     { H(PileTables.CslTubeDiameter), "The engineer; blank = 50 mm" },
-                    { H(PileTables.CslAboveCutOff), "Blank = 1000 mm" },
+                    { H(PileTables.CslAboveCutOff), "Blank = 1,000 mm" },
                     { H(PileTables.SpacerFewest), "The detailer; blank = 4" },
-                    { H(PileTables.SpacerSpacing), "The detailer; blank = 2400 mm" },
+                    { H(PileTables.SpacerSpacing), "The detailer; blank = 2,400 mm" },
                 };
                 Assert.Equal(sources.OrderBy(p => p.Key, StringComparer.Ordinal),
                              Sources(sections).Where(p => p.Value != string.Empty).OrderBy(p => p.Key, StringComparer.Ordinal));

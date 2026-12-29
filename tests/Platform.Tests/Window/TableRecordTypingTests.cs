@@ -404,6 +404,32 @@ namespace Platform.Tests.Window
             });
         }
 
+        /// <summary>The separator between the thousands is shown alone: the box opens with the plain number and a copy gives it (#1395).</summary>
+        [Fact]
+        public void A_number_opens_and_copies_without_its_separator()
+        {
+            With((store, edits, view) =>
+            {
+                view.NumberFormat = English;
+                foreach (string typed in new[] { "9000", "9,000" })
+                {
+                    Assert.True(Type(view, Bars, Stock, "12000"));
+                    Assert.True(Type(view, Bars, Stock, typed));
+                    Assert.Equal(CellValue.FromNumber(9000), store.Read(Settings).Snapshot.Rows[0]["Stock length"]);
+                }
+                Application.DoEvents();
+                DataGridView grid = view.Record.Grids[Bars];
+                Assert.Equal("9,000", Value(view, Bars, Stock));
+                DataGridViewCell cell = grid.Rows[Stock].Cells[TableRecord.ValueName];
+                Assert.Equal("9000", cell.GetEditedFormattedValue(Stock, DataGridViewDataErrorContexts.Formatting | DataGridViewDataErrorContexts.ClipboardContent));
+                grid.CurrentCell = cell;
+                Assert.True(grid.BeginEdit(true));
+                Assert.Equal("9000", grid.EditingControl.Text);
+                Assert.True(grid.EndEdit());
+                Assert.Equal("9,000", Value(view, Bars, Stock));
+            });
+        }
+
         [Fact]
         public void A_value_opened_after_Excel_s_signs_changed_opens_with_the_new_signs()
         {

@@ -127,7 +127,7 @@ namespace RebarX.UI.Tests
 
         [Theory]
         [InlineData(PileTables.Longitudinal, new[] { "Clear spacing" }, new[] { TableEditor.WholeNumberFormat }, new[] { "mm" })]
-        [InlineData(PileTables.Spiral, new[] { "Turns", "Spiral length", "Bars" }, new[] { "0.0", TableEditor.WholeNumberFormat, null },
+        [InlineData(PileTables.Spiral, new[] { "Turns", "Spiral length", "Bars" }, new[] { "#,##0.0", TableEditor.WholeNumberFormat, null },
                     new[] { null, "mm", null })]
         [InlineData(PileTables.Rings, new[] { "Rings", "Cut length" }, new[] { TableEditor.WholeNumberFormat, TableEditor.WholeNumberFormat },
                     new[] { null, "mm" })]

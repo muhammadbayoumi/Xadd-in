@@ -142,7 +142,7 @@ namespace mbi.rebarx.ui
                 Add("B, pitch", Format(first?.B, numbers));
                 Add("Bar on one turn", first?.A == null || first.B == null ? null :
                     Format(BarCutting.HelixTurn(first.A.Value - first.Bar, first.B.Value), numbers, "#,##0.0"));
-                Add(Turns, Format(zone?.Turns, numbers, "0.0", ""));
+                Add(Turns, Format(zone?.Turns, numbers, "#,##0.0", ""));
                 Add(SpiralLength, Format(zone?.SpiralLength, numbers));
                 if (zone?.SpiralLap != null) Add("Lap", Lap(BarLabels.SpiralLap(zone.SpiralLap.Value, zone.SpiralLapInBars.Value), numbers));
                 Add(Bars, bars == null ? null : bars.Count == 0 ? Whole(0) : string.Join(" + ", bars.Select(b => Whole(b.PerPile) + " × " + Whole(b.Bar.Length))) + " mm");
@@ -297,7 +297,7 @@ namespace mbi.rebarx.ui
             string mark = PileInput.MarkOf(row[name]);
             string cap = RebarXTables.HeaderOf(PileTables.Piles, PileTables.Cap);
             bool Names(RowSnapshot p) => mark.Length > 0 && PileMarks.Comparer.Equals(PileInput.MarkOf(p[cap]), mark);
-            facts.Add(new Fact("Piles", Rows(read, RebarXTables.Piles).Count(Names).ToString(numbers)));
+            facts.Add(new Fact("Piles", Rows(read, RebarXTables.Piles).Count(Names).ToString(TableNumbers.Whole, numbers)));
             return Values(title, facts);
         }
     }

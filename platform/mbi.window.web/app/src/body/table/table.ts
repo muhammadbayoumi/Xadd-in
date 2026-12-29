@@ -419,7 +419,7 @@ export class Table {
   // What a cell gives the clipboard: a typed one the text it opens with, as a number's whole digits, and any other what it shows, a number with no separator between its thousands.
   private readonly cellText = (row: number, at: number) => {
     const cell = this.rows.get(row)!.cells[at];
-    return this.kindOf(cell, at) === 'typed' ? cell.open ?? cell.text : cell.open || cell.text;
+    return this.kindOf(cell, at) === 'typed' ? cell.open ?? cell.text : cell.copy ?? (cell.open || cell.text);
   };
 
   /** The whole table as Ctrl+A and then Ctrl+C give it: every row the page holds, also those out of sight, in the sheet's columns. */

@@ -103,6 +103,10 @@ namespace Window.Pages.Tests
             Assert.Equal("9.000,5|9000,5", Both("Length", 9000.5, "de-DE"));
             Assert.Equal("1,234.6|1234.6", Both("Mass", 1234.56, "en-US"));
             Assert.Equal("1.234,6|1234,6", Both("Mass", 1234.56, "de-DE"));
+            // A blank that shows a worked-out value opens empty and copies the plain number.
+            ShownCell blank = ShownCell.Of(new TableCells(new TablePart(Schema).WithFallbacks(new[] { new BlankFallback(Cover, row => N(1200), "All.") }),
+                CultureInfo.GetCultureInfo("en-US").NumberFormat), 1, Cover, Row(), CellValue.Empty, CellState.Written);
+            Assert.Equal(("1,200", "", "1200"), (blank.Text, blank.Opens, blank.Copies));
             // A coordinate keeps its format, and a number held in a column of names is a name.
             Assert.Equal("512340.123|512340.1234", Both("East", 512340.1234, "en-US"));
             Assert.Equal("12000|12000", Both("Mark", 12000, "en-US"));

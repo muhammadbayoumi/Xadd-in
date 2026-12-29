@@ -81,6 +81,9 @@ namespace mbi.platform.window
         // What the value being typed into showed as its editor opened: the same text as it closes is no edit.
         private string _editShown;
 
+        // The number being edited as its box opens with it, with no separator between the thousands (#1395); null for any other value.
+        private string _editOpens;
+
         // ShowValue is setting a value: the grid's CellValueChanged is then the record's own, not a box the user ticked.
         private bool _showing;
 
@@ -734,6 +737,7 @@ namespace mbi.platform.window
             }
             object raw = _editor.Rows[0].Cells[_editor.Columns[spec.Header].Index].Value;
             _editBlank = !(raw is CellValue) || ((CellValue)raw).IsBlank;
+            _editOpens = _editBlank || ((CellValue)raw).Kind != CellKind.Number ? null : (grid.Rows[e.RowIndex].Cells[e.ColumnIndex] as RecordValueCell)?.Copies;
             _editShown = (grid.Rows[e.RowIndex].Cells[e.ColumnIndex].Value as string ?? string.Empty).Replace("\r\n", "\n");
         }
 
@@ -748,6 +752,7 @@ namespace mbi.platform.window
             // A blank value with a fallback shows its italic choice; the editor opens empty, so typing replaces it and Enter
             // keeps the blank, as in the table (TableEditor.OnEditingControlShowing).
             if (_editBlank && e.Control is TextBox) e.Control.Text = string.Empty;
+            else if (_editOpens != null && e.Control is TextBox) e.Control.Text = _editOpens;
             e.Control.Font = _font;
             if (e.Control is TableChoiceBox choice && grid.CurrentCell != null)
                 ShowChoices(choice, TypedSpec(grid, grid.CurrentCell.RowIndex, grid.CurrentCell.ColumnIndex));
@@ -925,7 +930,7 @@ namespace mbi.platform.window
             // Escape, or the text the cell showed: nothing leaves it; nor does anything with no row to take it. Otherwise the
             // grid's commit; EndEdit closes the editor without validating (as when focus leaves), so a refused value never
             // leaves, and the row says why.
-            TableProblem refused = text != _editShown && row >= 0 && _editor.TakesTyping(row, spec.Header) ? _editor.CommitTyped(row, spec.Header, text) : null;
+            TableProblem refused = text != _editShown && text != _editOpens && row >= 0 && _editor.TakesTyping(row, spec.Header) ? _editor.CommitTyped(row, spec.Header, text) : null;
             List<TableProblem> own;
             if (!_readOwn.TryGetValue(line, out own)) own = new List<TableProblem>();
             if (refused != null) own = new List<TableProblem> { refused };
@@ -1022,7 +1027,11 @@ namespace mbi.platform.window
                     box.Value = Ticked(_editor.ShownValueAt(column, row));
                     box.Neither = box.Value == null;
                 }
-                else value.Value = shown.Value as string ?? string.Empty;
+                else
+                {
+                    value.Value = shown.Value as string ?? string.Empty;
+                    if (value is RecordValueCell cell) cell.Copies = _editor.CopyTextAt(column, row);
+                }
                 // A box sits in the middle of its cell in every state (#1556's design, row 2): the table aligns a value that is
                 // no TRUE or FALSE as a text, at the left.
                 value.Style.Alignment = value is RecordBoxCell ? DataGridViewContentAlignment.MiddleCenter : shown.CellStyle.Alignment;
@@ -1493,6 +1502,9 @@ namespace mbi.platform.window
         /// </summary>
         internal class RecordValueCell : DataGridViewTextBoxCell
         {
+            /// <summary>What a copy of the value gives, and what a number opens with: no separator between its thousands (#1395).</summary>
+            internal string Copies { get; set; }
+
             /// <summary>The typing box stands inside the selection's ring (<see cref="RingRoom"/>, #1887).</summary>
             public override void PositionEditingControl(bool setLocation, bool setSize, Rectangle cellBounds, Rectangle cellClip,
                                                         DataGridViewCellStyle cellStyle, bool singleVerticalBorderAdded,
@@ -1508,6 +1520,7 @@ namespace mbi.platform.window
                                                         TypeConverter valueTypeConverter, TypeConverter formattedValueTypeConverter,
                                                         DataGridViewDataErrorContexts context)
             {
+                if ((context & DataGridViewDataErrorContexts.ClipboardContent) != 0 && Copies != null) value = Copies;
                 object shown = TableCellWords.Shown(base.GetFormattedValue(value, rowIndex, ref cellStyle, valueTypeConverter,
                                                                            formattedValueTypeConverter, context), cellStyle, context);
                 // The record wraps its values, so the mark is held to its value by a

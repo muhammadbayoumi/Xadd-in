@@ -60,7 +60,7 @@ namespace mbi.rebarx.pages
                 int count = input?.Project.Types.Count(t => (header == "Cover" ? t.Cover : t.BottomCover).HasValue) ?? 0;
                 string words = "A pile type’s value overrides the project value.";
                 if (count == 1) words += " 1 pile type uses its own " + header + ".";
-                if (count > 1) words += " " + count.ToString(CultureInfo.InvariantCulture) + " pile types use their own " + header + ".";
+                if (count > 1) words += " " + count.ToString(TableNumbers.Whole, CultureInfo.InvariantCulture) + " pile types use their own " + header + ".";
                 facts.Add(new Fact("Pile types", words));
             }
             if (header == "Longitudinal lap" || header == "Spiral lap" || header == "Ring lap")

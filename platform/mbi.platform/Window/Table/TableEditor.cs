@@ -578,6 +578,9 @@ namespace mbi.platform.window
                 : rows[r].Read == null ? CellValue.Empty : rows[r].Read[rows[r].ReadHeaders[c]]);
         }
 
+        /// <summary>What a cell's copy gives: a typed number whole, and any number with no separator between its thousands (#1395).</summary>
+        internal string CopyTextAt(int column, int row) => CopyField(TableRowAt(row), Columns[column].Name);
+
         private string CopyField(TableEditorRow row, string header)
         {
             CellValue value = row[header];

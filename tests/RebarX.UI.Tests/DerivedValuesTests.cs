@@ -212,7 +212,7 @@ namespace RebarX.UI.Tests
 
         // A zone's span as the window shows it, from the reading's From and To: blank where the reading gives no To.
         private static CellValue Span(double from, double to) =>
-            double.IsNaN(to) ? CellValue.Empty : CellValue.FromText(from.ToString("#,##0") + "\u2013" + to.ToString("#,##0"));
+            double.IsNaN(to) ? CellValue.Empty : CellValue.FromText(from.ToString("#,##0.##########") + "\u2013" + to.ToString("#,##0.##########"));
 
         // The rows as a window's grid holds them, bound to the read.
         private static IReadOnlyList<TableEditorRow> Rows(TableSchema schema, TableSnapshot read)

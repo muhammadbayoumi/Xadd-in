@@ -74,7 +74,7 @@ namespace mbi.window.pages
     /// </summary>
     public sealed class ShownCell : IEquatable<ShownCell>
     {
-        private ShownCell(int row, string header, string text, string opens, TextSide side, CellState state, ValueKind kind, string says, string reason, string held, TableMark mark)
+        private ShownCell(int row, string header, string text, string opens, TextSide side, CellState state, ValueKind kind, string says, string reason, string held, TableMark mark, string copies = null)
         {
             Row = row;
             Header = header;
@@ -87,6 +87,7 @@ namespace mbi.window.pages
             Reason = reason;
             Held = held;
             Mark = mark;
+            Copies = copies ?? opens;
         }
 
         /// <summary>The row's id, which its table's session gave it.</summary>
@@ -100,6 +101,12 @@ namespace mbi.window.pages
 
         /// <summary>The text it opens with. Where nothing can be typed it is the text it shows, with no separator between the thousands, for a copy.</summary>
         public string Opens { get; }
+
+        /// <summary>
+        /// What a copy gives: the text it opens with, and for a blank that shows a value, that value with no separator between the
+        /// thousands (#1395).
+        /// </summary>
+        public string Copies { get; }
 
         /// <summary>The side its text stands on.</summary>
         public TextSide Side { get; }
@@ -141,7 +148,7 @@ namespace mbi.window.pages
             ValueKind kind = cells.KindOf(header, row, false, ref shown, out BlankFallback fallback);
             string text = cells.Shown(header, shown);
             return new ShownCell(id, header, text, cells.WorkedOut(header) ? cells.Plain(header, shown) : cells.OpeningText(header, value), cells.SideOf(header, shown.Kind), state, kind,
-                                 kind == ValueKind.Typed ? null : cells.DescriptionOf(header, fallback), reason, null, mark);
+                                 kind == ValueKind.Typed ? null : cells.DescriptionOf(header, fallback), reason, null, mark, kind == ValueKind.Typed ? null : cells.Plain(header, shown));
         }
 
         /// <summary>A cell whose typed text was refused.</summary>
@@ -164,7 +171,7 @@ namespace mbi.window.pages
 
         /// <inheritdoc/>
         public bool Equals(ShownCell other) =>
-            other != null && Row == other.Row && Header == other.Header && Text == other.Text && Opens == other.Opens && Side == other.Side && State == other.State &&
+            other != null && Row == other.Row && Header == other.Header && Text == other.Text && Opens == other.Opens && Copies == other.Copies && Side == other.Side && State == other.State &&
             Kind == other.Kind && Says == other.Says && Reason == other.Reason && Held == other.Held && Alike(Mark, other.Mark);
 
         internal static bool Alike(TableMark one, TableMark other) => one?.Severity == other?.Severity && one?.Text == other?.Text;

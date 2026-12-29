@@ -29,8 +29,9 @@ namespace RebarX.UI.Tests
             return PileInput.Read(projects.OpenAsync(Path.GetFullPath(file)).Result.Project.Edits.Current).Project;
         }
 
-        /// <summary>The window's format for a column, without the separator between the thousands: the printed form has none (#1395).</summary>
-        internal static string Printed(int column) => BbsSchedule.Columns[column].NumberFormat.Replace("#,##0", "0");
+        /// <summary>The printed form's own format for a schedule column: no separator between the thousands, as before #1395.</summary>
+        internal static string Printed(int column) =>
+            new[] { null, null, null, "0", "0", "0", "0", null, "0", "0", "0.00", "0.0" }[column];
 
         /// <summary>Every type prints the schedule's weights and each page adds only its own rows.</summary>
         [Theory]
