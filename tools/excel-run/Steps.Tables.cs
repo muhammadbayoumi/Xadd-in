@@ -119,11 +119,64 @@ namespace mbi.excelrun
                 }
             });
             Case("rows 2 and 3 deleted", _ => { }, (store, read) => store.DeleteRows(schema, new[] { Ref(read.Rows[1]), Ref(read.Rows[2]) }), want => want.RemoveRange(2, 2));
+            KindsOfWrites();
             Case("a column added: Cap, taken out before", table => table.ListColumns["Cap"].Delete(),
                  (store, read) => store.Write(schema, new[] { new CellWrite(Ref(read.Rows[2]), "Cap", CellValue.Empty, CellValue.FromText("PC9")) }), want =>
             {
                 for (int r = 0; r < want.Count; r++) want[r] = want[r].Concat(new[] { r == 0 ? "Cap" : r == 3 ? "PC9" : "" }).ToArray();
             });
+        }
+
+        // What Excel itself does with each kind of write under a filter that hides the rows 2 and 4 of six: not the add-in's calls, but what they rest on (#2697).
+        private void KindsOfWrites()
+        {
+            void Kind(string name, string header, Action<dynamic, dynamic> write, Func<dynamic, string> each)
+            {
+                dynamic book = Open(Copy("F", "1k"));
+                dynamic table = Table((object)book, Schema(Piles));
+                ShowAll((object)table);
+                Filter((object)table);
+                dynamic body = table.ListColumns[header].DataBodyRange;
+                write(table.Parent, body);
+                ShowAll((object)table);
+                Seen(name, "what each of the six rows has then", string.Join(", ", Enumerable.Range(1, 6).Select(r => r + ": " + each(body.Cells[r, 1]))));
+                book.Close(false);
+            }
+            string Value(dynamic cell) => Plain((object)cell.Value2);
+            Kind("one value given to all six rows at once", "Easting", (_, body) => body.Value2 = 5, Value);
+            Kind("one formula given to all six rows at once", "Easting", (_, body) => body.FormulaR1C1 = "=ROW()", Value);
+            Kind("one format given to all six rows at once", "Easting", (_, body) => body.NumberFormat = "0.0", c => (string)c.NumberFormat);
+            Kind("one list given to all six rows at once", "Easting", (_, body) => { body.Validation.Delete(); body.Validation.Add(3, 2, Type.Missing, "1,2", Type.Missing); }, c => { try { return (string)c.Validation.Formula1; } catch (COMException) { return "none"; } });
+            Kind("two cells of the hidden row 2 by one array: Easting, with Northing beside it", "Easting", (sheet, body) => sheet.Range[body.Cells[2, 1], body.Cells[2, 2]].Value2 = new object[,] { { 71.0, 72.0 } }, c => Value(c) + "/" + Value(c.Offset[0, 1]));
+            Kind("an array over the rows 1 to 3", "Easting", (sheet, body) => sheet.Range[body.Cells[1, 1], body.Cells[3, 1]].Value2 = new object[,] { { 81.0 }, { 82.0 }, { 83.0 } }, Value);
+
+            // The way that the mend takes: the hidden rows of a block are shown for the moment of one write, and hidden again. The filter stays on all the while.
+            void Shown(string name, Action<dynamic, dynamic> act)
+            {
+                dynamic book = Open(Copy("F", "1s"));
+                dynamic table = Table((object)book, Schema(Piles)), sheet = table.Parent;
+                ShowAll((object)table);
+                Filter((object)table);
+                string Hidden() => string.Join(",", Enumerable.Range(1, (int)table.ListRows.Count).Where(r => (bool)table.DataBodyRange.Rows[r].EntireRow.Hidden));
+                string Mode() => "hidden " + (Hidden().Length == 0 ? "none" : Hidden()) + ", filter " + ((bool)table.AutoFilter.FilterMode ? "on" : "off");
+                var told = new List<string> { "at first " + Mode() };
+                void Do(string what, Action one) { try { one(); told.Add(what + ": " + Mode()); } catch (COMException e) { told.Add(what + " REFUSED 0x" + e.HResult.ToString("X8") + ": " + Mode()); } }
+                Do("shown", () => table.DataBodyRange.Rows["1:3"].EntireRow.Hidden = false);
+                Do(name, () => act(sheet, table));
+                Do("hidden again", () => { table.DataBodyRange.Rows[2].EntireRow.Hidden = true; });
+                List<string[]> cells = Cells((object)table);
+                int easting = Array.IndexOf(cells[0], "Easting"), pile = Array.IndexOf(cells[0], "Pile");
+                string rows = string.Join(", ", cells.Skip(1).Select(r => r[pile] + "=" + r[easting]));
+                Do("filter cleared", () => ShowAll((object)table));
+                Seen("rows shown for a moment, then " + name, "whether Excel takes it, and what stands where", string.Join("; ", told) + "; rows: " + rows);
+                book.Close(false);
+            }
+            Shown("an array over the rows 1 to 3", (sheet, table) => { dynamic body = table.ListColumns["Easting"].DataBodyRange; sheet.Range[body.Cells[1, 1], body.Cells[3, 1]].Value2 = new object[,] { { 81.0 }, { 82.0 }, { 83.0 } }; });
+            Shown("a row added at 3", (_, table) => table.ListRows.Add(3));
+            Shown("a row added at the end", (_, table) => table.ListRows.Add());
+            Shown("row 3 deleted", (_, table) => table.ListRows[3].Delete());
+            Shown("nothing but that all rows are shown, and a row added at 3", (_, table) => { table.DataBodyRange.EntireRow.Hidden = false; table.ListRows.Add(3); });
+            Shown("nothing but that all rows are shown, and row 3 deleted", (_, table) => { table.DataBodyRange.EntireRow.Hidden = false; table.ListRows[3].Delete(); });
         }
 
         // ---- 2: many rows (#2617)
@@ -135,6 +188,8 @@ namespace mbi.excelrun
             dynamic table = Table((object)book, schema);
             dynamic column = table.ListColumns.Add();
             column.Name = "Twice";
+            // Excel gives a new column the format of the one beside it. In a column of texts a formula would stay a text.
+            column.DataBodyRange.NumberFormat = "General";
             column.DataBodyRange.Formula = "=[@Easting]*2";
             var times = new List<string>();
             for (int turn = 0; turn < 5; turn++)
@@ -160,7 +215,29 @@ namespace mbi.excelrun
             Check("its values", "twice the Easting in every row, and an Easting in every row", wrong == 0 ? "in every row" : wrong + " rows are wrong", wrong == 0);
             var added = cells.Skip(3001).Select(r => r[pile] + "=" + r[easting]).ToList();
             var asked = Enumerable.Range(0, 5).SelectMany(t => Enumerable.Range(0, 300).Select(i => "R" + t + "-" + i + "=" + Plain(i + 0.5))).ToList();
+            FilledUnderAFilter(schema, (object)table);
             Check("the new rows", "the 1,500 after the 3,000, each with its own name and Easting, in order", added.SequenceEqual(asked) ? "they are" : added.Count + " rows, or in another order", added.SequenceEqual(asked));
+        }
+
+        // A fill of one column over 3,000 rows, of which a filter hides half: right in every row, and how long it takes (#2697). Run on its own copy.
+        private void FilledUnderAFilter(TableSchema schema, object like)
+        {
+            dynamic book = Open(Copy("G", "2f"));
+            dynamic table = Table((object)book, schema);
+            object[] keep = Cells((object)table).Skip(1).Select(r => r[0]).Where((_, i) => i % 2 == 0).Cast<object>().ToArray();
+            table.Range.AutoFilter(1, keep, XlFilterValues);
+            TableSnapshot read = Read(schema);
+            List<string[]> want = Cells((object)table);
+            int northing = Array.IndexOf(want[0], "Northing");
+            for (int r = 1; r < want.Count; r++) want[r][northing] = Plain(r + 0.25);
+            var clock = Stopwatch.StartNew();
+            WriteResult result = _addin.CellsOfActive().Write(schema, read.Rows.Select((row, i) => new CellWrite(Ref(row), "Northing", row["Northing"], CellValue.FromNumber(i + 1.25))).ToList());
+            clock.Stop();
+            ShowAll((object)table);
+            string differ = Differ(want, Cells((object)table));
+            Check("one column filled over 3,000 rows, every second one hidden by a filter", "written, every value in its own row", Of(result) + (differ == null ? "; every row as it should be" : "; " + differ) + "; "
+                + clock.Elapsed.TotalSeconds.ToString("0.0", CultureInfo.InvariantCulture) + " s from outside Excel", result.Outcome == WriteOutcome.Written && differ == null);
+            book.Close(false);
         }
 
         // ---- 3: a new column (#2678)
@@ -203,7 +280,8 @@ namespace mbi.excelrun
                         if (now[0].Last() != header) Wrong("it is not the last column");
                         if (now[1].Last() != value.Text) Wrong("the value is not in its row");
                         if (looks != null) Wrong(looks);
-                        string other = isInsert ? (now.Count == 2 && now[1].Take(columns).All(c => c.Length == 0) ? null : "the new row holds something else too")
+                        string other = isInsert ? (now.Count != 2 ? now.Count - 1 + " rows" : now[1].Take(columns).All(c => c.Length == 0) ? null
+                                                              : "the new row holds too: " + string.Join(", ", Enumerable.Range(0, columns).Where(c => now[1][c].Length > 0).Select(c => now[0][c] + " = " + now[1][c])))
                                                 : Differ(was, now.Select(r => r.Take(columns).ToArray()).ToList());
                         if (other != null) Wrong("other cells changed: " + other);
                     }
@@ -292,7 +370,9 @@ namespace mbi.excelrun
             if (format != (look.NumberFormat ?? "General")) wrong.Add("the format is not " + (look.NumberFormat ?? "General"));
             if (list != look.ChoiceList?.Replace(';', ',')) wrong.Add("the list is not " + (look.ChoiceList ?? "none"));
             else if (list != null && (kind != 3 || style != 2 || !isDropped)) wrong.Add("the list is not one that warns and drops down");
-            if (Math.Abs(width - wide) > 0.3) wrong.Add("the width is not " + Plain(wide));
+            // A header of more than one word folds, and Excel fits such a one to the width that it has at the time: a second fit gives another width.
+            double off = look.Width == null && (bool)column.Range.Cells[1, 1].WrapText ? 1.5 : 0.3;
+            if (Math.Abs(width - wide) > off) wrong.Add("the width is not " + Plain(wide));
             return wrong.Count == 0 ? null : string.Join("; ", wrong);
         }
 
