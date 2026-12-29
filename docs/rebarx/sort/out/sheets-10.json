@@ -1,0 +1,166 @@
+{
+  "1166": [
+    {
+      "point": "The PDF file's Latin-1 encoding replaces a character it cannot hold silently, a trap for its text",
+      "verdict": "done",
+      "why": "ShowText writes each code point as its glyph's four hex digits, so no text passes through the Latin-1 encoding, and PdfTextTests pins a text with U+2212 written as glyph numbers. The encoding itself still replaces silently, but nothing it cannot hold reaches it.",
+      "file": "platform/mbi.drawing.core/Pdf/PdfContent.cs",
+      "line": 242,
+      "quote": "Line(\"Tj\", \"<\" + glyphs + \">\");"
+    },
+    {
+      "point": "The PDF's points-per-millimetre scale is decided in three places: a literal cm line and two 72 / 25.4 sums",
+      "verdict": "small",
+      "why": "PdfContent still writes 2.834646 as a literal and PdfFile still multiplies by 72 / 25.4 twice; no shared constant exists. The two agree today, and no user meets it.",
+      "file": "platform/mbi.drawing.core/Pdf/PdfContent.cs",
+      "line": 30,
+      "quote": "2.834646 0 0 2.834646 0 0 cm"
+    },
+    {
+      "point": "A huge but finite page size is refused under the parameter name value, not widthMm or heightMm",
+      "verdict": "small",
+      "why": "AddPage still takes any finite width and height, and the size in points overflows to infinity, which Number refuses under its own name, value. No test covers it and no user meets it.",
+      "file": "platform/mbi.drawing.core/Pdf/PdfFile.cs",
+      "line": 67,
+      "quote": "PdfContent.Number(widthMm * 72 / 25.4)"
+    },
+    {
+      "point": "Most drawing operators' refusals never have their parameter name asserted by a test",
+      "verdict": "small",
+      "why": "The tests still assert the names of MoveTo x, LineTo y, CurveTo y1 and Rectangle width only. The other ten slots, MoveTo's y here among them, have no test, so a wrong name there passes.",
+      "file": "platform/mbi.drawing.core/Pdf/PdfContent.cs",
+      "line": 60,
+      "quote": "Written(y, nameof(y))"
+    },
+    {
+      "point": "The zero-length dash refusal does not assert its parameter name",
+      "verdict": "small",
+      "why": "The line still checks only the start of the message for Dash(new[] { 3.0, 0.0 }, 0), where the empty-pattern case just above checks ParamName. The code is right; the assertion is missing.",
+      "file": "tests/Drawing.Core.Tests/Pdf/PdfFileTests.cs",
+      "line": 88,
+      "quote": "Assert.Throws<ArgumentException>(() => content.Dash(new[] { 3.0, 0.0 }, 0)).Message);"
+    },
+    {
+      "point": "The negative-zero guard in Number cannot fail, since the tests ran on .NET Framework only",
+      "verdict": "done",
+      "why": "These tests now run on net8.0 as well as net48, and on net8 a rounded negative zero formats as -0, so Number(-0.00001) giving 0 passes only through the guard.",
+      "file": "tests/Drawing.Core.Tests/Drawing.Core.Tests.csproj",
+      "line": 13,
+      "quote": "<TargetFrameworks>net8.0;net48</TargetFrameworks>"
+    },
+    {
+      "point": "Test 4 does not assert the parameter name for a dash pattern that holds a zero length",
+      "verdict": "small",
+      "why": "The same gap as the tests reviewer's: the refusal of Dash(new[] { 3.0, 0.0 }, 0) is held by the start of its message alone, and its parameter name, mm, is never read.",
+      "file": "tests/Drawing.Core.Tests/Pdf/PdfFileTests.cs",
+      "line": 88,
+      "quote": "Assert.Throws<ArgumentException>(() => content.Dash(new[] { 3.0, 0.0 }, 0)).Message);"
+    }
+  ],
+  "1365": [
+    {
+      "point": "The arc dimension's drawing test counts tinted pixels for its text, not inked ones as the task asks",
+      "verdict": "native",
+      "why": "The test still counts pixels off the paper (G below 240) and asks for six or more outside the arc; no pixel has to be inked. The layout it draws is in the drawing core, which stays, and no test that stays checks the text's side.",
+      "file": "tests/Platform.Tests/Drawing/ArcDimensionTests.cs",
+      "line": 322,
+      "quote": "if (!Tinted(picture, x, y)) continue;",
+      "web": "none"
+    },
+    {
+      "point": "A dimension part whose kind the paper writers do not know is dropped without a trace",
+      "verdict": "small",
+      "why": "Both walks, in SheetScene and SheetPdf, still end their if / else-if chain at Arc with no else, so a part of another kind is left out on paper and nothing throws. No user meets it today.",
+      "file": "platform/mbi.drawing.core/SheetScene.cs",
+      "line": 210,
+      "quote": "else if (part is Arc arc)"
+    },
+    {
+      "point": "ArcDimension copies Dimension's device reach and its far-zoom test word for word",
+      "verdict": "small",
+      "why": "DeviceReach, the reach past the scene's edge and Far are still the same expressions in both classes, so a change to the tick or the halo rule must be made twice. No user meets it.",
+      "file": "platform/mbi.drawing.core/ArcDimension.cs",
+      "line": 80,
+      "quote": "=> Math.Max(view.PixelsOf(Math.Max(DimensionLayout.OvershootDip + DimensionLayout.LineWidthDip / 2,"
+    },
+    {
+      "point": "With a negative offset an arc dimension's text lies between the two arcs, toward the measured arc",
+      "verdict": "small",
+      "why": "The anchor is still moved away from the centre whatever the offset's sign, and no doc says an inside dimension needs an offset larger than its text. RebarX's one arc dimension is 9 mm out, so no user meets it; the lead's choice is still open.",
+      "file": "platform/mbi.drawing.core/DimensionLayout.cs",
+      "line": 216,
+      "quote": "Point2 anchor = Moved(mid, ToWorld(view, outward.X / span * halo, outward.Y / span * halo));"
+    },
+    {
+      "point": "The least-length check is tested with offset 0 only, so the dimension arc's radius cannot be told from the measured arc's",
+      "verdict": "native",
+      "why": "The two boundary rows still use radius 1 and offset 0, so measuring the length on the measured arc instead passes. The rule is in the drawing core, which stays, and no test that stays covers it.",
+      "file": "tests/Platform.Tests/Drawing/ArcDimensionTests.cs",
+      "line": 99,
+      "quote": "Make(radius: 1, offset: 0, sweepAngle: 3e-150).SweepAngle",
+      "web": "none"
+    }
+  ],
+  "1421": [
+    {
+      "point": "The key plan's caption and the title block print different pile counts when one of the type's piles is off the plan",
+      "verdict": "unclear",
+      "why": "The caption still counts the plan's own piles while the title block prints the type's count, so with one pile unplaced they read 23 and 24, and a test pins that. Reading cannot tell whether the owner chose this, or whether (0 PILES) should print: the owner's answer would.",
+      "file": "modules/rebarx/mbi.rebarx.project/Drawing/RebarXSheet2.cs",
+      "line": 970,
+      "quote": "int own = keyPlan.Count(k => k.OwnType);"
+    },
+    {
+      "point": "The key plan writes the mark of every pile of another type, where the owner's only such drawing wrote none",
+      "verdict": "unclear",
+      "why": "Every pile on the plan, of the type or not, still gets its 1.8 mm mark, and a test pins the other type's mark. Whether other types' piles stay marked, go unmarked, or get one name per type is the owner's choice, which reading cannot tell.",
+      "file": "modules/rebarx/mbi.rebarx.project/Drawing/RebarXSheet2.cs",
+      "line": 962,
+      "quote": "PlanText(primitives, at.X, at.Y + 2.6, pile.Pile.Row.Mark, 1.8);"
+    },
+    {
+      "point": "The key plan scale's 1e-9 floor is pinned only by a plan of no extent",
+      "verdict": "native",
+      "why": "FitsItsRoomAndIsCentred still uses plans 18 m and 10.8 m wide, so an east-west floor up to 18 m changes no number and only the one-pile plan needs any floor. North-south, KeyPlanRoom's rows 1 m apart now fail a floor of 2 m or more. The 2.4 m pair each way is still missing.",
+      "file": "tests/RebarX.UI.Tests/Drawing/RebarXSheet2Tests.cs",
+      "line": 2424,
+      "quote": "Level(room.MinX, plan.MinX);",
+      "web": "none"
+    },
+    {
+      "point": "The key plan's box-height guard is not bracketed to its 30 mm",
+      "verdict": "native",
+      "why": "KeyPlanRoom, the only direct call, gives boxes 34 mm and taller, and the column now reserves 34 mm or more for a plan, so a limit of 33 passes and nothing fails if the 30 is dropped: no test gives a box 30 mm or less.",
+      "file": "tests/RebarX.UI.Tests/Drawing/RebarXSheet2Tests.cs",
+      "line": 2327,
+      "quote": "var box = new Bounds(0, 0, 150, height);",
+      "web": "none"
+    },
+    {
+      "point": "No test has a key plan with none of the type's own piles",
+      "verdict": "small",
+      "why": "Every caption in the tests still counts 24, 23, 4 or 1 piles, and no test sets Key plan piles to ChosenPiles, so the plural at 0 is held by nothing: with none of the type chosen the code prints (0 PILES).",
+      "file": "modules/rebarx/mbi.rebarx.project/Drawing/RebarXSheet2.cs",
+      "line": 978,
+      "quote": "(piles == 1 ? \" PILE\" : \" PILES\")"
+    },
+    {
+      "point": "On a key plan of the whole project the drawn type's own marks run into one another",
+      "verdict": "user",
+      "why": "KeyPlan still writes every pile's mark 2.6 mm above its dot with no check that it fits. A user who shows the whole project with piles 1.8 m apart gets the marks printed over each other as one string, as case CS-09's export shows.",
+      "file": "modules/rebarx/mbi.rebarx.project/Drawing/RebarXSheet2.cs",
+      "line": 962,
+      "quote": "PlanText(primitives, at.X, at.Y + 2.6, pile.Pile.Row.Mark, 1.8);"
+    }
+  ],
+  "1617": [
+    {
+      "point": "The note and the doc word a departure from the ring zone ruling as a narrower promise, where the second departure is worded as a gap",
+      "verdict": "small",
+      "why": "The note still says every ring zone that holds a ring is named, and the doc still cites the ruling as kept, while a zone whose rings all stand in the zones beside it gets no callout. Only the code comment names #1581. The words lag; no user meets it.",
+      "file": "RELEASE_NOTES.md",
+      "line": 218,
+      "quote": "Every ring zone that holds a ring is named"
+    }
+  ]
+}
