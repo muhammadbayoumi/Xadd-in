@@ -140,6 +140,15 @@ namespace mbi.stationx.ui
         public event Action StatusChanged;
         public event Action<string> BodyChanged;
 
+        // Opened precedes both bodies. Reading a page for navigation must not move the
+        // cursor of Help or Details away from the page that the user is viewing.
+        public void Opened(string pageId)
+        {
+            if (_page == pageId) return;
+            _page = pageId;
+            UpdateFacts();
+        }
+
         public PageData Body(string pageOrTabId)
         {
             ProjectRead read = _work.Read;
@@ -156,13 +165,6 @@ namespace mbi.stationx.ui
             if (pageOrTabId != Project && pageOrTabId != Alignment && pageOrTabId != Report &&
                 (pageOrTabId != StationDrawing.Id || _drawing == null))
                 throw new ArgumentException("Unknown StationX page or tab.", nameof(pageOrTabId));
-            // The window reads the active page before its pane. Switching to Report has no
-            // table cursor, so it cannot rely on a selection notification to clear old details.
-            if (_page != pageOrTabId)
-            {
-                _page = pageOrTabId;
-                UpdateFacts();
-            }
             if (pageOrTabId == Report) return StationReport.Body(_project, read);
             if (pageOrTabId == StationDrawing.Id) return _drawing.Body(read);
             if (!read.CanEdit)

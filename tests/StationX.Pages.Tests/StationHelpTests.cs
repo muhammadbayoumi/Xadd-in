@@ -68,9 +68,11 @@ namespace StationX.Pages.Tests
             Assert.Equal("Alignment start", Title());
             Alignment.Choice.Choose(AlignmentTable.Results);
             Assert.Equal("Results", Title());
-            _pages.Body("project");
+            _pages.Opened("project");
             Assert.Equal("Project", Title());
             _pages.Body("report");
+            Assert.Equal("Project", Title());
+            _pages.Opened("report");
             Assert.Equal("Report", Title());
         }
 
