@@ -1021,6 +1021,27 @@ namespace Platform.Tests.Editing
             Assert.Equal("a=5 b=6 c=7", string.Join(" ", rig.Store.Read(Items()).Snapshot.Rows.Select(r => r["Name"] + "=" + r["Length"])));
         }
 
+        /// <summary>
+        /// A redo puts its row in before its cells. Were the cells refused then, a filtered table would not let the row out again. So under a filter none of it begins,
+        /// and the redo is there still once the filter is gone (#2697).
+        /// </summary>
+        [Fact]
+        public void A_redo_with_a_row_at_the_end_of_a_filtered_table_begins_nothing_and_is_there_later()
+        {
+            var rig = new Rig(Row(1, "a", 5), Row(2, "b", 6));
+            string Lengths() => string.Join(" ", rig.Store.Read(Items()).Snapshot.Rows.Select(r => r["Name"] + "=" + r["Length"]));
+            Assert.Equal(EditStatus.Written, rig.Service.Submit(new EditBatch("Paste").Set("items", Named(rig, "b"), "Length", N(8))
+                .InsertRow("items", 2, new Dictionary<string, CellValue> { ["No"] = N(3), ["Name"] = T("c"), ["Length"] = N(1) })).Status);
+            Assert.Equal(EditStatus.Written, rig.Service.Undo().Status);
+            rig.Script.IsFiltered = true;
+
+            EditTicket refused = rig.Service.StepAtOnce(undo: false);
+
+            Assert.Equal((EditStatus.Refused, false, "a=5 b=6"), (refused.Status, refused.PartlyWritten, Lengths()));
+            rig.Script.IsFiltered = false;
+            Assert.Equal((EditStatus.Written, "a=5 b=8 c=1"), (rig.Service.StepAtOnce(undo: false).Status, Lengths()));
+        }
+
         [Theory]
         [InlineData(WriteOutcome.NoColumn)]
         [InlineData(WriteOutcome.RowsHidden)]

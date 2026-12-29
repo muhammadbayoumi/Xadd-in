@@ -143,20 +143,20 @@ namespace mbiXaddin.PlatformBridge
             finally { ComInterop.Release(within); }
         }
 
-        // Whether a table takes rows anywhere now. What cannot be asked is left to the call itself, which tells it.
+        // Whether a table takes rows anywhere now. Where Excel does not answer, that is told as it is and nothing begins: it is no yes.
         private WriteResult TakesRows(WorkbookRef workbook, TableSchema schema)
         {
             OnExcelThread();
             Excel.Workbook book;
-            if (!_services().ExcelAnchors.TryFindHeld(workbook, out book)) return WriteResult.Written;
+            if (!_services().ExcelAnchors.TryFindHeld(workbook, out book)) return TableWriteMap.Closed;
             Excel.Worksheet worksheet = null;
             Excel.ListObject listObject = null;
             try
             {
                 return Find(book, schema.DefaultName, out worksheet, out listObject) && ExcelTableBody.IsFiltered(listObject) ? TableWriteMap.RowsHidden(worksheet.Name, true) : WriteResult.Written;
             }
-            catch (COMException) { return WriteResult.Written; }
-            catch (InvalidComObjectException) { return WriteResult.Written; }
+            catch (COMException ex) { return TableWriteMap.Error(ex.ErrorCode, lockedCell: false); }
+            catch (InvalidComObjectException) { return TableWriteMap.Closed; }
             finally
             {
                 ComInterop.Release(listObject);
@@ -220,8 +220,16 @@ namespace mbiXaddin.PlatformBridge
                 finally { ComInterop.Release(app); }
             }
             Excel.ListRows rows = null;
+            Excel.Application host = null;
+            IDisposable quiet = null;
             try
             {
+                // Under a filter they go in one by one, and no macro sorts the table between them either.
+                if (RowsInOneCall.IsFor(plan.Inserts))
+                {
+                    host = worksheet.Application;
+                    quiet = WorksheetRenderer.BeginFastWrite(host);
+                }
                 rows = listObject.ListRows;
                 foreach (TableRowInsert insert in plan.Inserts)
                 {
@@ -247,7 +255,12 @@ namespace mbiXaddin.PlatformBridge
                 }
                 return WriteResult.WrittenRows(plan.Inserted);
             }
-            finally { ComInterop.Release(rows); }
+            finally
+            {
+                ComInterop.Release(rows);
+                quiet?.Dispose();
+                ComInterop.Release(host);
+            }
         }
 
         // Deletes the planned rows, the lowest first, so no row moves under another.

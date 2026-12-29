@@ -836,7 +836,9 @@ namespace mbi.platform.editing
             List<PlannedInsert> inserts = work.Inserts.Where(i => i.Source.TableId == tableId).ToList();
             if ((deletes.Count > 0 || inserts.Count > 0) && _store is IRowGate gate)
             {
-                WriteResult rows = gate.CanChangeRows(schema, deletes.Count == 0 && inserts.All(i => i.Position >= table.BodyRowCount));
+                // A redo puts its rows in first, and takes them out again where the cells are refused: so it needs a table that lets a row out too.
+                bool mayComeOut = work.AtOnce && inserts.Count > 0 && sets.Count > 0;
+                WriteResult rows = gate.CanChangeRows(schema, deletes.Count == 0 && !mayComeOut && inserts.All(i => i.Position >= table.BodyRowCount));
                 if (rows.Outcome != WriteOutcome.Written) end = Stop(work, rows);
             }
             if (end == null && deletes.Count > 0 && work.Batch.DeletesFirst) WriteDeletes();
