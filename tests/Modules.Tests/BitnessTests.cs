@@ -48,8 +48,8 @@ namespace Modules.Tests
             foreach (string file in files)
             {
                 string text = File.ReadAllText(file);
-                declared += Regex.Matches(text, @"^[^/\r\n]*\bDllImport\(", RegexOptions.Multiline).Count;
-                foreach (Match call in Regex.Matches(text, @"\bDllImport\(""(?<dll>[^""]+)""(?<how>[^\]]*)\)\][^;]*?\bextern\s+[\w.\[\]]+\s+(?<name>\w+)\s*\("))
+                declared += Regex.Matches(text, @"^[^/\r\n]*\bDllImport(Attribute)?\s*\(", RegexOptions.Multiline).Count;
+                foreach (Match call in Regex.Matches(text, @"\bDllImport(Attribute)?\s*\(\s*""(?<dll>[^""]+)""(?<how>[^\]]*)\)\][^;]*?\bextern\s+[\w.\[\]]+\s+(?<name>\w+)\s*\("))
                 {
                     Match entry = Regex.Match(call.Groups["how"].Value, @"EntryPoint\s*=\s*""(\w+)""");
                     string name = entry.Success ? entry.Groups[1].Value : call.Groups["name"].Value;
@@ -57,7 +57,8 @@ namespace Modules.Tests
                     // Only in Common Controls 6: NativeConfirm asks for that itself.
                     if (name == "TaskDialogIndirect") continue;
                     IntPtr library = LoadLibrary(call.Groups["dll"].Value);
-                    if (library == IntPtr.Zero || new[] { name, name + "W", name + "A" }.All(each => GetProcAddress(library, each) == IntPtr.Zero))
+                    bool exact = Regex.IsMatch(call.Groups["how"].Value, @"ExactSpelling\s*=\s*true");
+                    if (library == IntPtr.Zero || (exact ? new[] { name } : new[] { name, name + "W", name + "A" }).All(each => GetProcAddress(library, each) == IntPtr.Zero))
                         missing.Add(Path.GetFileName(file) + ": " + name + " in " + call.Groups["dll"].Value);
                 }
             }
@@ -83,15 +84,17 @@ namespace Modules.Tests
         {
             XDocument project = XDocument.Load(Path.Combine(Root(), "mbiXaddin", "mbiXaddin.csproj"));
             string[] Values(string name) => project.Descendants().Where(e => e.Name.LocalName == name).Select(e => e.Value).ToArray();
+            Assert.Equal(new[] { "AnyCPU" }, Values("Platform"));
             Assert.All(Values("PlatformTarget"), value => Assert.Equal("AnyCPU", value));
             Assert.All(Values("Prefer32Bit"), value => Assert.Equal("false", value));
 
-            string[] native = project.Descendants().Where(e => e.Name.LocalName == "Content").SelectMany(e => e.Elements())
-                .Where(e => e.Name.LocalName == "Link" && e.Value.EndsWith(".dll", StringComparison.OrdinalIgnoreCase)).Select(e => e.Value).ToArray();
-            string[] x64 = native.Where(link => link.Contains("x64")).ToArray();
-            Assert.Contains(@"runtimes\win-x64\native\WebView2Loader.dll", x64);
-            Assert.Contains(@"x64\SQLite.Interop.dll", x64);
-            Assert.Equal(x64.Select(link => link.Replace("x64", "x86")).OrderBy(link => link), native.Except(x64).OrderBy(link => link));
+            // Where each comes from, and where it goes.
+            string[] native = project.Descendants().Where(e => e.Name.LocalName == "Content" && ((string)e.Attribute("Include")).EndsWith(".dll", StringComparison.OrdinalIgnoreCase))
+                .Select(e => (string)e.Attribute("Include") + " to " + e.Elements().Single(link => link.Name.LocalName == "Link").Value).ToArray();
+            string[] x64 = native.Where(file => file.Contains("x64")).ToArray();
+            Assert.Contains(x64, file => file.EndsWith(@" to runtimes\win-x64\native\WebView2Loader.dll"));
+            Assert.Contains(x64, file => file.EndsWith(@" to x64\SQLite.Interop.dll"));
+            Assert.Equal(x64.Select(file => file.Replace("x64", "x86")).OrderBy(file => file), native.Except(x64).OrderBy(file => file));
         }
     }
 }
