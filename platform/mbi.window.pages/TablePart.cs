@@ -35,6 +35,7 @@ namespace mbi.window.pages
             Shows = from.Shows;
             DraftChoice = from.DraftChoice;
             ChoiceTable = from.ChoiceTable;
+            CanShow = from.CanShow;
             ForChoice = from.ForChoice;
             NewRow = from.NewRow;
             Filled = from.Filled;
@@ -85,13 +86,16 @@ namespace mbi.window.pages
         }
 
         internal string ChoiceTable { get; private set; }
+        internal Func<IReadOnlyDictionary<string, CellValue>, bool> CanShow { get; private set; }
         internal Func<string, TablePart> ForChoice { get; private set; }
 
-        /// <summary>Follows a draft choice through changes to its key, including the fill used when the draft is sent.</summary>
-        public TablePart FollowingChoices(string table, Func<string, TablePart> forChoice) => With(p =>
+        /// <summary>Follows a draft's choice and asks whether any current choice can show a saved row.</summary>
+        public TablePart FollowingChoices(string table, Func<string, TablePart> forChoice,
+            Func<IReadOnlyDictionary<string, CellValue>, bool> canShow) => With(p =>
         {
             p.ChoiceTable = table;
             p.ForChoice = forChoice;
+            p.CanShow = canShow;
         });
 
         /// <summary>The values and the place a row the user adds is given, or null: it goes to the end with what was typed.

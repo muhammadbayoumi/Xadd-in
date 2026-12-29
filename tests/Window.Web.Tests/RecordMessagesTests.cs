@@ -3,7 +3,11 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
 using System.Reflection;
+using System.Runtime.Serialization.Json;
+using System.Text;
 using System.Threading.Tasks;
+using System.Xml;
+using System.Xml.Linq;
 using mbi.platform;
 using mbi.platform.editing;
 using mbi.platform.hosting;
@@ -25,15 +29,21 @@ namespace Window.Web.Tests
         private readonly Queue<Action> later = new();
         private readonly List<string> sent = new();
         private readonly List<IDisposable> ends = new();
+        private readonly WindowRegions regions = new WindowRegions(1100, true, KeptParts.Install, _ => { });
         private readonly WindowFrame frame;
         private readonly TablesView view;
         private Action<string> heard;
+        private string lastFrame;
         private const string Html = "<img src=x onerror=...>";
         private static readonly string[] Shapes = { "path M3 6h18", "polyline 1 2 3 4", "line 1 2 3 4", "circle 1 2 3", "rect 1 2 3 4", "rect 1 2 3 4 5" };
 
         public RecordMessagesTests()
         {
-            frame = new WindowFrame(_ => { }, later.Enqueue, new WindowRegions(1100, true, KeptParts.Install, _ => { }));
+            frame = new WindowFrame(text =>
+            {
+                if (text.StartsWith("{\"t\":\"frame\"")) lastFrame = text;
+                else sent.Add(text);
+            }, later.Enqueue, regions);
             view = new TablesView(frame, text => { sent.Add(text); heard?.Invoke(text); }, later.Enqueue, NumberFormatInfo.InvariantInfo);
         }
 
@@ -170,7 +180,9 @@ namespace Window.Web.Tests
             body = new RecordBody(part, new[] { Topic("a"), Topic("b") }, "b");
             pages.TellBody("settings");
             string[] told = Run();
-            Assert.Contains("\"opening\":\"b\"", Record(told));
+            // The topic that is open stays open.
+            Assert.Contains("\"opening\":\"a\"", Record(told));
+            Assert.Contains("{\"id\":\"b\"", Record(told));
             Assert.DoesNotContain(told, m => m.StartsWith("{\"t\":\"table\""));
         }
 
@@ -238,6 +250,68 @@ namespace Window.Web.Tests
         }
 
         private static string Record(string[] messages) => Assert.Single(messages, m => m.StartsWith("{\"t\":\"record\""));
+
+        private FrameAnswer Topic(string page, string id, string table = "settings") =>
+            view.Receive(PageMessage.Read(WebMessages.Message("topic").Add("page", page).Add("table", table).Add("topic", id).ToString()));
+
+        private string[] Move(string direction)
+        {
+            using var reader = JsonReaderWriterFactory.CreateJsonReader(Encoding.UTF8.GetBytes(lastFrame), XmlDictionaryReaderQuotas.Max);
+            int button = (int)XElement.Load(reader).Element(direction).Element("press");
+            Assert.Equal(FrameAnswer.Done, frame.Receive(PageMessage.Read(WebMessages.Message("press")
+                .Add("button", button).Add("confirmed", false).ToString())));
+            return Run();
+        }
+
+        [Fact]
+        public void Only_history_tells_the_page_to_change_topic()
+        {
+            string page = WindowFrame.PlaceOf(Open().Project.Key, "settings");
+            Run();
+            Assert.Equal(FrameAnswer.Dropped, Topic(page, "unknown"));
+            Assert.Equal(FrameAnswer.Dropped, Topic("other", "a"));
+            Assert.Equal(FrameAnswer.Dropped, Topic(page, "a", "other"));
+            Assert.Equal(FrameAnswer.Done, Topic(page, "a"));
+            Assert.Empty(Run());
+            string Message(string id) => WebMessages.Message("topic").Add("page", page).Add("topic", id).ToString();
+            Assert.Equal(Message("b"), Assert.Single(Move("back")));
+            Assert.Equal(Message("a"), Assert.Single(Move("forward")));
+            view.SessionOf("settings").Type(1, 1, "Air density", "2");
+            Assert.Contains("\"opening\":\"a\"", Record(Run()));
+        }
+
+        [Fact]
+        public void A_topic_reached_by_history_is_not_left_under_the_side_pane()
+        {
+            string page = WindowFrame.PlaceOf(Open().Project.Key, "settings");
+            Run();
+            Assert.Equal(FrameAnswer.Done, Topic(page, "a"));
+            Run();
+            regions.Change(s => { s.OpenSidePane(); s.ToggleExpand(); });
+            Run();
+            Assert.True(regions.Expanded);
+            string told = Assert.Single(Move("back"));
+            Assert.StartsWith("{\"t\":\"topic\"", told);
+            Assert.False(regions.Expanded);
+        }
+
+        [Fact]
+        public void Returning_by_history_or_the_list_remembers_each_projects_topic()
+        {
+            string key = Open().Project.Key;
+            Run();
+            Assert.Equal(FrameAnswer.Done, Topic(WindowFrame.PlaceOf(key, "settings"), "a"));
+            Run();
+            frame.Open(key, "ducts");
+            Run();
+            var back = Move("back");
+            Assert.Contains("\"opening\":\"a\"", Record(back));
+            Assert.DoesNotContain(back, m => m.StartsWith("{\"t\":\"topic\""));
+            Open();
+            Assert.Contains("\"opening\":\"b\"", Record(Run()));
+            frame.Open(key, "settings");
+            Assert.Contains("\"opening\":\"a\"", Record(Run()));
+        }
 
         [Fact]
         public void Topics_precede_the_table_and_use_the_product_shapes_and_the_shown_values()

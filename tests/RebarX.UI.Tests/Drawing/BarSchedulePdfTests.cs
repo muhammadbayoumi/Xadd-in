@@ -189,6 +189,31 @@ namespace RebarX.UI.Tests.Drawing
             Assert.Equal(15, Column(texts.Single(t => t.Value == "681.8")));
         }
 
+        /// <summary>The Rev of a changed line stands in its own row, on whichever page the line is, and no other row has one (#1652).</summary>
+        [Fact]
+        public void TheRevOfAChangedLine_StandsInItsRow_OnEachPage()
+        {
+            var preferences = new PilePreferences(12000, 40, 60, 40, 100);
+            PileTypeSchedule type = Form.Type(preferences, 23);
+            ScheduleLine[] now = BarScheduleForm.LinesOf(type).ToArray();
+            int[] changed = { 5, now.Length - 1 };
+            Assert.True(now.Length > 22);
+            var issues = ScheduleIssues.None.With(new ScheduleIssue("0", now.Select((l, i) =>
+                changed.Contains(i) ? new ScheduleLine(l.Member, l.BarMark, l.Cells.Select(c => c + "0"), l.Mass) : l)));
+            var revisions = new[] { new Revision(0, "0", "2026-01-01", "", "", "", ""), new Revision(1, "B7", "2026-01-02", "", "", "", "") };
+
+            byte[] bytes = BarSchedulePdf.Write(type, preferences, Form.Title, revisions, SheetFont.Read(out _), issues);
+            using (PdfDocument pdf = PdfDocument.Open(bytes))
+            {
+                Assert.Equal(2, pdf.NumberOfPages);
+                var revs = from page in Enumerable.Range(0, 2)
+                           from t in Texts(pdf.GetPage(page + 1))
+                           where t.Baseline >= 55 && t.Baseline < 55 + 10 * 21 && t.Left >= Edge(16)
+                           select (page * 21 + (int)((t.Baseline - 55) / 10), t.Value);
+                Assert.Equal(changed.Select(i => (i, "B7")), revs);
+            }
+        }
+
         // On the baseline y, the texts of a page that start at x, and those that end at x.
         private static List<Text> From(List<Text> texts, double x, double y) =>
             texts.Where(t => Nearly(t.Baseline, y) && Nearly(t.Left, x)).ToList();

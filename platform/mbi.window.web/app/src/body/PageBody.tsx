@@ -4,6 +4,7 @@ import type { ToPage } from '../host';
 import { on } from '../host';
 import { place } from '../place';
 import { dropKeys } from './rowPress';
+import { takeRecord, takeTopic } from './record/record';
 import { TablesPane, tableOf } from './TablesPane';
 import './body.css';
 
@@ -31,7 +32,8 @@ export const [PageBody, show] = place<View>({ words: '', tables: null, open: nul
 // The text goes in as text, never as markup.
 on('words', ({ text }) => { if (text) dropKeys(); showingBody(); show({ pane: null, parts: [], words: text, tables: null }); });
 
-on('record', () => {}); // The record view will use the topics in issue 2754.
+on('record', takeRecord);
+on('topic', takeTopic);
 
 // A table comes with the ids of all its page's tables, so the page is laid out once and each finds its place.
 on('table', (table) => {

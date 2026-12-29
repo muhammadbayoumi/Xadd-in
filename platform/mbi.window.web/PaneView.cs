@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Globalization;
 using mbi.platform;
 using mbi.platform.drawing;
 using mbi.platform.drawing.pdf;
@@ -26,13 +27,17 @@ namespace mbi.window.web
         private DrawingView written;
         // The project and the tab it was written for: the page sends them back with a pick.
         private (FrameProject Project, string Tab) writtenFor;
+        private readonly Func<bool> colouredBars;
+        private PaperTransform firstPaper;
+        private Bounds? markedRange;
         private string[] marks = Array.Empty<string>();
         private int width, high;
         private Dictionary<string, EntityRef> entities;
 
         internal PaneView(WindowFrame frame, WindowRegions regions, TrueTypeFont font, Action<string> send,
-                          PageSelections selections, bool page, Func<int> availableHeight)
+                          PageSelections selections, bool page, Func<int> availableHeight, Func<bool> colouredBars = null)
         {
+            this.colouredBars = colouredBars;
             this.frame = frame;
             this.selections = selections;
             this.page = page;
@@ -74,6 +79,7 @@ namespace mbi.window.web
             entities = null;
             written = null;
             marks = Array.Empty<string>();
+            markedRange = null;
             last = null;
             body = null;
         }
@@ -127,11 +133,13 @@ namespace mbi.window.web
                 parts.Add(WebMessages.Part(view.Title, SheetSvg.Write(view.Sheet, font, page ? "page" : "pane"), 0, null));
                 foreach (var viewport in view.Sheet.Viewports) Remember(viewport.Scene, next);
             }
+            firstPaper = null;
             foreach (var part in view.Parts)
             {
                 int height = parts.Count == 0 && target > 0 ? target : part.Height;
                 var (scene, paper) = height < part.Height ? ShortFit.Of(part.Scene, across, ref height, part.Height, measure, font, part.Layout)
                     : SceneSvg.Fit(part.Scene, across, height == 0 ? left : height, measure, part.Layout);
+                if (parts.Count == 0) firstPaper = paper;
                 parts.Add(WebMessages.Part(part.Caption, SceneSvg.Write(scene, paper, font), height, part.Hidden));
                 Remember(scene, next);
             }
@@ -147,8 +155,19 @@ namespace mbi.window.web
         private void Mark(bool redrawn)
         {
             var next = body.Marked.Select(entity => entity.ToString()).ToArray();
-            if (marks.SequenceEqual(next) && (!redrawn || next.Length == 0)) return;
-            send(WebMessages.Message(WebMessages.Marked).Add("room", Room).Add("entities", next).ToString());
+            var range = firstPaper != null && colouredBars?.Invoke() != true ? body.Range : null;
+            if (markedRange == range && marks.SequenceEqual(next) && (!redrawn || (next.Length == 0 && !range.HasValue))) return;
+            var message = WebMessages.Message(WebMessages.Marked).Add("room", Room).Add("entities", next);
+            if (range.HasValue)
+            {
+                var area = range.Value;
+                var corner = firstPaper.ToPaper(new Point2(area.MinX, area.MaxY));
+                string Number(double value) => value.ToString("R", CultureInfo.InvariantCulture);
+                message.Add("band", new JsonText().Add("x", Number(corner.X)).Add("y", Number(firstPaper.Paper.MaxY - corner.Y))
+                    .Add("width", Number(area.Width * firstPaper.Scale)).Add("height", Number(area.Height * firstPaper.ScaleUp)));
+            }
+            send(message.ToString());
+            markedRange = range;
             marks = next;
         }
 
@@ -180,6 +199,7 @@ namespace mbi.window.web
             {
                 string key = message.Text("entity");
                 // The page cleared its marks on the press. A move will publish the destination's marks.
+                markedRange = null;
                 marks = Array.Empty<string>();
                 if (key.Length == 0 || body.Picked == null || entities == null || !entities.TryGetValue(key, out var entity))
                 {

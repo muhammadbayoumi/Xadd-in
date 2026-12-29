@@ -10,6 +10,7 @@ export function openTab(tab: string) {
 // The fields of the page in the middle, by the names of their messages. A field that the page sends is one text, one whole number or one flag:
 // the window refuses a list, an object, and a message over 100,000 characters. A name whose task has not come has no field yet.
 export interface BodyToWindow {
+  topic: { page: string; table: string; topic: string };
   finished: { turn: number };
   /** Where the cursor is: the page as `table` gave it, the table, the row (negative on the new-row line) and the column's name, empty when there is no cell. */
   select: { page: string; table: string; row: number; column: string; here: boolean; went?: boolean };
@@ -141,6 +142,7 @@ export interface RecordChoices {
 }
 
 export interface BodyToPage {
+  topic: { page: string; topic: string };
   record: {
     page: string; id: string;
     of: { project: string; page: string };
