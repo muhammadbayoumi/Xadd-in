@@ -47,6 +47,7 @@ namespace mbi.window.pages
             FaultsInFindings = from.FaultsInFindings;
             AddCopiesLast = from.AddCopiesLast;
             WriteCopy = from.WriteCopy;
+            KeepsRow = from.KeepsRow;
         }
 
         /// <summary>The table's columns.</summary>
@@ -228,6 +229,12 @@ namespace mbi.window.pages
 
         /// <summary>The same part, leaving a row's own faults to the project's findings.</summary>
         public TablePart WithFaultsInFindings() => With(p => p.FaultsInFindings = true);
+
+        /// <summary>Whether its one row is shown with nothing filled in too, when the project reads none.</summary>
+        public bool KeepsRow { get; private set; }
+
+        /// <summary>The same part, as the one row of a record.</summary>
+        public TablePart KeepingRow() => With(p => p.KeepsRow = true);
 
         /// <summary>The same part, whose Add button starts a row with the last one's values but its key.</summary>
         public TablePart WithAddCopyingLast(bool writeCopy = false) => With(p =>
