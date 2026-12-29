@@ -632,6 +632,7 @@ namespace RebarX.UI.Tests.Drawing
             var head = sheet.Find(RebarXSheet2.HeadDetailSlot);
             var toe = sheet.Find(RebarXSheet2.ToeDetailSlot);
             Near(154.52, RebarXSheet2.BlocksColumn.MinX - head.Paper.MinX);
+            Near(2, RebarXSheet2.BlocksColumn.MinX - head.Paper.MaxX);
             Assert.True(toe.Paper.MaxY < head.Paper.MinY);
             var reference = Assert.Single(sheet.Viewports[0].Scene.Layers.Single(l => l.Id == RebarXSheet2.SeeSectionsId).Primitives.OfType<Label>());
             Assert.Equal("SECTIONS A TO J: SEE SHEET 3", reference.Text);
@@ -648,6 +649,7 @@ namespace RebarX.UI.Tests.Drawing
         {
             var random = new Random(2594);
             int[] bars = { 12, 16, 20, 25, 32 };
+            int standard = 0;
             for (int pile = 0; pile < 300; pile++)
             {
                 int n = random.Next(6, 11), length = random.Next(36, 91);
@@ -660,8 +662,12 @@ namespace RebarX.UI.Tests.Drawing
                     do { counts[i] = 2 * random.Next(6, 12); } while (i > 0 && counts[i] == counts[i - 1]);
                     sizes[i] = bars[random.Next(bars.Length)];
                 }
-                CheckUneven(ends, counts, sizes);
+                var sheet = CheckUneven(ends, counts, sizes);
+                Bounds head = sheet.Find(RebarXSheet2.HeadDetailSlot).Paper, toe = sheet.Find(RebarXSheet2.ToeDetailSlot).Paper;
+                if (toe.MaxY < head.MinY && Math.Abs(head.MaxX - head.MinX - 177.88) < 0.01) standard++;
             }
+            // One under the other with the room for it, the head's detail keeps its standard width (#2594).
+            Assert.True(standard > 0);
         }
 
         private static PlatformSheet CheckUneven(int[] ends, int[] counts, int[] sizes)
