@@ -40,10 +40,14 @@ namespace Window.WebView.Tests
         [Fact]
         public void After_the_last_folder_the_oldest_whose_browser_has_ended_is_used_again()
         {
+            // Known and over, or not known.
+            Process ended = Process.Start(new ProcessStartInfo("cmd.exe", "/c exit") { UseShellExecute = false, CreateNoWindow = true });
+            ended.WaitForExit();
             string Next()
             {
                 BrowserFolder folder = WebEngine.FreeFolder(_root);
-                WebEngine.KeepAway(folder, null);
+                WebEngine.KeepAway(folder, ended);
+                ended = null;
                 return Path.GetFileName(folder.Path);
             }
 
