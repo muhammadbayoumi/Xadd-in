@@ -139,6 +139,17 @@ test('Guide contrast in each look', async () => {
   }
 });
 
+test('A guide keeps the standard colours', async () => {
+  const page = await open();
+  page.say({ t: 'theme', v: 1, id: 'clay.light', dark: false, contrast: false, values: { '--drawing-structure': 'rgb(1, 1, 1)', '--standard-structure': 'rgb(2, 2, 2)' } });
+  page.say({ ...guide, project: frame.open.project, tab: 'details' });
+  const line = () => page.getComputedStyle(panel(page).querySelector('.guides path')).stroke;
+  equal([line(), page.getComputedStyle(panel(page)).getPropertyValue('--drawing-structure')], ['rgb(2, 2, 2)', 'rgb(1, 1, 1)']);
+  // The next look leaves nothing of it.
+  page.say({ t: 'theme', v: 1, id: 'clay.light', dark: false, contrast: false, values: { '--drawing-structure': 'rgb(3, 3, 3)' } });
+  equal(line(), 'rgb(3, 3, 3)');
+});
+
 test('A guide alone and two looks in order', async () => {
   const page = await open();
   page.say({ ...facts, sections: [...guide.sections, { ...section, title: 'Size', sketches: [sketch], note: 'Note' }] });

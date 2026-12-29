@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Drawing;
 using mbi.platform.designsystem;
+using mbi.window.core;
 using Oxygen.Tokens;
 
 namespace mbi.platform.drawing
@@ -49,16 +50,34 @@ namespace mbi.platform.drawing
             ["drawing.lap"] = 0x256EDC,
         };
 
+        // The colours a user can choose for the steel, light and dark (#2920; docs/rebarx/pages/2026-12-29-colour-choice, whose
+        // check.py holds each to the paper and the concrete, and apart from every look's selection and from each other).
+        private static readonly IReadOnlyDictionary<DrawingColour, (int Light, int Dark)> Choices =
+            new Dictionary<DrawingColour, (int Light, int Dark)>
+            {
+                [DrawingColour.Ochre] = (0x80600A, 0xE0B040),
+                [DrawingColour.Teal] = (0x0B6E78, 0x4CC3CF),
+                [DrawingColour.Magenta] = (0xB0207F, 0xF07AC8),
+            };
+
         private static readonly string[] BarRoles = { "drawing.bar", "drawing.bar.1", "drawing.bar.2", "drawing.bar.3", "drawing.bar.4" };
+
+        /// <summary>The roles a user's choice of colour can change.</summary>
+        internal static readonly IReadOnlyList<string> SteelRoles = new List<string>(BarRoles) { "drawing.spiral", "drawing.ring" };
 
         // The roles dark draws in the pack's foreground (stage 3: "#FAF9F5 for section-cut, annotation and structure").
         private static readonly string[] DarkInkRoles = { "drawing.annotation", "drawing.section-cut", "drawing.structure" };
 
         /// <summary>The palette for one of Oxygen's packs: its light or dark roles by the pack's appearance.</summary>
         /// <exception cref="ArgumentNullException"><paramref name="pack"/> is null.</exception>
-        public static DrawingPalette From(Pack pack)
+        public static DrawingPalette From(Pack pack) => From(pack, DrawingColours.Standard);
+
+        /// <summary>The same palette with the user's colours for the steel; Standard keeps a part's own grey.</summary>
+        /// <exception cref="ArgumentNullException">An argument is null.</exception>
+        public static DrawingPalette From(Pack pack, DrawingColours colours)
         {
             if (pack == null) throw new ArgumentNullException(nameof(pack));
+            if (colours == null) throw new ArgumentNullException(nameof(colours));
             var t = new WinFormsColors(pack.Colors);
             Color paper = t.Background;
             var roles = new Dictionary<string, Color>();
@@ -79,9 +98,16 @@ namespace mbi.platform.drawing
             bool mint = pack.Id == PackRegistry.SupabaseLight.Id || pack.Id == PackRegistry.SupabaseDark.Id;
             int spiral = mint ? (dark ? 0x696B6A : 0x767676) : (dark ? 0x737169 : 0x76756F);
             roles["drawing.spiral"] = Color.FromArgb(unchecked((int)0xFF000000) | spiral);
+            foreach (string role in BarRoles) roles[role] = Chosen(colours.Bars, dark) ?? roles[role];
+            roles["drawing.spiral"] = Chosen(colours.Spiral, dark) ?? roles["drawing.spiral"];
+            roles["drawing.ring"] = Chosen(colours.Rings, dark) ?? roles["drawing.ring"];
             roles[Link] = PackColours.Over(paper, t.BrandLink);
             return new DrawingPalette(paper, PackColours.Over(paper, t.Foreground), PackColours.Over(paper, t.BrandLink), PackColours.Over(paper, t.Ring), roles);
         }
+
+        /// <summary>A choice's colour in light or in dark, or null for Standard, which is each part's own.</summary>
+        internal static Color? Chosen(DrawingColour colour, bool dark) => Choices.TryGetValue(colour, out var value)
+            ? Color.FromArgb(unchecked((int)0xFF000000) | (dark ? value.Dark : value.Light)) : (Color?)null;
 
         /// <summary>
         /// Windows' own colours, for a contrast theme: every role in WindowText on Window, the selection in Highlight, the
