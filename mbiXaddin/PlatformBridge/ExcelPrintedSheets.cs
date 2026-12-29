@@ -303,7 +303,7 @@ namespace mbiXaddin.PlatformBridge
                     page.TopMargin = form.TopMm * 72 / 25.4;
                     page.RightMargin = page.BottomMargin = 0;
                     page.HeaderMargin = page.FooterMargin = 0;
-                    page.Zoom = 100;
+                    page.Zoom = form.PrintPercent;
                     page.PrintArea = Area(form);
                 }
                 finally { app.PrintCommunication = true; }

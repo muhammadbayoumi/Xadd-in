@@ -66,6 +66,16 @@ namespace Project.File.Tests
         private static XElement Cell(XElement sheet, string at) => sheet.Descendants(M + "c").Single(c => Attr(c, "r") == at);
         private static XElement Style(XElement styles, XElement cell) => styles.Element(M + "cellXfs").Elements().ElementAt((int)cell.Attribute("s"));
 
+        /// <summary>A sheet nearly as wide as A4 says that it is printed smaller, since a printer makes its columns wider than the screen (#2936).</summary>
+        [Fact]
+        public void AWideSheetIsPrintedSmaller()
+        {
+            var wide = new PrintedSheet("P-01 schedule", "Arial", Enumerable.Repeat(20.0, 10).ToArray(), new[] { 5.0 },
+                new[] { new PrintedCell(new SheetRange(1, 1, 1, 1), CellValue.FromText("00"), 10) }, new[] { 1 }, 5);
+            Assert.Equal(91, wide.PrintPercent);
+            Assert.Equal("91", Attr(Part(Write(wide), Sheet).Element(M + "pageSetup"), "scale"));
+        }
+
         /// <summary>The whole form, including empty rows, prints on two upright A4 pages.</summary>
         [Fact]
         public void TwoPages()
