@@ -10,6 +10,22 @@ namespace Sync.Tests
             SourceTextGuard.ReadScrubbed("mbiXaddin", "Infrastructure", "Engines", "WorksheetRenderer.cs")), signature);
 
         [Fact]
+        public void ProjectSheetsSetDirectionOnlyOnTheNewWorksheet()
+        {
+            string body = Helper("internalstaticExcel.WorksheetAddProjectSheet(");
+            Assert.Contains("sheet=AddSheetAtEnd(wb,name);", body);
+            Assert.Contains("sheet.DisplayRightToLeft=false;", body);
+            Assert.DoesNotContain("DefaultSheetDirection", body);
+            Assert.DoesNotContain("DisplayRightToLeft", Helper("publicstaticExcel.WorksheetAddSheetAtEnd("));
+            foreach (string file in new[] { "ExcelTableSheet.cs", "ExcelResultSheetSteps.cs", "ExcelPrintedSheets.cs" })
+            {
+                string source = SourceTextGuard.Dense(SourceTextGuard.ReadScrubbed("mbiXaddin", "PlatformBridge", file));
+                Assert.Contains("WorksheetRenderer.AddProjectSheet(", source);
+                Assert.DoesNotContain("WorksheetRenderer.AddSheetAtEnd(", source);
+            }
+        }
+
+        [Fact]
         public void WithRangeReleasesTheCellsRangeAfterTheTwoCorners()
         {
             string body = Helper("publicstaticvoidWithRange(");
