@@ -19,9 +19,8 @@ namespace Platform.Tests.DesignSystem
     /// </summary>
     public class PackVariablesTests
     {
-        private static readonly Pack[] Looks = PackRegistry.All.Concat(new[] { MbiPacks.Light, MbiPacks.Dark }).ToArray();
 
-        public static IEnumerable<object[]> Packs() => Looks.Select(pack => new object[] { pack.Id });
+        public static IEnumerable<object[]> Packs() => PackRegistry.All.Select(pack => new object[] { pack.Id });
 
         // The eleven the issue names, each as a pack's id, a variable and its text.
         public static readonly TheoryData<string, string, string> Known = new TheoryData<string, string, string>
@@ -50,7 +49,7 @@ namespace Platform.Tests.DesignSystem
             { "LinkText", "brand-link brand-default brand-600" },
         };
 
-        private static Pack PackOf(string id) => Looks.Single(pack => pack.Id == id);
+        private static Pack PackOf(string id) => PackRegistry.All.Single(pack => pack.Id == id);
 
         // Rule 4's dictionary, made from any palette: each role by its name, and the palette's own four.
         private static Dictionary<string, string> Drawing(DrawingPalette palette)

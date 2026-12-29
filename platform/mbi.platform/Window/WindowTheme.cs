@@ -177,7 +177,7 @@ namespace mbi.platform.window
                     pack = dark ? PackRegistry.SupabaseDark : PackRegistry.SupabaseLight;
                     break;
                 case WindowLook.Mbi:
-                    pack = dark ? MbiPacks.Dark : MbiPacks.Light;
+                    pack = dark ? PackRegistry.MbiDark : PackRegistry.MbiLight;
                     break;
                 default:
                     pack = dark ? PackRegistry.ClayDark : PackRegistry.ClayLight;

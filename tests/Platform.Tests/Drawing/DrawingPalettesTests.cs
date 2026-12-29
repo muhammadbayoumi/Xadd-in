@@ -143,8 +143,8 @@ namespace Platform.Tests.Drawing
         [Fact]
         public void Mbi_steel_has_greys_of_its_own()
         {
-            AssertSteel(DrawingPalettes.From(MbiPacks.Light), 0x616161, 0x6F6F6F, 0x7A7A7A);
-            AssertSteel(DrawingPalettes.From(MbiPacks.Dark), 0xCCCCCC, 0x9D9D9D, 0x707070);
+            AssertSteel(DrawingPalettes.From(PackRegistry.MbiLight), 0x616161, 0x6F6F6F, 0x7A7A7A);
+            AssertSteel(DrawingPalettes.From(PackRegistry.MbiDark), 0xCCCCCC, 0x9D9D9D, 0x707070);
         }
 
         // The concrete as drawn, and the light band over it.
@@ -158,7 +158,7 @@ namespace Platform.Tests.Drawing
             return (area, Over(ground, Color.FromArgb((int)Math.Round(255 * .15), palette.Selection)));
         }
 
-        private static Pack PackOf(string id) => PackRegistry.All.Concat(new[] { MbiPacks.Light, MbiPacks.Dark }).Single(p => p.Id == id);
+        private static Pack PackOf(string id) => PackRegistry.All.Single(p => p.Id == id);
 
         [Theory]
         [InlineData("clay.light")]

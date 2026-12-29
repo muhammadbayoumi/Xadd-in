@@ -38,6 +38,11 @@
   --button-main-hover-edge: var(--color-brand-default);
 }
 
+/* Two of mbi's selection greys in light, one over the other, would leave the ring under 3:1 on a selected cell of the current row. */
+:root[data-theme="mbi.light"] {
+  --table-picked: var(--color-accent);
+}
+
 /* In the dark a plate of the card's own colour would be darker than the track. It lies over the track, one fill lighter. */
 :root[data-theme$=".dark"] {
   --choice-track: var(--color-muted);

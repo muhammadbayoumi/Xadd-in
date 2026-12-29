@@ -23,7 +23,7 @@ namespace Gallery.Tests
             Assert.Equal(new[]
             {
                 "P2, supabase.light", "P3, supabase.light", "P4, supabase.light", "P1, supabase.light", "P2, supabase.light",
-                "P2, mbi.dark", "P2, mbi.light", "P2, clay.dark", "P2, clay.light", "P2, supabase.dark", "P2, supabase.light",
+                "P2, clay.dark", "P2, clay.light", "P2, mbi.dark", "P2, mbi.light", "P2, supabase.dark", "P2, supabase.light",
             }, names);
 
             // P1 is the first type, and has no cage.
@@ -53,7 +53,7 @@ namespace Gallery.Tests
         [InlineData("mbi.light", false)]
         public void A_look_is_its_packs_colours(string id, bool dark)
         {
-            Pack pack = WebProduct.Looks.Single(p => p.Id == id);
+            Pack pack = PackRegistry.All.Single(p => p.Id == id);
             Assert.Equal(WebMessages.ThemeText(id, dark, false, PackVariables.Of(pack)), RebarXScenarios.SampleSheets(id, null, new WebLog()).Look());
         }
 

@@ -111,8 +111,8 @@ namespace mbi.platform.drawing
         {
             if (pack.Id == PackRegistry.SupabaseLight.Id) return 0x767676;
             if (pack.Id == PackRegistry.SupabaseDark.Id) return 0x696B6A;
-            if (pack.Id == MbiPacks.Light.Id) return 0x7A7A7A;
-            if (pack.Id == MbiPacks.Dark.Id) return 0x707070;
+            if (pack.Id == PackRegistry.MbiLight.Id) return 0x7A7A7A;
+            if (pack.Id == PackRegistry.MbiDark.Id) return 0x707070;
             return PackColours.IsDark(pack) ? 0x737169 : 0x76756F;
         }
 

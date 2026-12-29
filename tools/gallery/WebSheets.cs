@@ -37,23 +37,23 @@ namespace mbi.gallery
             // No parameter name: .NET Framework would add a line with it to the words.
             _type = IndexOf(_types, type);
             if (_type < 0) throw new ArgumentException("There is no pile type " + type + ". The project draws " + string.Join(", ", _types) + ".");
-            _look = IndexOf(WebProduct.Looks.Select(pack => pack.Id), look);
+            _look = IndexOf(PackRegistry.All.Select(pack => pack.Id), look);
             if (_look < 0) throw new ArgumentException("There is no look " + look + ".");
         }
 
         /// <summary>The type and the look shown, such as <c>P1, clay.dark</c>.</summary>
-        public string Name => _types[_type] + ", " + WebProduct.Looks[_look].Id;
+        public string Name => _types[_type] + ", " + PackRegistry.All[_look].Id;
 
         /// <summary>Goes to the next pile type, and from the last to the first.</summary>
         public void NextType() => _type = (_type + 1) % _types.Count;
 
         /// <summary>Goes to the next look, and from the last to the first.</summary>
-        public void NextLook() => _look = (_look + 1) % WebProduct.Looks.Count;
+        public void NextLook() => _look = (_look + 1) % PackRegistry.All.Count;
 
         /// <summary>The message that gives the page its look.</summary>
         public string Look()
         {
-            Pack pack = WebProduct.Looks[_look];
+            Pack pack = PackRegistry.All[_look];
             return WebMessages.ThemeText(pack.Id, pack.Appearance == "dark", false, PackVariables.Of(pack));
         }
 

@@ -54,7 +54,7 @@ namespace mbi.platform.designsystem
             Drawing(variables, palette);
             // The Drawing page shows white paper even when the surrounding window is dark.
             Pack light = pack.Id == PackRegistry.SupabaseDark.Id ? PackRegistry.SupabaseLight
-                : pack.Id == MbiPacks.Dark.Id ? MbiPacks.Light : PackRegistry.ClayLight;
+                : pack.Id == PackRegistry.MbiDark.Id ? PackRegistry.MbiLight : PackRegistry.ClayLight;
             DrawingPalette sheet = PackColours.IsDark(pack) ? DrawingPalettes.From(light, colours) : palette;
             foreach (string role in DrawingPalettes.Roles)
                 variables[SheetVariable(role)] = Css(sheet.Of(role));
