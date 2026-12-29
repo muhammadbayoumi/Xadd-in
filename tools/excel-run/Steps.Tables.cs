@@ -272,17 +272,11 @@ namespace mbi.excelrun
                 dynamic table = Table((object)book, own);
                 if (Cells((object)table)[0].Contains(LegalOwner)) table.ListColumns[LegalOwner].Delete();
                 while ((int)table.ListRows.Count > 0) table.ListRows[1].Delete();
-                // An error in the counting is told as one, apart from the answer of the call itself.
-                string Now()
-                {
-                    try { return Counted(); }
-                    catch (Exception e) when (!(e is StopException)) { return "NOT COUNTED, " + e.GetType().Name + " 0x" + e.HResult.ToString("X8"); }
-                }
-                string Counted()
-                {
-                    object body = table.DataBodyRange, blank = table.InsertRowRange;
-                    return (int)table.ListRows.Count + " row(s), " + (body == null ? "no body" : "body " + (string)((dynamic)body).Address) + ", " + (blank == null ? "no blank row" : "blank row " + (string)((dynamic)blank).Address);
-                }
+                // The number of rows first and alone; an error in reading one of the three is told as one, apart from the others and from the answer of the call itself.
+                string Told(Func<string> ask) { try { return ask(); } catch (Exception e) when (!(e is StopException)) { return "NOT READ, " + e.GetType().Name + " 0x" + e.HResult.ToString("X8"); } }
+                string Place(string of, object range) => range == null ? "no " + of : of + " " + (string)((dynamic)range).Address;
+                string Now() => Told(() => ((int)table.ListRows.Count).ToString(CultureInfo.InvariantCulture)) + " row(s), " + Told(() => Place("body", (object)table.DataBodyRange)) + ", "
+                                + Told(() => Place("blank row", (object)table.InsertRowRange));
                 var told = new List<string> { "at first " + Now() };
                 foreach (var call in calls)
                 {
@@ -307,7 +301,7 @@ namespace mbi.excelrun
             // Its calls to Excel, in its own order (ExcelTableSheet.Look), and each looked at alone.
             Ask("a column and then a row, call by call", add, ("named", t => t.ListColumns[(int)t.ListColumns.Count].Name = LegalOwner),
                 ("the old list taken away", t => Cell(t).Validation.Delete()), ("its format", t => Cell(t).NumberFormat = look.NumberFormat ?? "General"),
-                ("the new list set", t => Cell(t).Validation.Add(3, 2, Type.Missing, look.ChoiceList, Type.Missing)),
+                ("the list taken away once more", t => Cell(t).Validation.Delete()), ("the new list set", t => Cell(t).Validation.Add(3, 2, Type.Missing, look.ChoiceList, Type.Missing)),
                 ("blanks allowed", t => Cell(t).Validation.IgnoreBlank = true), ("the list shown in the cell", t => Cell(t).Validation.InCellDropdown = true),
                 ("its width", t => { if (look.Width.HasValue) Cell(t).EntireColumn.ColumnWidth = look.Width.Value; else t.Range.Cells[1, (int)t.ListColumns.Count].Columns.AutoFit(); }), row);
             Ask("a column and a row, and nothing between", add, row);
