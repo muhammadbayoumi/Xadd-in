@@ -1,5 +1,7 @@
+using System;
 using System.Collections.Generic;
 using System.Linq;
+using mbi.platform.editing;
 
 namespace mbiXaddin.PlatformBridge
 {
@@ -56,12 +58,20 @@ namespace mbiXaddin.PlatformBridge
             }
         }
 
-        /// <summary>Writes them, or nothing at all: false where Excel would give one of them to other rows.</summary>
-        internal static bool Put(ITableBody body, IReadOnlyList<TableCellBlock> blocks)
+        /// <summary>
+        /// Writes them, or nothing at all, and says why not. The rows are looked at before the lock: an edit waits for a protected sheet, and keeps the ones before it
+        /// from being undone, while these rows would be refused after the wait all the same.
+        /// </summary>
+        /// <param name="body">The table's body.</param>
+        /// <param name="blocks">The blocks of one plan.</param>
+        /// <param name="sheetName">The table's sheet, for the user.</param>
+        /// <param name="isLocked">Whether the sheet is protected and a cell of them locked.</param>
+        internal static WriteResult Put(ITableBody body, IReadOnlyList<TableCellBlock> blocks, string sheetName, Func<bool> isLocked)
         {
-            if (!CanPut(body, blocks)) return false;
+            if (!CanPut(body, blocks)) return TableWriteMap.RowsHidden(sheetName);
+            if (isLocked()) return TableWriteMap.Locked(sheetName);
             foreach (TableCellBlock block in blocks) body.Write(block);
-            return true;
+            return WriteResult.Written;
         }
     }
 }

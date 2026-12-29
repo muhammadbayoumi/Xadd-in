@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Runtime.InteropServices;
+using mbi.platform.editing;
 using mbiXaddin.PlatformBridge;
 using Xunit;
 
@@ -66,6 +67,9 @@ namespace Modules.Tests
             internal string All => string.Join("/", Rows.Select(row => string.Join("|", row)));
         }
 
+        private static bool Put(ITableBody body, IReadOnlyList<TableCellBlock> blocks) =>
+            BlocksInPlace.Put(body, blocks, "RebarX Piles", () => false).Outcome == WriteOutcome.Written;
+
         private static int[] Numbers(string list) => list.Split(new[] { ',' }, StringSplitOptions.RemoveEmptyEntries).Select(int.Parse).ToArray();
 
         private static TableCellBlock Block(int row, int column, int rows, int columns)
@@ -121,7 +125,7 @@ namespace Modules.Tests
         public void Shown_and_hidden_rows_under_a_filter_change_nothing_and_say_so(int row, int rows, int columns, string hidden)
         {
             var body = new MadeUpBody(true, Numbers(hidden));
-            Assert.False(BlocksInPlace.Put(body, new[] { Block(row, 1, rows, columns) }));
+            Assert.False(Put(body, new[] { Block(row, 1, rows, columns) }));
             Assert.Equal((Due(), 0), (body.All, body.Writes));
         }
 
@@ -140,7 +144,7 @@ namespace Modules.Tests
         {
             var body = new MadeUpBody(isFiltered, Numbers(hidden));
             var block = Block(row, columns == 3 ? 1 : 2, rows, columns);
-            Assert.True(BlocksInPlace.Put(body, new[] { block }));
+            Assert.True(Put(body, new[] { block }));
             Assert.Equal((Due(block), 1), (body.All, body.Writes));
         }
 
@@ -153,7 +157,7 @@ namespace Modules.Tests
         public void A_large_table_is_asked_no_more_than_it_takes(bool isFiltered, string hidden, bool goesIn, int asked)
         {
             var body = new MadeUpBody(isFiltered, Numbers(hidden), 3000);
-            Assert.Equal(goesIn, BlocksInPlace.Put(body, new[] { Block(1, 1, 3000, 1), Block(1, 3, 3000, 1), Block(1, 2, 1, 1) }));
+            Assert.Equal(goesIn, Put(body, new[] { Block(1, 1, 3000, 1), Block(1, 3, 3000, 1), Block(1, 2, 1, 1) }));
             Assert.Equal((asked, goesIn ? 3 : 0), (body.RowsAsked, body.Writes));
             Assert.Equal(goesIn ? "300001" : "old 3000.1", Convert.ToString(body.Rows[2999][0], System.Globalization.CultureInfo.InvariantCulture));
         }
@@ -168,7 +172,7 @@ namespace Modules.Tests
         public void An_answer_that_is_not_clear_keeps_the_block_out(object answer, int on)
         {
             var body = new MadeUpBody(true, new int[0]) { Answer = answer, AnswerOn = on };
-            Assert.False(BlocksInPlace.Put(body, new[] { Block(1, 1, 3, 2) }));
+            Assert.False(Put(body, new[] { Block(1, 1, 3, 2) }));
             Assert.Equal((Due(), 0), (body.All, body.Writes));
         }
 
@@ -180,7 +184,7 @@ namespace Modules.Tests
         {
             var body = new MadeUpBody(true, new[] { 2 }) { Answer = "nothing" };
             var block = Block(row, 1, 1, 3);
-            Assert.True(BlocksInPlace.Put(body, new[] { block }));
+            Assert.True(Put(body, new[] { block }));
             Assert.Equal((Due(block), 0), (body.All, body.RowsAsked));
         }
 
@@ -188,7 +192,7 @@ namespace Modules.Tests
         public void An_error_in_place_of_an_answer_writes_nothing()
         {
             var body = new MadeUpBody(true, new[] { 3 }) { Answer = new COMException("Excel says no.") };
-            Assert.Throws<COMException>(() => BlocksInPlace.Put(body, new[] { Block(1, 1, 1, 1), Block(2, 1, 3, 2) }));
+            Assert.Throws<COMException>(() => Put(body, new[] { Block(1, 1, 1, 1), Block(2, 1, 3, 2) }));
             Assert.Equal((Due(), 0), (body.All, body.Writes));
         }
 
@@ -211,8 +215,23 @@ namespace Modules.Tests
         public void One_block_that_cannot_go_in_keeps_the_others_of_its_plan_out()
         {
             var body = new MadeUpBody(true, new[] { 5 });
-            Assert.False(BlocksInPlace.Put(body, new[] { Block(1, 1, 2, 2), Block(4, 1, 2, 2) }));
+            Assert.False(Put(body, new[] { Block(1, 1, 2, 2), Block(4, 1, 2, 2) }));
             Assert.Equal((Due(), 0), (body.All, body.Writes));
+        }
+
+        /// <summary>
+        /// On a protected sheet an edit waits, and nothing before it can be undone meanwhile. Rows that cannot go in are told first, so nobody waits for that; rows that
+        /// can are told as locked, with nothing written.
+        /// </summary>
+        [Theory]
+        [InlineData("2", WriteOutcome.RowsHidden, false)]
+        [InlineData("", WriteOutcome.Locked, true)]
+        public void Rows_that_cannot_go_in_are_told_before_a_lock(string hidden, WriteOutcome told, bool isLockAsked)
+        {
+            var body = new MadeUpBody(true, Numbers(hidden));
+            bool asked = false;
+            WriteResult result = BlocksInPlace.Put(body, new[] { Block(1, 1, 3, 2) }, "RebarX Piles", () => asked = true);
+            Assert.Equal((told, isLockAsked, Due(), 0), (result.Outcome, asked, body.All, body.Writes));
         }
 
         [Fact]
@@ -220,7 +239,7 @@ namespace Modules.Tests
         {
             var body = new MadeUpBody(true, new[] { 3 });
             var blocks = new[] { Block(1, 1, 2, 2), Block(4, 1, 3, 1), Block(3, 3, 1, 1) };
-            Assert.True(BlocksInPlace.Put(body, blocks));
+            Assert.True(Put(body, blocks));
             Assert.Equal((Due(blocks), 3), (body.All, body.Writes));
         }
     }

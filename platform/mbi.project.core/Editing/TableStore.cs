@@ -213,7 +213,7 @@ namespace mbi.platform.editing
     }
 
     /// <summary>
-    /// A store whose tables can be closed to rows for a time, as Excel's under a filter (#2697). It is asked before the first write of an edit that adds or deletes
+    /// A store whose tables can be closed to rows for a time, as Excel's under a filter (#2697). It is asked before the first write of an edit of several calls that adds or deletes
     /// rows and changes cells too, so that the edit goes in whole or not at all. A store that is not one takes rows always.
     /// </summary>
     public interface IRowGate

@@ -191,14 +191,8 @@ namespace mbiXaddin.PlatformBridge
             {
                 body = listObject.DataBodyRange;
                 if (body == null) return WriteResult.Fail(WriteOutcome.Moved, "The table has no rows any more.");
-                if (worksheet.ProtectContents)
-                {
-                    foreach (TableCellWrite cell in plan.Cells)
-                    {
-                        if (IsLocked(body, cell)) return TableWriteMap.Locked(worksheet.Name);
-                    }
-                }
-                return SetBlocks(worksheet, body, TableWriteMap.Blocks(plan.Cells)) ? WriteResult.Written : TableWriteMap.RowsHidden(worksheet.Name);
+                using (var cells = new ExcelTableBody(worksheet, body))
+                    return BlocksInPlace.Put(cells, TableWriteMap.Blocks(plan.Cells), worksheet.Name, () => worksheet.ProtectContents && plan.Cells.Any(cell => IsLocked(body, cell)));
             }
             finally { ComInterop.Release(body); }
         }
@@ -286,12 +280,6 @@ namespace mbiXaddin.PlatformBridge
                 return WriteResult.Written;
             }
             finally { ComInterop.Release(rows); }
-        }
-
-        // Blocks of cells, their corners counted within the body or the inserted row: all of them, or none where a row of one is hidden (#2697).
-        internal static bool SetBlocks(Excel.Worksheet worksheet, Excel.Range within, IReadOnlyList<TableCellBlock> blocks)
-        {
-            using (var body = new ExcelTableBody(worksheet, within)) return BlocksInPlace.Put(body, blocks);
         }
 
         private static bool IsLocked(Excel.Range within, TableCellWrite cell)
