@@ -6,7 +6,7 @@
   border: 0;
 }
 
-.pane-content:not([hidden]), .drawings, .drawing-first, .drawing-column {
+.pane-content:not([hidden]), .drawings, .drawings > .drawing-first, .drawing-column, .drawing-left {
   display: flex;
   flex-direction: column;
   flex: 1;
@@ -29,8 +29,22 @@
 .pane-notes, .pane-none { overflow-wrap: anywhere; }
 .pane-none { margin: auto; text-align: center; overflow: auto; }
 .drawings { overflow: auto; background: var(--drawing-paper); }
-.drawing-first, .drawing-column { display: contents; }
+.drawings > .drawing-first, .drawing-column, .drawing-left { display: contents; }
 .drawing-part { position: relative; flex: none; min-width: 0; }
+/* The paper already includes its margins. Give fixed.ts its 16 px outside the paper, and the name its line under it. */
+.drawing-part[data-print] { box-sizing: content-box; padding-bottom: 16px; overflow: clip; }
+.drawing-part[data-print] > .drawing { inset: -16px -16px 0; }
+.drawing-part[data-print] > .drawing:focus-visible::after { inset: 16px 16px 0; }
+.drawing-part.pane-none { display: grid; place-items: center; margin: 0; }
+.drawing-jumps { flex: none; padding: 0 8px 8px; }
+.drawing-jumps .button[role=radio] {
+  max-width: 160px;
+  display: block;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.drawings[data-grouped], .drawings[data-grouped] > * { overflow-anchor: none; }
 
 /* data-several and no :has(), which styles every shape again for each node that comes or goes in a drawing. */
 @container (min-width: 700px) {
@@ -45,13 +59,23 @@
 .pane-tabs { flex: none; height: 45px; box-sizing: border-box; padding: 0 8px; border-bottom: 1px solid var(--color-border); }
 .pane-tabs .tabs { min-width: 0; margin-right: auto; }
 .pane-tabs .button[role=tab] {
+  flex: none;
   min-width: 40px;
   height: 28px;
   padding: 0 10px;
   border: 1px solid transparent;
   color: var(--color-muted-foreground);
 }
-.pane-tabs[data-tight] .button[role=tab] { padding-inline: 6px; }
+.pane-tabs[data-spacing="tight"] .button[role=tab] { padding-inline: 6px; }
+/* Five short names beside Move in the 280px pane, at full type size and with the same minimum targets. */
+.pane-tabs[data-spacing="compact"] { padding-inline: 4px; gap: 2px; }
+.pane-tabs[data-spacing="compact"] .tabs { gap: 2px; }
+.pane-tabs[data-spacing="compact"] .button[role=tab] { padding-inline: 2px; }
+
+/* If even that would cut words, show the current tab with a menu of all the names. */
+.pane-tabs:not([data-spacing="overflow"]) .pane-all { position: absolute; }
+.pane-tabs[data-spacing="overflow"] .tabs { flex: 1; overflow: hidden; gap: 0; padding-block: 2px; }
+.pane-tabs[data-spacing="overflow"] .button[role=tab] { flex: 0 0 100%; }
 .pane-tabs .button[role=tab]:hover { background: var(--color-accent); }
 .pane-tabs .button[aria-selected=true] {
   background: var(--color-control-raised);

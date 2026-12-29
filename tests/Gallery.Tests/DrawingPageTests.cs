@@ -112,6 +112,8 @@ namespace Gallery.Tests
                 p.Click(Drawing);
                 Until(() => p.Is("!!" + Sheet));
                 See(p, "rest");
+                // The sheet is white paper in every look, so its concrete takes the light value, in the pictures too.
+                Assert.Equal("rgb(147, 142, 129)", p.Read<string>("getComputedStyle(" + Sheet + ".querySelector('[fill*=\"concrete-area\"]')).fill"));
                 output.WriteLine(p.Read("[devicePixelRatio,Math.min(...[...document.querySelectorAll('.page svg.sheet text')].map(t=>parseFloat(getComputedStyle(t).fontSize)*Math.hypot(t.getScreenCTM().a,t.getScreenCTM().b)))]"));
                 See(p, "menu");
                 p.Click("document.querySelector('.top [aria-label=\"Side pane\"]')");
@@ -125,8 +127,8 @@ namespace Gallery.Tests
                 p.Press("Ctrl+ArrowLeft", "Ctrl+ArrowLeft", "Ctrl+ArrowLeft", "Ctrl+ArrowUp");
                 See(p, "head");
                 p.Press("Home");
-                p.Click("document.querySelector('.page .pane-tools [value=\"Sheet 3\"]')");
-                Until(() => p.Is("document.querySelector('.page .drawing').ariaLabel==='Sheet 3'"));
+                p.Click("document.querySelector('.page .pane-tools [value=\"Sections\"]')");
+                Until(() => p.Is("document.querySelector('.page .drawing').ariaLabel==='Sheet 2'"));
                 See(p, "three");
             }, theme);
             Run("01-simple-pile.xlsx", p =>
@@ -156,7 +158,7 @@ namespace Gallery.Tests
                 foreach (var table in new[] { "LongitudinalZones", "SpiralZones", "RingZones" })
                     foreach (var row in tables[table].Rows) clear.DeleteRow(table, new RowRef(row.Key, row.SheetRow));
                 Change(clear);
-                Assert.Contains("no Sheet 2", p.Read("document.querySelector('.page').innerText"));
+                Assert.Contains("no elevation sheet", p.Read("document.querySelector('.page').innerText"));
                 See(p, "none");
             }, theme);
         }
@@ -181,7 +183,7 @@ namespace Gallery.Tests
                 Until(() => Core(window) != null && p.Is("!!document.querySelector('.tables table')"));
                 p.Size(1100, 640);
                 Walk(p);
-                Until(() => Directory.GetFiles(root, "* - P2 - Sheet 2.pdf").Length == 1);
+                Until(() => Directory.GetFiles(root, "* - P2 - Sheet 3.pdf").Length == 1);
                 window.Close();
                 Assert.Empty(log.Lines);
             }
@@ -361,7 +363,7 @@ namespace Gallery.Tests
                         {
                             if (view.Sheet == null)
                             {
-                                Assert.True((id == "13" || id == "18") && view.Title == "Sheet 2" && view.WhyNone.Contains("9 mm"));
+                                Assert.True((id == "13" || id == "18") && view.Title == "Sheet 1" && view.WhyNone.Contains("9 mm"));
                                 continue;
                             }
                             File.WriteAllText(Path.Combine(dir, view.Title + ".svg"), SheetSvg.Write(view.Sheet, font, "page"));

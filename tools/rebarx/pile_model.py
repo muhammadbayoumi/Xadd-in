@@ -1127,7 +1127,7 @@ def runs(zones, s, stock=None, step=1, with_ends=False, rise=None, level=(), unc
     stagger = BUNDLE_STAGGER[s.get("bundleLapStagger") or "OnePointThreeLaps"]
     entered = [z.get("entered", z) for z in zones]
     counts = [int(z["count"]) for z in entered]
-    places = [counts[j] // bundle_of(z) for j, z in enumerate(entered)]
+    places = [int(z["count"]) // bundle_of(z) for z in zones]      # as laid: a bar laid single is no bundle's second bar (#3014)
     chains, spans, ends = [], [], []                # spans[i]: line i's runs as (start, its first zone, its last)
     additions, boundaries = [], []
 
@@ -2123,7 +2123,7 @@ def cap_ties(s, mark, chains, bars, spirals, rings, stock, step, issues):
 def steps(s):
     """The step cut lengths round up to and the step bending dimensions round to, mm: the bar-shapes reference's
     while the RoundAsCode box is ticked, else the whole mm and none (#1556). schedule and lap_rise both read it."""
-    return STEPS[s.get("barShapeReference") or "Bs8666Of2020"] if s.get("roundAsCode", True) else (1, 0)
+    return STEPS[s["barShapeReference"]] if s.get("roundAsCode", True) else (1, 0)
 
 
 def detailing(s, t, bottom, shaft, zones, blocked):
@@ -2204,7 +2204,7 @@ def schedule(case, suggest=True, rise=None):
     CUT["bottom"] = s.get("fullStockBars") == "FromBottom"
     CUT["step"] = steps(s)[0]
     stock, minimum = s["stockLength"], s["minClearSpacing"]
-    reference = s.get("barShapeReference") or "Bs8666Of2020"
+    reference = s["barShapeReference"]                  # every case names it, as the core's reader asks (#1621)
     step, dim = steps(s)
     codes, ring_extra = SHAPE_CODES[reference], RING_EXTRA[reference]
     laps = {role: lap_for(s, role) for role in LAP_KEYS}
@@ -3122,6 +3122,25 @@ def cases():
         input=dict(preferences=preferences(bottom_cover=600.0),
                    types=[dict(mark="P1", diameter=1200.0, cover=75.0, cageLength=18000.0, piles=24)],
                    piles=grid("P", "P1", 24), **p1_zones("P1")))
+    yield dict(
+        id="bottom-cover-refused-not-taken",
+        note="The preferences' bottom cover 600, over 500, and P1 gives its own 75: no type takes the 600, so no V-01. The "
+             "toe of -20.575 leaves 18075: P1's cage and its 75 fit (#1468).",
+        input=dict(preferences=preferences(bottom_cover=600.0),
+                   types=[dict(mark="P1", diameter=1200.0, cover=75.0, cageLength=18000.0, piles=2, bottomCover=75.0)],
+                   piles=grid("P", "P1", 2, toe=-20.575), **p1_zones("P1")))
+    greatest = [p1_zones(m) for m in ("B1", "B2")]
+    yield dict(
+        id="bottom-cover-greatest",
+        note="500 is the greatest bottom cover taken, no V-01 (#1468). B1 takes the preferences' and B2 gives its own. The "
+             "piles are 18475, and each cage and its 500 need 18500: P-05 for each pile.",
+        input=dict(preferences=preferences(bottom_cover=500.0),
+                   types=[dict(mark="B1", diameter=1200.0, cover=75.0, cageLength=18000.0, piles=1),
+                          dict(mark="B2", diameter=1200.0, cover=75.0, cageLength=18000.0, piles=1, bottomCover=500.0)],
+                   longitudinal=sum((z["longitudinal"] for z in greatest), []),
+                   spiral=sum((z["spiral"] for z in greatest), []),
+                   ring=sum((z["ring"] for z in greatest), []),
+                   piles=grid("A", "B1", 1, toe=-20.975) + grid("B", "B2", 1, toe=-20.975)))
     fields = dict(cslTubeDiameter=50.0, cslAboveCutOff=1000.0, spacerFewest=4.0, spacerSpacing=2400.0,
                   overCasting=1000.0, positionTolerance=75.0, verticalityTolerance=75.0)
     piles = grid("P", "P1", 2)
@@ -3353,7 +3372,11 @@ def stopping_cases():
              "and 2,000 mm, would then be one bar of 11,300 mm: a stock bar cut short, so K-04 suggests nothing for that "
              "run. Raising the lap by 500 mm instead cuts the added lines from one whole stock bar, and K-04 suggests it "
              "for their run.",
-        input=pile_1447(zones=((0.0, 11700.0, 10, 25.0), (11700.0, 21200.0, 20, 25.0), (21200.0, 30000.0, 20, 20.0))))
+        input=pile_1447(zones=((0.0, 11700.0, 10, 25.0), (11700.0, 21200.0, 20, 25.0), (21200.0, 30000.0, 20, 20.0)), lifted=30000.0))
+    yield dict(
+        id="lap-rise-other-run-whole-warned",
+        note="#3014: the pile above with 19.5 bars in the zone that ends at the lap, which V-01 reads as 20: the same bars, and the same K-04 with no suggestion.",
+        input=pile_1447(zones=((0.0, 11700.0, 10, 25.0), (11700.0, 21200.0, 19.5, 25.0), (21200.0, 30000.0, 20, 20.0)), lifted=30000.0))
     apart = pile_1447(zones=((0.0, 10250.0, 10, 25.0), (10250.0, 12000.0, 10, 20.0), (12000.0, 30750.0, 20, 20.0),
                              (30750.0, 43750.0, 10, 20.0)), cage=43750.0)
     yield dict(
@@ -4208,6 +4231,19 @@ def short_zone_cases():
     pile["longitudinal"] = [{"type": "P1", "from": a, "to": b, "bar": 32.0, "count": 13 * k, "bundle": k}
                             for a, b, k in [(0, 10200, 3), (10200, 11500, 2), (11500, 23700, 3)]]
     yield dict(id="return-third-bar", note="#1716: all 13 third bars keep their original stagger.", input=pile)
+    pile = warned_pile(cage=38000.0, added="OneLapAbove", stock=7500.0, lifted=12000.0)
+    pile["preferences"]["projection"] = 0.0
+    pile["longitudinal"] = [{"type": "P1", "from": a, "to": b, "bar": bar, "count": n, "bundle": k}
+                            for a, b, n, bar, k in [(0, 14600, 12, 25.0, 1), (14600, 15900, 30, 20.0, 1), (15900, 16025, 16, 25.0, 2),
+                                                    (16025, 38000, 30, 25.0, 1)]]
+    yield dict(id="cages-pairs-not-laid", note="#2191: the pairs typed over 125 mm are laid as the single bars that pass through, so no run "
+               "is parted at a joint where its own laps already are.", input=pile)
+    pile = warned_pile(cage=49000.0, diameter=2000.0, lifted=22500.0, added="OneLapAbove", stopping="OneLap")
+    pile["preferences"]["projection"] = 0.0
+    pile["longitudinal"] = [{"type": "P1", "from": a, "to": b, "bar": 25.0, "count": n, "bundle": k}
+                            for a, b, n, k in [(0, 11500, 17, 1), (11500, 12000, 12, 1), (12000, 14000, 16, 2), (14000, 49000, 17, 1)]]
+    yield dict(id="cages-staggered-singles", note="#3022's review: every zone is laid single, but the lines that restart where pairs were "
+               "typed are laid single too: no stagger, no K-14, and no bar over the joint at 22,500.", input=pile)
 
 
 def projection_cases():

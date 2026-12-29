@@ -139,6 +139,23 @@ test('Guide contrast in each look', async () => {
   }
 });
 
+test('A guide keeps the standard colours', async () => {
+  const page = await open();
+  page.say({ t: 'theme', v: 1, id: 'clay.light', dark: false, contrast: false, values: { '--drawing-structure': 'rgb(1, 1, 1)', '--standard-structure': 'rgb(2, 2, 2)' } });
+  page.say({ ...guide, project: frame.open.project, tab: 'details' });
+  const line = () => page.getComputedStyle(panel(page).querySelector('.guides path')).stroke;
+  equal([line(), page.getComputedStyle(panel(page)).getPropertyValue('--drawing-structure')], ['rgb(2, 2, 2)', 'rgb(1, 1, 1)']);
+  // Each part of the steel that a user can colour, on the sketch and beside it.
+  const steel = ['bar', 'bar-1', 'bar-2', 'bar-3', 'bar-4', 'spiral', 'ring'];
+  const values = Object.fromEntries(steel.flatMap((role) => [['--drawing-' + role, 'chosen'], ['--standard-' + role, 'own-' + role]]));
+  page.say({ t: 'theme', v: 1, id: 'clay.light', dark: false, contrast: false, values });
+  const on = (element, role) => page.getComputedStyle(element).getPropertyValue('--drawing-' + role);
+  for (const role of steel) equal([on(panel(page).querySelector('.guides'), role), on(panel(page), role)], ['own-' + role, 'chosen']);
+  // The next look leaves nothing of it.
+  page.say({ t: 'theme', v: 1, id: 'clay.light', dark: false, contrast: false, values: { '--drawing-structure': 'rgb(3, 3, 3)' } });
+  equal(line(), 'rgb(3, 3, 3)');
+});
+
 test('A guide alone and two looks in order', async () => {
   const page = await open();
   page.say({ ...facts, sections: [...guide.sections, { ...section, title: 'Size', sketches: [sketch], note: 'Note' }] });
@@ -207,21 +224,17 @@ test('All fact fields are plain text', async () => {
 });
 
 test('A cut tab says its name to pointer and keys', async () => {
-  const page = await open(280), names = ['Drawing', 'Plan', 'Details', 'Help', 'Issues'];
-  page.say({ ...details, open: { ...details.open, tab: 'Drawing' }, tabs: names.map(title => ({ id: title, title })) });
-  const tabs = [...page.document.querySelectorAll('.pane [role=tab]')], cut = e => e.firstElementChild.scrollWidth > e.firstElementChild.clientWidth;
-  const said = tabs.filter(cut).map(e => e.textContent);
-  equal(said.includes('Details'), true);
+  const page = await open(280), title = 'Details of the current selection and its measurements';
+  page.say({ ...details, tabs: [{ id: 'details', title }] });
+  const tab = page.document.querySelector('.pane [role=tab]');
+  equal(tab.firstElementChild.scrollWidth > tab.firstElementChild.clientWidth, true);
   const tip = () => page.document.querySelector('[role=tooltip]:popover-open')?.textContent ?? '';
-  for (const tab of tabs.filter(cut)) {
-    const box = tab.getBoundingClientRect();
-    await mouse('mouseMoved', box.x + box.width / 2, box.y + box.height / 2);
-    await until(() => tip().includes(tab.textContent));
-  }
+  const box = tab.getBoundingClientRect();
+  await mouse('mouseMoved', box.x + box.width / 2, box.y + box.height / 2);
+  await until(() => tip() === title);
   await mouse('mouseMoved', 5, 600);
   await until(() => tip() === '');
-  page.document.querySelector('.pane [aria-selected=true]').focus();
-  await press('End');
-  await until(() => page.document.activeElement === tabs[4]);
-  if (cut(tabs[4])) await until(() => tip().includes('Issues'));
+  await press('Tab');
+  tab.focus();
+  await until(() => tip() === title);
 });

@@ -24,6 +24,15 @@ async function open() {
   return page;
 }
 
+test('Only the named drawing gets the range', async () => {
+  const page = await open();
+  draw(page, { ...part('One', 600), groupId: 'a', groupTitle: 'One' },
+    { ...part('Two', 600), groupId: 'b', groupTitle: 'Two', main: true });
+  page.say({ t: 'marked', v: 1, room: 'side', entities: [], band: { x: '1', y: '1', width: '2', height: '2' } });
+  equal(drawings(page).map(svg => !!svg.querySelector('.band')), [false, true]);
+  equal(page.document.querySelector('.drawings').scrollTop, 0);
+});
+
 test('Page messages leave the side drawing alone', async () => {
   const page = await open();
   draw(page, part('One'));
@@ -427,7 +436,7 @@ test('Tabs with long titles keep Move and their keys', async () => {
   const row = page.document.querySelector('.pane-tabs').getBoundingClientRect();
   const end = page.document.querySelector('.pane button[aria-label=Move]').getBoundingClientRect().right;
   equal([row.height, end <= row.right, tabs(page).every(tab => tab.clientWidth > 40)], [45, true, true]);
-  equal([...page.document.querySelector('.pane .menu').children].map(row => row.tagName), ['DIV', 'BUTTON', 'BUTTON', 'HR', 'BUTTON']);
+  equal([...page.document.querySelector('.pane .menu[aria-label=Move]').children].map(row => row.tagName), ['DIV', 'BUTTON', 'BUTTON', 'HR', 'BUTTON']);
   tabs(page)[0].focus();
   await until(() => page.document.querySelector('.tip')?.textContent === title);
   const at = async key => { await press(key); return tabs(page).indexOf(page.document.activeElement); };
@@ -462,9 +471,63 @@ test('Five tabs tighten and widen with the row', async () => {
   await drawn(page);
   const row = page.document.querySelector('.pane-tabs'), button = row.querySelector('button[aria-label=Move]');
   equal([tabs(page).every(tab => tab.offsetWidth >= 40), button.offsetWidth, row.scrollWidth], [true, 28, row.clientWidth]);
+  equal(tabs(page).every(({ firstChild: name }) => name.scrollWidth <= name.clientWidth), true);
+  equal([row.querySelector('.pane-all'), row.querySelector('.tabs').scrollWidth <= row.querySelector('.tabs').clientWidth], [null, true]);
   widths(page, 460);
   await drawn(page);
   equal(padding(), Array(5).fill('10px'));
+});
+
+test('Crowded tabs list every name beside Move', async () => {
+  const page = await open();
+  const names = ['Drawing', 'Plan', 'Details', 'Help', 'Issues', 'Dimensions', 'Quantities', 'Summary'];
+  const send = tab => page.say({ ...frame, move, open: { ...frame.open, tab },
+    tabs: names.map(title => ({ title, id: title.toLowerCase() })) });
+  const get = q => page.document.querySelector('.pane-tabs ' + q);
+  const active = () => get('[role=tab][aria-selected=true]');
+  const visible = () => {
+    const box = active().getBoundingClientRect(), strip = get('.tabs').getBoundingClientRect();
+    return box.left >= strip.left - 1 && box.right <= strip.right + 1;
+  };
+  widths(page, 280);
+  send('quantities');
+  equal([visible(), get('button[aria-label=Move]').offsetWidth], [true, 28]);
+  const drop = get('button[aria-label="All tabs"]');
+  drop.focus();
+  await press('ArrowDown');
+  const menu = get('.menu:popover-open');
+  equal([...menu.querySelectorAll('[role=menuitemradio]')].map(b => b.textContent), names);
+  equal(menu.querySelector('[aria-checked=true]').textContent, 'Quantities');
+  await press('End');
+  await press('Enter');
+  equal(page.sent.at(-1), { t: 'open', v: 1, project: frame.open.project, page: '', tab: 'summary' });
+  equal([drop.ariaExpanded, active().textContent], ['false', 'Quantities']);
+  send('summary');
+  equal([visible(), active().textContent], [true, 'Summary']);
+  await click(drop);
+  // Not over the page: the window gives the open tab the focus there by itself.
+  widths(page, 780);
+  await drawn(page);
+  equal([get('.pane-all'), get('.menu:popover-open'), page.document.activeElement === active()], [null, null, true]);
+  equal(tabs(page).every(({ firstChild: name }) => name.scrollWidth <= name.clientWidth), true);
+});
+
+test('Quick arrows in crowded tabs are not pulled back', async () => {
+  const page = await open(), names = ['Drawing', 'Plan', 'Details', 'Help', 'Issues', 'Dimensions', 'Quantities', 'Summary'];
+  const send = tab => page.say({ ...frame, move, open: { ...frame.open, tab }, tabs: names.map(title => ({ title, id: title.toLowerCase() })) });
+  widths(page, 280);
+  send('drawing');
+  tabs(page)[0].focus();
+  await press('ArrowRight');
+  await press('ArrowRight');
+  // The window's answer to the first press comes after the second.
+  send('plan');
+  equal(page.document.activeElement.textContent, 'Details');
+  send('details');
+  equal(page.document.activeElement.textContent, 'Details');
+  // The window can open another tab by itself, and then the focus is not left on a tab out of sight.
+  send('help');
+  equal(page.document.activeElement.textContent, 'Help');
 });
 
 test('Move stays closed when its pane comes back', async () => {

@@ -85,7 +85,8 @@ namespace mbi.platform.drawing.svg
             if (font == null) throw new ArgumentNullException(nameof(font));
             Require.SameExaggeration(scene, paper.View, nameof(paper));
             var visible = paper.VisibleWorld(0);
-            var at = new Point2(visible.MinX, -visible.MaxY * paper.VerticalExaggeration);
+            // What stands at the SVG's own zero, which is not the paper's edge where the paper is a part of a sheet.
+            var at = new Point2(visible.MinX - paper.Paper.MinX / paper.Scale, -visible.MaxY * paper.VerticalExaggeration);
             var page = new SheetSvg.Page(paper.Paper, null, LabelledFit.MostDipPerMetre / paper.Scale, at);
             FontSubset.CheckLicence(font);
             SheetPdf.DrawScene(scene, paper, font, page);

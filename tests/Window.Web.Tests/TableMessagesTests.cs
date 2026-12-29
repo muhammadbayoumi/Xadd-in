@@ -26,6 +26,19 @@ namespace Window.Web.Tests
         private static readonly NumberFormatInfo English = new NumberFormatInfo { NumberDecimalSeparator = ".", NumberGroupSeparator = "," };
 
         [Fact]
+        public void Only_a_table_asking_for_the_value_key_sends_kinds()
+        {
+            var page = new Page(DuctX.DuctsPage);
+            var original = page.Sessions[0].Part;
+            var part = original.WithKinds().WithCaption("Table");
+            Assert.False(original.Kinds);
+            Assert.DoesNotContain("\"kinds\"", page.Tables[0].Whole());
+            Assert.True(part.Kinds);
+            using var session = new TableSession(page.Project.Edits, part, page.Numbers, English, page.Project.Findings);
+            Assert.Contains("\"kinds\":true", new TableMessages("page", new[] { part.Schema.TableId }, session).Whole());
+        }
+
+        [Fact]
         public void Only_a_table_with_a_column_tab_names_it_in_the_head()
         {
             var page = new Page(DuctX.DuctsPage);

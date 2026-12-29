@@ -37,7 +37,15 @@ namespace RebarX.Core.Tests
         public static IEnumerable<object[]> AllCaseIds() => Cases().Select(c => new object[] { (string)c["id"] });
 
         /// <summary>A case's schedule, for a check of its own over every case.</summary>
-        internal static PileSchedule Schedule(string id) => PileSchedule.Build(ReadInput((JObject)Cases().Single(c => (string)c["id"] == id)["input"]));
+        internal static PileSchedule Schedule(string id) => Build(Cases().Single(c => (string)c["id"] == id));
+
+        // A case that never ends fails by its name, and not as the whole job's time running out (#2191).
+        private static PileSchedule Build(JObject @case)
+        {
+            PileSchedule schedule = null;
+            LongLapTests.Ends(() => schedule = PileSchedule.Build(ReadInput((JObject)@case["input"])), () => "Case " + (string)@case["id"]);
+            return schedule;
+        }
 
         [Fact]
         public void The_vector_file_has_its_schema_and_cases()
@@ -52,7 +60,7 @@ namespace RebarX.Core.Tests
         public void The_core_reproduces_the_model(string id)
         {
             JObject @case = Cases().Single(c => (string)c["id"] == id);
-            PileSchedule schedule = PileSchedule.Build(ReadInput((JObject)@case["input"]));
+            PileSchedule schedule = Build(@case);
             Expect.Consistent(schedule);
 
             var check = new Check();
@@ -75,7 +83,7 @@ namespace RebarX.Core.Tests
             var expected = @case["expect"]["types"].Select(t => (string)t["type"] + ": " + string.Join(", ", t["laps"].Select(l =>
                 LapText((double)l["from"], (double)l["to"], (double?)l["bar"] ?? double.NaN, (int)l["lines"]))));
 
-            var actual = PileSchedule.Build(ReadInput((JObject)@case["input"])).Types.Select(t => t.Mark + ": " + string.Join(", ",
+            var actual = Build(@case).Types.Select(t => t.Mark + ": " + string.Join(", ",
                 t.Lines.SelectMany(line => line.Laps)
                  .GroupBy(l => (From: Math.Round(l.From, 6), To: Math.Round(l.To, 6), Bar: double.IsNaN(l.Bar) ? 0 : l.Bar))
                  .OrderBy(g => g.Key.From).ThenBy(g => g.Key.To).ThenBy(g => g.Key.Bar)
@@ -176,6 +184,8 @@ namespace RebarX.Core.Tests
                 { "rings-bs8666-2020", 304 },     // #1555: rings-from-top under BS 8666:2020, every ring 25 mm longer
                 { "bottom-cover", 1040 },
                 { "bottom-cover-refused", 263 },
+                { "bottom-cover-refused-not-taken", 261 },     // #1468: the same without its V-01 and Z-06
+                { "bottom-cover-greatest", 521 },
                 { "model-fields", 262 },
                 { "model-fields-high", 262 },
                 { "model-fields-low", 262 },
@@ -196,7 +206,8 @@ namespace RebarX.Core.Tests
                 { "lap-rise-merged-run", 327 },     // one run made longer, its lines named by the zone they end in
                 { "lap-rise-cut-off", 452 },        // the lap would start above the cut-off: nothing suggested
                 { "lap-rise-bundle-stagger", 254 }, // a bundle's second bars, their stagger raised, take a stock bar more
-                { "lap-rise-other-run-whole", 291 },    // a rise that cuts another run's whole stock bar short: not suggested
+                { "lap-rise-other-run-whole", 256 },
+                { "lap-rise-other-run-whole-warned", 257 },    // a rise that cuts another run's whole stock bar short: not suggested
                 { "lap-rise-bundle-evens-out", 240 },     // a bundle lower down that loses its whole bar, nothing wasted: suggested
                 { "lap-rise-bundle-fewer-bars", 261 },     // a bundle lower down cut from two bars, not three: suggested
                 { "lap-rise-runs-apart", 254 },     // two runs, a bundle's second bars among them, named apart in mark order
@@ -405,6 +416,8 @@ namespace RebarX.Core.Tests
                 { "return-OneLapAbove-2000-2", 231 },
                 { "return-mixed-lines", 172 },
                 { "return-third-bar", 247 },
+                { "cages-pairs-not-laid", 330 },
+                { "cages-staggered-singles", 265 },
                 { "projection-automatic", 123 },
                 { "projection-fixed", 122 },
                 { "projection-grades", 123 },
@@ -512,7 +525,7 @@ namespace RebarX.Core.Tests
             foreach (JObject @case in Cases())
             {
                 var check = new Check();
-                Compare(PileSchedule.Build(ReadInput((JObject)@case["input"])), (JObject)@case["expect"], check);
+                Compare(Build(@case), (JObject)@case["expect"], check);
                 actual.Add((string)@case["id"], check.Comparisons);
             }
 

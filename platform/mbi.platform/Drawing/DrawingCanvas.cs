@@ -178,7 +178,7 @@ namespace mbi.platform.drawing
             }
         }
 
-        /// <summary>The palette the scene is drawn in: <see cref="DrawingPalettes.From"/> of the window's pack, or <see cref="DrawingPalettes.Contrast"/>.</summary>
+        /// <summary>The palette the scene is drawn in: <see cref="DrawingPalettes.From(Pack)"/> of the window's pack, or <see cref="DrawingPalettes.Contrast"/>.</summary>
         /// <exception cref="ArgumentNullException">The value is null.</exception>
         public DrawingPalette Palette
         {

@@ -25,6 +25,8 @@ namespace mbi.window.web
                 case ConsoleKey.OemComma: return ",";
                 case ConsoleKey.OemPeriod: return ".";
                 case ConsoleKey.Oem5: return "\\";
+                case ConsoleKey.LeftArrow: return "ArrowLeft";
+                case ConsoleKey.RightArrow: return "ArrowRight";
                 default: throw new ArgumentException($"No page can hear the key \"{key}\".");
             }
         }

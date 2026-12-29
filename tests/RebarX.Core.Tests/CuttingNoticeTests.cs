@@ -408,6 +408,32 @@ namespace RebarX.Core.Tests
             Assert.DoesNotContain(schedule.Issues, i => i.RuleId == PileRules.NoRoom);
         }
 
+        /// <summary>
+        /// K-04 suggests no lap rise that would run bars into each other (#1906). The 4 T16 bars run down the T32 lap to 12,920,
+        /// over a 12 m stock bar; risen 925, that lap stands among all 14 T16 bars of zone 1. At Ø340 there is no room for it
+        /// there, and at Ø400 there is. At Ø290 the bars already collide at the lap as it is, so the rise adds no collision.
+        /// </summary>
+        [Theory]
+        [InlineData(290, true, true)]
+        [InlineData(340, false, false)]
+        [InlineData(400, false, true)]
+        public void A_lap_rise_that_would_run_bars_into_each_other_gives_no_suggestion(double diameter, bool collide, bool suggests)
+        {
+            var input = new Input { Preferences = Input.With(lapLong: 60, addedStart: AddedBarsStart.AtZoneTop, pastSize: BarPastSizeChange.Smaller) }
+                .WithLongitudinal(0, 11000, 14, 16, 11000, 14000, 4, 32);
+            input.Types[0] = new PileTypeRow(0, "P1", diameter, 75, 14000, 1);
+            input.Spiral[0] = new SpiralZoneRow(0, "P1", 0, 14000, 10, 150);
+            input.Rings.Clear();
+            input.Piles.Clear();
+
+            PileSchedule schedule = input.Build();
+
+            Issue half = Expect.Single(schedule, HalfLap);
+            Assert.Equal("P1-02", half.Data[CuttingKeys.Mark]);
+            Assert.Equal(suggests, half.Data.ContainsKey(CuttingKeys.Rise));
+            Assert.Equal(collide, schedule.Types[0].BarsCollide);
+        }
+
         [Fact]
         public void Two_bars_beside_one_lap_name_the_first_in_mark_order()
         {
