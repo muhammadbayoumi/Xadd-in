@@ -188,19 +188,17 @@ namespace mbi.rebarx.ui.drawing
         {
             IReadOnlyList<LevelText> levels = Levels(type, plan);
             double right = Callouts(type, plan).Select(c => CalloutOutMm + c.Width).Concat(new[] { 0.0 }).Max();
-            if (levels.Count > 0) right = Math.Max(right, DetailParts.LevelsWidth(levels, Past(type, plan, levels)));
+            if (levels.Count > 0) right = Math.Max(right, LevelsWidth(type, plan, levels));
             if (PileBottom.Broken(type)) right = Math.Max(right, LineMm + WordsMm + DetailParts.Width(Unreinforced(type, plan)) + PileBottom.CapitalsMm);
             return plan.Left + type.Row.Diameter / plan.Ratio + right;
         }
 
-        // How far past the pile's face the levels' longest text starts, mm: clear of the shaft's length, whose line stands there, under
-        // which the toe's text would else begin; and CAGE BOTTOM on a line of its own, all capitals, runs over Width's estimate.
-        private static double Past(PileTypeSchedule type, Plan plan, IReadOnlyList<LevelText> levels)
-        {
-            double past = DetailParts.Past + (plan.TwoLines && type.CutOff.HasValue ? NameOverMm : 0);
-            if (!PileBottom.Broken(type) || type.Toe == null) return past;
-            return Math.Max(past, LineMm + LineClearMm + DetailParts.Width(levels[levels.Count - 1].Text) - levels.Max(l => DetailParts.Width(l.Text)));
-        }
+        // How far past the pile's face the levels' marks stand, mm: clear of the shaft's length, whose line stands there over the toe's.
+        private static double Past(PileTypeSchedule type) => PileBottom.Broken(type) && type.Toe != null ? LineMm + LineClearMm : DetailParts.Past;
+
+        // How far past the face the levels reach, mm. CAGE BOTTOM on a line of its own, all capitals, runs over Width's estimate.
+        private static double LevelsWidth(PileTypeSchedule type, Plan plan, IReadOnlyList<LevelText> levels)
+            => DetailParts.LevelsWidth(levels, Past(type)) + (plan.TwoLines && type.CutOff.HasValue ? NameOverMm : 0);
 
         // The plan at one scale, or null where the height does not hold it; with always, the nearest to it. Words that a detail of
         // widthMm has no room for take two lines.
@@ -308,7 +306,7 @@ namespace mbi.rebarx.ui.drawing
             double face = type.Row.Diameter / 2 / sc, top = -from / sc, cage = -length / sc, toe = cage - plan.Shaft;
             IReadOnlyList<LevelText> levels = Levels(type, plan);
             var notes = new List<Primitive>();
-            if (levels.Count > 0) notes.AddRange(DetailParts.Levels(pile, paper, face, levels, Past(type, plan, levels)));
+            if (levels.Count > 0) notes.AddRange(DetailParts.Levels(pile, paper, face, levels, Past(type), LevelsWidth(type, plan, levels)));
             // Draw BAR BOTTOM separately so neither the cage nor the toe moves. Leave it to the elevation if its words would overlap.
             double lowest = ElevationScene.MainBarBottom(type);
             if (type.CutOff.HasValue && lowest > length + BarCutting.Tolerance)
@@ -316,10 +314,8 @@ namespace mbi.rebarx.ui.drawing
                 string words = "BAR BOTTOM" + (plan.TwoLines ? "\n" : " ") + ElevationScene.Level(type, lowest);
                 var bottom = new[] { new LevelText(words, -lowest / sc) };
                 if (DetailParts.LevelsTop(bottom) <= levels.Min(l => l.Y) - DetailParts.Hangs(levels))
-                {
-                    double past = Past(type, plan, levels) + levels.Max(l => DetailParts.Width(l.Text)) - DetailParts.Width(words);
-                    notes.AddRange(DetailParts.Levels(pile, paper, face, bottom, past));
-                }
+                    notes.AddRange(DetailParts.Levels(pile, paper, face, bottom, Past(type),
+                                                      Math.Max(LevelsWidth(type, plan, levels), DetailParts.LevelsWidth(bottom, Past(type)))));
             }
             // A ring drawn level with the upper callouts is called out over them, and one over the spiral's row before the spiral, so
             // that no leader crosses another.

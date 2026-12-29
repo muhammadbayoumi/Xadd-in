@@ -1,4 +1,5 @@
 using System;
+using System.Linq;
 using mbi.platform.drawing;
 using mbi.platform.drawing.pdf;
 
@@ -44,6 +45,13 @@ namespace mbi.rebarx.ui.drawing
             if (string.IsNullOrWhiteSpace(name)) return true;
             var font = Read(out _);
             return SheetBlockContent.ProjectNameFits(name, font == null ? null : Width(font));
+        }
+
+        /// <summary>The width of a text's longest line at the sheets' text height, mm of paper; estimated where the font could not be read.</summary>
+        internal static double PrintedMm(string text)
+        {
+            var font = Read(out _);
+            return font == null ? DetailParts.Width(text) : text.Split('\n').Max(Width(font)) * RebarXSheet2.TextMm / Label.CapHeightPerEm;
         }
 
         internal static Func<string, double> Width(TrueTypeFont font) => text =>
