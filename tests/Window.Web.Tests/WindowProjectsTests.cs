@@ -438,13 +438,69 @@ namespace Window.Web.Tests
             Assert.Equal(2, (await other.OpenAsync(FileName)).Project.Edits.Current.Tables["ducts"].Rows.Count);
         }
 
+        /// <summary>The product's button was pressed in the spreadsheet program (#2681).</summary>
+        [Theory]
+        [InlineData(true)]
+        [InlineData(false)]
+        public async Task A_press_in_the_program_shows_the_project_of_the_workbook_in_front(bool isPageReady)
+        {
+            using (var other = List())
+            {
+                var made = other.New(other.Products.Single());
+                Insert(made, "D-01");
+                Assert.Equal(FileProblem.None, (await other.SaveAsAsync(made, FileName, false)).Problem);
+            }
+            program = new Program { InFront = new Book { Path = FileName, TableNames = projects.Products.Single().Format.Tables.Select(t => t.DefaultName).ToList() } };
+
+            // Before the window has its list there is nothing to show it in.
+            talk.Pressed();
+            Assert.Equal(0, program.Fronts);
+            Follow();
+            if (isPageReady) Ready();
+            talk.Pressed();
+            Run();
+            if (!isPageReady) Ready();
+            Wait("\"title\":\"Tower A\"");
+            var project = projects.All.Single();
+            Assert.Equal(FileName, project.Path);
+
+            // Again, and in a workbook that is none of the product's: the window stays at what it shows.
+            talk.Pressed();
+            Run();
+            program.InFront = null;
+            talk.Pressed();
+            Run();
+            Assert.Same(project, projects.All.Single());
+            Assert.Contains("\"title\":\"Tower A\"", frame);
+
+            int asked = program.Fronts;
+            talk.Dispose();
+            talk.Pressed();
+            Assert.Equal(asked, program.Fronts);
+        }
+
+        private sealed class Book : IOpenBook
+        {
+            public string Path { get; set; }
+            public IReadOnlyCollection<string> TableNames { get; set; }
+            public ITableStore Cells => null;
+            public WriteResult ReadQuestions(out string questions) => throw new NotSupportedException();
+            public WriteResult WriteQuestions(string questions) => throw new NotSupportedException();
+            public string WriteResults(ProjectFileResults results) => throw new NotSupportedException();
+            public WriteResult CanSave() => throw new NotSupportedException();
+            public WriteResult Save() => throw new NotSupportedException();
+            public void Show() => throw new NotSupportedException();
+        }
+
         private sealed class Program : ISpreadsheet
         {
             internal readonly List<string> Found = new();
             public string Name => "Excel";
             public IOpenBook Find(string path) { Found.Add(path); return null; }
             public IReadOnlyList<IOpenBook> All(out bool isWhole) { isWhole = true; return Array.Empty<IOpenBook>(); }
-            public IOpenBook Front() => null;
+            internal IOpenBook InFront;
+            internal int Fronts;
+            public IOpenBook Front() { Fronts++; return InFront; }
             public BookOpening Open(string path) => BookOpening.Refused("No.");
             public event Action<IOpenBook> Saved, Closed;
             internal int Listeners => (Saved?.GetInvocationList().Length ?? 0) + (Closed?.GetInvocationList().Length ?? 0);

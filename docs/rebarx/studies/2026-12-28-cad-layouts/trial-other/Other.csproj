@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- The trial of #2769 for products that do not exist, a tank and a road. It references the CAD writer alone: no RebarX, no window, no Excel. -->
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net48</TargetFramework>
+    <LangVersion>latest</LangVersion>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <Nullable>disable</Nullable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Compile Include="..\trial\LayoutCad.cs" />
+    <ProjectReference Include="$(REPO)\platform\mbi.cad\mbi.cad.csproj" />
+  </ItemGroup>
+
+</Project>
