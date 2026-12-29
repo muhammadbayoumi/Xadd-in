@@ -1,0 +1,172 @@
+{
+  "338": [
+    {
+      "point": "No rule says how a size in world units is drawn under a vertical exaggeration",
+      "verdict": "done",
+      "why": "Scene's and Label's docs now state the rule, a size in metres keeps its shape at the scale across; SvgPicture draws markers, labels and strokes by it, and the cull grows a shape's reach in y by the scale up.",
+      "file": "platform/mbi.drawing.core/Scene.cs",
+      "line": 40,
+      "quote": "Only coordinates are exaggerated: a size in metres keeps its shape, drawn at the scale across"
+    },
+    {
+      "point": "The compiler does not hold the closed set of kinds of primitive",
+      "verdict": "done",
+      "why": "A test holds the kinds reflection finds against the samples, which run through the cull, the hit test, the canvas's pick and both picture writers; each switch over the kinds throws by default, and the CAD writer calls the same Arc.PointAt.",
+      "file": "tests/Drawing.Core.Tests/ViewPictureTests.cs",
+      "line": 45,
+      "quote": "Assert.Equal(kinds, sampled);"
+    },
+    {
+      "point": "No piece owns the scene's cache by the input fingerprint",
+      "verdict": "unclear",
+      "why": "No piece builds a scene cache today and the design still says a scene is cached by its inputs' fingerprint; the point asks for a line on #141 naming the piece, and only that issue's page tells whether it was written."
+    },
+    {
+      "point": "Polygon's summary says each hole stays empty, but a loop outside the outer loop or two overlapping holes are filled",
+      "verdict": "done",
+      "why": "The summary now says a void lies inside the outer loop and apart from the other voids, that keeping it so is the module's duty, and that by the even-odd rule a loop outside or an overlap is filled; the picture's caption says so too.",
+      "file": "platform/mbi.drawing.core/Polygon.cs",
+      "line": 21,
+      "quote": "voids, and keeping it so is the module's duty: a hole is not checked, and by the even-odd rule a loop outside the"
+    },
+    {
+      "point": "Label.Size does not say which height it is, and the doc of Label.Reach overstates its allowance both ways",
+      "verdict": "done",
+      "why": "Size's doc and the size parameters now say it is the height of the text's capitals, as ISO 3098 names a text height, and Reach's doc says which glyphs the allowance covers, that a rare wide glyph reaches further, and that the large box costs fit and picking.",
+      "file": "platform/mbi.drawing.core/Label.cs",
+      "line": 187,
+      "quote": "The height of the text's capitals, in <see cref=\"Unit\"/>, as ISO 3098 names a text height (the owner, #1200)."
+    },
+    {
+      "point": "Finite but extreme inputs have no stated range",
+      "verdict": "done",
+      "why": "Scene now states the ranges and Require holds every point, size and angle to them: coordinates and sizes to 1e9 and angles to 1e6, the limit's reason included; Centre is finite for any edges, and RelativeTo and Bounds.Of name and document their exceptions.",
+      "file": "platform/mbi.drawing.core/Scene.cs",
+      "line": 71,
+      "quote": "public const double MostCoordinate = 1e9;"
+    },
+    {
+      "point": "EntityRef does not say where a row's key comes from",
+      "verdict": "done",
+      "why": "EntityRef's summary now says that a module builds a row's key from RowSnapshot.Key, never from a cell's text as typed.",
+      "file": "platform/mbi.project.core/EntityRef.cs",
+      "line": 12,
+      "quote": "is never picked or selected. A module builds a row's key from <see cref=\"RowSnapshot.Key\"/>, never from a cell's"
+    },
+    {
+      "point": "With MBI_WRITE_PICTURES set the picture test always passes, and seven rules were guarded by the pictures only",
+      "verdict": "small",
+      "why": "With the variable set, WriteOrCompare still writes the picture and returns before any comparison, so that run cannot fail; the key kept as typed and a label and a marker sized off the world at their point now have unit tests.",
+      "file": "tests/Drawing.Core.Tests/PictureCheck.cs",
+      "line": 30,
+      "quote": "File.WriteAllText(Path.Combine(folder, name + \".svg\"), drawn, new UTF8Encoding(false));"
+    },
+    {
+      "point": "A point's and a rectangle's text does not read back to the same double on 64-bit .NET Framework",
+      "verdict": "small",
+      "why": "Point2's text and Bounds' still write their numbers in the R format, and the doc still promises a read-back that 64-bit .NET Framework misses for a few doubles; the test compares fixed strings and never parses them back.",
+      "file": "platform/mbi.drawing.core/Point2.cs",
+      "line": 55,
+      "quote": "=> \"(\" + X.ToString(\"R\", CultureInfo.InvariantCulture) + \", \" + Y.ToString(\"R\", CultureInfo.InvariantCulture) + \")\";"
+    },
+    {
+      "point": "Only Polyline.Points is tested as read-only",
+      "verdict": "small",
+      "why": "Only Polyline.Points is cast to a writable list in a test; Layer.Primitives, Scene.Layers, Polygon.Outer and Polygon.Holes have no such assertion, so a plain list in their place would still pass.",
+      "file": "platform/mbi.drawing.core/Layer.cs",
+      "line": 19,
+      "quote": "Primitives = Require.Items(primitives, nameof(primitives));"
+    },
+    {
+      "point": "The drawing's Label has the same name as the WinForms Label",
+      "verdict": "small",
+      "why": "The class is still named Label, so a file that needs both still uses an alias or the full name, as the drawing tab and its tests do; a rename is the owner's decision, and only the owner's answer settles it.",
+      "file": "platform/mbi.drawing.core/Label.cs",
+      "line": 56,
+      "quote": "public sealed class Label : Primitive"
+    }
+  ],
+  "835": [
+    {
+      "point": "SvgPicture's table of the role colours is a second source beside the canvas's palettes",
+      "verdict": "small",
+      "why": "SvgPicture still keeps its own table, and concrete is still #a8a398 there against #938E81 in the light palette; the committed test pictures are drawn with it, and no user sees them.",
+      "file": "tests/Drawing.Core.Tests/SvgPicture.cs",
+      "line": 40,
+      "quote": "[\"drawing.concrete\"] = \"#a8a398\","
+    }
+  ],
+  "923": [
+    {
+      "point": "The cap's texts can crowd on a cap thin against its cage",
+      "verdict": "unclear",
+      "why": "On paper the cap's words were moved and a test holds them clear on thin caps; at the page's pixels the two texts still sit 3 px inside the top and the soffit, with no check of the room, and only a picture of a thin cap on a long cage tells whether they overlap."
+    },
+    {
+      "point": "The elevation's SEE DETAIL 1 is not bold, as the design draws it",
+      "verdict": "done",
+      "why": "The elevation no longer writes SEE DETAIL, since sheet 2 names the head's detail inside the elevation's box: a test holds that no label of the elevation starts with those words. A label still has no weight.",
+      "file": "tests/RebarX.UI.Tests/Drawing/HeadDetailSceneTests.cs",
+      "line": 670,
+      "quote": "l.Text.StartsWith(\"SEE DETAIL\", StringComparison.Ordinal));"
+    },
+    {
+      "point": "Nothing keeps the projecting bars inside the pile cap",
+      "verdict": "elsewhere",
+      "why": "The issue's later comment says this point is now its own issue, #1747, with a printed case.",
+      "issue": 1747
+    },
+    {
+      "point": "The -0.000 branch of ThreeDecimals is dead on net48, so no test can reach it",
+      "verdict": "small",
+      "why": "The branch is kept as it was, with no comment saying it is for net8; the UI tests still run on net48 only, where a negative zero prints as 0.000, so no test reaches it.",
+      "file": "modules/rebarx/mbi.rebarx.project/Drawing/ElevationScene.cs",
+      "line": 1680,
+      "quote": "return text == \"-0.000\" ? \"0.000\" : text.Replace('-',"
+    },
+    {
+      "point": "No vector covers a refused cut-off, so the model's range branch is never checked against the core",
+      "verdict": "small",
+      "why": "The model still mirrors the core's range of a level, and every vector's cut-off lies inside it, so only the core's own CapTests row reaches the refused case.",
+      "file": "tools/rebarx/pile_model.py",
+      "line": 2274,
+      "quote": "ok = cut_off is not None and -1000 <= cut_off <= 10000"
+    },
+    {
+      "point": "The model's docstring on the cap rules does not mention the cut-off rule",
+      "verdict": "small",
+      "why": "The docstring's cap bullet ends with the type's cap and none when the embedment is refused, and still says nothing of the cut-off all the type's piles share; that rule is only in inline comments.",
+      "file": "tools/rebarx/pile_model.py",
+      "line": 114,
+      "quote": "none when no pile has a thickness, or the embedment is refused;"
+    }
+  ],
+  "1157": [
+    {
+      "point": "A stroked hatched area under a wide stroke is drawn with many more lines than the view shows",
+      "verdict": "native",
+      "why": "A stroked area still passes the window grown by its stroke's reach, up to 32768 px each side, to the hatch, whose lines are all computed though GDI+ clips them: a cost, not a hang.",
+      "file": "platform/mbi.platform/Drawing/SceneRenderer.cs",
+      "line": 247,
+      "quote": "Area(g, view, area.Stroke.HasValue ? Reach(view, window, area.Stroke.Value, widen) : window, area, pens, over, widen);",
+      "web": {"file": "platform/mbi.drawing.core/SheetScene.cs", "line": 173, "quote": "foreach ((Point2 From, Point2 To) line in Hatching.Lines(area, paper.View, window))"}
+    },
+    {
+      "point": "The hatch is lighter at 96 DPI: about 0.71 DIP wide at 100 % against 1.0 DIP at 150 %",
+      "verdict": "native",
+      "why": "The hatch's pen still goes through Least, which returns 1 at 96 DPI, and GDI+ draws it as a hairline; the test still pins 1.00 px of ink against 2.13 at 144, so a user at 100 % sees a lighter hatch.",
+      "file": "platform/mbi.platform/Drawing/SceneRenderer.cs",
+      "line": 373,
+      "quote": "Least(view.DeviceLength(Polygon.HatchWidthDip, SizeUnit.Device), view.Dpi)",
+      "web": {"file": "platform/mbi.drawing.core/SheetScene.cs", "line": 84, "quote": "new StrokeStyle(role, LineKind.Solid, PrintPalette.ThinMm, SizeUnit.World)"}
+    },
+    {
+      "point": "The test pictures' hatch line is half its width",
+      "verdict": "small",
+      "why": "SvgPicture still puts the hatch pattern's line on the tile's edge, so the pattern clips it and the committed pictures show it half a DIP wide; only the test pictures are affected.",
+      "file": "tests/Drawing.Core.Tests/SvgPicture.cs",
+      "line": 346,
+      "quote": ".Append(\"<line x1=\\\"0\\\" y1=\\\"0\\\" x2=\\\"0\\\" y2=\\\"\").Append(N(spacing))"
+    }
+  ]
+}
