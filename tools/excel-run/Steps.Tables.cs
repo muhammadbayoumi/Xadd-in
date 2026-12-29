@@ -72,42 +72,74 @@ namespace mbi.excelrun
             return rows == 6 && hidden == "2, 4" ? null : rows + " rows, and the filter hides: " + (hidden.Length == 0 ? "none" : hidden);
         }
 
-        // ---- 1: a filtered table (#2697)
+        // ---- 1: a table with hidden rows (#2697)
 
+        // What the add-in says where it refuses for hidden rows: in the user's words, with what to do.
+        private static string HiddenWords(object of, bool byHand)
+        {
+            var sheet = (string)((dynamic)of).Parent.Name;
+            return byHand ? "Some of these rows are hidden in Excel, on the sheet '" + sheet + "', so this could go into the wrong rows. Show them in Excel, then try again."
+                          : "The table on the sheet '" + sheet + "' is filtered in Excel, so this could go into the wrong rows. Clear its filter in Excel, then try again.";
+        }
+
+        // Excel gives an array over hidden rows to other rows, and shows no row that a filter hides (seen on 2026-12-29, #1956). So what can reach a hidden row is refused
+        // whole, and goes in once the rows show; the cells of one row, and rows at the end, go in as they are.
         private void Filtered()
         {
             TableSchema schema = Schema(Piles);
-            void Case(string name, Action<dynamic> before, Func<ITableStore, TableSnapshot, WriteResult> write, Action<List<string[]>> expected)
+            void Hide(object of, bool byHand)
             {
+                ShowAll(of);
+                if (!byHand) { Filter(of); return; }
+                foreach (int row in new[] { 2, 4 }) ((dynamic)of).DataBodyRange.Rows[row].EntireRow.Hidden = true;
+            }
+            void Show(object of, bool byHand)
+            {
+                ShowAll(of);
+                if (byHand) ((dynamic)of).DataBodyRange.EntireRow.Hidden = false;
+            }
+            void Case(string name, bool goesIn, Action<dynamic> before, Func<ITableStore, TableSnapshot, WriteResult> write, Action<List<string[]>> expected, bool byHand = false)
+            {
+                name += byHand ? "; two rows hidden by hand" : "; a filter";
                 dynamic book = Open(Copy("F", "1"));
                 dynamic table = Table((object)book, schema);
                 ShowAll((object)table);
                 before(table);
-                Filter((object)table);
-                List<string[]> want = Cells((object)table);
+                Hide((object)table, byHand);
+                List<string[]> was = Cells((object)table), want = Cells((object)table);
+                expected(want);
                 TableSnapshot read = Read(schema);
                 string not = FilterIsWrong((object)table) ?? (read.Rows.Count == 6 && read.BodyRowCount == 6 ? null : "the add-in reads " + read.Rows.Count + " rows of " + read.BodyRowCount);
-                if (not != null) Check(name, "six rows, of which the filter hides 2 and 4", not, false);
+                if (not != null) Check(name, "six rows, of which 2 and 4 are hidden", not, false);
                 else
                 {
                     WriteResult result = write(_addin.CellsOfActive(), read);
-                    expected(want);
-                    ShowAll((object)table);
-                    string differ = Differ(want, Cells((object)table));
-                    Check(name, "written with the rows 2 and 4 hidden: every value in its own row, no other row changed", Of(result) + (differ == null ? "; every row as it should be" : "; " + differ),
-                          result.Outcome == WriteOutcome.Written && differ == null);
+                    if (goesIn)
+                    {
+                        Show((object)table, byHand);
+                        string differ = Differ(want, Cells((object)table));
+                        Check(name, "written with the rows 2 and 4 hidden: every value in its own row, no other row changed", Of(result) + (differ == null ? "; every row as it should be" : "; " + differ),
+                              result.Outcome == WriteOutcome.Written && differ == null);
+                    }
+                    else
+                    {
+                        string hidden = FilterIsWrong((object)table), sentence = HiddenWords((object)table, byHand);
+                        Show((object)table, byHand);
+                        string changed = Differ(was, Cells((object)table));
+                        WriteResult again = write(_addin.CellsOfActive(), Read(schema));
+                        string differ = Differ(want, Cells((object)table));
+                        Check(name, "refused: \"" + sentence + "\", with nothing changed and the same rows hidden; and once they show, the same goes in right",
+                              Of(result) + "; " + (changed ?? "nothing changed") + "; " + (hidden ?? "the same rows hidden") + "; once they show: " + Of(again) + (differ == null ? "; every row as it should be" : "; " + differ),
+                              result.Outcome == WriteOutcome.RowsHidden && result.Detail == sentence && changed == null && hidden == null && again.Outcome == WriteOutcome.Written && differ == null);
+                    }
                 }
                 book.Close(false);
             }
             int At(List<string[]> rows, string header) => Array.IndexOf(rows[0], header);
             CellWrite Cell(TableSnapshot read, int row, string header, double value) => new CellWrite(Ref(read.Rows[row]), header, read.Rows[row][header], CellValue.FromNumber(value));
-
-            Case("a block of 3 rows and 2 columns over rows 1 to 3, by the write that a paste comes to; no clipboard was used", _ => { },
-                 (store, read) => store.Write(schema, Enumerable.Range(0, 3).SelectMany(r => new[] { Cell(read, r, "Easting", 101 + r), Cell(read, r, "Northing", 201 + r) }).ToList()),
-                 want => { for (int r = 0; r < 3; r++) { want[r + 1][At(want, "Easting")] = Plain(101d + r); want[r + 1][At(want, "Northing")] = Plain(201d + r); } });
-            Case("one hidden row", _ => { }, (store, read) => store.Write(schema, new[] { Cell(read, 1, "Easting", 777) }), want => want[2][At(want, "Easting")] = "777");
-            Case("two rows added in the middle", _ => { }, (store, read) => store.InsertRows(schema, 3, new[] { "N1", "N2" }.Select(k => NewRow(new Dictionary<string, CellValue>
-                 { ["Pile"] = CellValue.FromText(k), ["Type"] = CellValue.FromText("P1"), ["Easting"] = CellValue.FromNumber(5) })).ToList()), want =>
+            List<IReadOnlyDictionary<string, CellValue>> Two() => new[] { "N1", "N2" }.Select(k => NewRow(new Dictionary<string, CellValue>
+                { ["Pile"] = CellValue.FromText(k), ["Type"] = CellValue.FromText("P1"), ["Easting"] = CellValue.FromNumber(5) })).ToList();
+            void WithTwo(List<string[]> want, int at)
             {
                 foreach (string key in new[] { "N2", "N1" })
                 {
@@ -115,68 +147,44 @@ namespace mbi.excelrun
                     row[At(want, "Pile")] = key;
                     row[At(want, "Type")] = "P1";
                     row[At(want, "Easting")] = "5";
-                    want.Insert(4, row);
+                    want.Insert(at, row);
                 }
-            });
-            Case("rows 2 and 3 deleted", _ => { }, (store, read) => store.DeleteRows(schema, new[] { Ref(read.Rows[1]), Ref(read.Rows[2]) }), want => want.RemoveRange(2, 2));
-            KindsOfWrites();
-            Case("a column added: Cap, taken out before", table => table.ListColumns["Cap"].Delete(),
+            }
+            WriteResult Block(ITableStore store, TableSnapshot read) =>
+                store.Write(schema, Enumerable.Range(0, 3).SelectMany(r => new[] { Cell(read, r, "Easting", 101 + r), Cell(read, r, "Northing", 201 + r) }).ToList());
+            void WithBlock(List<string[]> want) { for (int r = 0; r < 3; r++) { want[r + 1][At(want, "Easting")] = Plain(101d + r); want[r + 1][At(want, "Northing")] = Plain(201d + r); } }
+
+            const string block = "a block of 3 rows and 2 columns over rows 1 to 3, by the write that a paste comes to; no clipboard was used";
+            Case(block, false, _ => { }, Block, WithBlock);
+            Case("one hidden row, two cells", true, _ => { }, (store, read) => store.Write(schema, new[] { Cell(read, 1, "Easting", 777), Cell(read, 1, "Northing", 778) }),
+                 want => { want[2][At(want, "Easting")] = "777"; want[2][At(want, "Northing")] = "778"; });
+            Case("two rows added at the end", true, _ => { }, (store, read) => store.InsertRows(schema, 6, Two()), want => WithTwo(want, 7));
+            Case("two rows added in the middle", false, _ => { }, (store, read) => store.InsertRows(schema, 3, Two()), want => WithTwo(want, 4));
+            Case("rows 2 and 3 deleted", false, _ => { }, (store, read) => store.DeleteRows(schema, new[] { Ref(read.Rows[1]), Ref(read.Rows[2]) }), want => want.RemoveRange(2, 2));
+            Case("a column added: Cap, taken out before", true, table => table.ListColumns["Cap"].Delete(),
                  (store, read) => store.Write(schema, new[] { new CellWrite(Ref(read.Rows[2]), "Cap", CellValue.Empty, CellValue.FromText("PC9")) }), want =>
             {
                 for (int r = 0; r < want.Count; r++) want[r] = want[r].Concat(new[] { r == 0 ? "Cap" : r == 3 ? "PC9" : "" }).ToArray();
             });
+            Case(block, false, _ => { }, Block, WithBlock, byHand: true);
+            Case("two rows added in the middle", true, _ => { }, (store, read) => store.InsertRows(schema, 3, Two()), want => WithTwo(want, 4), byHand: true);
+            Asked(schema);
         }
 
-        // What Excel itself does with each kind of write under a filter that hides the rows 2 and 4 of six: not the add-in's calls, but what they rest on (#2697).
-        private void KindsOfWrites()
+        // What the add-in is asked before an edit that changes cells and rows too: it goes in whole or not at all.
+        private void Asked(TableSchema schema)
         {
-            void Kind(string name, string header, Action<dynamic, dynamic> write, Func<dynamic, string> each)
-            {
-                dynamic book = Open(Copy("F", "1k"));
-                dynamic table = Table((object)book, Schema(Piles));
-                ShowAll((object)table);
-                Filter((object)table);
-                dynamic body = table.ListColumns[header].DataBodyRange;
-                write(table.Parent, body);
-                ShowAll((object)table);
-                Seen(name, "what each of the six rows has then", string.Join(", ", Enumerable.Range(1, 6).Select(r => r + ": " + each(body.Cells[r, 1]))));
-                book.Close(false);
-            }
-            string Value(dynamic cell) => Plain((object)cell.Value2);
-            Kind("one value given to all six rows at once", "Easting", (_, body) => body.Value2 = 5, Value);
-            Kind("one formula given to all six rows at once", "Easting", (_, body) => body.FormulaR1C1 = "=ROW()", Value);
-            Kind("one format given to all six rows at once", "Easting", (_, body) => body.NumberFormat = "0.0", c => (string)c.NumberFormat);
-            Kind("one list given to all six rows at once", "Easting", (_, body) => { body.Validation.Delete(); body.Validation.Add(3, 2, Type.Missing, "1,2", Type.Missing); }, c => { try { return (string)c.Validation.Formula1; } catch (COMException) { return "none"; } });
-            Kind("two cells of the hidden row 2 by one array: Easting, with Northing beside it", "Easting", (sheet, body) => sheet.Range[body.Cells[2, 1], body.Cells[2, 2]].Value2 = new object[,] { { 71.0, 72.0 } }, c => Value(c) + "/" + Value(c.Offset[0, 1]));
-            Kind("an array over the rows 1 to 3", "Easting", (sheet, body) => sheet.Range[body.Cells[1, 1], body.Cells[3, 1]].Value2 = new object[,] { { 81.0 }, { 82.0 }, { 83.0 } }, Value);
-
-            // The way that the mend takes: the hidden rows of a block are shown for the moment of one write, and hidden again. The filter stays on all the while.
-            void Shown(string name, Action<dynamic, dynamic> act)
-            {
-                dynamic book = Open(Copy("F", "1s"));
-                dynamic table = Table((object)book, Schema(Piles)), sheet = table.Parent;
-                ShowAll((object)table);
-                Filter((object)table);
-                string Hidden() => string.Join(",", Enumerable.Range(1, (int)table.ListRows.Count).Where(r => (bool)table.DataBodyRange.Rows[r].EntireRow.Hidden));
-                string Mode() => "hidden " + (Hidden().Length == 0 ? "none" : Hidden()) + ", filter " + ((bool)table.AutoFilter.FilterMode ? "on" : "off");
-                var told = new List<string> { "at first " + Mode() };
-                void Do(string what, Action one) { try { one(); told.Add(what + ": " + Mode()); } catch (COMException e) { told.Add(what + " REFUSED 0x" + e.HResult.ToString("X8") + ": " + Mode()); } }
-                Do("shown", () => table.DataBodyRange.Rows["1:3"].EntireRow.Hidden = false);
-                Do(name, () => act(sheet, table));
-                Do("hidden again", () => { table.DataBodyRange.Rows[2].EntireRow.Hidden = true; });
-                List<string[]> cells = Cells((object)table);
-                int easting = Array.IndexOf(cells[0], "Easting"), pile = Array.IndexOf(cells[0], "Pile");
-                string rows = string.Join(", ", cells.Skip(1).Select(r => r[pile] + "=" + r[easting]));
-                Do("filter cleared", () => ShowAll((object)table));
-                Seen("rows shown for a moment, then " + name, "whether Excel takes it, and what stands where", string.Join("; ", told) + "; rows: " + rows);
-                book.Close(false);
-            }
-            Shown("an array over the rows 1 to 3", (sheet, table) => { dynamic body = table.ListColumns["Easting"].DataBodyRange; sheet.Range[body.Cells[1, 1], body.Cells[3, 1]].Value2 = new object[,] { { 81.0 }, { 82.0 }, { 83.0 } }; });
-            Shown("a row added at 3", (_, table) => table.ListRows.Add(3));
-            Shown("a row added at the end", (_, table) => table.ListRows.Add());
-            Shown("row 3 deleted", (_, table) => table.ListRows[3].Delete());
-            Shown("nothing but that all rows are shown, and a row added at 3", (_, table) => { table.DataBodyRange.EntireRow.Hidden = false; table.ListRows.Add(3); });
-            Shown("nothing but that all rows are shown, and row 3 deleted", (_, table) => { table.DataBodyRange.EntireRow.Hidden = false; table.ListRows[3].Delete(); });
+            dynamic book = Open(Copy("F", "1g"));
+            dynamic table = Table((object)book, schema);
+            ShowAll((object)table);
+            Filter((object)table);
+            string words = WriteOutcome.RowsHidden + ": " + HiddenWords((object)table, false), taken = WriteOutcome.Written.ToString();
+            string Answers() => _addin.CellsOfActive() is IRowGate gate ? "anywhere " + Of(gate.CanChangeRows(schema, false)) + " | at the end " + Of(gate.CanChangeRows(schema, true)) : "it cannot be asked";
+            string filtered = Answers();
+            ShowAll((object)table);
+            string cleared = Answers(), due = "anywhere " + words + " | at the end " + taken, free = "anywhere " + taken + " | at the end " + taken;
+            Check("whether the table takes rows now", "with a filter: " + due + "; without: " + free, "with a filter: " + filtered + "; without: " + cleared, filtered == due && cleared == free);
+            book.Close(false);
         }
 
         // ---- 2: many rows (#2617)
@@ -219,7 +227,7 @@ namespace mbi.excelrun
             Check("the new rows", "the 1,500 after the 3,000, each with its own name and Easting, in order", added.SequenceEqual(asked) ? "they are" : added.Count + " rows, or in another order", added.SequenceEqual(asked));
         }
 
-        // A fill of one column over 3,000 rows, of which a filter hides half: right in every row, and how long it takes (#2697). Run on its own copy.
+        // A fill of one column over 3,000 rows, of which a filter hides half: refused with nothing changed, and how long that takes (#2697). Run on its own copy.
         private void FilledUnderAFilter(TableSchema schema, object like)
         {
             dynamic book = Open(Copy("G", "2f"));
@@ -228,15 +236,14 @@ namespace mbi.excelrun
             table.Range.AutoFilter(1, keep, XlFilterValues);
             TableSnapshot read = Read(schema);
             List<string[]> want = Cells((object)table);
-            int northing = Array.IndexOf(want[0], "Northing");
-            for (int r = 1; r < want.Count; r++) want[r][northing] = Plain(r + 0.25);
+            string sentence = HiddenWords((object)table, false);
             var clock = Stopwatch.StartNew();
             WriteResult result = _addin.CellsOfActive().Write(schema, read.Rows.Select((row, i) => new CellWrite(Ref(row), "Northing", row["Northing"], CellValue.FromNumber(i + 1.25))).ToList());
             clock.Stop();
             ShowAll((object)table);
             string differ = Differ(want, Cells((object)table));
-            Check("one column filled over 3,000 rows, every second one hidden by a filter", "written, every value in its own row", Of(result) + (differ == null ? "; every row as it should be" : "; " + differ) + "; "
-                + clock.Elapsed.TotalSeconds.ToString("0.0", CultureInfo.InvariantCulture) + " s from outside Excel", result.Outcome == WriteOutcome.Written && differ == null);
+            Check("one column filled over 3,000 rows, every second one hidden by a filter", "refused: \"" + sentence + "\", with nothing changed", Of(result) + (differ == null ? "; nothing changed" : "; " + differ) + "; "
+                + clock.Elapsed.TotalSeconds.ToString("0.0", CultureInfo.InvariantCulture) + " s from outside Excel", result.Outcome == WriteOutcome.RowsHidden && result.Detail == sentence && differ == null);
             book.Close(false);
         }
 

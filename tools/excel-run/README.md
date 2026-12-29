@@ -13,7 +13,7 @@ dotnet build tools/excel-run -c Release
 ```powershell
 tools/excel-run/bin/Release/net48/excel-run.exe prepare . <build>
 ```
-It makes the copies A to H and P from `docs/rebarx/cases`, in a new folder with the time in its name under `%USERPROFILE%\xadd-excel-run`, and says where. A folder in OneDrive or on another computer is refused, a link to one too. C is one file: step 3 makes C1 to C9 of it. `made-by-excel-run.txt` holds each copy's hash, and a run refuses a folder without it, or one in which a copy that the step uses is another one by now. The steps on the screen may change theirs.
+**Again after each refresh:** step 5 prints files that the build itself writes here, so old copies show an old build. It makes the copies A to H and P from `docs/rebarx/cases`, in a new folder with the time in its name under `%USERPROFILE%\xadd-excel-run`, and says where. A folder in OneDrive or on another computer is refused, a link to one too. C is one file: step 3 makes C1 to C9 of it. `made-by-excel-run.txt` holds each copy's hash, and a run refuses a folder without it, or one in which a copy that the step uses is another one by now. The steps on the screen may change theirs.
 
 ```powershell
 pwsh tools/excel-run/run.ps1 -Step check -Copies <copies> -Build <build>

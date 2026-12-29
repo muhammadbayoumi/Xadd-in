@@ -63,7 +63,7 @@ namespace mbi.excelrun
                     sheet.ExportAsFixedFormat(XlPdf, pdf);
                     int pages = Prepare.PagesOf(pdf), due = own == null ? 0 : Prepare.PagesOf(own);
                     string want = Rows(breaks[name]), have = BreaksOf(form);
-                    Check("\"" + name + "\" of " + ours + ", as Excel's PDF", due + " page(s), as our own PDF; new pages at the rows: " + want, pages + " page(s); new pages at the rows: " + have,
+                    Check("\"" + name + "\" of " + ours + ", as Excel's PDF", due + " page(s), as our own PDF; new pages at the rows: " + want, pages + " page(s); new pages at the rows: " + have + "; it prints at " + Plain((object)sheet.PageSetup.Zoom) + "%, as the build that made the copies wrote it",
                           due > 0 && due == breaks[name].Count + 1 && pages == due && have == want);
                 }
                 book.Close(false);
@@ -212,6 +212,8 @@ namespace mbi.excelrun
                 foreach (int page in form.PageRows.Take(form.PageRows.Count - 1)) firsts.Add(row += page);
                 string breaks = BreaksOf(of);
                 if (breaks != Rows(firsts)) return name + " has new pages at the rows: " + breaks + ", and not " + Rows(firsts);
+                string size = Plain((object)sheet.PageSetup.Zoom);
+                if (size != Plain(form.PrintPercent)) return name + " prints at " + size + "%, and not " + form.PrintPercent + "%";
             }
             return null;
         }
