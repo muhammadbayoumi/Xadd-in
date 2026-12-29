@@ -97,7 +97,7 @@ namespace mbiXaddin.PlatformBridge
             try
             {
                 body = _table.DataBodyRange;
-                ExcelTableStore.SetBlock(_worksheet, body, block);
+                ExcelTableStore.SetBlocks(_worksheet, body, new[] { block });
             }
             finally { ComInterop.Release(body); }
         }

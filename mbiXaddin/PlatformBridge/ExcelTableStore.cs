@@ -155,7 +155,7 @@ namespace mbiXaddin.PlatformBridge
                         if (IsLocked(body, cell)) return TableWriteMap.Locked(worksheet.Name);
                     }
                 }
-                foreach (TableCellBlock block in TableWriteMap.Blocks(plan.Cells)) SetBlock(worksheet, body, block);
+                SetBlocks(worksheet, body, TableWriteMap.Blocks(plan.Cells));
                 return WriteResult.Written;
             }
             finally { ComInterop.Release(body); }
@@ -194,7 +194,7 @@ namespace mbiXaddin.PlatformBridge
                         Excel.Range added = range;
                         Func<int, bool> filled = _ => false;
                         if (insert.KeepsFormulas && !(range.HasFormula is bool any && !any)) filled = column => ExcelTables.HoldsFormula(added, 0, column);
-                        foreach (TableCellBlock block in TableWriteMap.Blocks(TableWriteMap.Beside(insert.Cells, filled))) SetBlock(worksheet, range, block);
+                        SetBlocks(worksheet, range, TableWriteMap.Blocks(TableWriteMap.Beside(insert.Cells, filled)));
                     }
                     finally
                     {
@@ -231,32 +231,10 @@ namespace mbiXaddin.PlatformBridge
             finally { ComInterop.Release(rows); }
         }
 
-        // One Value2 write for a block of cells, its corners counted within the body or the inserted row; or one for each cell where a row of it is hidden (#2697).
-        internal static void SetBlock(Excel.Worksheet worksheet, Excel.Range within, TableCellBlock block)
+        // Blocks of cells, their corners counted within the body or the inserted row: each value in the row that it is for, with a filter on too (#2697).
+        internal static void SetBlocks(Excel.Worksheet worksheet, Excel.Range within, IReadOnlyList<TableCellBlock> blocks)
         {
-            Excel.Range first = null, last = null, target = null, rows = null;
-            try
-            {
-                first = (Excel.Range)within.Cells[block.BodyRow, block.Column];
-                if (block.Rows == 1 && block.Columns == 1)
-                {
-                    first.Value2 = block.Values[0, 0];
-                    return;
-                }
-                last = (Excel.Range)within.Cells[block.BodyRow + block.Rows - 1, block.Column + block.Columns - 1];
-                target = worksheet.Range[first, last];
-                rows = target.EntireRow;
-                IReadOnlyList<TableCellBlock> writes = TableWriteMap.Writes(block, rows.Hidden);
-                if (writes.Count == 1) target.Value2 = block.Values;
-                else foreach (TableCellBlock cell in writes) SetBlock(worksheet, within, cell);
-            }
-            finally
-            {
-                ComInterop.Release(rows);
-                ComInterop.Release(target);
-                ComInterop.Release(last);
-                ComInterop.Release(first);
-            }
+            using (var body = new ExcelTableBody(worksheet, within)) BlocksInPlace.Put(body, blocks);
         }
 
         private static bool IsLocked(Excel.Range within, TableCellWrite cell)

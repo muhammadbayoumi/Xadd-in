@@ -17,7 +17,7 @@ asks for a release. A release fails when its top heading is not its version. The
 
 ## Unreleased
 
-- Pasting or filling several rows in a RebarX or StationX table now puts every value in its own row when the table is filtered in Excel. Before, with a filter that hides one of the rows, values could go into other rows without a word. If you changed several rows at once under a filter, check those rows.
+- Pasting or filling several rows at once in the RebarX or StationX window now puts every value in its own row when a filter in Excel hides some of them. Before, values could go into other rows without a word: check the rows that you changed that way under a filter. To add or delete rows, clear the filter first.
 - In a workbook made by an earlier version, a value or a unit that came with a later version can now be typed: its column is added as the table's last one, the first time you use it. Before, the edit was refused, or you had to add the column in Excel yourself.
 - In RebarX, an empty Piles table now says that you may leave it empty: the schedule then uses the count typed for each pile type.
 - RebarX: the new Legal owner column of the Settings table chooses which party the title block names as the drawing's legal owner. Left blank, it is the contractor.
