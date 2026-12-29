@@ -320,7 +320,9 @@ namespace Window.WebView.Tests
         {
             Run(() =>
             {
-                // The page's own turns, which ask again, are 20 s apart here.
+                // The page's own turns, which ask again, are 20 s apart here. The watch takes them to come each second, so it follows nothing.
+                _engine.Dispose();
+                _engine = new WebEngine(_root, new Told { Follows = false });
                 using (WebWindow window = Waiting(out int[] ready, out Func<WebViewBrowser> held, 600000))
                 {
                     Until(() => ready[0] == 1);
@@ -335,8 +337,6 @@ namespace Window.WebView.Tests
                         var clock = Stopwatch.StartNew();
                         SendMessage(window.Handle, 0x0112, new IntPtr(0xF060), IntPtr.Zero);
                         Assert.InRange(clock.ElapsedMilliseconds, 0, 1000);
-                        // A turn of the page, or the watch over the thread could end the browser before the wait after the X does.
-                        held().Ask();
                         Assert.InRange(Held(() => window.IsDisposed, 30000), 0, 1000);
                         Assert.True(window.IsDisposed);
                         Assert.False(rescued());
@@ -577,21 +577,22 @@ namespace Window.WebView.Tests
         {
             private IThreadTurns _turns;
             public TimeSpan Silent;
+            public bool Follows = true;
             public IDisposable Start(TimeSpan most, Action late) => HoldWatch.Instance.Start(most, late);
 
             public IThreadTurns Follow(int browser, TimeSpan most, TimeSpan answer, Action hangs)
             {
-                _turns = HoldWatch.Instance.Follow(browser, most, answer, hangs);
+                if (Follows) _turns = HoldWatch.Instance.Follow(browser, most, answer, hangs);
                 return this;
             }
 
             public void Turn(IntPtr control, TimeSpan silent)
             {
                 Silent = silent;
-                _turns.Turn(control, silent);
+                _turns?.Turn(control, silent);
             }
 
-            public void Dispose() => _turns.Dispose();
+            public void Dispose() => _turns?.Dispose();
         }
 
         // The close asks it anew, and the close is what can hold the thread next.
