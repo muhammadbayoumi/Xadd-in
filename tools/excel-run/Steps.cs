@@ -41,13 +41,19 @@ namespace mbi.excelrun
                 ("0", 120, new[] { "D.", "E.", "F." }, s => s.Variants()), ("1", 240, new[] { "F." }, s => s.Filtered()), ("2", 600, new[] { "G." }, s => s.ManyRows()),
                 ("3", 600, new[] { "C." }, s => s.NewColumn()), ("4", 120, new[] { "B." }, s => s.Calculated()), ("5", 240, new[] { Prepare.Made }, s => s.PrintedFile()),
                 ("6", 1800, new[] { "A." }, s => s.PrintedInWorkbook()), ("7", 300, new[] { "B." }, s => s.Saves()), ("23", 240, new[] { "H." }, s => s.ReadOnly()),
-                ("probe", 600, new[] { "A.", "B.", "C.", "F.", "H.", Prepare.Made }, s => s.Probe()),
+                ("probe", 600, new[] { "A.", "B.", "F.", "H.", Prepare.Made }, null),
             };
             var asked = step == "all" ? all.Where(s => s.Name != "23" && s.Name != "probe").ToArray() : all.Where(s => s.Name == step).ToArray();
             if (asked.Length == 0) throw new StopException("There is no step " + step + " here: probe, 0 to 7, 23, or all, which is 0 to 7.");
             Home.MustBeMine(copies, asked.SelectMany(s => s.Needs).Concat(new[] { Path.Combine(Prepare.Made, Prepare.Starter) }).ToArray());
             var report = new Report(copies, step);
             Console.WriteLine(report.File_);
+            if (step == "probe")
+            {
+                int answer = RunProbe(copies, report);
+                report.Note(report.Failed + " call(s) without an answer.");
+                return answer;
+            }
             HiddenExcel excel = null;
             try
             {

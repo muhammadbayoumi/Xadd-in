@@ -187,7 +187,7 @@ namespace mbi.excelrun
                         if (!since.TryGetValue(window, out DateTime first)) since[window] = first = DateTime.UtcNow;
                         string words = title + Inside(window);
                         bool isExport = words.IndexOf("Publishing", StringComparison.OrdinalIgnoreCase) >= 0 || words.IndexOf("Printing", StringComparison.OrdinalIgnoreCase) >= 0;
-                        if ((DateTime.UtcNow - first).TotalSeconds > (isExport ? Exports : Stays)) why = why ?? "Excel showed a dialog or a window during " + _step + ": " + kind + " \"" + title + "\"" + Inside(window) + ".";
+                        if ((DateTime.UtcNow - first).TotalSeconds > (isExport ? Exports : Stays)) why = why ?? "Excel showed a dialog or a window during " + _step + ": " + kind + " \"" + title + "\"" + Inside(window) + DialogWords.Of(window, Folder) + ".";
                     }
                     return true;
                 }, IntPtr.Zero);

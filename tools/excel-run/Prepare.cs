@@ -202,6 +202,15 @@ namespace mbi.excelrun
             return types.Rows.Select(r => r[types.Headers[0]].Text).Where(m => !string.IsNullOrWhiteSpace(m)).ToList();
         }
 
+        /// <summary>The size of a PDF's pages, in whole mm.</summary>
+        internal static string BoxOf(string pdf)
+        {
+            string text = Encoding.GetEncoding(28591).GetString(File.ReadAllBytes(pdf));
+            var sizes = Regex.Matches(text, @"/MediaBox\s*\[\s*([\d.]+)\s+([\d.]+)\s+([\d.]+)\s+([\d.]+)\s*\]").Cast<Match>()
+                .Select(m => string.Join(" x ", new[] { 3, 4 }.Select(i => (double.Parse(m.Groups[i].Value, System.Globalization.CultureInfo.InvariantCulture) * 25.4 / 72).ToString("0", System.Globalization.CultureInfo.InvariantCulture)))).Distinct().ToList();
+            return sizes.Count == 0 ? "an unknown size" : string.Join(" and ", sizes) + " mm";
+        }
+
         /// <summary>How many pages a PDF has, by its own page objects; packed ones are opened.</summary>
         internal static int PagesOf(string pdf)
         {
@@ -335,7 +344,7 @@ namespace mbi.excelrun
             foreach (var one in new[] { ("dialog", "showed a dialog"), ("quit", "ended by itself"), ("hang", "was over") })
             {
                 string words;
-                try { using (HiddenExcel.Of(typeof(Program).Assembly.Location, "fake " + one.Item1, 6)) words = "nothing stopped it"; }
+                try { using (HiddenExcel.Of(typeof(Program).Assembly.Location, "fake " + one.Item1, 6, copies)) words = "nothing stopped it"; }
                 catch (StopException stop) { words = stop.Message; }
                 Say("the watch on a program that comes to: " + one.Item1, words.Contains(one.Item2), words);
             }
