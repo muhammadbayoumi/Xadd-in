@@ -20,6 +20,7 @@ asks for a release. A release fails when its top heading is not its version. The
 - RebarX and StationX no longer put pasted or filled values into the wrong rows while a filter is on in Excel. The change is refused, and a message says which sheet's filters to clear. If you pasted or filled several rows under a filter before, check those rows.
 - RebarX now prints new A4 bar schedules in Excel at 90%, to keep all their columns together. Before, the last two, weight and revision, could come out on a page of their own. A schedule that is already in a workbook and set to 100% is changed to 90% the next time you calculate, where Excel permits. Any other print size of yours stays.
 - In a workbook made by an earlier version, a value or a unit that came with a later version can now be typed: its column is added as the table's last one, the first time you use it. Before, the edit was refused, or you had to add the column in Excel yourself.
+- New project sheets start with column A on the left, including input tables, results and print sheets.
 - In RebarX, an empty Piles table now says that you may leave it empty: the schedule then uses the count typed for each pile type.
 - RebarX: the new Legal owner column of the Settings table chooses which party the title block names as the drawing's legal owner. Left blank, it is the contractor.
 - Settings, under Appearance, now lets you choose the colour of the main bars, the spiral and the rings in the drawing: Standard, Ochre, Teal or Magenta. It is for the screen alone: PDF and CAD files keep theirs.
@@ -174,6 +175,7 @@ asks for a release. A release fails when its top heading is not its version. The
 - RebarX's sheet note on laps now gives only the main bar laps that the pile has. Where the bars change size it says that the lap is the larger bar's. Before, it also gave the smaller bar's own lap, which was shorter than the one drawn.
 - On RebarX sheet 2, a lap where only some of the bars lap now says how many, such as 13 OF 26 BARS, and each cage names all of its main bars.
 - On RebarX sheet 2, where a lap falls in the pile toe detail, the detail now draws the near half of the cage, so that only lapped bars stand side by side.
+- RebarX drawing numbers now use the project sheet number and latest revision, such as 01-A, and leave out the pile type.
 - RebarX sheet warnings in the log now give the row in Pile types instead of the pile type’s name.
 - On RebarX sheet 2, where the main bars run past the cage or stop short of its bottom, the elevation and the pile toe detail now give the level where they end, such as BOTTOM −12.000.
 - On RebarX's elevation sheet, the pile head and toe details now print larger than the elevation wherever there is room, both at one scale.

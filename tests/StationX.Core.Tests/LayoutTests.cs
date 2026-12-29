@@ -122,6 +122,22 @@ namespace StationX.Core.Tests
         }
 
         [Theory]
+        [InlineData(double.NaN)]
+        [InlineData(double.PositiveInfinity)]
+        [InlineData(double.NegativeInfinity)]
+        public void An_input_table_refuses_a_number_that_is_not_finite(double number)
+        {
+            // Excel gives none (#3056). The last cell of the body holds it, so every cell is looked at.
+            object[,] body = TwoRows();
+            body[1, 1] = number;
+
+            ArgumentException error = Assert.Throws<ArgumentException>(
+                () => new InputTable(StationXLayout.AlignmentTable, Headers, body, null));
+
+            Assert.Equal("body", error.ParamName);
+        }
+
+        [Theory]
         [InlineData(3, 2, 0, 0)]            // another number of rows than the body
         [InlineData(2, 3, 0, 0)]            // another number of columns than the body
         [InlineData(2, 2, 1, 1)]            // counted from 1, as Value2 gives a range
