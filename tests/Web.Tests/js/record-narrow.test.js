@@ -47,16 +47,17 @@ test('Middle width changes while typing', async () => {
 });
 
 test('Search and Changed share matching topics', async () => {
-  const { find, list, get, all, size } = await start();
+  const { find, list, get, all, size, page } = await start();
   await click(get('.record header [aria-pressed]'));
   equal(list().textContent, 'Matching topics');
-  find().focus();
+  await press('/');
+  equal(page.document.activeElement === find(), true);
   await type('air');
   size(320);
   equal(get('.sidebar input').value, 'air');
   size(0);
   await click(list());
-  equal(all('[role=option]').map(o => o.textContent.includes(' · 1')), [true, true]);
+  equal(all('[role=option]').map(o => [o.textContent.includes(' · 1'), o.ariaSelected]), [[true, 'false'], [true, 'false']]);
   await press('Escape');
   find().focus();
   await type('x');
@@ -88,7 +89,7 @@ test('Short windows leave room for the pinned drawing', async () => {
 test('Locked values keep units and keyboard navigation', async () => {
   const { get, all, page } = await start(600, editing, locked);
   equal(get('.record-lock').textContent, locked.head.readOnly);
-  equal(get('tbody :is(input, textarea, button)'), null);
+  equal(get('tbody :is(input, textarea, button), [aria-label=Undo]'), null);
   equal(all('tbody td:first-of-type').map(td => td.textContent), ['50 mm', 'On', '9 mm', 'On', 'Tie', 'Notes']);
   get('tr[aria-current=true]').focus();
   await press('ArrowDown');
@@ -106,6 +107,12 @@ test('A locked project says Blank and keeps lines', async () => {
   equal(values.at(-1).offsetHeight, 2 * values[0].offsetHeight);
 });
 
+test('A setting with one value says it', async () => {
+  const row = { ...editing.topics[0].rows[2], control: 'words', value: '2400' };
+  const { get } = await start(600, { ...editing, topics: [{ ...editing.topics[0], rows: [row] }] });
+  equal(get('tbody td').textContent, '2400 mm');
+});
+
 test('The lock stands at the edge of its heading', async () => {
   for (const width of [600, 1100]) {
     const { get } = await start(width, editing, locked);
@@ -120,6 +127,10 @@ test('Back to the pages takes the keyboard with it', async () => {
   await press('Enter');
   size(320, true);
   equal(page.document.activeElement === get('.side nav [aria-current=page]'), true);
+  size(0);
+  // Opened by its own button, the sidebar leaves the focus there.
+  size(320, true);
+  equal(page.document.activeElement === get('.top-side > button'), true);
 });
 
 test('Enter in the sidebar over the page finds a row', async () => {
@@ -131,11 +142,16 @@ test('Enter in the sidebar over the page finds a row', async () => {
   await press('Enter');
   size(0);
   equal([get('.record h2').textContent, page.document.activeElement.ariaLabel, chosen() - before], ['Spacing', 'Air gap', 1]);
+  size(320, true);
+  get('.side .record-find input').focus();
+  size(0);
+  equal(page.document.activeElement === get('.top-side > button'), true);
 });
 
 test('Locked choices have filters without Reset or Clear', async () => {
   const { get, all, find } = await start(600, choices, locked);
   equal(all('.choice .record-value').map(td => td.textContent), ['On', 'Medium', 'Always on']);
+  equal(all('.choice').map(row => row.tabIndex), [0, -1, -1]);
   await click(get('.record header [aria-pressed]'));
   equal(all('th[scope=row]').length, 2);
   equal(get('tbody :is(input, button)'), null);
