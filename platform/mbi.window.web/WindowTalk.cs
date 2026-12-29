@@ -115,6 +115,8 @@ namespace mbi.window.web
             return true;
         }
 
+        internal string CurrentTableName => _selections.CurrentTableName;
+
         /// <summary>Reads changes in open workbooks when the window comes to the front.</summary>
         public void ComeBack()
         {

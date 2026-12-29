@@ -42,13 +42,13 @@ namespace Gallery.Tests
                         {
                             Assert.Equal("DuctX", window.Text);
                             Until(() => Text(window).Contains("D-02") && Text(window).Contains("Duct sizes"));
-                            foreach (string word in new[] { "Level 3 ducts", "Pressure loss", "Sample user", "4,200", "0.756" }) Assert.Contains(word, Text(window));
+                            foreach (string word in new[] { "Level 3 ducts", "Pressure loss", "Sample user", "4200", "0.756" }) Assert.Contains(word, Text(window));
                             // A value typed in the page is written, and the page hears its cell and the volume that follows from it.
                             Script(window, Listen);
                             Type(window, 1, "5000");
                             Until(() => Script(window, "answer") != "\"\"");
                             string answer = Script(window, "answer");
-                            Assert.Contains("5,000", answer);
+                            Assert.Contains("5000", answer);
                             Assert.Contains("0.9", answer);
                             Assert.DoesNotContain("refused", answer);
                             // A choice in Settings gives the page another look, which is kept.
@@ -87,7 +87,7 @@ namespace Gallery.Tests
                             Process.GetProcessById((int)first).Kill();
                             Until(() => Core(window) != null && Core(window).BrowserProcessId != first && Text(window).Contains("Duct sizes"));
                             // All of it is there again: the value, both tables, the look and the sidebar's width.
-                            Assert.Contains("5,000", Text(window));
+                            Assert.Contains("5000", Text(window));
                             Assert.Equal("2", Script(window, "document.querySelectorAll('.tables table').length"));
                             Assert.Equal(light, Script(window, Colour));
                             Assert.Equal("320", Script(window, "Math.round(document.querySelector('.side').getBoundingClientRect().width)"));

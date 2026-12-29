@@ -6,11 +6,8 @@ using System.Linq;
 namespace mbi.rebarx.core
 {
     /// <summary>
-    /// The values the drawing sheet's title block prints (#755, the owner's answers on #610 step 8), and the rule that
-    /// gives each sheet of a pile type its drawing number: the number typed for the type in the pile types table, or
-    /// where none is typed, the prefix, the type's mark and the sheet. The project's tables give the values, and the
-    /// sheet writes them. The revision and its date and description, the date of issue, the scale, the paper and the
-    /// sheet's SHEET n OF m are the sheet's own, and are not kept here.
+    /// The title block values and the rule for numbering the project's sheets. A number typed for a pile type
+    /// replaces the project prefix. The sheet number and newest revision mark follow it.
     /// </summary>
     public sealed class TitleBlock
     {
@@ -85,43 +82,30 @@ namespace mbi.rebarx.core
         /// </summary>
         public string DrawingNumberPrefix { get; }
 
-        /// <summary>
-        /// The drawing number printed on sheet <paramref name="sheet"/> of the pile type <paramref name="type"/>. A
-        /// number typed for the type is every sheet's, and the sheets are told apart by SHEET n OF m. Where none is
-        /// typed, the number is made of the prefix, the type's mark and the sheet in two digits ("PRJ-RX-P1-01"), or of
-        /// the mark and the sheet alone when the prefix is blank ("P1-01"). The mark is written trimmed, in the case
-        /// the caller gave it.
-        /// </summary>
-        /// <param name="type">
-        /// The pile type's mark, matched as <see cref="PileMarks"/> matches one: trimmed, ignoring case.
-        /// </param>
-        /// <param name="sheet">The sheet's number in its type, from 1.</param>
-        /// <returns>The number as the sheet prints it.</returns>
-        /// <exception cref="ArgumentException"><paramref name="type"/> is null or blank.</exception>
-        /// <exception cref="ArgumentOutOfRangeException"><paramref name="sheet"/> is less than 1.</exception>
-        public string DrawingNumber(string type, int sheet)
+        /// <summary>The fixed part, project sheet number and the sheet's newest revision, omitting blank parts.</summary>
+        public string DrawingNumber(string type, int sheet, string revision = null)
+        {
+            string number = ScheduleNumber(type, sheet), mark = Trim(revision);
+            return mark.Length == 0 ? number : number + "-" + mark;
+        }
+
+        /// <summary>The A4 reference before its page and revision. An undrawn type has no sheet: its mark stands there.</summary>
+        public string ScheduleNumber(string type, int? sheet)
         {
             string mark = PileMarks.Normalize(type);
             if (mark == string.Empty) throw new ArgumentException("A pile type's mark is not blank.", nameof(type));
             if (sheet < 1) throw new ArgumentOutOfRangeException(nameof(sheet), sheet, "A sheet is counted from 1.");
+            string prefix = DrawingNumberPrefix;
             foreach (KeyValuePair<string, string> pair in _typedNumbers)
             {
                 if (!PileMarks.Comparer.Equals(PileMarks.Normalize(pair.Key), mark)) continue;
-                // The type's first row alone counts, blank or typed: a later row of the type changes nothing.
+                // The first matching row counts even when its number is blank.
                 string typed = Trim(pair.Value);
-                return typed == string.Empty ? MadeNumber(mark, sheet) : typed;
+                if (typed.Length != 0) prefix = typed;
+                break;
             }
-            return MadeNumber(mark, sheet);
-        }
-
-        /// <summary>
-        /// A made number: <see cref="DrawingNumberPrefix"/>, the type's mark and the sheet in two digits, the prefix
-        /// left out when it is blank.
-        /// </summary>
-        private string MadeNumber(string mark, int sheet)
-        {
-            string head = DrawingNumberPrefix == string.Empty ? mark : DrawingNumberPrefix + "-" + mark;
-            return head + "-" + sheet.ToString("00", CultureInfo.InvariantCulture);
+            if (!sheet.HasValue) return (prefix.Length == 0 ? "" : prefix + "-") + mark;
+            return (prefix.Length == 0 ? "" : prefix + "-") + sheet.Value.ToString("00", CultureInfo.InvariantCulture);
         }
 
         /// <summary>A value as it is kept: trimmed, and "" for null.</summary>

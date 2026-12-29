@@ -150,6 +150,7 @@ asks for a release. A release fails when its top heading is not its version. The
 - In RebarX's window, a table or the Settings page with a very long text in one cell, some thousands of characters, now opens. Before, it stopped the page from opening (#1731).
 - On RebarX's sheets, a lap that ends in half a millimetre is now written the same in the details, the notes and the bar schedule. Before, the details could give 1 mm less.
 - Where a table cannot be read, RebarX now says why and what to do.
+- Where the rings of one zone have no room, RebarX's bar schedule now names those rings, and the total on the drawing reads "TOTAL WRITTEN". The summary with the schedule names them too.
 - In RebarX, a pile type now gets one warning when some of its piles have no Cut-off or Toe. It names the piles, says what sheet 2 shows instead of the real levels, and which cells to fill in.
 - RebarX now warns on the first pasted cell when it can keep only the decimals Excel shows. To keep all decimals, show all the rows and columns you are copying and copy again.
 - On RebarX sheet 2, the elevation and head and toe details now show the last part of a spiral up to its scheduled end, even when it ends between half turns at a cage joint or pile end.
@@ -175,6 +176,7 @@ asks for a release. A release fails when its top heading is not its version. The
 - RebarX's sheet note on laps now gives only the main bar laps that the pile has. Where the bars change size it says that the lap is the larger bar's. Before, it also gave the smaller bar's own lap, which was shorter than the one drawn.
 - On RebarX sheet 2, a lap where only some of the bars lap now says how many, such as 13 OF 26 BARS, and each cage names all of its main bars.
 - On RebarX sheet 2, where a lap falls in the pile toe detail, the detail now draws the near half of the cage, so that only lapped bars stand side by side.
+- RebarX drawing numbers now use the project sheet number and latest revision, such as 01-A, and leave out the pile type.
 - RebarX sheet warnings in the log now give the row in Pile types instead of the pile type’s name.
 - On RebarX sheet 2, where the main bars run past the cage or stop short of its bottom, the elevation and the pile toe detail now give the level where they end, such as BOTTOM −12.000.
 - On RebarX's elevation sheet, the pile head and toe details now print larger than the elevation wherever there is room, both at one scale.

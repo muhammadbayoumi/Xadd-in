@@ -70,7 +70,7 @@ namespace RebarX.UI.Tests
                     if (name == "16-bundled-bars") Assert.Equal(8, page.Rows.Count);
                     if (name != "01-simple-pile") continue;
                     Assert.Equal(4, page.Rows.Count);
-                    Assert.Equal(("P1-03 01", "1 OF 1", "", ""), (page.Reference, page.Page, page.RevisionMark, page.RevisionDate));
+                    Assert.Equal(("03 01", "1 OF 1", "", ""), (page.Reference, page.Page, page.RevisionMark, page.RevisionDate));
                     Assert.Equal(("Project", "PILE TYPE P1", "AB", "CD"), (page.Project, page.Member, page.DrawnBy, page.CheckedBy));
                     Assert.All(new[] { page.Level, page.PourNumber, page.JobNumber, page.DatePrepared, page.Status }, s => Assert.Empty(s));
                     string a = bbs[0][8].Number.ToString(Printed(8), CultureInfo.InvariantCulture);
@@ -112,7 +112,7 @@ namespace RebarX.UI.Tests
             var preferences = new PilePreferences(12000, 40, 60, 40, 100);
             var type = Type(preferences, count - 1);
             Assert.Equal(count, type.Bars.Count);
-            Assert.Equal(count == 21 ? "P1-03 01" : "P1-03 01 TO P1-03 02",
+            Assert.Equal(count == 21 ? "03 01" : "03 01 TO 03 02",
                 BarScheduleForm.References(type, Title, Array.Empty<Revision>(), 3));
             var pages = BarScheduleForm.Of(type, preferences, Title, Array.Empty<Revision>(), 3);
             Assert.Equal(count - 20, pages.Count);
@@ -120,7 +120,7 @@ namespace RebarX.UI.Tests
             Assert.Equal(type.Bars.Select(b => b.Mark), pages.SelectMany(p => p.Rows).Select(r => r[1]));
             if (count == 21) return;
             var last = Assert.Single(pages[1].Rows);
-            Assert.Equal(("PILE TYPE P1", "2 OF 2", "P1-03 02", last[15]), (last[0], pages[1].Page, pages[1].Reference, pages[1].Total));
+            Assert.Equal(("PILE TYPE P1", "2 OF 2", "03 02", last[15]), (last[0], pages[1].Page, pages[1].Reference, pages[1].Total));
         }
 
         /// <summary>The drawing sheet and the last revision row supply the reference.</summary>
@@ -131,10 +131,13 @@ namespace RebarX.UI.Tests
             var type = Type(preferences);
             var a = new Revision(0, "A", "2026-02-01", "", "", "", "");
             var b = new Revision(1, "B", "2026-01-01", "", "", "", "");
-            Assert.Equal("P1-04 01", BarScheduleForm.Of(type, preferences, Title, Array.Empty<Revision>(), 4).Single().Reference);
-            Assert.Equal("P1-03 01 A", BarScheduleForm.Of(type, preferences, Title, new[] { a }, 3).Single().Reference);
+            var title = new TitleBlock("", "", "", "", "", "", "", "ABC-ST", null);
+            Assert.Equal("ABC-ST-02 01 A", BarScheduleForm.Of(type, preferences, title, new[] { a }, 2).Single().Reference);
+            Assert.Equal("ABC-ST-P1 01 A", BarScheduleForm.Of(type, preferences, title, new[] { a }, null).Single().Reference);
+            Assert.Equal("04 01", BarScheduleForm.Of(type, preferences, Title, Array.Empty<Revision>(), 4).Single().Reference);
+            Assert.Equal("03 01 A", BarScheduleForm.Of(type, preferences, Title, new[] { a }, 3).Single().Reference);
             var page = BarScheduleForm.Of(type, preferences, Title, new[] { a, b }, 3).Single();
-            Assert.Equal(("P1-03 01 B", "B", b.Date), (page.Reference, page.RevisionMark, page.RevisionDate));
+            Assert.Equal(("03 01 B", "B", b.Date), (page.Reference, page.RevisionMark, page.RevisionDate));
         }
 
         /// <summary>The selected edition and rounding control the footnotes.</summary>
@@ -164,6 +167,25 @@ namespace RebarX.UI.Tests
             Assert.Equal(("00", members, "12", total, weight), (row[7], row[3], row[4], row[5], row[15]));
             Assert.Equal("NOT IN THIS SCHEDULE: SPIRAL. SEE THE WARNINGS.", page.Notes[0]);
             Assert.Equal(3, page.Notes.Count);
+        }
+
+        /// <summary>The pile of #2975: 4 H32 in a 265 mm pile leave no room for an H32 ring, and have room for an H12.</summary>
+        internal static PileTypeSchedule RingZones(double pitch, params (double From, double To, double Bar)[] rings) =>
+            PileSchedule.Build(new PileProject(new PilePreferences(12000, 40, 60, 40, 100), new[] { new PileTypeRow(0, "P1", 265, 75, 12000, 1) },
+                new[] { new LongitudinalZoneRow(0, "P1", 0, 12000, 4, 32) }, new[] { new SpiralZoneRow(0, "P1", 0, 12000, 10, pitch) },
+                rings.Select((z, i) => new RingZoneRow(i, "P1", z.From, z.To, z.Bar, 2000)), Array.Empty<PileRow>())).Types.Single();
+
+        /// <summary>A ring zone with no room is named by its levels (#2975): zones that meet as one, and every zone as the rings.</summary>
+        [Fact]
+        public void Ring_zones_left_out()
+        {
+            string Line(double pitch, params (double, double, double)[] rings) => BarScheduleForm.LeftOut(RingZones(pitch, rings));
+            Assert.Null(Line(150, (0, 6000, 12), (6000, 12000, 12)));
+            Assert.Equal("NOT IN THIS SCHEDULE: THE RINGS FROM 6000 TO 12000. SEE THE WARNINGS.", Line(150, (0, 6000, 12), (6000, 12000, 32)));
+            Assert.Equal("NOT IN THIS SCHEDULE: THE RINGS FROM 0 TO 3000.5 AND FROM 6000 TO 12000. SEE THE WARNINGS.",
+                         Line(150, (0, 3000.5, 32), (3000.5, 6000, 12), (6000, 9000, 32), (9000.0000001, 12000, 32)));
+            Assert.Equal("NOT IN THIS SCHEDULE: RINGS. SEE THE WARNINGS.", Line(150, (0, 6000, 32), (6000, 12000, 32)));
+            Assert.Equal("NOT IN THIS SCHEDULE: SPIRAL, THE RINGS FROM 6000 TO 12000. SEE THE WARNINGS.", Line(0, (0, 6000, 12), (6000, 12000, 32)));
         }
 
         /// <summary>A type with every bar left out has no page, and one with every bar in it no word of any left out.</summary>

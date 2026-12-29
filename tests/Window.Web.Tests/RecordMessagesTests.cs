@@ -217,6 +217,25 @@ namespace Window.Web.Tests
             Assert.Equal("x", Saved(project).Text);
         }
 
+        [Fact]
+        public void Spreadsheet_target_uses_the_settings_or_results_table_on_the_page()
+        {
+            using var selection = new PageSelections(frame, view.SessionOf, sent.Add);
+            OpenChoices();
+            Assert.Equal("DuctX_Settings", selection.CurrentTableName);
+            ResultBlock Block(string name) => new ResultBlock(name, table: new ResultTable(name,
+                new[] { new ResultColumn("Mark", ResultColumnKind.Text) }, new[] { new[] { CellValue.FromText("D-01") } }));
+            var blocks = new[] { Block("Summary"), Block("Schedule") };
+            settings = new ResultsBody(blocks, "Schedule");
+            shown.TellBody("settings");
+            Run();
+            Assert.Equal("Schedule", selection.CurrentTableName);
+            settings = new ResultsBody(blocks);
+            shown.TellBody("settings");
+            Run();
+            Assert.Equal("Summary", selection.CurrentTableName);
+        }
+
         // The page is the same, and shows no list any more: only an answer of the page itself is heard there.
         [Fact]
         public void A_refused_switch_is_heard_where_the_page_has_lost_its_record()

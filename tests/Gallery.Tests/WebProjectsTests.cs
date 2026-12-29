@@ -131,7 +131,7 @@ namespace Gallery.Tests
                     Until(() => projects.All.Count == 1 && projects.All.Single() != back.Project);
                     var page = new PilesPage(window, projects.All.Single());
                     Check(page.Project, 1400);
-                    Wait(page, "document.querySelector('.table-grid tr[data-row] [data-at=\"1\"]')?.textContent === '1400'");
+                    Wait(page, "document.querySelector('.table-grid tr[data-row] [data-at=\"1\"]')?.textContent === '1,400'");
                     Change(page, "1600");
                     page.Press("Enter");
                     Wait(page, "document.body.innerText.includes('Unsaved changes')");

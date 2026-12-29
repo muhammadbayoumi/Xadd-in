@@ -62,6 +62,7 @@ namespace Window.Web.Tests
         void IProjectWindow.AskWhatToOpen(Action<string> chosen) => chosen(FileName);
         void IProjectWindow.Ask(ClosingQuestion question, Action<ClosingAnswer> answered) => throw new NotSupportedException();
         void IProjectWindow.Confirm(ConfirmRequest question, Action<bool> answered) => answered(true);
+        string IProjectWindow.CurrentTableName(OpenProject project) => null;
         void IProjectWindow.Minimize() => throw new NotSupportedException();
         void IProjectWindow.Post(Action action) => later.Enqueue(action);
         void IProjectWindow.ShowProjects() => Assert.True(frame.Open("", "projects"));
@@ -443,7 +444,7 @@ namespace Window.Web.Tests
             public string WriteResults(ProjectFileResults results) => throw new NotSupportedException();
             public WriteResult CanSave() => throw new NotSupportedException();
             public WriteResult Save() => throw new NotSupportedException();
-            public void Show() => throw new NotSupportedException();
+            public void Show(string tableName) => throw new NotSupportedException();
         }
 
         private sealed class Spreadsheet : ISpreadsheet
