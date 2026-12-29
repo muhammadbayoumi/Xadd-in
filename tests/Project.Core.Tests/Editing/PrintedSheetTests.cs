@@ -164,6 +164,36 @@ namespace Platform.Tests.Editing
             Assert.Throws<ArgumentException>(() => SevenColumns(101));
         }
 
+        /// <summary>The columns of the A4 bar schedule (#2936): 199 mm of them, beside a margin of 5.</summary>
+        private static readonly double[] Schedule = { 25, 9, 9, 9, 9, 9, 13, 13, 12, 12, 12, 12, 12, 12, 12, 13, 6 };
+
+        [Fact]
+        public void A_sheet_is_printed_smaller_only_where_a_printer_would_make_its_columns_too_wide_for_A4()
+        {
+            Assert.Equal(90, Form(columns: Schedule, leftMm: 5).PrintPercent);
+            Assert.Equal(100, Form(columns: Schedule.Take(14).ToArray(), leftMm: 5).PrintPercent);
+            Assert.Equal(88, Form(columns: Schedule, leftMm: 10).PrintPercent);
+        }
+
+        /// <summary>
+        /// The room that the size leaves, on a made-up printer: one that rounds a digit of Calibri 11 (1038 of 2048 of its size) and each column up to its own dots, and
+        /// that cannot reach the last 3 mm of the paper. What Excel and a real printer do is measured in Excel, not here.
+        /// </summary>
+        [Theory]
+        [InlineData(300)]
+        [InlineData(360)]
+        [InlineData(600)]
+        [InlineData(720)]
+        [InlineData(1200)]
+        public void The_size_leaves_room_for_a_printer_that_rounds_up_to_these_dots_and_at_100_there_is_none(int dots)
+        {
+            PrintedSheet form = Form(columns: Schedule, leftMm: 5);
+            double digit = Math.Ceiling(11 / 72.0 * dots * 1038 / 2048);
+            double printed = form.ColumnsMm.Sum(mm => Math.Ceiling(PrintedSheet.Pixels(mm) / 7.0 * digit)) / dots * 25.4;
+            Assert.InRange(form.LeftMm + printed * form.PrintPercent / 100, 190, 210 - 3);
+            Assert.True(form.LeftMm + printed > 210, "at 100% it stands on A4 too, so this printer proves nothing");
+        }
+
         [Fact]
         public void The_fingerprint_is_the_same_for_two_sheets_made_alike_and_under_another_name()
         {

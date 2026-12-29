@@ -34,7 +34,7 @@ namespace mbi.window.core
         /// </exception>
         public WindowSettings(WindowLook look, WindowThemeChoice theme, BannerTime banners, bool sidebarAtStart,
             bool sidePaneAtStart, SidebarCollapse collapse)
-            : this(look, theme, banners, sidebarAtStart, sidePaneAtStart, collapse, false) { }
+            : this(look, theme, banners, sidebarAtStart, sidePaneAtStart, collapse, true) { }
 
         /// <summary>Creates the window settings including the web window's selection style.</summary>
         public WindowSettings(WindowLook look, WindowThemeChoice theme, BannerTime banners, bool sidebarAtStart,

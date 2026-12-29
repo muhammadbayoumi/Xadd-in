@@ -29,6 +29,9 @@ namespace mbi.platform.projects
         /// <summary>The project's rows whose name is a formula's by now: their name before, and now.</summary>
         internal IReadOnlyDictionary<string, string> Renamed { get; private set; } = new Dictionary<string, string>();
 
+        /// <summary>Whether a formula gave any row another name. One that is blank or repeated is not in <see cref="Renamed"/>.</summary>
+        internal bool HasRenamed { get; private set; }
+
         /// <summary>What stands there and not here, by row.</summary>
         internal IReadOnlyList<JoinNote> Notes { get; private set; } = new JoinNote[0];
 
@@ -135,6 +138,7 @@ namespace mbi.platform.projects
                 if (knownNow.ContainsKey(there) && now.Length > 0) Add(there, now);
             }
             Names = names;
+            HasRenamed = true;
             Renamed = hereAt.Where(r => hereNow.ContainsKey(here[r.Value])).ToDictionary(r => r.Key, r => here[r.Value], TableReading.KeyComparer);
         }
 

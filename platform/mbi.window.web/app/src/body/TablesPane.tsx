@@ -163,6 +163,10 @@ function Place({ page, id }: { page: string; id: string }) {
       draft: (cell, text, open) => post('draft', { ...address, ...cell, text, open }),
       closed: cellClosed,
       drawn: () => drawn(table, id),
+      // The browser's clipboard is asked at each press, where the stand-in that a test puts in its place is taken: no test
+      // reads, empties or fills the user's.
+      copy: async text => { await navigator.clipboard.writeText(text); },
+      line: showLine,
     }, putListOnBox, rowMenu);
     open.set(id, table);
     return () => {
