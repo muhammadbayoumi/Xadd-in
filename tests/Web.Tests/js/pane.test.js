@@ -518,6 +518,29 @@ test('A range brings only the first part into sight', async () => {
   equal([first.querySelectorAll('.band').length, first.querySelectorAll('.ink').length], [0, 1]);
 });
 
+test('A new last label stands over the range', async () => {
+  const page = await open();
+  const at = words => paper().replace('<path', '<path fill-opacity="0.2" d="M0 0h60v40H0Z"/><path')
+    .replace('</svg>', `<g data-anchor="30 20"><text x="30" y="20" font-size="3" textLength="4">${words}</text></g></svg>`);
+  draw(page, part('One', 0, at('Old')));
+  page.say({ t: 'marked', v: 1, room: 'side', entities: ['a:1'], band: { x: '20', y: '10', width: '20', height: '20' } });
+  const svg = drawings(page)[0];
+  draw(page, part('One', 0, at('New')));
+  equal(drawings(page)[0] === svg, true);
+  const label = svg.querySelector('text');
+  equal(label.textContent, 'New');
+  equal(svg.lastElementChild === label.parentElement, true);
+});
+
+test('A blank press asks for a range with no shapes', async () => {
+  const page = await open();
+  draw(page, part('One'));
+  page.say({ t: 'marked', v: 1, room: 'side', entities: [], band: { x: '25', y: '15', width: '10', height: '10' } });
+  const { x, y } = new DOMPoint(5, 5).matrixTransform(drawings(page)[0].getScreenCTM());
+  await drag([[x, y]]);
+  equal(page.sent.filter(m => m.t === 'picked').map(m => m.entity), ['']);
+});
+
 test('A highlighted stroke stays behind fixed labels', async () => {
   const page = await open();
   const label = '<g data-anchor="30 15"><text x="30" y="15" font-size="3" textLength="2">A</text></g>';

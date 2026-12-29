@@ -257,7 +257,8 @@ export class DrawingView {
     keepSize(groups, this.scale);
     for (const each of originals) if (!stay.has(each)) each.group.remove();
     // From the last to the first: what follows a group in the text stands between it and the next one.
-    let after: Element | undefined = this.marks[0];
+    // The marks do too, but a band stands under the lines.
+    let after: Element | undefined = this.band ? undefined : this.marks[0];
     this.originals = next.reverse().map(stays => {
       const each = stays ?? groups.pop()!;
       if (!stays && after) after.before(each.group);
@@ -339,7 +340,7 @@ export class DrawingView {
 
   private pick(entity: string, redraw = false, notify = true, entities = entity ? [entity] : [], band?: Band): void {
     // A row may be the second of two with the same name. Its first press still goes to the first row.
-    const navigate = (this.fromWindow || !!this.asked?.length) && notify && !redraw;
+    const navigate = (this.fromWindow || !!this.band || !!this.asked?.length) && notify && !redraw;
     if (!redraw) {
       this.fromWindow = false;
       this.asked = null;
