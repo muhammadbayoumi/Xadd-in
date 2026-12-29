@@ -11,7 +11,7 @@ namespace mbi.window.web
 {
     internal sealed class PaneView : IDisposable
     {
-        private readonly WindowFrame frame;
+        private readonly TabSource frame;
         private readonly PageSelections selections;
         private readonly WindowRegions regions;
         private readonly TrueTypeFont font;
@@ -30,7 +30,7 @@ namespace mbi.window.web
         private int width, high;
         private Dictionary<string, EntityRef> entities;
 
-        internal PaneView(WindowFrame frame, WindowRegions regions, TrueTypeFont font, Action<string> send,
+        internal PaneView(TabSource frame, WindowRegions regions, TrueTypeFont font, Action<string> send,
                           PageSelections selections, bool page, Func<int> availableHeight)
         {
             this.frame = frame;

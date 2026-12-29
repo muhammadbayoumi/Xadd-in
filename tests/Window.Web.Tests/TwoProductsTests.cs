@@ -116,8 +116,8 @@ namespace Window.Web.Tests
             var other = Step("other", "frame table table drawing marked marked");
             foreach (int i in new[] { 1, 2 }) Assert.Contains("9:project-3ducts", other[i]);
 
-            Assert.Contains("\"id\":\"add-fitting\",\"press\":12", other[0]);
-            Say("\"t\":\"press\",\"button\":12,\"confirmed\":false");
+            Assert.Contains("\"id\":\"add-fitting\",\"press\":14", other[0]);
+            Say("\"t\":\"press\",\"button\":14,\"confirmed\":false");
             var added = Step("addFitting", "frame table go");
             Assert.Contains("\"page\":\"fittings\"", added[0]);
             Assert.Contains("\"page\":\"9:project-3fittings\",\"table\":\"fittings\",\"row\":0,\"column\":\"Kind\",\"stay\":false", added.Last());

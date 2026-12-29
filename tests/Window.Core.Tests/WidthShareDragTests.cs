@@ -425,6 +425,35 @@ namespace Window.Core.Tests
             Assert.Equal("320 / 448 / 332", Parts(share));
         }
 
+        [Fact]
+        public void A_tab_opened_full_in_a_small_window_stays_full_as_the_window_grows()
+        {
+            var share = Open(570, "pane", pane: 390);
+            Assert.True(share.Expanded);
+            share.OpenFullPane();
+            share.Resize(1200);
+            Assert.Equal("320 / 0 / 880", Parts(share));
+            share.ToggleExpand();
+            Assert.Equal("320 / 490 / 390", Parts(share));
+        }
+
+        [Theory]
+        [InlineData(PaneDock.Top)]
+        [InlineData(PaneDock.Bottom)]
+        public void The_sidebar_and_the_page_keep_their_room_when_the_pane_is_stacked(PaneDock dock)
+        {
+            var share = Open(701, "pane", pane: 410);
+            share.PlacePane(dock);
+            Assert.Equal("320 / 381 / 381", Parts(share));
+            Assert.Equal(381, share.SidebarDragLimit);
+            share.DragSidebar(410);
+            share.DragSidePane(600);
+            Assert.Equal("381 / 320 / 320", Parts(share));
+            share.Resize(1250);
+            share.PlacePane(PaneDock.Left);
+            Assert.Equal("381 / 459 / 410", Parts(share));
+        }
+
         // ---------- today's window ----------
 
         [Fact]

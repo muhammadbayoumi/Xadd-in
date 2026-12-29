@@ -17,6 +17,7 @@ asks for a release. A release fails when its top heading is not its version. The
 
 ## Unreleased
 
+- Drag a side pane tab to the title bar for a full view, or outside the window to open it separately. Close the tab or its window to return it to the pane. The Move menu also lets you dock the pane on any of the four sides.
 - The new window shows your account name and plan at the bottom of the sidebar when available. Open the compact account menu there for Settings.
 - In the new window, choose Same as Office, Light or Dark directly from the three Theme buttons in Settings under Appearance.
 - Open in Excel and Save now use icons in the top bar. Point to either icon for its name. Both commands still appear by name in the menu when space is tight.

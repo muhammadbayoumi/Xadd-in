@@ -9,13 +9,13 @@ namespace mbi.window.web
 {
     internal sealed class FactsView : IDisposable
     {
-        private readonly WindowFrame frame;
+        private readonly TabSource frame;
         private readonly Action<string> send;
         private string project, tab, last;
 
         private readonly TrueTypeFont font;
 
-        internal FactsView(WindowFrame frame, Action<string> send, TrueTypeFont font)
+        internal FactsView(TabSource frame, Action<string> send, TrueTypeFont font)
         {
             this.font = font;
             this.frame = frame;

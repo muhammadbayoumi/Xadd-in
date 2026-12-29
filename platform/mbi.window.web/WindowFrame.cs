@@ -14,7 +14,7 @@ namespace mbi.window.web
     /// inside the posted callback, so errors reading product bodies stay inside the guard.
     /// The caller owns the projects and their pages.
     /// </summary>
-    internal sealed class WindowFrame : IDisposable
+    internal sealed partial class WindowFrame : TabSource, IDisposable
     {
         private readonly Action<string> send;
         private readonly Action<Action> later;
@@ -50,15 +50,23 @@ namespace mbi.window.web
             FrameButton Move(string id, string label, Action<WidthShare> change, ButtonShortcut key = null)
                 => new FrameButton(new ButtonSlot(ButtonScope.Fixed, id, "check",
                     new ButtonAction(() => regions.Change(change), shortcut: key)), label);
+            FrameButton Dock(string id, string label, PaneDock dock) => Move(id, label, share =>
+            {
+                // Choosing an edge makes that placement visible even when the pane was expanded.
+                share.PlacePane(dock);
+                if (share.Expanded) share.ToggleExpand();
+            });
             move = new[]
             {
-                Move(WindowButtons.PaneLeftId, "Left", share => share.PlacePane(true)),
-                Move(WindowButtons.PaneRightId, "Right", share => share.PlacePane(false)),
+                Dock(WindowButtons.PaneLeftId, "Left", PaneDock.Left),
+                Dock(WindowButtons.PaneRightId, "Right", PaneDock.Right),
                 Move(WindowButtons.ExpandId, "Expand", share => share.ToggleExpand(),
-                    new ButtonShortcut(ConsoleKey.Oem5, ConsoleModifiers.Control | ConsoleModifiers.Shift))
+                    new ButtonShortcut(ConsoleKey.Oem5, ConsoleModifiers.Control | ConsoleModifiers.Shift)),
+                Dock(WindowButtons.PaneTopId, "Top", PaneDock.Top),
+                Dock(WindowButtons.PaneBottomId, "Bottom", PaneDock.Bottom)
             };
             text = new FrameText(history, ShowCurrent, () => regions.Change(s => s.ToggleSidebar(drawingShown && drawingActive)),
-                () => ShowPane(!regions.SidePaneOpen));
+                () => ShowPane(titleTab != null || !regions.SidePaneOpen));
             regions.Changed += RegionsChanged;
             this.places = places;
         }
@@ -69,28 +77,28 @@ namespace mbi.window.web
             sidebarOpen = regions.SidebarOpen;
         }
 
-        internal event Action<FrameProject, string, PageData> BodyShown;
+        internal override event Action<FrameProject, string, PageData> BodyShown;
 
         /// <summary>
         /// The frame was brought up to date, sent or the same as before; <see cref="BodyShown"/> comes after it. It tells that a page
         /// was left, which no body tells where the next page has none. The four below can be read then.
         /// </summary>
-        internal event Action Settled;
+        internal override event Action Settled;
 
         /// <summary>A frame button is about to run.</summary>
         internal event Action Pressing;
 
         internal event Action<FrameProject, PagePlace> Going;
 
-        internal string ProjectKey => current?.Project.Key;
-        internal string PageId => page;
-        internal string TabId => tab;
+        internal override string ProjectKey => current?.Project.Key;
+        internal override string PageId => page;
+        internal override string TabId => tab;
 
         /// <summary>What the page shows; null while it is empty or loading, or where its body could not be read.</summary>
-        internal PageData PageBody => pageBody;
+        internal override PageData PageBody => pageBody;
 
         /// <summary>Whether another page, or another body of this one, is on its way: <see cref="PageBody"/> is then the one before.</summary>
-        internal bool PageDue => stalePage;
+        internal override bool PageDue => stalePage;
 
         /// <summary>The text that names a page and its project: two projects of one product have the same page ids.</summary>
         // The length prefix separates the ids even when either contains a separator.
@@ -137,6 +145,7 @@ namespace mbi.window.web
             if (project == null) return false;
             detach[project]();
             detach.Remove(project);
+            ForgetTabs(project);
             projects.Remove(project);
             if (current == project)
             {
@@ -154,6 +163,7 @@ namespace mbi.window.web
 
         private void Select(FrameProject project, string id)
         {
+            LeaveTitle();
             if (current != project)
             {
                 staleTab = true;
@@ -197,6 +207,12 @@ namespace mbi.window.web
         internal bool ShowTab(string tab)
         {
             if (!Active(tab)) return false;
+            if (floating.TryGetValue((current, tab), out var child))
+            {
+                child.Activate();
+                return true;
+            }
+            if (Pinned(tab)) return ShowTitle(tab);
             chosen = tab;
             return ShowPane(true);
         }
@@ -204,6 +220,7 @@ namespace mbi.window.web
         internal bool ShowPane(bool open)
         {
             if (disposed) return false;
+            LeaveTitle();
             restorePane = false;
             regions.Change(share =>
             {
@@ -216,7 +233,7 @@ namespace mbi.window.web
 
         // Asked before anything the page sends reaches a page's body, so it never reaches one from before a change. False where
         // the window ends, or runs a button.
-        internal bool BringUpToDate()
+        internal override bool BringUpToDate()
         {
             if (disposed || busy) return false;
             if (pending) Refresh();
@@ -225,7 +242,7 @@ namespace mbi.window.web
 
         // Whether the tab's body that was told last is still what the window shows. It is not where reading it anew failed, or
         // closed its project.
-        internal bool Shows(string tab) => !disposed && this.tab == tab && !staleTab;
+        internal override bool Shows(string tab) => !disposed && this.tab == tab && !staleTab;
 
         private void Listen(FrameProject project)
         {
@@ -274,6 +291,8 @@ namespace mbi.window.web
         {
             switch (message.Name)
             {
+                case WebMessages.Pin:
+                    return Pin(message) ? FrameAnswer.Done : FrameAnswer.Dropped;
                 case WebMessages.Press:
                     return Press(message.Number("button"), message.Flag("confirmed"),
                         message.Has("paneActive") && message.Flag("paneActive"));
@@ -458,8 +477,10 @@ namespace mbi.window.web
             }
 
             // Projects has no tabs. The one the user chose waits with the pane.
-            if (!OnProjects && !Active(chosen)) chosen = null;
-            bool active = content?.Tabs.Any(t => t.IsActive) == true;
+            if (current != null && pins.TryGetValue(current, out var titles)) titles.RemoveAll(id => !Active(id));
+            if (titleTab != null && !Active(titleTab)) LeaveTitle();
+            if (!OnProjects && !Docked(chosen)) chosen = null;
+            bool active = titleTab != null || content?.Tabs.Any(t => Docked(t.Id)) == true;
             if (OnProjects && regions.SidePaneOpen) restorePane = true;
             if (restorePane && shown != null && active)
             {
@@ -472,8 +493,8 @@ namespace mbi.window.web
             }
             string next = null;
             if (regions.SidePaneOpen && shown != null)
-                next = chosen ?? (Active(shown.OpensWithTab) ? shown.OpensWithTab :
-                    content.Tabs.FirstOrDefault(t => t.IsActive)?.Id);
+                next = titleTab ?? chosen ?? (Docked(shown.OpensWithTab) ? shown.OpensWithTab :
+                    content.Tabs.FirstOrDefault(t => Docked(t.Id))?.Id);
             if (next != tab) staleTab = true;
             tab = next;
             if (regions.SidePaneOpen && !active)
@@ -537,7 +558,8 @@ namespace mbi.window.web
                 if (readTab || tab == null)
                     drawingShown = tabBody is DrawingBody drawing && drawing.Shown.Parts.Count > 0;
 
-                string message = text.Write(projects, current, page, tab, pageBody, places, regions.SidebarOpen, move, Question, going?.Turn);
+                string message = text.Write(projects, current, page, tab, pageBody, places, regions.SidebarOpen,
+                    titleTab == null ? move : null, Question, going?.Turn, Docked, Titles());
                 if (message != last)
                 {
                     send(message);
@@ -565,6 +587,8 @@ namespace mbi.window.web
             regions.Changed -= RegionsChanged;
             if (projectPlaces != null) projectPlaces.Changed -= Changed;
             foreach (var stop in detach.Values) stop();
+            foreach (var child in floating.Values.ToArray()) child.Dispose();
+            pins.Clear();
             detach.Clear();
             projects.Clear();
             questions.Clear();

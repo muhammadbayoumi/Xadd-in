@@ -182,7 +182,7 @@ test('Changing a caption opens the whole set fitted', async () => {
   near(scale(), before);
 });
 
-const move = ['Left', 'Right', 'Expand'].map((label, i) => ({ ...frame.sidePane, label, press: 80 + i,
+const move = ['Left', 'Right', 'Expand', 'Top', 'Bottom'].map((label, i) => ({ ...frame.sidePane, label, press: 80 + i,
   key: i === 2 ? 'Ctrl+Shift+\\' : null }));
 const choice = { label: 'Size', chosen: 'A', line: [], items: [{ text: 'A', error: null }, { text: 'B', error: 'Missing' }] };
 const arrow = el => el.dispatchEvent(new el.ownerDocument.defaultView.KeyboardEvent('keydown', { key: 'ArrowLeft', bubbles: true }));
@@ -277,15 +277,58 @@ test('Move checks the current side and expansion', async () => {
   const page = await open();
   page.say({ ...frame, move });
   const menu = page.document.querySelector('.pane .menu');
-  const checks = () => [...menu.querySelectorAll('button')].map(b => b.ariaChecked);
+  const checks = () => [...menu.querySelectorAll('[aria-checked]')].map(b => b.ariaChecked);
   page.document.querySelector('.pane button[aria-label=Move]').click();
   equal(menu.querySelector('.menu-words').textContent, 'Move to');
   equal(menu.querySelector('kbd').textContent, move[2].key);
-  equal(checks(), ['false', 'true', 'false']);
+  equal(checks(), ['false', 'true', 'false', 'false', 'false']);
   menu.querySelector('button').click();
   equal(page.sent.at(-1).button, 80);
   widths(page, 780, true, true);
-  equal(checks(), ['true', 'false', 'true']);
+  equal(checks(), ['true', 'false', 'false', 'false', 'true']);
+  for (const dock of ['top', 'bottom']) {
+    page.say({ t: 'widths', v: 1, sidebar: { width: 0, over: false, edge: null },
+      pane: { width: 1100, height: 230, dock, expanded: false, left: false, edge: null } });
+    equal(checks(), ['false', 'false', String(dock === 'top'), String(dock === 'bottom'), 'false']);
+  }
+});
+
+test('The four dock icons share a row, focus and keys', async () => {
+  const page = await open();
+  page.say({ ...frame, move });
+  const button = page.document.querySelector('.pane button[aria-label=Move]');
+  button.focus();
+  await press('Enter');
+  const menu = page.document.querySelector('.pane-move');
+  const docks = [...menu.querySelectorAll('[role=menuitemradio]')];
+  equal(docks.map(d => d.textContent), ['Left', 'Right', 'Top', 'Bottom']);
+  equal(docks.every(d => d.offsetTop === docks[0].offsetTop && d.offsetWidth === 28 &&
+    d.querySelector('svg').childElementCount > 0 && page.getComputedStyle(d.querySelector('svg')).visibility === 'visible'), true);
+  const at = () => docks.indexOf(page.document.activeElement);
+  equal(at(), 0);
+  await press('ArrowLeft');
+  equal(at(), 3);
+  await press('ArrowRight');
+  equal(at(), 0);
+  await press('ArrowRight');
+  await press('ArrowRight');
+  await press('Enter');
+  equal([page.sent.at(-1).button, button.ariaExpanded, page.document.activeElement === button], [83, 'false', true]);
+  button.click();
+  docks[3].click();
+  equal(page.sent.at(-1).button, 84);
+});
+
+test('Move to new window uses the active project and tab', async () => {
+  const page = await open();
+  page.say({ ...frame, move, open: { ...frame.open, tab: 'issues' } });
+  const button = page.document.querySelector('.pane button[aria-label=Move]');
+  button.focus();
+  await press('ArrowUp');
+  equal(page.document.activeElement.textContent, 'Move to new window');
+  await press('Enter');
+  const { t, project, tab } = page.sent.at(-1);
+  equal([t, project, tab, button.ariaExpanded], ['detach', frame.open.project, 'issues', 'false']);
 });
 
 test('Backslash expands and returns the page focus', async () => {
@@ -349,6 +392,51 @@ test('A status refresh leaves an open choice list alone', async () => {
 // What the page holds is drawn hidden, and the browser then takes the focus from it.
 const drawn = page => new Promise(resolve => page.requestAnimationFrame(() => page.requestAnimationFrame(resolve)));
 const tabs = page => [...page.document.querySelectorAll('.pane [role=tab]')];
+function centre(tab) {
+  const { left, top, width, height } = tab.getBoundingClientRect();
+  return [left + width / 2, top + height / 2];
+}
+const tabActions = page => page.sent.filter(m => ['open', 'pin', 'detach'].includes(m.t)).map(m => [m.t, m.project, m.tab, m.action ?? '']);
+
+test('Drop on title pins an inactive tab directly', async () => {
+  const page = await open();
+  const title = page.document.querySelector('.top-drag');
+  await drag([centre(tabs(page)[1]), [centre(title)[0], 20]]);
+  equal(tabActions(page), [['pin', frame.open.project, 'issues', 'show']]);
+  equal(page.document.querySelector('.tab-ghost, [data-tab-target], [data-dragging]'), null);
+});
+
+test('Drop outside detaches only the dragged tab', async () => {
+  const page = await open();
+  await drag([centre(tabs(page)[0]), [1050, 350], [page.innerWidth + 12, 350]]);
+  equal(tabActions(page), [['detach', frame.open.project, 'drawing', '']]);
+});
+
+test('A cancelled or missed drop leaves clicks alone', async () => {
+  const page = await open();
+  const other = tabs(page)[1], start = centre(other);
+  await drag([start, [300, 200]]);
+  await mouse('mousePressed', ...start, { button: 'left', buttons: 1, clickCount: 1 });
+  await mouse('mouseMoved', 300, 20, { button: 'left', buttons: 1 });
+  await until(() => !!page.document.querySelector('.tab-ghost'));
+  await press('Escape');
+  equal(page.document.querySelector('.tab-ghost, [data-tab-target], [data-dragging]'), null);
+  await mouse('mouseReleased', 300, 20, { button: 'left', clickCount: 1 });
+  equal(tabActions(page), []);
+  await drag([start, [start[0] + 2, start[1]]]);
+  equal(tabActions(page), [['open', frame.open.project, 'issues', '']]);
+});
+
+test('A full tab has its content and no duplicate strip', async () => {
+  const page = await open();
+  draw(page, part('One'));
+  const before = drawings(page)[0];
+  for (const more of [{ pinned: [frame.tabs[0]] }, { standalone: true }]) {
+    page.say({ ...frame, move, ...more });
+    equal([tabs(page).length, drawings(page)[0] === before, before.checkVisibility()], [0, true, true]);
+  }
+});
+
 const input = page => {
   const box = page.document.createElement('input');
   page.document.querySelector('.page-body').append(box);
@@ -427,7 +515,7 @@ test('Tabs with long titles keep Move and their keys', async () => {
   const row = page.document.querySelector('.pane-tabs').getBoundingClientRect();
   const end = page.document.querySelector('.pane button[aria-label=Move]').getBoundingClientRect().right;
   equal([row.height, end <= row.right, tabs(page).every(tab => tab.clientWidth > 40)], [45, true, true]);
-  equal([...page.document.querySelector('.pane .menu[aria-label=Move]').children].map(row => row.tagName), ['DIV', 'BUTTON', 'BUTTON', 'HR', 'BUTTON']);
+  equal([...page.document.querySelector('.pane .menu[aria-label=Move]').children].map(row => row.tagName), ['DIV', 'DIV', 'HR', 'BUTTON', 'HR', 'BUTTON']);
   tabs(page)[0].focus();
   await until(() => page.document.querySelector('.tip')?.textContent === title);
   const at = async key => { await press(key); return tabs(page).indexOf(page.document.activeElement); };

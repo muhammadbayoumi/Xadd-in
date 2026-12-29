@@ -11,7 +11,7 @@ namespace mbi.window.web
 {
     internal sealed class FindingsView : IDisposable
     {
-        private readonly WindowFrame frame;
+        private readonly TabSource frame;
         private readonly PageSelections selections;
         private readonly Action<string> send;
         private readonly Action<Action> later;
@@ -24,7 +24,7 @@ namespace mbi.window.web
         private string tab, last, note, focus;
         private bool running;
 
-        internal FindingsView(WindowFrame frame, PageSelections selections, Action<string> send, Action<Action> later)
+        internal FindingsView(TabSource frame, PageSelections selections, Action<string> send, Action<Action> later)
         {
             this.frame = frame;
             this.selections = selections;

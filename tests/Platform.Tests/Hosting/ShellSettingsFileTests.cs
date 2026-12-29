@@ -758,6 +758,18 @@ namespace Platform.Tests.Hosting
             Assert.True((bool)entry["paneOnLeft"]);
         }
 
+        [Theory]
+        [InlineData(PaneDock.Top)]
+        [InlineData(PaneDock.Bottom)]
+        public void A_pane_remembers_both_dimensions_when_stacked(PaneDock dock)
+        {
+            var parts = new KeptParts(300, 500, dock, 240);
+            _store.ChangeParts(_ => parts);
+            Assert.Equal(parts, _store.ReadParts());
+            WriteShared("{ \"parts\": { \"paneOnLeft\": true, \"paneDock\": \"Unknown\", \"sidePaneHeight\": -1 } }");
+            Assert.Equal(new KeptParts(null, null, true), _store.ReadParts());
+        }
+
         [Fact]
         public void An_edge_never_dragged_is_not_written()
         {

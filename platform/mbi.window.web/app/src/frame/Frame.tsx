@@ -5,6 +5,7 @@ import { showTips } from '../controls/tip.js';
 import { on, post } from '../host';
 import { rowFrame } from '../body/rowPress';
 import { showPane } from '../pane/SidePane';
+import { trackTabs } from '../pane/detach';
 import { place } from '../place';
 import { Question, tellCard } from './Card';
 import { Edge } from './Edge';
@@ -57,13 +58,15 @@ const banners = <Banners />, inPlaceOfBody = <InPlaceOfBody />, question = <Ques
 function Regions({ widths, body, pane }: Shown & { body: ReactNode; pane: ReactNode }) {
   const side = widths?.sidebar, right = widths?.pane;
   const covered = side?.over && side.width > 0;
-  const style = { '--side-width': `${side?.width ?? 0}px`, '--pane-width': `${right?.width ?? 0}px` } as CSSProperties;
-  return <div className="frame" style={style} data-over={side?.over || undefined} data-left={right?.left || undefined}
+  const stack = right?.width && !right.expanded && (right.dock === 'top' || right.dock === 'bottom') ? right.dock : undefined;
+  const style = { '--side-width': `${side?.width ?? 0}px`, '--pane-width': `${right?.width ?? 0}px`,
+    '--pane-height': `${right?.height ?? 0}px` } as CSSProperties;
+  return <div className="frame" style={style} data-over={side?.over || undefined} data-left={right?.left || undefined} data-stack={stack}
     data-expanded={right?.expanded || undefined} data-covered={covered || undefined}>
     {top}
     <aside className="side" aria-label="Navigation" hidden={!side?.width}>
       {sidebar}
-      <Edge edge="sidebar" name="Navigation width" width={side?.width ?? 0} limits={side?.edge ?? null} grows={1} />
+      <Edge edge="sidebar" name="Navigation width" size={side?.width ?? 0} limits={side?.edge ?? null} grows={1} />
     </aside>
     <main className="page" inert={covered}>
       {/* PageRoom.tsx sets whether the body is hidden, and writes what is said. */}
@@ -82,7 +85,8 @@ function Regions({ widths, body, pane }: Shown & { body: ReactNode; pane: ReactN
     </main>
     <aside className="pane" aria-label="Side pane" hidden={!right?.width} inert={covered}>
       {pane}
-      <Edge edge="pane" name="Side pane width" width={right?.width ?? 0} limits={right?.edge ?? null} grows={right?.left ? 1 : -1} />
+      <Edge edge={stack ? 'pane-height' : 'pane'} name={stack ? 'Side pane height' : 'Side pane width'}
+        size={(stack ? right?.height : right?.width) ?? 0} limits={right?.edge ?? null} grows={stack === 'top' || right?.left ? 1 : -1} />
     </aside>
     {covered && <div className="over-press" />}
     {question}
@@ -143,7 +147,14 @@ on('widths', ({ sidebar, pane }) => {
 let covered = false;
 
 // The one handler of the frame: it hands it to each part that draws from it.
+on('standalone', ({ project, tab, title }) => {
+  document.documentElement.setAttribute('data-standalone', '');
+  document.title = title;
+  showPane({ frame: { open: { project, tab, page: '' }, tabs: [{ id: tab, title }], standalone: true } });
+});
+
 on('frame', (next) => {
+  trackTabs(next);
   rowFrame(next, changesBody(next));
   const opening = frame === null;
   if (frame?.open?.project !== next.open?.project || frame?.open?.page !== next.open?.page) rememberPane();
