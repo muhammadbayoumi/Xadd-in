@@ -1191,14 +1191,20 @@ test('An open box shows a number that is whole', async () => {
   }
 });
 
-test('An edge and the bar stand at the first cell', async () => {
+test('The current bar starts at the table edge', async () => {
   for (const theme of ['clay.light', 'clay.dark', 'supabase.light', 'supabase.dark', 'contrast']) for (const numbered of [true, false]) {
-    const { grid, cell, row, page, style, place } = await openTables(tableOf(4, 3, { head: { numbered }, rows: { 2: { mark: 'warning', note: 'Warning.' }, 3: { mark: 'error', note: 'Error.' } } }), { theme, dark: theme.endsWith('.dark') });
+    const { grid, card, cell, row, page, style, place, scroll } = await openTables(tableOf(4, 12, { head: { numbered }, rows: { 2: { mark: 'warning', note: 'Warning.' }, 3: { mark: 'error', note: 'Error.' } } }), { width: 600, theme, dark: theme.endsWith('.dark') });
     grid.focus();
     await press('ArrowDown', { times: 3 });
     const at = [theme, numbered], shadow = (id) => style(cell(id, 0)).boxShadow, plain = theme === 'contrast';
-    equal([at, shadow(1), shadow(2).startsWith(roles['warning-600']), shadow(3).startsWith(roles['destructive-600']), shadow(4).startsWith('rgb(11, 11, 11)')], [at, 'none', !plain, !plain, !plain]);
-    if (numbered) equal([at, [2, 3, 4].map((id) => style(row(id).querySelector('.table-left')).boxShadow)], [at, ['none', 'none', 'none']]);
+    const bars = () => [...row(4).cells].filter(td => style(td).boxShadow.includes(roles['brand-link'])).map(td => place(td).left - place(card).left - card.clientLeft);
+    equal([at, bars()], [at, plain ? [] : [0]]);
+    equal(style(row(4).firstElementChild).backgroundImage, style(cell(4, 0)).backgroundImage);
+    scroll(0, 200);
+    equal([at, card.scrollLeft > 0, bars()], [at, true, plain ? [] : [0]]);
+    // Faults still belong to the first data cell, inside any column for selecting rows.
+    equal([at, shadow(1), shadow(2).startsWith(roles['warning-600']), shadow(3).startsWith(roles['destructive-600'])], [at, 'none', !plain, !plain]);
+    if (numbered) equal([at, [2, 3].map((id) => style(row(id).firstElementChild).boxShadow)], [at, ['none', 'none']]);
     // What waits there leaves the edge as it is.
     page.say(changed({ cells: [{ row: 2, at: 0, text: 'N', state: 'waiting' }] }));
     equal([at, style(cell(2, 0), '::before').left], [at, plain ? '2px' : '4px']);
