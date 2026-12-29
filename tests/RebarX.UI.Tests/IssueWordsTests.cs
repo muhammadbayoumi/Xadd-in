@@ -289,7 +289,7 @@ namespace RebarX.UI.Tests
 
         [Fact]
         public void A_suggestion_over_a_raise_already_typed_names_both()
-            => Assert.Contains(" bars by 500 mm instead of 200 mm, so that it runs from 9,500 to 11,000 mm (", Detail(HalfLap(CuttingKeys.Raised, "200")));
+            => Assert.Contains(" bars by 500 mm instead of 200.04 mm, so that it runs from 9,500 to 11,000 mm (", Detail(HalfLap(CuttingKeys.Raised, "200.04")));
 
         [Theory]
         [InlineData("-99.78275044577413", "−99.8")]

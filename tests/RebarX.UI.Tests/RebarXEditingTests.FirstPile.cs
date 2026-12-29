@@ -67,7 +67,7 @@ namespace RebarX.UI.Tests
                     TypeRow(rig, "12000", "16", "2000");
 
                     Assert.Equal(new[] { "101|1200|75|12000||||" }, Rows(store, RebarXTables.PileTypes));
-                    Assert.Equal(new[] { "101|1|12000|20|25|" }, Rows(store, RebarXTables.LongitudinalZones));
+                    Assert.Equal(new[] { "101|1|12000|20|25||" }, Rows(store, RebarXTables.LongitudinalZones));
                     Assert.Equal(new[] { "101|1|12000|10|150" }, Rows(store, RebarXTables.SpiralZones));
                     Assert.Equal(new[] { "101|1|12000|16|2000" }, Rows(store, RebarXTables.RingZones));
                     Assert.Null(Lead(rig));
