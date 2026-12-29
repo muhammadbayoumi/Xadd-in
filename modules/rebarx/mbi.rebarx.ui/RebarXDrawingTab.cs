@@ -422,7 +422,7 @@ namespace mbi.rebarx.ui
                 AccessibleName = ViewPickerName, AccessibleRole = AccessibleRole.Grouping,
             };
             _drawingsChoice = new RadioButton { Text = DrawingsView, AutoSize = true, Checked = !sheet };
-            _sheetChoice = new RadioButton { Text = "Elevation", AutoSize = true, Checked = sheet };
+            _sheetChoice = new RadioButton { Text = "Elevation sheet", AutoSize = true, Checked = sheet };
             views.Controls.Add(_drawingsChoice);
             views.Controls.Add(_sheetChoice);
             RadioButton drawings = _drawingsChoice, sheet2 = _sheetChoice;
@@ -557,7 +557,7 @@ namespace mbi.rebarx.ui
                 _sections[i].Scene = type.Sections[i].Scene;
             }
             var project = Current(ReadsShown());
-            _sheetChoice.Text = project?.ElevationView(type.Mark) ?? "Elevation";
+            _sheetChoice.Text = project?.ElevationTitle(type.Mark) ?? "Elevation sheet";
             OptionalView(ref _sectionsChoice, NeedsSectionsSheet(type.Mark) ? project?.SectionsView(type.Mark) : null);
             OptionalView(ref _scheduleChoice, project?.ScheduleSheetView(type.Mark));
             OptionalView(ref _listsChoice, project?.ListsSheetView(type.Mark));

@@ -21,6 +21,8 @@ namespace mbi.rebarx.ui
     internal sealed class RebarXSheets
     {
         internal string ElevationView(string mark) => View(Read.Numbers[mark]?.First) ?? "elevation sheet";
+        /// <summary>The elevation sheet as its view is titled: a type with no number has a title too.</summary>
+        internal string ElevationTitle(string mark) => View(Read.Numbers[mark]?.First) ?? "Elevation sheet";
         internal string SectionsView(string mark) => View(Read.Numbers[mark]?.Sections);
         private static string View(int? number) => number.HasValue ? "Sheet " + number.Value.ToString(CultureInfo.InvariantCulture) : null;
 

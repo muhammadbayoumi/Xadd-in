@@ -116,7 +116,7 @@ namespace mbi.rebarx.pages
             void Add(string id, string title, Sheet sheet, string reason) =>
                 views.Add(sheet == null ? DrawingView.None(id, title, reason) : DrawingView.Of(id, title, sheet));
 
-            Add("Elevation", sheets.ElevationView(mark), sheets.SheetOf(mark, out string why), why);
+            Add("Elevation", sheets.ElevationTitle(mark), sheets.SheetOf(mark, out string why), why);
             if (sheets.NeedsSectionsSheet(mark))
                 Add("Sections", sheets.SectionsView(mark), sheets.SectionsSheetOf(mark, out why), why);
             string schedule = sheets.ScheduleSheetView(mark);
