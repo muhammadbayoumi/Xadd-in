@@ -9,7 +9,7 @@
 
 ## RebarX's findings
 
-- Warning S-01: P1's main bars are 91.7 mm apart from 0 to 9,000 mm, under the least, 100 mm. They are made as typed, but concrete may not flow between them. Correct Count or Bar in Longitudinal zones, or Minimum clear spacing in Settings.
+- Warning S-01: P1's main bars are 91.7 mm apart from 0 to 9,000 mm, under the least, 100 mm. Concrete may not flow between them. Correct Count or Bar in Longitudinal zones, or Minimum clear spacing in Settings.
 
 ## Bar bending schedule
 
