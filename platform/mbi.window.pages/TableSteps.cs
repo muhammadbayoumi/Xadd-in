@@ -111,6 +111,7 @@ namespace mbi.window.pages
         // What a page gives a row the window adds (Attach): its values and its place; null for none.
         private readonly Func<NewRowRead, NewRowFill> _fill;
         private readonly Func<RowCopied, IReadOnlyList<RowBeside>> _rowsBeside;
+        private readonly RelatedEdits _related;
         // What a page sets on the rows left as rows are deleted (Attach); null for nothing.
         private readonly Func<RowsDeleted, IReadOnlyList<RowSet>> _afterDelete;
         // The added rows sent at least once, also where Excel refused them: any change of one sends it again.
@@ -136,7 +137,7 @@ namespace mbi.window.pages
         /// <summary>Connect one table to the service. The owner posts follow-up steps on a later turn.</summary>
         public TableSteps(EditService edits, TableSchema schema, ITableStepsOwner owner, Func<EditTicket, TableSnapshot, string> refusalWords,
                           Action<Action> post, Func<NewRowRead, NewRowFill> fill = null, Func<RowsDeleted, IReadOnlyList<RowSet>> afterDelete = null,
-                          Func<RowCopied, IReadOnlyList<RowBeside>> rowsBeside = null)
+                          Func<RowCopied, IReadOnlyList<RowBeside>> rowsBeside = null, RelatedEdits related = null)
         {
             _edits = edits ?? throw new ArgumentNullException(nameof(edits));
             _schema = schema ?? throw new ArgumentNullException(nameof(schema));
@@ -145,6 +146,7 @@ namespace mbi.window.pages
             _fill = fill;
             _afterDelete = afterDelete;
             _rowsBeside = rowsBeside;
+            _related = related;
             _owner = owner ?? throw new ArgumentNullException(nameof(owner));
             _refusalWords = refusalWords;
             _edits.PendingEnded += OnPendingEnded;
@@ -176,7 +178,7 @@ namespace mbi.window.pages
             try
             {
                 AddRowsBeside(step);
-                ticket = _edits.Submit(step.Batch);
+                ticket = _related == null ? _edits.Submit(step.Batch) : _edits.SubmitWithRelated(step.Batch, _tableId, _related.Invoke);
             }
             catch
             {

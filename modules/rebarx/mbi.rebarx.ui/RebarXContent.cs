@@ -1140,7 +1140,8 @@ namespace mbi.rebarx.ui
             if (part?.AfterDelete != null) afterDelete = deleted => PartOf(view, schema)?.AfterDelete?.Invoke(deleted);
             IDisposable attached = TableEdits.Attach(view, _edits, schema.TableId, fill, afterDelete,
                 part == null ? KeyFaults.Refused : part.RefusalWords,
-                part?.RowsBeside == null ? null : _copyBanner.Announcing(part, () => Content?.Page(PileTypesPage), () => _context?.Redraw()));
+                part?.RowsBeside == null ? null : _copyBanner.Announcing(part, () => Content?.Page(PileTypesPage), () => _context?.Redraw()),
+                part?.Related);
             _attached.Add(attached);
             view.Disposed += (s, e) =>
             {

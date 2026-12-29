@@ -131,7 +131,7 @@ namespace Gallery.Tests
                 Assert.NotEqual('\uFEFF', json[0]);
                 Assert.DoesNotContain(Path.GetFileName(root), json);
                 var result = JObject.Parse(json);
-                Assert.Equal(64, (int)result["bits"]);
+                Assert.Equal(IntPtr.Size * 8, (int)result["bits"]);
                 Assert.False(string.IsNullOrWhiteSpace((string)result["webview2"]));
                 Assert.Equal(name, (string)result["file"]);
                 return result;
