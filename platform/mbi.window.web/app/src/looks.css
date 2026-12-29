@@ -31,17 +31,17 @@
   color: var(--color-brand-default);
 }
 
-:root[data-theme^="mbi."] .settings-row > .dropdown:not(:hover, [aria-expanded="true"]) {
-  background: var(--color-field);
+:root[data-theme^="mbi."] {
+  --settings-field: var(--color-field);
 }
 
 /* On Clay and Mint the field colour nearly disappears on the settings card. Use a tinted
    surface and lay the pointer fill over it, since in Clay light muted and accent are equal. */
-:root:is([data-theme^="clay."], [data-theme^="supabase."]) .settings-row > .dropdown {
+:root:is([data-theme^="clay."], [data-theme^="supabase."], [data-theme^="mbi."]) .settings-row > .dropdown {
   background-color: var(--settings-field, var(--color-tertiary));
 }
 
-:root:is([data-theme^="clay."], [data-theme^="supabase."]) .settings-row > .dropdown:is(:hover, [aria-expanded="true"]) {
+:root:is([data-theme^="clay."], [data-theme^="supabase."], [data-theme^="mbi."]) .settings-row > .dropdown:is(:hover, [aria-expanded="true"]) {
   background-image: linear-gradient(var(--color-accent), var(--color-accent));
 }
 

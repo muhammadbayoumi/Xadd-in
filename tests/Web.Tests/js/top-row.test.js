@@ -63,6 +63,7 @@ test('The two parts stand over the sidebar and the page', async () => {
   equal([side.x, back.x - side.right, forward.x - back.right], [13, 4, 4]);
   equal(['Collapse navigation', 'Back', 'Forward', 'Side pane'].map((label) => find(label).getAttribute('aria-keyshortcuts')),
     ['Control+B', 'Alt+ArrowLeft', 'Alt+ArrowRight', 'Control+\\']);
+  equal(['Back', 'Forward'].map((label) => find(label).dataset.key), ['Alt+←', 'Alt+→']);
   widths(0);
   equal([box('.page').x, box('.top-side').x, box('.top-side').right < 110, box('.top-page').x, style('.top-side')], [0, 0, true, box('.top-side').right, ['0px', '1px', 'rgba(0, 0, 0, 0)']]);
   // Over the page the sidebar has no part of the row.

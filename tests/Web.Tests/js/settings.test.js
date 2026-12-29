@@ -392,21 +392,22 @@ test('All looks keep fields and arrows aligned', async () => {
       for (const mode of ['light', 'dark']) {
         theme(id + '.' + mode, { '--color-border': 'rgb(4, 4, 4)' });
         say(false, { look: { value: look }, theme: { value: mode } });
-        equal(fields.map(shape), [first, first]);
+        equal(fields.map(shape), fields.map(() => first));
       }
     }
   }
 });
 
-test('Clay and Mint fields show fill, hover and check', async () => {
+test('Fields show fill, hover and check in each look', async () => {
   const { page, theme, get, box } = await openSettings();
   const field = get('.settings-row > .dropdown');
   const style = () => page.getComputedStyle(field);
-  const muted = 'rgb(1, 2, 3)', raised = 'rgb(4, 5, 6)', tick = 'rgb(7, 8, 9)';
-  for (const id of ['clay.light', 'clay.dark', 'supabase.light', 'supabase.dark']) {
-    theme(id, { '--color-muted': muted, '--color-tertiary': raised, '--color-accent': 'rgba(8, 9, 10, .1)', '--color-brand-link': tick });
+  const muted = 'rgb(1, 2, 3)', raised = 'rgb(4, 5, 6)', tick = 'rgb(7, 8, 9)', own = 'rgb(10, 11, 12)', brand = 'rgb(13, 14, 15)';
+  for (const id of ['clay.light', 'clay.dark', 'supabase.light', 'supabase.dark', 'mbi.light', 'mbi.dark']) {
+    const mbi = id.startsWith('mbi.');
+    theme(id, { '--color-field': own, '--color-brand-default': brand, '--color-muted': muted, '--color-tertiary': raised, '--color-accent': 'rgba(8, 9, 10, .1)', '--color-brand-link': tick });
     await mouse('mouseMoved', 100, 100);
-    const fill = id === 'clay.light' ? muted : raised;
+    const fill = mbi ? own : id === 'clay.light' ? muted : raised;
     equal([style().backgroundColor, style().backgroundImage], [fill, 'none']);
     await mouse('mouseMoved', ...middle(field));
     equal([style().backgroundColor, style().backgroundImage !== 'none'], [fill, true]);
@@ -414,7 +415,7 @@ test('Clay and Mint fields show fill, hover and check', async () => {
     await mouse('mouseMoved', 100, 100);
     const list = get('.settings .list:popover-open');
     equal([box(list)[2] >= box(field)[2], style().backgroundImage !== 'none'], [true, true]);
-    equal(page.getComputedStyle(list.querySelector('[aria-selected="true"]'), '::after').color, tick);
+    equal(page.getComputedStyle(list.querySelector('[aria-selected="true"]'), '::after').color, mbi ? brand : tick);
     await press('Escape');
   }
 });
