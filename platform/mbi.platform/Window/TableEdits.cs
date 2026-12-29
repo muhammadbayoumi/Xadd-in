@@ -40,13 +40,13 @@ namespace mbi.platform.window
 
         private TableEdits(TableView view, EditService edits, string tableId, Func<NewRowRead, NewRowFill> fill,
                            Func<RowsDeleted, IReadOnlyList<RowSet>> afterDelete, Func<EditTicket, TableSnapshot, string> refusalWords,
-                           Func<RowCopied, IReadOnlyList<RowBeside>> rowsBeside)
+                           Func<RowCopied, IReadOnlyList<RowBeside>> rowsBeside, RelatedEdits related)
         {
             _view = view;
             _editor = view.Editor;
             _edits = edits;
             _tableId = tableId;
-            _steps = new TableSteps(edits, _editor.Schema, this, refusalWords, SendSoon, fill, afterDelete, rowsBeside);
+            _steps = new TableSteps(edits, _editor.Schema, this, refusalWords, SendSoon, fill, afterDelete, rowsBeside, related);
             _editor.CellEdited += OnCellEdited;
             _editor.EditsCommitted += OnEditsCommitted;
             _editor.DeleteRequested += OnDeleteRequested;
@@ -85,6 +85,7 @@ namespace mbi.platform.window
         /// number: sent with the delete as one step, so one undo brings both back (#1769). <c>null</c> sets nothing.
         /// </param>
         /// <param name="rowsBeside">Other rows inserted with a copy's first name.</param>
+        /// <param name="related">Other cells written with the user's edit.</param>
         /// <param name="refusalWords">
         /// Gives the words a refused edit shows, from its ticket and the table as the service last read it, so a page can say
         /// it in its own terms (#1897). <c>null</c>, or a <c>null</c> it gives, shows the service's words.
@@ -94,14 +95,14 @@ namespace mbi.platform.window
         public static IDisposable Attach(TableView view, EditService edits, string tableId, Func<NewRowRead, NewRowFill> fill = null,
                                          Func<RowsDeleted, IReadOnlyList<RowSet>> afterDelete = null,
                                          Func<EditTicket, TableSnapshot, string> refusalWords = null,
-                                         Func<RowCopied, IReadOnlyList<RowBeside>> rowsBeside = null)
+                                         Func<RowCopied, IReadOnlyList<RowBeside>> rowsBeside = null, RelatedEdits related = null)
         {
             if (view == null) throw new ArgumentNullException(nameof(view));
             if (edits == null) throw new ArgumentNullException(nameof(edits));
             if (tableId == null) throw new ArgumentNullException(nameof(tableId));
             if (!string.Equals(view.Editor.Schema.TableId, tableId, StringComparison.Ordinal))
                 throw new ArgumentException("The view shows '" + view.Editor.Schema.TableId + "', not '" + tableId + "'.", nameof(tableId));
-            return new TableEdits(view, edits, tableId, fill, afterDelete, refusalWords, rowsBeside);
+            return new TableEdits(view, edits, tableId, fill, afterDelete, refusalWords, rowsBeside, related);
         }
 
         /// <summary>Detaches: the table sends nothing more, and a rebind already posted binds nothing.</summary>

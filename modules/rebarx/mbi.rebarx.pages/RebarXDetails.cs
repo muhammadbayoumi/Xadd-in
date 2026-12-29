@@ -119,6 +119,8 @@ namespace mbi.rebarx.ui
             }
             if (!main) Add("Bar marks", zone?.Marks == null ? null : string.Join(", ", zone.Marks));
             string note = spiral ? "One turn is measured along the helix: √((π(A − d))² + B²)."
+                // By the same question as the sheet's note COVER TO THE MAIN BARS (#1839).
+                : type?.IsBlocked(BarRole.Spiral) == true ? "Cover is to the main bars; the rings sit inside them."
                 : "Cover is to the spiral; the bars sit inside it and the rings inside the bars.";
             return new FactsBody(title, new[] { new FactSection(null, facts, note: note) });
         }

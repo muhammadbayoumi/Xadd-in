@@ -168,6 +168,97 @@ namespace Platform.Tests.Editing
 
         private static Rig Three() => new Rig(Row(1, "a", 10), Row(2, "b", 20), Row(3, "c", 30));
 
+        [Theory]
+        [InlineData("edit")]
+        [InlineData("undo")]
+        [InlineData("redo")]
+        public void A_locked_primary_table_leaves_related_keys_unchanged_until_retry(string when)
+        {
+            var rig = Three();
+            var service = rig.Service;
+            EditTicket Edit() => service.SubmitWithRelated(new EditBatch("Change").Set("items", rig.At(4), "Name", T("d")),
+                "items", (batch, read) =>
+                {
+                    batch.Set("parts", new RowRef("P1", 2), "Part", T("P9"));
+                    return null;
+                });
+            void Check(bool changed)
+            {
+                Assert.Equal(changed ? "P9" : "P1", rig.Store.Read(Parts()).Snapshot.Rows.Single().Key);
+                Assert.Equal(changed ? T("d") : T("a"), rig.Cell(4, "Name"));
+            }
+            if (when != "edit") Assert.Equal(EditStatus.Written, Edit().Status);
+            if (when == "redo") Assert.Equal(EditStatus.Written, service.Undo().Status);
+            rig.Changes.Clear();
+            rig.Script.DuringWrite = () => rig.Store.FailNext(WriteOutcome.Locked);
+            var ticket = when == "edit" ? Edit() : when == "undo" ? service.Undo() : service.Redo();
+            Assert.Equal(EditStatus.Waiting, ticket.Status);
+            Assert.False(ticket.PartlyWritten);
+            Assert.Empty(rig.Changes.SelectMany(c => c.Rekeyed));
+            Check(when == "undo");
+            Assert.Equal(0, service.RetryPending());
+            Check(when != "undo");
+        }
+
+        private static EditTicket Together(Rig rig, string name, string part) =>
+            rig.Service.SubmitWithRelated(new EditBatch("Change").Set("items", rig.At(4), "Name", T(name)), "items", (batch, read) =>
+            {
+                var row = read("parts").Rows.Single();
+                batch.Set("parts", new RowRef(row.Key, row.SheetRow), "Part", T(part));
+                return null;
+            });
+
+        private static string PartOf(Rig rig) => rig.Store.Read(Parts()).Snapshot.Rows.Single().Key;
+
+        // Excel that turns busy stays so for a while: the user's own cell and the cells to put back both meet it.
+        [Fact]
+        public void Related_cells_that_could_not_go_back_go_on_with_the_edit()
+        {
+            var rig = Three();
+            rig.Script.DuringWrite = () => rig.Store.FailNext(WriteOutcome.Busy, 2);
+            Assert.Equal(EditStatus.Waiting, Together(rig, "d", "P9").Status);
+            Assert.Equal(0, rig.Service.RetryPending());
+            Assert.Equal((T("d"), "P9"), (rig.Cell(4, "Name"), PartOf(rig)));
+            Assert.Equal(EditStatus.Written, rig.Ended.Single().Status);
+            Assert.Equal(EditStatus.Written, rig.Service.Undo().Status);
+            Assert.Equal((T("a"), "P1"), (rig.Cell(4, "Name"), PartOf(rig)));
+        }
+
+        [Fact]
+        public void A_store_that_throws_leaves_no_related_cell_changed()
+        {
+            var rig = Three();
+            rig.Script.DuringWrite = () => rig.Script.ThrowNext = true;
+            Assert.Throws<InvalidOperationException>(() => Together(rig, "d", "P9"));
+            Assert.Equal((T("a"), "P1"), (rig.Cell(4, "Name"), PartOf(rig)));
+        }
+
+        [Fact]
+        public void A_newer_edit_takes_over_related_cells_that_could_not_go_back()
+        {
+            var rig = Three();
+            rig.Script.DuringWrite = () => rig.Store.FailNext(WriteOutcome.Busy, 3);
+            Assert.Equal(EditStatus.Waiting, Together(rig, "d", "P9").Status);
+            Together(rig, "e", "P7");
+            rig.Service.RetryPending();
+            Assert.Equal((T("e"), "P7"), (rig.Cell(4, "Name"), PartOf(rig)));
+        }
+
+        // The user's own cell is refused for good, and Excel is busy as the related ones go back.
+        [Fact]
+        public void A_refused_edit_puts_its_related_cells_back_once_Excel_lets_it()
+        {
+            var rig = Three();
+            rig.Script.DuringWrite = () =>
+            {
+                rig.Store.SetCell("items", 4, "Name", T("by hand"));
+                rig.Script.DuringWrite = () => rig.Store.FailNext(WriteOutcome.Busy);
+            };
+            Together(rig, "d", "P9");
+            rig.Service.RetryPending();
+            Assert.Equal((T("by hand"), "P1"), (rig.Cell(4, "Name"), PartOf(rig)));
+        }
+
         // ---- Rows with no name, and rows that share one (#1001) ----
         // Such a row is known by its place alone. While an edit of it waits for Excel, a row the user inserts, deletes or sorts in
         // the sheet puts another row there, which the edit was written into, and answered as saved.

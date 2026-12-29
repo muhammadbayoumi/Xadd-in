@@ -67,6 +67,28 @@ namespace Window.Web.Tests
             Assert.Contains("\"table\":\"ducts\",\"row\":2,\"column\":\"Length\",\"stay\":false", Assert.Single(sent));
         }
 
+        // A finding about a setting, and Go to cell for a refused one, ask for a cell of the record.
+        [Fact]
+        public void A_place_in_a_record_takes_the_cursor_to_its_cell()
+        {
+            StartGoing("ducts");
+            Going(PagePlace.Of(mbi.samples.DuctX.SettingsPage, TableEntities.Column("settings", "Air density")));
+            Flush();
+            Assert.Equal(mbi.samples.DuctX.SettingsPage, frame.PageId);
+            Assert.Contains("\"table\":\"settings\",\"row\":1,\"column\":\"Air density\",\"stay\":false", Assert.Single(sent, m => m.StartsWith("{\"t\":\"go\"")));
+        }
+
+        // Help and the drawings follow the cursor by the page's selection.
+        [Fact]
+        public void The_cursor_in_a_record_is_the_selection_of_its_page()
+        {
+            StartGoing(mbi.samples.DuctX.SettingsPage);
+            var channel = Content.Page(mbi.samples.DuctX.SettingsPage).Selection;
+            selections.Select(PageMessage.Read(WebMessages.Message(WebMessages.Select).Add("page", WindowFrame.PlaceOf(project.Key, mbi.samples.DuctX.SettingsPage))
+                .Add("table", "settings").Add("row", 1).Add("column", "Air density").Add("here", true).ToString()));
+            Assert.Equal(("settings", "Air density"), (channel.Current.TableId, channel.Current.Column));
+        }
+
         [Fact]
         public void A_missing_table_only_opens_the_page()
         {
