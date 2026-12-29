@@ -95,7 +95,7 @@ namespace Gallery.Tests
             }, look);
 
         private static string Nav(string name) =>
-            $"[...document.querySelectorAll('.nav-row')].find(e => e.querySelector('.fade')?.textContent === '{name}')";
+            $"[...document.querySelectorAll('.nav-row[data-level=\"3\"]')].find(e => e.querySelector('.fade')?.textContent === '{name}')";
 
         // Properties on each input page, 1100 by 640, for the pictures of the pull request (#2959): the row's values alone, with no
         // sketch and no word of Help. With MBI_WRITE_PICTURES set to a folder, each picture is kept there.
@@ -104,7 +104,7 @@ namespace Gallery.Tests
         [InlineData("clay.light", "Cage", "Count", "Longitudinal zone 1")]
         [InlineData("clay.light", "Piles", "Easting", "Pile P-01")]
         [InlineData("clay.light", "Pile caps", "Thickness", "Pile cap PC1")]
-        [InlineData("mint.dark", "Piles", "Easting", "Pile P-01")]
+        [InlineData("supabase.dark", "Piles", "Easting", "Pile P-01")]
         public void Properties_shows_the_rows_values(string look, string page, string column, string title) =>
             PilesPage.Run("12-three-types.xlsx", p =>
             {
@@ -128,7 +128,7 @@ namespace Gallery.Tests
                 string folder = Environment.GetEnvironmentVariable("MBI_WRITE_PICTURES");
                 if (!string.IsNullOrEmpty(folder))
                     File.WriteAllBytes(Path.Combine(Directory.CreateDirectory(folder).FullName,
-                        $"properties-{page.ToLowerInvariant().Replace(' ', '-')}-{look}-1100x640.png"), p.Picture());
+                        $"properties-{page.ToLowerInvariant().Replace(' ', '-')}-{look.Replace("supabase", "mint")}-1100x640.png"), p.Picture());
             }, look);
 
         private static void OpenCage(PilesPage page)
