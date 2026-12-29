@@ -1,7 +1,99 @@
-import { equal, test } from './run.js';
+import { equal, test, press, click } from './run.js';
 import { openPage } from './page.js';
-import { settings } from './record.data.js';
+import { settings, literal, form, values } from './record.data.js';
 import { ducts } from './tables.js';
+
+async function start(height = 640, table = values) {
+  const page = await openPage(960, height);
+  page.say(form);
+  page.say(table);
+  const get = selector => page.document.querySelector(selector);
+  const go = column => page.say({ t: 'go', v: 1, page: form.page, table: form.id, row: 7, column });
+  return { page, get, go, active: () => page.document.activeElement };
+}
+
+test('Record draws only the open topic as text', async () => {
+  const { get, active } = await start();
+  equal(get('.record h2').textContent, literal);
+  equal([...get('.record').querySelectorAll('th[scope=col]')].map(h => h.textContent), ['Setting', 'Project value', 'If blank']);
+  const rows = [...get('.record').querySelectorAll('th[scope=row]')];
+  equal(rows.map(h => h.textContent), ['Field 0', literal, 'Fixed']);
+  equal(rows[0].closest('tr') === active(), true);
+  equal(rows[0].nextElementSibling.textContent, '0 mm');
+  equal(rows[1].nextElementSibling.textContent, literal);
+  equal(rows[2].nextElementSibling.textContent, 'On');
+  equal(get('.record td:last-child').textContent.endsWith('Off'), true);
+  equal(get('.record svg').parentElement.textContent, literal);
+  equal(!!get('.record img, [role=grid]'), false);
+});
+
+test('Record presses and arrows tell Help', async () => {
+  const { page, get, active } = await start(640, { ...values, cursor: { row: 7, column: 'C1' } });
+  equal(active().querySelector('th').textContent, literal);
+  page.sent.length = 0;
+  await click(get('.record tbody th'));
+  await press('ArrowDown');
+  equal(page.sent.filter(m => m.t === 'select').map(m => [m.row, m.column, m.here]), [[7, 'C0', true], [7, 'C1', true]]);
+  equal(active().querySelector('th').textContent, literal);
+});
+
+test('Record go clears pinned heads and updates in place', async () => {
+  const { page, go, get, active } = await start();
+  go('C23');
+  const pane = get('.record'), row = active(), top = pane.scrollTop;
+  equal(top > 0 && row.getBoundingClientRect().bottom <= pane.getBoundingClientRect().bottom, true);
+  equal(get('h2').textContent, 'b');
+  for (const t of ['rows', 'answer']) {
+    page.say({ t, v: 1, id: form.id, edit: 1, cells: [{ row: 7, at: 23, text: t }] });
+    equal([row.querySelector('td').textContent, row === active(), pane.scrollTop], [t, true, top]);
+  }
+  go('C6');
+  equal(active().getBoundingClientRect().top >= get('.record thead').getBoundingClientRect().bottom, true);
+  const header = get('.record header').getBoundingClientRect();
+  equal(header.top, pane.getBoundingClientRect().top);
+  equal(get('.record thead').getBoundingClientRect().top, header.bottom);
+  equal(page.sent.filter(m => m.t === 'topic').map(m => m.topic), ['b']);
+  page.say({ t: 'topic', v: 1, page: form.page, topic: 'a' });
+  equal(pane.scrollTop, 0);
+});
+
+test('Record adapts to workspace width and height', async () => {
+  const { get, go } = await start(320);
+  const pane = get('.record'), row = get('.record tbody tr');
+  for (const [width, heads] of [[750, 3], [430, 2], [290, 0]]) {
+    pane.style.width = width + 'px';
+    equal([...get('.record thead').querySelectorAll('th')].filter(h => h.offsetWidth).length, heads);
+    equal(row.scrollWidth <= row.clientWidth, true);
+    if (heads < 3) equal(row.innerText.includes('If blank · Off'), true);
+  }
+  pane.style.width = '750px';
+  go('C23');
+  equal(get('.record h2').getBoundingClientRect().bottom <= pane.getBoundingClientRect().top, true);
+});
+
+test('A table can replace a record and return', async () => {
+  const { page, get } = await start();
+  page.say({ ...ducts, id: form.id, tables: [form.id] });
+  equal([!!get('[role=grid]'), !!get('.record')], [true, false]);
+  page.say({ t: 'rows', v: 1, id: form.id, cells: [{ row: 1, at: 0, text: 'Changed' }] });
+  equal(get('td[data-at]').textContent, 'Changed');
+  page.say(form);
+  page.say(values);
+  equal([!!get('[role=grid]'), !!get('.record')], [false, true]);
+});
+
+test('Record refresh keeps focus and replaces a mark', async () => {
+  const { page, active, get, go } = await start();
+  go('C1');
+  const held = active();
+  page.say({ ...form, undo: true });
+  const change = { t: 'rows', v: 1, id: form.id };
+  const cell = { row: 7, at: 1, text: 'FALSE' };
+  page.say({ ...change, cells: [{ ...cell, mark: 'warning', note: 'Check this value.' }] });
+  equal(get('.record svg').parentElement.textContent, 'Check this value.');
+  page.say({ ...change, cells: [cell] });
+  equal([held === active(), held.querySelector('td').textContent, !!get('.record svg')], [true, 'Off', false]);
+});
 
 test('Topic history is silent and leaves the table open', async () => {
   const page = await openPage(800, 400);
