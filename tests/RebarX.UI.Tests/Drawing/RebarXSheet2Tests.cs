@@ -7,6 +7,7 @@ using mbi.cad;
 using mbi.platform;
 using mbi.platform.drawing;
 using mbi.platform.drawing.pdf;
+using mbi.platform.drawing.svg;
 using mbi.rebarx.core;
 using mbi.rebarx.ui;
 using mbi.rebarx.ui.drawing;
@@ -69,6 +70,30 @@ namespace RebarX.UI.Tests.Drawing
                                                                   TitleBlock.DefaultStatus, "PRJ-RX", null);
 
         private static readonly IReadOnlyList<string> Notes = new[] { "ALL DIMENSIONS ARE IN mm AND LEVELS IN m. DO NOT SCALE." };
+
+        [Theory]
+        [InlineData("elevation")]
+        [InlineData("section")]
+        [InlineData("head")]
+        [InlineData("toe")]
+        [InlineData("bottom")]
+        public void Concrete_on_screen_uses_the_area_role_and_keeps_its_outline(string part)
+        {
+            var type = P1();
+            Scene scene = part switch
+            {
+                "elevation" => ElevationScene.Draw(type, "v1"),
+                "section" => SectionScene.Draw(type, PileSections.CutsOf(type).First(), "v1"),
+                "head" => Sheet2().Find(RebarXSheet2.HeadDetailSlot).Scene,
+                "toe" => Sheet2().Find(RebarXSheet2.ToeDetailSlot).Scene,
+                _ => Sheet2().Find(RebarXSheet2.ElevationId).Scene
+            };
+            var font = new TrueTypeFont(File.ReadAllBytes(SheetFontFile.Path));
+            string svg = SceneSvg.Write(scene, SceneSvg.PaperOf(scene, 10), font);
+            Assert.Contains("fill=\"var(--drawing-concrete-area,", svg);
+            Assert.DoesNotContain("fill=\"var(--drawing-concrete,", svg);
+            Assert.Contains("stroke=\"var(--drawing-concrete,", svg);
+        }
 
         private static PlatformSheet Sheet2() => SheetOf(P1());
 

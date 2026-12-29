@@ -345,7 +345,7 @@ namespace mbi.platform.drawing
                     }
                     else
                     {
-                        using (var brush = new SolidBrush(Color.FromArgb(FillAlpha, palette.Of(area.FillRole))))
+                        using (var brush = new SolidBrush(Color.FromArgb(FillAlpha, palette.Of(DrawingRoles.ScreenFill(area.FillRole)))))
                         {
                             g.FillPath(brush, path);
                         }

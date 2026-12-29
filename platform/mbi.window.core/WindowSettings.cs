@@ -3,10 +3,8 @@ using System;
 namespace mbi.window.core
 {
     /// <summary>
-    /// The window's settings: the six values its Settings sheet (F) shows and keeps, W-S6 part 5b's model (#961). They
-    /// are the look, the theme, how long banners stay, what a sidebar turned off leaves beside the page, and whether
-    /// the sidebar is on and the side pane open when the window starts. The model does not change: each <c>With...</c>
-    /// method returns a new one with one value changed, and two settings are equal when all six values are.
+    /// The window's settings, including how the web window marks a selected range. Each <c>With...</c>
+    /// method returns a new copy with one value changed, and two settings are equal when all values are.
     /// <see cref="Install"/> holds the values the window has at install, and <see cref="Reset"/> gives them back.
     /// The host's store keeps one set for the web window, whatever product is open in it (#1969, 2.11). The web window reads and
     /// changes it (#2333), but for the banners and what the sidebar leaves; today's window takes its look and its theme from it.
@@ -36,7 +34,13 @@ namespace mbi.window.core
         /// </exception>
         public WindowSettings(WindowLook look, WindowThemeChoice theme, BannerTime banners, bool sidebarAtStart,
             bool sidePaneAtStart, SidebarCollapse collapse)
+            : this(look, theme, banners, sidebarAtStart, sidePaneAtStart, collapse, true) { }
+
+        /// <summary>Creates the window settings including the web window's selection style.</summary>
+        public WindowSettings(WindowLook look, WindowThemeChoice theme, BannerTime banners, bool sidebarAtStart,
+            bool sidePaneAtStart, SidebarCollapse collapse, bool colouredBars)
         {
+            ColouredBars = colouredBars;
             if (!Enum.IsDefined(typeof(WindowLook), look))
                 throw new ArgumentOutOfRangeException(nameof(look), look, "The window's look is Clay or Mint.");
             if (!Enum.IsDefined(typeof(WindowThemeChoice), theme))
@@ -79,6 +83,13 @@ namespace mbi.window.core
         /// </summary>
         public SidebarCollapse Collapse { get; }
 
+        /// <summary>Whether the web window marks bars instead of lighting the selected range.</summary>
+        public bool ColouredBars { get; }
+
+        /// <summary>Changes how the web window shows a selected range.</summary>
+        public WindowSettings WithColouredBars(bool value) =>
+            new WindowSettings(Look, Theme, Banners, SidebarAtStart, SidePaneAtStart, Collapse, value);
+
         /// <summary>
         /// The values the window has today, so a user who never opens Settings sees no change: what the Window
         /// section's Reset row puts back (<see cref="Reset"/>). The source of each value stands beside it.
@@ -98,56 +109,56 @@ namespace mbi.window.core
             // WidthShare.Collapse is Hidden by default, as Claude (#807).
             SidebarCollapse.Hidden);
 
-        /// <summary>The same settings with another look, and the other five values kept.</summary>
+        /// <summary>The same settings with another look, and the other six values kept.</summary>
         /// <param name="look">The look.</param>
         /// <exception cref="ArgumentOutOfRangeException">
         /// <paramref name="look"/> is not one of <see cref="WindowLook"/>.
         /// </exception>
         public WindowSettings WithLook(WindowLook look)
         {
-            return new WindowSettings(look, Theme, Banners, SidebarAtStart, SidePaneAtStart, Collapse);
+            return new WindowSettings(look, Theme, Banners, SidebarAtStart, SidePaneAtStart, Collapse, ColouredBars);
         }
 
-        /// <summary>The same settings with another theme, and the other five values kept.</summary>
+        /// <summary>The same settings with another theme, and the other six values kept.</summary>
         /// <param name="theme">Whether the window follows Office's theme, or is light or dark.</param>
         /// <exception cref="ArgumentOutOfRangeException">
         /// <paramref name="theme"/> is not one of <see cref="WindowThemeChoice"/>.
         /// </exception>
         public WindowSettings WithTheme(WindowThemeChoice theme)
         {
-            return new WindowSettings(Look, theme, Banners, SidebarAtStart, SidePaneAtStart, Collapse);
+            return new WindowSettings(Look, theme, Banners, SidebarAtStart, SidePaneAtStart, Collapse, ColouredBars);
         }
 
-        /// <summary>The same settings with another time for banners, and the other five values kept.</summary>
+        /// <summary>The same settings with another time for banners, and the other six values kept.</summary>
         /// <param name="banners">How long a banner stays.</param>
         /// <exception cref="ArgumentOutOfRangeException">
         /// <paramref name="banners"/> is not one of <see cref="BannerTime"/>.
         /// </exception>
         public WindowSettings WithBanners(BannerTime banners)
         {
-            return new WindowSettings(Look, Theme, banners, SidebarAtStart, SidePaneAtStart, Collapse);
+            return new WindowSettings(Look, Theme, banners, SidebarAtStart, SidePaneAtStart, Collapse, ColouredBars);
         }
 
         /// <summary>
-        /// The same settings with the sidebar on or off when the window starts, and the other five values kept.
+        /// The same settings with the sidebar on or off when the window starts, and the other six values kept.
         /// </summary>
         /// <param name="sidebarAtStart">Whether the sidebar is on when the window starts.</param>
         public WindowSettings WithSidebarAtStart(bool sidebarAtStart)
         {
-            return new WindowSettings(Look, Theme, Banners, sidebarAtStart, SidePaneAtStart, Collapse);
+            return new WindowSettings(Look, Theme, Banners, sidebarAtStart, SidePaneAtStart, Collapse, ColouredBars);
         }
 
         /// <summary>
-        /// The same settings with the side pane open or closed when the window starts, and the other five values kept.
+        /// The same settings with the side pane open or closed when the window starts, and the other six values kept.
         /// </summary>
         /// <param name="sidePaneAtStart">Whether the side pane is open when the window starts.</param>
         public WindowSettings WithSidePaneAtStart(bool sidePaneAtStart)
         {
-            return new WindowSettings(Look, Theme, Banners, SidebarAtStart, sidePaneAtStart, Collapse);
+            return new WindowSettings(Look, Theme, Banners, SidebarAtStart, sidePaneAtStart, Collapse, ColouredBars);
         }
 
         /// <summary>
-        /// The same settings with a sidebar turned off leaving nothing or its icons beside the page, and the other five
+        /// The same settings with a sidebar turned off leaving nothing or its icons beside the page, and the other six
         /// values kept.
         /// </summary>
         /// <param name="collapse">What a sidebar turned off leaves beside the page: nothing, or its icons.</param>
@@ -156,7 +167,7 @@ namespace mbi.window.core
         /// </exception>
         public WindowSettings WithCollapse(SidebarCollapse collapse)
         {
-            return new WindowSettings(Look, Theme, Banners, SidebarAtStart, SidePaneAtStart, collapse);
+            return new WindowSettings(Look, Theme, Banners, SidebarAtStart, SidePaneAtStart, collapse, ColouredBars);
         }
 
         /// <summary>
@@ -190,7 +201,7 @@ namespace mbi.window.core
                 && Banners == other.Banners
                 && SidebarAtStart == other.SidebarAtStart
                 && SidePaneAtStart == other.SidePaneAtStart
-                && Collapse == other.Collapse;
+                && Collapse == other.Collapse && ColouredBars == other.ColouredBars;
         }
 
         /// <summary>Whether the object is settings with the same six values.</summary>
@@ -210,7 +221,8 @@ namespace mbi.window.core
                 hash = hash * 31 + (int)Banners;
                 hash = hash * 31 + (SidebarAtStart ? 1 : 0);
                 hash = hash * 31 + (SidePaneAtStart ? 1 : 0);
-                return hash * 31 + (int)Collapse;
+                hash = hash * 31 + (int)Collapse;
+                return hash * 31 + ColouredBars.GetHashCode();
             }
         }
     }

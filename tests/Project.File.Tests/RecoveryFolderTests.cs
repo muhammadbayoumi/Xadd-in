@@ -160,6 +160,9 @@ namespace Project.File.Tests
             }
             Assert.Equal("a P1", found.Select(c => c.Key + " " + MarkOf(c.Value)).Single());
             Assert.Contains("It was not written whole.", Assert.Single(_logged));
+
+            // The broken one went as the whole one before it was taken over, and is not said again at each start.
+            Assert.Equal(new[] { "a-00000001.copy", "c-00000001.copy" }, Files().Select(Path.GetFileName).OrderBy(f => f));
             await Kept(next, "a", Copy("P4"));
             next.Dispose();
             Assert.Equal("P4", MarkOf((await Program().TakeOverAsync()).Single().Value));

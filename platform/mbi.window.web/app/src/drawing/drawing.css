@@ -6,6 +6,13 @@
   outline: none;
 }
 
+.drawing .band { pointer-events: none; }
+.drawing .band-ground { fill: var(--drawing-paper); fill-opacity: 0.85; }
+.drawing .band-tint { fill: var(--drawing-selection); fill-opacity: 0.15; }
+
+/* The ground goes darker on dark paper, so the lighter strokes stay clear. */
+:root[data-theme$=".dark"] .drawing .band-ground { fill: var(--drawing-concrete-area); fill-opacity: 0.65; }
+
 .drawing > svg {
   display: block;
   width: 100%;

@@ -69,8 +69,9 @@ namespace mbi.rebarx.core
                 lines.Insert(1, " LEVELS ARE FROM EACH PILE'S CUT-OFF, \u00B10.000: + ABOVE IT, \u2212 BELOW IT.");
             lines.AddRange(Steel(letter, type.ShapeReference));
 
-            // With no spiral the main bars are the outermost (#1839).
-            lines.Add((type.IsBlocked(BarRole.Spiral) ? "COVER TO THE MAIN BARS: " : "COVER TO THE SPIRAL: ") + Number(type.Cover, "0.##") + " mm.");
+            // With no spiral the main bars are the outermost (#1839). A type with neither has no cover, and one with no bars no cutting (#1904).
+            if (Has(type, BarRole.Longitudinal) || Has(type, BarRole.Spiral))
+                lines.Add((type.IsBlocked(BarRole.Spiral) ? "COVER TO THE MAIN BARS: " : "COVER TO THE SPIRAL: ") + Number(type.Cover, "0.##") + " mm.");
 
             // The longitudinal and spiral laps share the note's first line and the rings' takes a second, as on the page;
             // rings without either take the first line themselves.
@@ -101,7 +102,8 @@ namespace mbi.rebarx.core
                 lines.Add(" WHERE THE MAIN BARS CHANGE SIZE, THE LAP IS THE LARGER BAR'S.");
 
             lines.AddRange(BundleLaps(type, reference));
-            lines.Add("BARS ARE CUT FROM " + Number(preferences.StockLength, "0.##") + " mm STOCK LENGTHS; LONGER RUNS ARE LAPPED AS ABOVE.");
+            if (type.Bars.Count > 0)
+                lines.Add("BARS ARE CUT FROM " + Number(preferences.StockLength, "0.##") + " mm STOCK LENGTHS; LONGER RUNS ARE LAPPED AS ABOVE.");
             if (Has(type, BarRole.Spiral))
                 lines.AddRange(EndTurns(preferences, JointReached(type, BarCutting.Tolerance), JointReached(type, -BarCutting.Tolerance)));
             bool spiralInCap = type.Placements.Any(b => b.InCap && b.Role == BarRole.Spiral);

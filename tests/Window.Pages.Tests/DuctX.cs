@@ -271,9 +271,15 @@ namespace mbi.samples
                                           _duct, Choose, About(_duct)),
                             FittingsOf(duct));
                     case SettingsPage:
+                        var density = CellValue.FromNumber(1.2);
+                        var topic = new RecordTopic("project", "Project", "Project", new[] { "rect 4 3 16 18 2" }, new[]
+                        {
+                            new RecordSetting(RecordRow.Column("Project name", null)),
+                            new RecordSetting(RecordRow.Column("Air density", "Typed or usual"), _ => new RecordBlank(density))
+                        });
                         return new RecordBody(
-                            new TablePart(Settings).WithFallbacks(new[] { new BlankFallback("Air density", row => CellValue.FromNumber(1.2), "The usual density.") }),
-                            new[] { new RecordSection("Project", "What this project is.", new[] { RecordRow.Column("Project name", null), RecordRow.Column("Air density", "Typed or usual") }) });
+                            new TablePart(Settings).WithFallbacks(new[] { new BlankFallback("Air density", row => density, "The usual density.") }),
+                            new[] { topic }, topic.Id);
                     case LossesPage:
                         return LossBody();
                     case StartPage:
@@ -313,7 +319,8 @@ namespace mbi.samples
 
             private TablePart FittingsOf(string duct) =>
                 new TablePart(Fittings).WithWords(new TablePartWords("Add fitting", "New fitting", "No fittings on this duct."))
-                    .Showing(row => IsOf(row["Duct"], duct), duct).FollowingChoices(Ducts.TableId, FittingsOf)
+                    .Showing(row => IsOf(row["Duct"], duct), duct)
+                    .FollowingChoices(Ducts.TableId, FittingsOf, row => Marks().Any(mark => IsOf(row["Duct"], mark)))
                     .WithNewRow(read => NextFitting(read, duct), "Duct", "No.").WithAfterDelete(Renumbered);
 
             // A new fitting is the chosen duct's, numbered after its last, those on their way to Excel counted too.

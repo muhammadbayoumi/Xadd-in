@@ -36,6 +36,32 @@ namespace Gallery.Tests
         private const string Options = "document.querySelector('[aria-label=\"Export options\"]')";
         private static string Folder => Environment.GetEnvironmentVariable("MBI_WRITE_PICTURES");
 
+        [RealBrowserTheory]
+        [InlineData("clay.light")]
+        [InlineData("clay.dark")]
+        public void Omitted_type(string look)
+        {
+            Run("01-simple-pile.xlsx", p =>
+            {
+                var type = p.Project.Edits.Current.Tables["PileTypes"].Rows.First();
+                Assert.Equal(EditStatus.Written, p.Project.Edits.Submit(new EditBatch("Bars collide")
+                    .Set("PileTypes", new RowRef(type.Key, type.SheetRow), "Diameter", CellValue.FromNumber(200))).Status);
+                Until(() => !p.Checking);
+                p.Click(Drawing);
+                Until(() => p.Is("!!document.querySelector('.page .pane-none')"));
+                if (!string.IsNullOrEmpty(Folder))
+                    foreach (var size in new[] { (1100, 640), (1200, 720) })
+                    {
+                        p.Size(size.Item1, size.Item2);
+                        File.WriteAllBytes(Path.Combine(Directory.CreateDirectory(Folder).FullName,
+                            $"{look.Replace('.', '-')}-{size.Item1}x{size.Item2}.png"), p.Picture());
+                    }
+                Assert.Equal("P1 isn't drawn: its bars run into each other. Issues says what to change.",
+                    p.Read<string>("document.querySelector('.page .pane-none').innerText"));
+                Assert.Equal("P1 has 1 error.", p.Read<string>("document.querySelector('.page .pane-notes').lastElementChild.innerText"));
+            }, look);
+        }
+
         [RealBrowserFact]
         public void Press_to_sheet()
         {
@@ -86,6 +112,8 @@ namespace Gallery.Tests
                 p.Click(Drawing);
                 Until(() => p.Is("!!" + Sheet));
                 See(p, "rest");
+                // The sheet is white paper in every look, so its concrete takes the light value, in the pictures too.
+                Assert.Equal("rgb(147, 142, 129)", p.Read<string>("getComputedStyle(" + Sheet + ".querySelector('[fill*=\"concrete-area\"]')).fill"));
                 output.WriteLine(p.Read("[devicePixelRatio,Math.min(...[...document.querySelectorAll('.page svg.sheet text')].map(t=>parseFloat(getComputedStyle(t).fontSize)*Math.hypot(t.getScreenCTM().a,t.getScreenCTM().b)))]"));
                 See(p, "menu");
                 p.Click("document.querySelector('.top [aria-label=\"Side pane\"]')");
@@ -122,7 +150,7 @@ namespace Gallery.Tests
                     var type = tables["PileTypes"].Rows.First();
                     var row = new RowRef(type.Key, type.SheetRow);
                     Change(new EditBatch("Bars collide").Set("PileTypes", row, "Diameter", CellValue.FromNumber(200)));
-                    Assert.Contains("Not drawn", p.Read("document.querySelector('.page').innerText"));
+                    Assert.Contains("P1 isn't drawn", p.Read("document.querySelector('.page').innerText"));
                     See(p, "omitted");
                     Change(new EditBatch("Restore diameter").Set("PileTypes", row, "Diameter", CellValue.FromNumber(1200)));
                 }
@@ -253,6 +281,49 @@ namespace Gallery.Tests
             var latin = Encoding.GetEncoding(28591);
             return latin.GetBytes(Regex.Replace(latin.GetString(bytes),
                 @"(?m)^(\$TDU?(?:CREATE|UPDATE)\r?\n *40\r?\n)[0-9.]+", "$1"));
+        }
+
+        [Fact]
+        public void Selecting_a_range_keeps_the_pdf_dwg_and_dxf()
+        {
+            var root = Directory.CreateDirectory(Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N")));
+            try
+            {
+                var log = new WebLog();
+                var owner = WebProduct.RebarX(log);
+                Destination.For(owner, out var picker);
+                using var projects = WebProduct.ProjectsFor(owner, log);
+                const string name = "05-two-spiral-pitches";
+                string copy = Path.Combine(root.FullName, name + ".xlsx");
+                File.Copy(Path.Combine(Cases, name, name + ".xlsx"), copy);
+                var project = WebProduct.OpenFile(projects, copy);
+                using var pages = owner.CreatePages(project, project.Work);
+                string[] Export(string folder)
+                {
+                    pages.Opened("drawing");
+                    var drawing = (DrawingBody)pages.Body("drawing");
+                    drawing.Choice.Choose("P1");
+                    Assert.Null(((DrawingBody)pages.Body("drawing")).Range);
+                    picker.Folder = Path.Combine(root.FullName, folder);
+                    var split = pages.Content.Page("drawing").Export;
+                    foreach (var action in new[] { split, split.Alternatives.Single() })
+                        Assert.True(new ButtonSlot(ButtonScope.Fixed, action.Id, null, action.Action).Press());
+                    return Directory.GetFiles(picker.Folder);
+                }
+
+                var before = Export("before");
+                pages.Opened("cage");
+                var row = project.Edits.Current.Tables["SpiralZones"].Rows[1];
+                pages.Content.Page("cage").Selection.Select(new PageSelection("SpiralZones", row.Key, row.SheetRow, "Length"), SelectionSource.Page);
+                Assert.NotNull(((DrawingBody)pages.Body("rebarx.drawing")).Range);
+                var after = Export("after");
+                Assert.Equal(before.Length, after.Length);
+                foreach (var extension in new[] { ".pdf", ".dwg", ".dxf" })
+                    Assert.Contains(before, path => path.EndsWith(extension));
+                foreach (var file in before)
+                    Assert.True(Content(file).SequenceEqual(Content(Path.Combine(picker.Folder, Path.GetFileName(file)))), Path.GetFileName(file));
+            }
+            finally { root.Delete(true); }
         }
 
         [Fact]

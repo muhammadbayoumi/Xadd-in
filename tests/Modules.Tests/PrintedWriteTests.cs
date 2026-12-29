@@ -60,6 +60,7 @@ namespace Modules.Tests
             string IPrintedSteps.Address(SheetRange range) => range.FirstRow + "." + range.FirstColumn;
             void IPrintedSteps.Line(string address, PrintedSide side, PrintedBorder weight) => Call(weight + "-" + side + "-" + address);
             void IPrintedSteps.Page() => Call("page");
+            void IPrintedSteps.PrintSize() => Call("size");
             void IPrintedSteps.Breaks() => Call("breaks");
             void IPrintedSteps.SetMark(string mark) { Call(mark == Retry ? "retry" : "mark"); Mark = mark; }
             void IPrintedSteps.Delete() => Call("delete");
@@ -70,7 +71,28 @@ namespace Modules.Tests
             PrintedWrite.Apply(new[] { Plan(action) }, obsolete, new List<ExcelResultSheetWritten> {
                 new ExcelResultSheetWritten("Results", false, false, new string('a', 64), null, null, null) }, _ => steps);
 
-        /// <summary>Keep never opens the sheet.</summary>
+        /// <summary>A form nearly as wide as A4 that is kept gets its size on paper, and nothing else of it is touched or told (#2936); a refusal leaves it for the next time.</summary>
+        [Theory]
+        [InlineData(null, "open size release")]
+        [InlineData("open", "open release")]
+        [InlineData("size", "open size release")]
+        public void Keep_gives_a_wide_form_its_size_on_paper_and_no_more(string refused, string calls)
+        {
+            var form = new PrintedSheet("Form", "Arial", new[] { 199d }, new[] { 6d }, new[] { new PrintedCell(new SheetRange(1, 1, 1, 1), CellValue.FromText("A"), 10) }, new[] { 1 }, 5);
+            var found = new[] { new FoundPrintedSheet("Form", PrintedSheetMark.Text("Owner", "Form", form.Fingerprint(new Hash())), form.Values) };
+            var plan = PrintedSheetPlanner.Plan("Owner", new[] { form }, found, new[] { "Form" }, new Hash()).Plans.Single();
+            Assert.Equal(PrintedSheetAction.Keep, plan.Action);
+            var steps = new Steps { Fail = refused };
+            var written = new List<ExcelResultSheetWritten>();
+
+            var result = PrintedWrite.Apply(new[] { plan }, Array.Empty<string>(), written, _ => steps);
+
+            Assert.Equal(calls, string.Join(" ", steps.Calls));
+            Assert.Equal(ExcelResultWriteStatus.Written, result.Status);
+            Assert.Empty(written);
+        }
+
+        /// <summary>Keep never opens a sheet that is printed at its full size.</summary>
         [Fact]
         public void Keep_does_nothing()
         {

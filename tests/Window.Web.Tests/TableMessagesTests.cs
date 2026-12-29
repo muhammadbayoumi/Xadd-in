@@ -158,6 +158,17 @@ namespace Window.Web.Tests
         }
 
         [Fact]
+        public void Settings_opens_its_one_topic_with_the_usual_density_for_a_blank()
+        {
+            var page = new Page(DuctX.SettingsPage);
+            var body = Assert.IsType<RecordBody>(page.Pages.Body(DuctX.SettingsPage));
+            var topic = Assert.Single(body.Topics);
+            Assert.Equal(topic.Id, body.Opening);
+            Assert.Equal(new[] { "Project name", "Air density" }, topic.Settings.Select(setting => setting.Id));
+            Assert.Equal(CellValue.FromNumber(1.2), topic.Settings[1].BlankOf(_ => CellValue.Empty).Value);
+        }
+
+        [Fact]
         public void A_table_that_takes_no_row_says_none_of_a_new_one()
         {
             string whole = new Page(DuctX.SettingsPage).Tables[0].Whole();

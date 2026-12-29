@@ -94,7 +94,8 @@ namespace RebarX.Pages.Tests
             public readonly List<Time> Times = new List<Time>();
             public mbi.rebarx.ui.RebarXSheets Written;
             public string Mark;
-            public bool Can(mbi.rebarx.ui.RebarXSheets sheets, string mark) => sheets?.SheetOf(mark, out _) != null;
+            public bool Disabled;
+            public bool Can(mbi.rebarx.ui.RebarXSheets sheets, string mark) => !Disabled && sheets?.SheetOf(mark, out _) != null;
             public string WhyNot(mbi.rebarx.ui.RebarXSheets sheets, string mark)
             {
                 if (sheets == null) return null;
@@ -208,7 +209,7 @@ namespace RebarX.Pages.Tests
             Assert.True(Pdf().Press());
             Assert.Empty(_export.Runs);
             Assert.Null(Sheets.Shown.Sheet);
-            Assert.StartsWith("Not drawn: P1 (", Sheets.Shown.WhyNone);
+            Assert.StartsWith("P1 isn't drawn: ", Sheets.Shown.WhyNone);
             Assert.Equal(Sheets.Shown.WhyNone, Pdf().ReasonText);
             Assert.False(Pdf().Press());
         }
@@ -246,7 +247,7 @@ namespace RebarX.Pages.Tests
             Assert.Equal(EditStatus.Written, _project.Edits.Submit(new EditBatch("Type").Set(mbi.rebarx.core.PileTables.Types,
                 new RowRef(row.Key, row.SheetRow), "Diameter", CellValue.FromNumber(0))).Status);
             string reason = Sheets.Shown.WhyNone;
-            Assert.StartsWith("Not drawn: " + mark + " (", reason);
+            Assert.Equal(mark + " isn't drawn: needs a valid Diameter, Cover and Cage length. Issues says what to change.", reason);
             Assert.Equal(reason, Pdf().ReasonText);
             Assert.False(Pdf().Press());
             Assert.Null(_export.Written);
@@ -367,7 +368,9 @@ namespace RebarX.Pages.Tests
             foreach (var type in omitted)
             {
                 var text = PileDrawingBodies.NotDrawnText(type);
-                var place = Sheets.Notes.Single(n => n.Text == text).GoTo();
+                Sheets.Choice.Choose(type.Mark);
+                var body = Sheets;
+                var place = body.Notes.Single(n => n.Text == body.Shown.WhyNone).GoTo();
                 Assert.Equal("pile-types", place.PageOrTabId);
                 Assert.Equal(TableEntities.Row("PileTypes", type.Mark), place.Entity);
                 if (PileDrawingBodies.HasIssues(type))
@@ -676,6 +679,139 @@ namespace RebarX.Pages.Tests
         }
 
         [Fact]
+        public void Removed_type_points_to_the_first_affected_pile_until_undo_or_close()
+        {
+            Open("12-three-types");
+            Change("Piles", "Type", CellValue.FromText("P9"));
+            using var session = Session();
+            var page = _pages.Content.Page("pile-types");
+            session.Delete(1, new[] { session.Rows.Last() });
+            var banner = Assert.Single(page.Banners);
+            Assert.Equal("P3 is removed. 2 piles in Piles still use it. Give them another type.", banner.Text);
+            var go = Assert.Single(banner.Actions);
+            Assert.Equal("Go to Piles", go.Label);
+            PagePlace to = null;
+            _pages.Going += place => to = place;
+            Assert.True(Slot(go).Press());
+            Assert.Equal(("piles", TableEntities.Cell("Piles", "P-09", "Type")), (to.PageOrTabId, to.Entity));
+            Assert.Equal(EditStatus.Written, _project.Edits.Undo().Status);
+            Assert.Empty(page.Banners);
+            Assert.Equal(EditStatus.Written, _project.Edits.Redo().Status);
+            Assert.True(page.Close(Assert.Single(page.Banners).Id));
+            Change("Piles", "Easting", CellValue.FromNumber(1010));
+            Assert.Empty(page.Banners);
+        }
+
+        [Theory]
+        [InlineData(1, 0, null)]
+        [InlineData(1, 1, "P3 is removed. 1 pile in Piles still uses it. Give it another type.")]
+        [InlineData(2, 1, "2 types are removed. 1 pile in Piles still uses one of them. Give it another type.")]
+        [InlineData(3, 5, "3 types are removed. 5 piles in Piles still use them. Give them other types.")]
+        public void Removed_types_report_only_piles_that_lost_a_type(int types, int piles, string expected)
+        {
+            Open("12-three-types");
+            var batch = new EditBatch("Keep the last piles");
+            foreach (var row in Piles.Rows.Reverse().Skip(piles))
+                batch.DeleteRow("Piles", Ref(row));
+            Write(batch);
+            using var session = Session();
+            session.Delete(1, session.Rows.Reverse().Take(types).ToArray());
+            Assert.Equal(expected, _pages.Content.Page("pile-types").Banners.SingleOrDefault()?.Text);
+        }
+
+        [Fact]
+        public void Removed_type_gives_way_to_the_next_copy()
+        {
+            Open("12-three-types");
+            using var session = Session();
+            session.Delete(1, new[] { session.Rows.Last() });
+            session.Type(2, session.Add(), "Type", "P4");
+            Assert.StartsWith("P4 starts with P2", Assert.Single(_pages.Content.Page("pile-types").Banners).Text);
+        }
+
+        [Theory]
+        [InlineData("")]
+        [InlineData(" p1 ")]
+        public void Removed_type_without_a_unique_name_says_nothing(string name)
+        {
+            Open();
+            var page = _pages.Content.Page("pile-types");
+            var core = ((RebarXProject)_project.Work).Core;
+            var banner = new PileTypesBody.RemovalBanner();
+            var before = Sheet.Read(mbi.rebarx.ui.RebarXTables.PileTypes, Sheet.Row(name, 800), Sheet.Row("P1"));
+            banner.Check(page, before, false, core, null);
+            banner.Check(page, _project.Edits.Current.Tables["PileTypes"], true, core, null);
+            Assert.Empty(page.Banners);
+        }
+
+        [Fact]
+        public void Removed_type_replaces_the_previous_notice()
+        {
+            Open("12-three-types");
+            using var session = Session();
+            session.Delete(1, new[] { session.Rows.Last() });
+            session.Delete(2, new[] { session.Rows.Last() });
+            Assert.Equal("P2 is removed. 4 piles in Piles still use it. Give them another type.",
+                Assert.Single(_pages.Content.Page("pile-types").Banners).Text);
+        }
+
+        [Fact]
+        public void Removed_type_whose_first_pile_has_no_name_still_leads_to_Piles()
+        {
+            Open("12-three-types");
+            Write(new EditBatch("No name").InsertRow("Piles", 0, new Dictionary<string, CellValue> { ["Type"] = CellValue.FromText("P3") }));
+            using var session = Session();
+            session.Delete(1, new[] { session.Rows.Last() });
+            var go = Assert.Single(Assert.Single(_pages.Content.Page("pile-types").Banners).Actions);
+            PagePlace to = null;
+            _pages.Going += place => to = place;
+            Assert.True(Slot(go).Press());
+            Assert.Equal("piles", to.PageOrTabId);
+        }
+
+        [Fact]
+        public void Removing_an_unused_type_leaves_the_notice_of_a_used_one()
+        {
+            Open("12-three-types");
+            using var session = Session();
+            session.Type(1, session.Add(), "Type", "P8");
+            session.Delete(2, new[] { session.Rows.ElementAt(1) });
+            string text = Assert.Single(_pages.Content.Page("pile-types").Banners).Text;
+            Assert.StartsWith("P2 is removed.", text);
+            session.Delete(3, new[] { session.Rows.Last() });
+            Assert.Equal(text, Assert.Single(_pages.Content.Page("pile-types").Banners).Text);
+        }
+
+        [Fact]
+        public void Removed_type_does_not_end_the_lead_to_Cage()
+        {
+            Open("12-three-types");
+            var none = new EditBatch("No zones");
+            foreach (var id in ZoneIds)
+                foreach (var row in _project.Edits.Current.Tables[id].Rows.Reverse()) none.DeleteRow(id, Ref(row));
+            Write(none);
+            var page = _pages.Content.Page("pile-types");
+            Assert.Contains(page.Banners, b => b.Id == mbi.rebarx.ui.RebarXWords.CageNextId);
+            using var session = Session();
+            session.Delete(1, new[] { session.Rows.Last() });
+            Assert.Contains(page.Banners, b => b.Id == mbi.rebarx.ui.RebarXWords.RemovedTypesId);
+            Assert.Equal(EditStatus.Written, _project.Edits.Undo().Status);
+            Assert.Equal(mbi.rebarx.ui.RebarXWords.CageNextId, Assert.Single(page.Banners).Id);
+        }
+
+        [Fact]
+        public void Undone_new_type_that_a_pile_names_says_so()
+        {
+            Open("12-three-types");
+            Change("Piles", "Type", CellValue.FromText("P4"));
+            using var session = Session();
+            session.Type(1, session.Add(), "Type", "P4");
+            while (_project.Edits.Current.Tables["PileTypes"].Rows.Count > 3) Assert.Equal(EditStatus.Written, _project.Edits.Undo().Status);
+            Assert.Equal("P4 is removed. 1 pile in Piles still uses it. Give it another type.",
+                Assert.Single(_pages.Content.Page("pile-types").Banners).Text);
+        }
+
+        [Fact]
         public void Only_a_written_copy_announces_its_source()
         {
             Open("12-three-types");
@@ -947,7 +1083,13 @@ namespace RebarX.Pages.Tests
             var place = Drawing.Notes.Single(n => n.Text == text).GoTo();
             Assert.Equal("rebarx.issues", place.PageOrTabId);
             Assert.Equal("P2 has no room for its cage: its bars run into each other.", place.Finding.Title);
-            Assert.Equal("pile-types", Sheets.Notes.Single(n => n.Text == text).GoTo().PageOrTabId);
+            Sheets.Choice.Choose("P2");
+            const string reason = "P2 isn't drawn: its bars run into each other. Issues says what to change.";
+            Assert.Equal(reason, Sheets.Shown.WhyNone);
+            Assert.Equal(TableEntities.Row("PileTypes", "P2"), Sheets.Notes.Single(n => n.Text == reason).GoTo().Entity);
+            Sheets.Choice.Choose("P3");
+            Assert.NotNull(Sheets.Shown.Sheet);
+            Assert.DoesNotContain(Sheets.Notes, n => n.Text.Contains("drawn"));
         }
 
         [Fact]

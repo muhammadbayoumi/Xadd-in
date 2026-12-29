@@ -181,27 +181,49 @@ namespace mbi.window.pages
         public IReadOnlyList<TablePart> Tables { get; }
     }
 
-    /// <summary>A table of one row, such as a project's settings, shown as titled rows of Column, Value, Unit and Source.</summary>
+    /// <summary>A table of one row, such as a project's settings, arranged in topics.</summary>
     public sealed class RecordBody : PageData
     {
         /// <summary>Creates the body of a record.</summary>
         /// <param name="table">The table whose one row it is, with its lists and what a blank cell shows.</param>
-        /// <param name="sections">The titled groups of its columns, in order.</param>
+        /// <param name="topics">The topics in display order, grouped together.</param>
+        /// <param name="opening">The id of the topic shown first.</param>
         /// <exception cref="ArgumentNullException"><paramref name="table"/> is null.</exception>
-        /// <exception cref="ArgumentException">There is no section, one is null, or a row names a column the table does not have.</exception>
-        public RecordBody(TablePart table, IEnumerable<RecordSection> sections)
+        /// <exception cref="ArgumentException">Topics are missing, repeat an id, split a group, name an unknown column or omit the opening topic.</exception>
+        public RecordBody(TablePart table, IEnumerable<RecordTopic> topics, string opening)
         {
             Table = table ?? throw new ArgumentNullException(nameof(table));
-            Sections = Copy(sections, nameof(sections));
-            if (Sections.Count == 0) throw new ArgumentException("A record has at least one section.", nameof(sections));
-            foreach (RecordRow row in Sections.SelectMany(section => section.Rows).Where(row => !row.IsFixed)) table.Need(row.Header, nameof(sections));
+            Topics = Copy(topics, nameof(topics));
+            if (Topics.Count == 0) throw new ArgumentException("A record has at least one topic.", nameof(topics));
+            var ids = new HashSet<string>(StringComparer.Ordinal);
+            var groups = new HashSet<string>(StringComparer.Ordinal);
+            string previous = null;
+            foreach (RecordTopic topic in Topics)
+            {
+                if (!ids.Add(topic.Id)) throw new ArgumentException("Topic ids must be unique.", nameof(topics));
+                if (topic.Group != previous && !groups.Add(topic.Group))
+                    throw new ArgumentException("Topics of a group must be together.", nameof(topics));
+                previous = topic.Group;
+                foreach (RecordSetting setting in topic.Settings)
+                {
+                    RecordRow row = setting.Row;
+                    if (!row.IsFixed) table.Need(row.Header, nameof(topics));
+                    if (row.UnitHeader != null) table.Need(row.UnitHeader, nameof(topics));
+                }
+                if (topic.Choices != null) table.Need(topic.Choices.Header, nameof(topics));
+            }
+            if (!ids.Contains(opening)) throw new ArgumentException("The opening topic must be in the record.", nameof(opening));
+            Opening = opening;
         }
 
         /// <summary>The table whose one row it is.</summary>
         public TablePart Table { get; }
 
-        /// <summary>The titled groups of its columns.</summary>
-        public IReadOnlyList<RecordSection> Sections { get; }
+        /// <summary>The topics in display order.</summary>
+        public IReadOnlyList<RecordTopic> Topics { get; }
+
+        /// <summary>The id of the topic shown first.</summary>
+        public string Opening { get; }
     }
 
     /// <summary>Drawings the user looks at and picks from: scenes, sheets, or both, each one view of the page.</summary>
@@ -214,13 +236,14 @@ namespace mbi.window.pages
         /// <param name="choice">The row of choices over the drawing, such as the pile type drawn, or null.</param>
         /// <param name="notes">Lines over the drawing, or null for none.</param>
         /// <param name="marked">What is marked in the view, such as the shapes of the selected row, or null for nothing.</param>
+        /// <param name="range">Optional selection in the first part's scene coordinates.</param>
         /// <param name="picked">Where a press on a shape goes, from what the shape draws, or null where a press goes nowhere.</param>
         /// <exception cref="ArgumentException">
         /// There is no view, one is null, two have one id, none is <paramref name="shown"/>, the one shown is not made, or there are
         /// several and no <paramref name="show"/>.
         /// </exception>
         public DrawingBody(IEnumerable<DrawingView> views, string shown, Action<string> show = null, RowChoice choice = null,
-                           IEnumerable<BodyNote> notes = null, IEnumerable<EntityRef> marked = null, Func<EntityRef, PagePlace> picked = null)
+                           IEnumerable<BodyNote> notes = null, IEnumerable<EntityRef> marked = null, Func<EntityRef, PagePlace> picked = null, Bounds? range = null)
         {
             Views = Copy(views, nameof(views));
             if (Views.Count == 0) throw new ArgumentException("A drawing has at least one view.", nameof(views));
@@ -234,6 +257,7 @@ namespace mbi.window.pages
             Choice = choice;
             Notes = Copy(notes, nameof(notes));
             Marked = (marked ?? Enumerable.Empty<EntityRef>()).Where(e => !e.IsEmpty).Distinct().ToList().AsReadOnly();
+            Range = range;
             Picked = picked;
         }
 
@@ -260,6 +284,9 @@ namespace mbi.window.pages
         /// keeps its zoom, and draws the marks alone again. So a product keeps a scene until something it draws changes.
         /// </summary>
         public IReadOnlyList<EntityRef> Marked { get; }
+
+        /// <summary>The range to light instead of marking shapes in the first part, in scene metres.</summary>
+        public Bounds? Range { get; }
 
         /// <summary>
         /// Where a press on a shape goes: the place, or null where this shape goes nowhere; null itself where no shape does. Asked
@@ -388,7 +415,17 @@ namespace mbi.window.pages
     {
         /// <summary>Creates a page from the blocks of a result sheet.</summary>
         /// <exception cref="ArgumentException">A block is missing, a table name repeats or the last block has no table.</exception>
-        public ResultsBody(IEnumerable<ResultBlock> blocks)
+        public ResultsBody(IEnumerable<ResultBlock> blocks) : this(blocks, null)
+        {
+        }
+
+        /// <summary>Creates a page from the blocks of a result sheet, with a Copy button over one of its tables.</summary>
+        /// <param name="blocks">The blocks, in their order; the last one has a table.</param>
+        /// <param name="copy">The name of the table whose heading gets a Copy button, which has to be one of them; null for none.</param>
+        /// <exception cref="ArgumentException">
+        /// A block is missing, a table name repeats, the last block has no table, or no table of the blocks is the one to copy.
+        /// </exception>
+        public ResultsBody(IEnumerable<ResultBlock> blocks, string copy)
         {
             Blocks = Copy(blocks, nameof(blocks));
             if (Blocks.Count == 0) throw new ArgumentException("Results need at least one block.", nameof(blocks));
@@ -397,10 +434,19 @@ namespace mbi.window.pages
             foreach (ResultBlock block in Blocks)
                 if (block.Table != null && !names.Add(block.Table.Name))
                     throw new ArgumentException("A table name repeats.", nameof(blocks));
+            if (copy != null && !names.Contains(copy))
+                throw new ArgumentException("No table of the results is named \"" + copy + "\".", nameof(copy));
+            Copy = copy;
         }
 
         /// <summary>The titles, lines and tables to show, including their totals.</summary>
         public IReadOnlyList<ResultBlock> Blocks { get; }
+
+        /// <summary>
+        /// The name of the table whose heading has a Copy button, which puts the whole table on the clipboard as Ctrl+A and
+        /// Ctrl+C do, or null for none. The words of the button are the window's.
+        /// </summary>
+        public string Copy { get; }
     }
 
     /// <summary>The findings of the project's checks, each with its way to the cell it is about.</summary>

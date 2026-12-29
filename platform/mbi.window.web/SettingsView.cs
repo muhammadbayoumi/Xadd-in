@@ -19,6 +19,12 @@ namespace mbi.window.web
         private static readonly (bool Is, string Value, string Text)[] Switch = { (true, "true", ""), (false, "false", "") };
         private static readonly (bool Is, string Value, string Text)[] Press = { (true, "", "Reset window settings") };
 
+        private static readonly (bool Is, string Value, string Text)[] Zones =
+            { (true, "bars", "Coloured bars"), (false, "band", "Light band") };
+
+        internal bool ColouredBars => settings.ColouredBars;
+        internal event Action RangeChanged;
+
         private readonly Action<string> send;
         private readonly WindowRegions regions;
         private readonly Func<WindowSettings, string> theme;
@@ -78,6 +84,10 @@ namespace mbi.window.web
             string id = message.Text("id");
             switch (id)
             {
+                case "zone":
+                    bool bars = Chosen(message, Zones);
+                    change = had => had.WithColouredBars(bars);
+                    break;
                 case "look":
                     var look = Chosen(message, Looks);
                     change = had => had.WithLook(look);
@@ -110,7 +120,9 @@ namespace mbi.window.web
             // Keeping can wait for the file, so the page has its answer first.
             if (change != null)
             {
+                bool previous = ColouredBars;
                 settings = change(settings);
+                if (previous != ColouredBars) RangeChanged?.Invoke();
                 LookAgain();
             }
             move?.Invoke();
@@ -132,7 +144,8 @@ namespace mbi.window.web
         {
             Section("appearance", "Appearance", "palette", "A Windows contrast theme is on, so its colours are used.",
                 List("look", "Look", "The colours of the window.", Looks, settings.Look),
-                List("theme", "Theme", "The same as Office, until you choose.", Themes, settings.Theme)),
+                List("theme", "Theme", "The same as Office, until you choose.", Themes, settings.Theme),
+                List("zone", "Selected zone in the drawing", null, Zones, ColouredBars)),
             Section("window", "Window", "app-window", null,
                 List("pane-side", "Side pane", "The side of the page it stands on.", Sides, regions.PaneOnLeft),
                 OnOff("sidebar-at-start", "Sidebar at start", "Shows the sidebar when the window opens.", settings.SidebarAtStart),

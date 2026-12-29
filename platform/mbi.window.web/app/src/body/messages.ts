@@ -1,4 +1,5 @@
 import { post } from '../host';
+import type { Shape } from '../lucide';
 import { shownProject } from '../frame/PageRoom';
 
 /** Open a side tab without changing the page. */
@@ -9,6 +10,7 @@ export function openTab(tab: string) {
 // The fields of the page in the middle, by the names of their messages. A field that the page sends is one text, one whole number or one flag:
 // the window refuses a list, an object, and a message over 100,000 characters. A name whose task has not come has no field yet.
 export interface BodyToWindow {
+  topic: { page: string; table: string; topic: string };
   finished: { turn: number };
   /** Where the cursor is: the page as `table` gave it, the table, the row (negative on the new-row line) and the column's name, empty when there is no cell. */
   select: { page: string; table: string; row: number; column: string; here: boolean; went?: boolean };
@@ -113,9 +115,39 @@ export interface TableHead {
   /** A narrow column at the left, for the new row's star. */
   numbered?: boolean;
   columns: Column[];
+  /** A Copy button stands at the right end of the heading, with the window's words. `name` is what a screen reader hears. */
+  copy?: { label: string; name: string; done: string; refused: string };
+}
+
+export interface RecordTopic {
+  id: string; group: string; title: string; icon: Shape[];
+  own: number;
+  fault?: 'error' | 'warning';
+  rows?: RecordRow[];
+  choices?: RecordChoices;
+}
+
+export interface RecordRow {
+  id: string; name: string;
+  column?: string; unit?: string; unitColumn?: string;
+  control: 'words' | 'text' | 'lines' | 'list' | 'box';
+  value?: string;
+  blank: string; own: boolean;
+}
+
+export interface RecordChoices {
+  name: string; value: string; usual: string; one: string; all: string; note: string; line: string;
+  items: { id: string; group: string; title: string; words: string; note?: string;
+    options: string[]; chosen: number; usual: number; always?: string }[];
 }
 
 export interface BodyToPage {
+  topic: { page: string; topic: string };
+  record: {
+    page: string; id: string;
+    of: { project: string; page: string };
+    opening: string; undo: boolean; redo: boolean; topics: RecordTopic[];
+  };
   finish: { turn: number };
   /** A whole table of a page, whose tables stand in the order of `tables`. `last` is the highest edit number the window received. */
   table: {

@@ -13,6 +13,34 @@ namespace RebarX.Pages.Tests
     /// <summary>Where the presses on the page Drawing, and in the tabs beside it, lead, and what its lines say (#2508).</summary>
     public sealed partial class RebarXProductPagesTests
     {
+        [Fact]
+        public void Project_warnings_do_not_promise_a_page_when_export_is_off()
+        {
+            Open();
+            _export.Disabled = true;
+            Assert.Empty(Sheets.Notes);
+        }
+
+        [Theory]
+        [InlineData(false, "P1 has 1 warning. The export adds a page that lists it.")]
+        [InlineData(true, "P1 has 1 warning.")]
+        public void Warning_follows_export(bool disabled, string words)
+        {
+            Open();
+            Change("SpiralZones", "Pitch", CellValue.FromNumber(148));
+            _export.Disabled = disabled;
+            Assert.Equal(words, Assert.Single(Sheets.Notes).Text);
+        }
+
+        [Fact]
+        public void A_collision_has_one_error_and_no_export()
+        {
+            Open();
+            Change("PileTypes", "Diameter", CellValue.FromNumber(200));
+            Assert.Equal("P1 has 1 error.", Sheets.Notes.Last().Text);
+            Assert.False(Pdf().Press());
+        }
+
         private Finding FindingOn(EntityRef cell) =>
             _project.Findings.Current.Findings.First(f => f.Subjects.FirstOrDefault().Equals(cell));
 
