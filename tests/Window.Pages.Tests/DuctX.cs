@@ -319,7 +319,8 @@ namespace mbi.samples
 
             private TablePart FittingsOf(string duct) =>
                 new TablePart(Fittings).WithWords(new TablePartWords("Add fitting", "New fitting", "No fittings on this duct."))
-                    .Showing(row => IsOf(row["Duct"], duct), duct).FollowingChoices(Ducts.TableId, FittingsOf)
+                    .Showing(row => IsOf(row["Duct"], duct), duct)
+                    .FollowingChoices(Ducts.TableId, FittingsOf, row => Marks().Any(mark => IsOf(row["Duct"], mark)))
                     .WithNewRow(read => NextFitting(read, duct), "Duct", "No.").WithAfterDelete(Renumbered);
 
             // A new fitting is the chosen duct's, numbered after its last, those on their way to Excel counted too.

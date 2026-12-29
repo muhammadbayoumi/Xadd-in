@@ -149,7 +149,7 @@ internal static class Program
         // It is refused as a sheet's export is refused: nothing is written, and the reason is printed.
         try
         {
-            byte[] pdf = BarSchedulePdf.Write(type, input.Project.Preferences, title, input.Revisions, font, fit?.Schedule);
+            byte[] pdf = BarSchedulePdf.Write(type, input.Project.Preferences, title, input.Revisions, font, number: fit?.Schedule);
             if (pdf != null) File.WriteAllBytes(Path.Combine(outDir, type.Mark + " - Bar schedule.pdf"), pdf);
         }
         catch (Exception ex) when (ex is ArgumentException || ex is InvalidOperationException)

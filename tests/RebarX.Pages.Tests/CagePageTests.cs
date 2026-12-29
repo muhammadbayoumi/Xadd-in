@@ -1,6 +1,8 @@
 using System.Globalization;
 using System.Linq;
+using System.Threading.Tasks;
 using mbi.platform.editing;
+using mbi.platform.projects;
 using mbi.window.core;
 using mbi.window.pages;
 using Xunit;
@@ -131,6 +133,64 @@ namespace RebarX.Pages.Tests
                 NumberFormatInfo.CurrentInfo, _project.Findings);
             _pages.BodyChanged += id => { if (id == "cage") session.Take(Cage.Tables[index]); };
             return session;
+        }
+
+        [Theory]
+        [InlineData(false)]
+        [InlineData(true)]
+        public async Task Deleting_P3_releases_only_its_unfinished_spiral_and_saves_the_written_length(bool draft)
+        {
+            Open("12-three-types");
+            Cage.Choice.Choose("P3");
+            using var zones = Zones(1);
+            int row = Assert.Single(zones.Rows);
+            if (draft) zones.Draft(row, "Length", "89.");
+            else zones.Type(1, row, "Length", "ab");
+            Assert.Contains(draft ? "89." : "ab", zones.WhyNotFinished);
+            using var types = Session();
+            types.Delete(1, new[] { types.Rows.Last() });
+            Assert.DoesNotContain(Cage.Choice.Items, item => item.Text == "P3");
+            Assert.Null(zones.WhyNotFinished);
+            Assert.False(zones.IsTyping);
+            Assert.Equal(FileProblem.None, (await _projects.SaveAsync(_project)).Problem);
+            using var other = ProjectsOf(_owner.Product);
+            var saved = (await other.OpenAsync(_project.Path)).Project;
+            Assert.DoesNotContain(saved.Edits.Current.Tables["PileTypes"].Rows, r => r["Type"].Text == "P3");
+            Assert.Equal(9000, saved.Edits.Current.Tables["SpiralZones"].Rows.Single(r => r["Type"].Text == "P3")["Length"].Number);
+        }
+
+        [Fact]
+        public void Undoing_the_deletion_of_P3_restores_its_written_length_only()
+        {
+            Open("12-three-types");
+            Cage.Choice.Choose("P3");
+            using var zones = Zones(1);
+            zones.Type(1, Assert.Single(zones.Rows), "Length", "ab");
+            using var types = Session();
+            types.Delete(1, new[] { types.Rows.Last() });
+            Assert.Equal(EditStatus.Written, _project.Edits.Undo().Status);
+            Cage.Choice.Choose("P3");
+            Assert.Equal("9000", Cell(zones, "Length", Assert.Single(zones.Rows)).Text);
+            Assert.Null(zones.WhyNotFinished);
+        }
+
+        [Theory]
+        [InlineData(false)]
+        [InlineData(true)]
+        public void Deleting_P3_keeps_a_hidden_P2_refusal(bool added)
+        {
+            Open("12-three-types");
+            Cage.Choice.Choose("P2");
+            using var zones = Zones(1);
+            int row = added ? -1 : Assert.Single(zones.Rows);
+            zones.Type(1, row, "Length", "ab");
+            Cage.Choice.Choose("P3");
+            using var types = Session();
+            types.Delete(1, new[] { types.Rows.Last() });
+            Cage.Choice.Choose("P1");
+            Assert.DoesNotContain(row, zones.Rows);
+            Assert.Contains("ab", zones.WhyNotFinished);
+            Assert.Equal((row, "Length"), zones.Unfinished.Value);
         }
 
         [Fact]

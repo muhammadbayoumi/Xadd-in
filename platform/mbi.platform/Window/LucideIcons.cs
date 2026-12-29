@@ -67,6 +67,7 @@ namespace mbi.platform.window
             { "circle-help", new[] { "circle 12 12 10", "path M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3", "path M12 17h.01" } },
             { "message-circle", new[] { "path M7.9 20A9 9 0 1 0 4 16.1L2 22Z" } },
             { "log-out", new[] { "path M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4", "polyline 16 17 21 12 16 7", "line 21 12 9 12" } },
+            { "arrow-left", new[] { "path m12 19-7-7 7-7", "path M19 12H5" } },
             { "arrow-down-to-line", new[] { "path M12 17V3", "path m6 11 6 6 6-6", "path M19 21H5" } },
             { "pin", new[] { "path M12 17v5", "path M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z" } },
             { "pencil", new[] { "path M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z", "path m15 5 4 4" } },

@@ -230,7 +230,7 @@ namespace mbi.rebarx.ui
                     if (bars.Length > MaxPdfPath) bars = SheetPath(path, "BBS");
                     targets.Add(new KeyValuePair<string, Action<Stream>>(bars, stream =>
                     {
-                        byte[] bytes = BarSchedulePdf.Write(type, sheets.Schedule.Preferences, sheets.Title, sheets.Revisions, font, sheets.Read.Numbers[mark].Schedule);
+                        byte[] bytes = BarSchedulePdf.Write(type, sheets.Schedule.Preferences, sheets.Title, sheets.Revisions, font, sheets.Read.Input.Issues, sheets.Read.Numbers[mark].Schedule);
                         stream.Write(bytes, 0, bytes.Length);
                     }));
                 }

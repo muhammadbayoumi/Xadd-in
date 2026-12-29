@@ -99,8 +99,9 @@ namespace mbi.rebarx.pages
                 AddWarnings(sheets, type.Mark, notes, canExport && views.All(v => v.Sheet != null));
             }
             if (!views.Any(v => v.Id == view)) view = first;
-            return new DrawingBody(views, view, views.Count == 1 ? null : show, choice, notes, ZoneBars(sheets.Read, type.Mark, cage),
-                onCage ? new Func<EntityRef, PagePlace>(entity => ZonePlace(sheets, choose, entity)) : null);
+            var bars = ZoneBars(sheets.Read, type.Mark, cage, out var range);
+            return new DrawingBody(views, view, views.Count == 1 ? null : show, choice, notes, bars,
+                onCage ? new Func<EntityRef, PagePlace>(entity => ZonePlace(sheets, choose, entity)) : null, page == null ? range : null);
         }
 
         private List<DrawingView> Views(RebarXSheets sheets, string mark)
@@ -147,14 +148,18 @@ namespace mbi.rebarx.pages
                 notes.Add(new BodyNote(finding.Title + (finding.Detail == null ? "" : " " + finding.Detail)));
         }
 
-        private static IEnumerable<EntityRef> ZoneBars(RebarXRead read, string mark, PageSelection cell)
+        private static IEnumerable<EntityRef> ZoneBars(RebarXRead read, string mark, PageSelection cell, out Bounds? range)
         {
+            range = null;
             if (cell == null || !read.Snapshot.Tables.TryGetValue(cell.TableId, out var table)) return null;
             for (int index = 0; index < table.Rows.Count; index++)
             {
                 var row = table.Rows[index];
                 if (row.SheetRow != cell.SheetRow || row.Key != cell.Key) continue;
                 if (!read.TryZone(cell.TableId, index, out var type, out var zone) || !PileMarks.Comparer.Equals(type.Mark, mark)) break;
+                double from = Math.Max(0, zone.From), to = Math.Min(type.Row.CageLength, zone.To);
+                double half = type.Row.Diameter / 2000;
+                if (from < to) range = new Bounds(-half, -to / 1000, half, -from / 1000);
                 return RebarXRead.ZoneMarks(type, zone).Select(bar => new EntityRef(PileEntities.Bar, bar));
             }
             return null;
