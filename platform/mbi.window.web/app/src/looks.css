@@ -1,5 +1,4 @@
-/* What the two looks and a Windows contrast theme draw in a way of their own, as variables for the controls. The window's theme
-   message puts Oxygen's id of the look on the document: clay.light, clay.dark, supabase.light, supabase.dark (Mint) or contrast.
+/* The window supplies each look as a light or dark pack (Clay, Mint or mbi), or a Windows contrast theme.
    The main button is the drawn frame's of 2026-12-26 (issue 1969): Clay's orange with near-black words, and Supabase's green. */
 :root {
   --button-corner: 8px;                      /* Clay: Claude's window, measured 2026-12-26 */
@@ -10,6 +9,38 @@
 
 :root[data-theme="clay.light"] {
   --button-main-pressed-share: .8;
+}
+
+/* Keep sufficient contrast for small text, including the pressed plate. */
+:root[data-theme^="mbi."],
+:root[data-theme="clay.dark"] {
+  --button-main-pressed-share: .85;
+}
+
+:root[data-theme="mbi.dark"] .button[data-kind="icon"][aria-pressed="true"]:not([aria-disabled="true"]) {
+  background: var(--color-control-raised);
+}
+
+:root[data-theme^="mbi."] :is(.switch, .checkbox):is([aria-checked="true"], [aria-checked="mixed"]):not(:hover, [aria-disabled="true"])::before {
+  background: var(--color-brand-default);
+  border-color: var(--color-brand-default);
+}
+
+:root[data-theme^="mbi."] .list-rows > [aria-selected="true"]::after {
+  color: var(--color-brand-default);
+}
+
+/* Align the two selectors even when the current values have very different lengths. */
+:root[data-theme^="mbi."] .settings-row > .dropdown {
+  min-width: min(180px, 100%);
+}
+
+:root[data-theme^="mbi."] .settings-row > .dropdown:not(:hover, [aria-expanded="true"]) {
+  background: var(--color-field);
+}
+
+:root[data-theme^="mbi."] .settings-row {
+  border-color: var(--color-muted);
 }
 
 :root[data-theme^="supabase."] {
@@ -26,6 +57,7 @@
   --button-main-edge: var(--color-brand-500);
   --button-main-edge-share: .75;
   --button-main-hover-share: .8;
+  --button-main-pressed-share: .95;
   --button-main-hover-edge: var(--color-brand-600);
 }
 
@@ -34,6 +66,7 @@
   --button-main-edge: var(--color-brand-default);
   --button-main-edge-share: .3;
   --button-main-hover-share: .5;
+  --button-main-pressed-share: .4;
   --button-danger: var(--color-destructive-400);
   --button-main-hover-edge: var(--color-brand-default);
 }
@@ -52,6 +85,7 @@
   --button-main-edge: var(--color-border);
   --button-main-hover-edge: var(--color-border-control-hover);
   --button-main-hover-share: 1;
+  --button-main-pressed-line: HighlightText;
   --button-danger: Highlight;
   --button-danger-edge: var(--color-border);
   --button-danger-words: HighlightText;

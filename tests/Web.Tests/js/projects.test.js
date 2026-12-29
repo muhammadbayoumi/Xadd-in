@@ -122,10 +122,15 @@ test('Workbook names are cut with a whole tooltip', async () => {
 });
 
 test('Start shows the notice and both actions', async () => {
-  const { page, get, all } = await show(projects([]));
-  equal([page.document.title, get('.empty h2').textContent, get('.empty p').textContent], ['Projects', 'Start or open a project', notice]);
-  equal(all('.empty button').map(b => b.textContent), ['Open…', 'New project']);
-  equal(!!get('.empty [data-kind=main] svg'), true);
+  for (const width of [600, 1100]) {
+    const { page, get, all } = await show(projects([]), width);
+    equal([page.document.title, get('.empty h2').textContent, get('.empty p').textContent], ['Projects', 'Start or open a project', notice]);
+    equal(all('.empty button').map(b => b.textContent), ['Open…', 'New project']);
+    equal(!!get('.empty [data-kind=main] svg'), true);
+    const room = get('.empty');
+    equal([page.getComputedStyle(get('.empty h2')).fontSize, room.scrollWidth, room.scrollHeight],
+      ['18px', room.clientWidth, room.clientHeight]);
+  }
 });
 
 test('Open and New surround a single grid stop', async () => {

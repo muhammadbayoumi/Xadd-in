@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef } from 'react';
+import { useLayoutEffect, useRef, useState } from 'react';
 import type { KeyboardEvent } from 'react';
 import { putMenuOn } from '../controls/menu.js';
 import { pressButton } from '../frame/press';
@@ -43,21 +43,57 @@ function Move({ buttons, region }: { buttons: FrameButton[]; region: Widths['pan
   </>;
 }
 
+function AllTabs({ frame, press }: { frame: ToPage['frame']; press: (id: string) => void }) {
+  const trigger = useRef<HTMLButtonElement>(null), menu = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const button = trigger.current!, list = menu.current!;
+    const remove = putMenuOn(button, list, { line: 'end' });
+    return () => {
+      const focused = button === document.activeElement || list.contains(document.activeElement);
+      remove();
+      if (focused) button.parentElement?.querySelector<HTMLElement>('[role=tab][aria-selected=true]')?.focus();
+    };
+  }, []);
+  return <>
+    <button className="button pane-all" data-kind="icon" aria-label="All tabs" ref={trigger}><Icon name="chevron-down" /></button>
+    <div className="menu" role="menu" aria-label="All tabs" ref={menu}>
+      {frame.tabs.map(({ id, title }) => <button key={id} role="menuitemradio" aria-checked={id === frame.open?.tab}
+        tabIndex={-1} onClick={() => press(id)}>
+        <Icon name="check" /><span dir="auto">{title}</span>
+      </button>)}
+    </div>
+  </>;
+}
+
 function Tabs({ frame, region }: { frame: ToPage['frame']; region?: Widths['pane'] }) {
   const { open, tabs } = frame;
   const row = useRef<HTMLDivElement>(null);
+  const [more, setMore] = useState(false);
   useLayoutEffect(() => {
     const el = row.current!;
+    const strip = el.querySelector<HTMLElement>('.tabs')!;
     const measure = () => {
-      el.removeAttribute('data-tight');
-      if ([...el.querySelectorAll('.fade')].some(name => name.scrollWidth > name.clientWidth))
-        el.setAttribute('data-tight', '');
+      // Try the normal spacing first, even after a resize from a narrower pane. The menu button only
+      // takes room after measuring. A long list must never push Move out of the pane.
+      el.removeAttribute('data-spacing');
+      for (const spacing of ['tight', 'compact', 'overflow']) {
+        if (strip.scrollWidth <= strip.clientWidth) break;
+        el.dataset.spacing = spacing;
+      }
+      const overflow = el.dataset.spacing === 'overflow';
+      if (overflow) {
+        // The strip still holds all the real tabs, so arrows and Home/End keep their usual focus order.
+        const selected = strip.querySelector<HTMLElement>('[aria-selected=true]')!;
+        if (strip.contains(document.activeElement) && document.activeElement !== selected) selected.focus();
+        strip.scrollLeft = selected.getBoundingClientRect().left - strip.firstElementChild!.getBoundingClientRect().left;
+      }
+      setMore(overflow && tabs.length > 1);
     };
     measure();
     const observer = new ResizeObserver(measure);
-    observer.observe(el);
+    observer.observe(el, { box: 'border-box' });
     return () => observer.disconnect();
-  }, [frame, region]);
+  }, [frame, region, more]);
   // The window alone moves the mark, with its next frame. Until then a press on the open tab takes back the one before it.
   const asked = useRef(false);
   useLayoutEffect(() => { asked.current = false; }, [frame]);
@@ -81,6 +117,7 @@ function Tabs({ frame, region }: { frame: ToPage['frame']; region?: Widths['pane
       {tabs.map(({ id, title }) => <button className="button" data-kind="plain" role="tab" key={id}
         aria-selected={id === open?.tab} tabIndex={id === open?.tab ? 0 : -1} onClick={() => press(id)}><span className="fade" dir="auto">{title}</span></button>)}
     </div>
+    {more && <AllTabs frame={frame} press={press} />}
     {frame.move && region && <Move key={String(region.width > 0)} buttons={frame.move} region={region} />}
   </div>;
 }

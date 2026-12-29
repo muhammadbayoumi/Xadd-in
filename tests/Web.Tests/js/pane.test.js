@@ -427,7 +427,7 @@ test('Tabs with long titles keep Move and their keys', async () => {
   const row = page.document.querySelector('.pane-tabs').getBoundingClientRect();
   const end = page.document.querySelector('.pane button[aria-label=Move]').getBoundingClientRect().right;
   equal([row.height, end <= row.right, tabs(page).every(tab => tab.clientWidth > 40)], [45, true, true]);
-  equal([...page.document.querySelector('.pane .menu').children].map(row => row.tagName), ['DIV', 'BUTTON', 'BUTTON', 'HR', 'BUTTON']);
+  equal([...page.document.querySelector('.pane .menu[aria-label=Move]').children].map(row => row.tagName), ['DIV', 'BUTTON', 'BUTTON', 'HR', 'BUTTON']);
   tabs(page)[0].focus();
   await until(() => page.document.querySelector('.tip')?.textContent === title);
   const at = async key => { await press(key); return tabs(page).indexOf(page.document.activeElement); };
@@ -462,9 +462,44 @@ test('Five tabs tighten and widen with the row', async () => {
   await drawn(page);
   const row = page.document.querySelector('.pane-tabs'), button = row.querySelector('button[aria-label=Move]');
   equal([tabs(page).every(tab => tab.offsetWidth >= 40), button.offsetWidth, row.scrollWidth], [true, 28, row.clientWidth]);
+  equal(tabs(page).every(({ firstChild: name }) => name.scrollWidth <= name.clientWidth), true);
+  equal([row.querySelector('.pane-all'), row.querySelector('.tabs').scrollWidth <= row.querySelector('.tabs').clientWidth], [null, true]);
   widths(page, 460);
   await drawn(page);
   equal(padding(), Array(5).fill('10px'));
+});
+
+test('Crowded tabs list every name beside Move', async () => {
+  const page = await open();
+  const names = ['Drawing', 'Plan', 'Details', 'Help', 'Issues', 'Dimensions', 'Quantities', 'Summary'];
+  const send = tab => page.say({ ...frame, move, open: { ...frame.open, tab },
+    tabs: names.map(title => ({ title, id: title.toLowerCase() })) });
+  const get = q => page.document.querySelector('.pane-tabs ' + q);
+  const active = () => get('[role=tab][aria-selected=true]');
+  const visible = () => {
+    const box = active().getBoundingClientRect(), strip = get('.tabs').getBoundingClientRect();
+    return box.left >= strip.left - 1 && box.right <= strip.right + 1;
+  };
+  widths(page, 280);
+  send('quantities');
+  equal([visible(), get('button[aria-label=Move]').offsetWidth], [true, 28]);
+  const drop = get('button[aria-label="All tabs"]');
+  drop.focus();
+  await press('ArrowDown');
+  const menu = get('.menu:popover-open');
+  equal([...menu.querySelectorAll('[role=menuitemradio]')].map(b => b.textContent), names);
+  equal(menu.querySelector('[aria-checked=true]').textContent, 'Quantities');
+  await press('End');
+  await press('Enter');
+  equal(page.sent.at(-1), { t: 'open', v: 1, project: frame.open.project, page: '', tab: 'summary' });
+  equal([drop.ariaExpanded, active().textContent], ['false', 'Quantities']);
+  send('summary');
+  equal([visible(), active().textContent], [true, 'Summary']);
+  await click(drop);
+  widths(page, 780, true);
+  await drawn(page);
+  equal([get('.pane-all'), get('.menu:popover-open'), page.document.activeElement === active()], [null, null, true]);
+  equal(tabs(page).every(({ firstChild: name }) => name.scrollWidth <= name.clientWidth), true);
 });
 
 test('Move stays closed when its pane comes back', async () => {

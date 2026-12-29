@@ -436,7 +436,7 @@ namespace Window.WebView.Tests
             _store.Keeping = () => { };
             Choose("look", "clay");
             Assert.Contains("Version 1.2.3", Assert.Single(Got()));
-            Assert.Equal(WindowSettings.Install.WithTheme(WindowThemeChoice.Dark), _store.Settings);
+            Assert.Equal(WindowSettings.Install.WithLook(WindowLook.Clay).WithTheme(WindowThemeChoice.Dark), _store.Settings);
 
             // It cannot be kept, as where another program holds the file: the window shows the choice all the same.
             _store.Held = true;
@@ -447,12 +447,32 @@ namespace Window.WebView.Tests
         }
 
         [Fact]
+        public void The_default_mbi_look_follows_the_theme_and_reset_returns_to_it()
+        {
+            ProductWindow window = Make();
+            Ducts(window);
+            window.Open();
+            Assert.Equal(Pack("mbi.dark", true), Theme(Got(true)));
+
+            Choose("theme", "light");
+            Assert.Equal(Pack("mbi.light", false), Theme(Got()));
+            Assert.Equal(WindowLook.Mbi, _store.Settings.Look);
+
+            Choose("look", "clay");
+            Assert.Equal(Pack("clay.light", false), Theme(Got()));
+            Choose("reset", "");
+            Assert.Equal(Pack("mbi.dark", true), Theme(Got()));
+            Assert.Equal(WindowSettings.Install, _store.Settings);
+            Assert.Empty(_log.Errors);
+        }
+
+        [Fact]
         public void Offices_new_colours_come_when_the_user_is_back_in_the_window()
         {
             ProductWindow window = Make();
             Ducts(window);
             window.Open();
-            Assert.Equal(Pack("clay.dark", true), Theme(Got(true)));
+            Assert.Equal(Pack("mbi.dark", true), Theme(Got(true)));
             _theme = settings => WindowTheme.ForSettings(settings.Look, settings.Theme, false, 5, true);
             Assert.Empty(Got());
             void Activate()
@@ -463,7 +483,7 @@ namespace Window.WebView.Tests
             Activate();
             string[] all = Got();
             Assert.Equal(new[] { "theme" }, Kinds(all));
-            Assert.Equal(Pack("clay.light", false), Theme(all));
+            Assert.Equal(Pack("mbi.light", false), Theme(all));
             Activate();
             Assert.Empty(Got());
         }

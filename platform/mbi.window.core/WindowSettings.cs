@@ -38,7 +38,7 @@ namespace mbi.window.core
             bool sidePaneAtStart, SidebarCollapse collapse)
         {
             if (!Enum.IsDefined(typeof(WindowLook), look))
-                throw new ArgumentOutOfRangeException(nameof(look), look, "The window's look is Clay or Mint.");
+                throw new ArgumentOutOfRangeException(nameof(look), look, "The window's look is Clay, Mint or mbi.");
             if (!Enum.IsDefined(typeof(WindowThemeChoice), theme))
                 throw new ArgumentOutOfRangeException(nameof(theme), theme,
                     "The window's theme is System, Light or Dark.");
@@ -80,13 +80,10 @@ namespace mbi.window.core
         public SidebarCollapse Collapse { get; }
 
         /// <summary>
-        /// The values the window has today, so a user who never opens Settings sees no change: what the Window
-        /// section's Reset row puts back (<see cref="Reset"/>). The source of each value stands beside it.
+        /// The values for a new installation and for the Window section's Reset row (<see cref="Reset"/>).
         /// </summary>
         public static WindowSettings Install { get; } = new WindowSettings(
-            // The window's pack is Clay: Oxygen rule app-window-follows-claude, decision 0029, cited in WindowTheme's
-            // summary.
-            WindowLook.Clay,
+            WindowLook.Mbi,
             // The window opens in Office's light or dark (WindowTheme.ForStart, Oxygen decision 0027).
             WindowThemeChoice.System,
             // Today only the banner's × closes it (PageArea.CloseBanner).

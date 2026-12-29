@@ -9,9 +9,7 @@ namespace Platform.Tests.Window
     /// <summary>
     /// The theme the user's choices in Settings › Appearance give the window, W-S6 part 5b (#961, #1041): what
     /// <see cref="WindowTheme.ForSettings"/> makes of the Look row (F3.3), the Theme row (F3.1) and Windows' and
-    /// Office's signals, and that <see cref="WindowTheme.ForStart"/> is its Look = Clay, Theme = System case. A theme
-    /// is told by its pack's id (<see cref="WindowTheme.Name"/>), and an expected pack is one of
-    /// <see cref="PackRegistry"/>'s, never a typed id.
+    /// Office's signals, and that <see cref="WindowTheme.ForStart"/> uses the mbi look and Office's theme.
     /// </summary>
     public class WindowThemeSettingsTests
     {
@@ -96,17 +94,17 @@ namespace Platform.Tests.Window
         }
 
         // Office Dark Gray while Windows' apps are light, Colorful while they are dark, no Office value in either app
-        // mode, and a contrast theme: ForStart's answer is ForSettings' for Clay and System each time.
+        // mode, and a contrast theme: ForStart's answer is ForSettings' for mbi and System each time.
         [Theory]
         [InlineData(false, 3, true)]
         [InlineData(false, 0, false)]
         [InlineData(false, null, true)]
         [InlineData(false, null, false)]
         [InlineData(true, 5, true)]
-        public void ForStart_is_Clay_and_System(bool highContrast, int? officeUiTheme, bool windowsAppsLight)
+        public void ForStart_is_mbi_and_System(bool highContrast, int? officeUiTheme, bool windowsAppsLight)
         {
             WindowTheme start = WindowTheme.ForStart(highContrast, officeUiTheme, windowsAppsLight);
-            WindowTheme settings = WindowTheme.ForSettings(WindowLook.Clay, WindowThemeChoice.System, highContrast,
+            WindowTheme settings = WindowTheme.ForSettings(WindowLook.Mbi, WindowThemeChoice.System, highContrast,
                 officeUiTheme, windowsAppsLight);
 
             Assert.Equal(settings.Name, start.Name);

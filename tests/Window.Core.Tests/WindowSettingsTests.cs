@@ -52,11 +52,11 @@ namespace Window.Core.Tests
         }
 
         [Fact]
-        public void Install_is_Clay_System_banners_stay_sidebar_on_side_pane_closed_collapse_hidden()
+        public void Install_is_mbi_System_banners_stay_sidebar_on_side_pane_closed_collapse_hidden()
         {
             WindowSettings install = WindowSettings.Install;
 
-            Assert.Equal(WindowLook.Clay, install.Look);
+            Assert.Equal(WindowLook.Mbi, install.Look);
             Assert.Equal(WindowThemeChoice.System, install.Theme);
             Assert.Equal(BannerTime.StayUntilClosed, install.Banners);
             Assert.True(install.SidebarAtStart);
@@ -107,7 +107,7 @@ namespace Window.Core.Tests
             // Install's values, with the enum argument at one place made undefined.
             object[] args =
             {
-                WindowLook.Clay, WindowThemeChoice.System, BannerTime.StayUntilClosed, true, false,
+                WindowLook.Mbi, WindowThemeChoice.System, BannerTime.StayUntilClosed, true, false,
                 SidebarCollapse.Hidden
             };
             args[argument] = Enum.ToObject(constructor.GetParameters()[argument].ParameterType, 7);
@@ -198,11 +198,14 @@ namespace Window.Core.Tests
             Assert.Equal(parameter, error.ParamName);
         }
 
-        [Fact]
-        public void Reset_gives_the_install_values_back()
+        [Theory]
+        [InlineData(WindowLook.Clay)]
+        [InlineData(WindowLook.Mint)]
+        [InlineData(WindowLook.Mbi)]
+        public void Reset_gives_the_install_values_back(WindowLook look)
         {
             var changed = new WindowSettings(
-                WindowLook.Mint, WindowThemeChoice.Dark, BannerTime.CloseByItself, false, true, SidebarCollapse.Icons);
+                look, WindowThemeChoice.Dark, BannerTime.CloseByItself, false, true, SidebarCollapse.Icons);
 
             Assert.Equal(WindowSettings.Install, changed.Reset());
         }

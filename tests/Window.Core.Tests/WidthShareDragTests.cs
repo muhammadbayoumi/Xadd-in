@@ -94,6 +94,74 @@ namespace Window.Core.Tests
 
         private static string Case(WidthShare share, string what) => share.Width + " " + what + ": " + Parts(share);
 
+        [Theory]
+        [InlineData(1100, "0 / 608 / 492")]
+        [InlineData(869, "0 / 429 / 440")]
+        [InlineData(868, "0 / 428 / 440")]
+        public void A_drawing_shares_only_the_width_freed_by_this_collapse(int width, string collapsed)
+        {
+            WidthShare share = Open(width, "pane");
+            string original = Parts(share);
+            share.ToggleSidebar(shareWithPane: true);
+            Assert.Equal(collapsed, Parts(share));
+            Assert.Null(share.KeptSidePaneWidth);
+            share.Resize(600);
+            Assert.Equal("0 / 320 / 280", Parts(share));
+            share.Resize(width);
+            Assert.Equal(collapsed, Parts(share));
+            share.ToggleSidebar();
+            Assert.Equal(original, Parts(share));
+            share.ToggleSidebar();
+            Assert.Equal(332, share.SidePaneWidth);
+        }
+
+        [Fact]
+        public void A_kept_or_dragged_pane_width_wins_until_reset()
+        {
+            WidthShare share = Open(1100, "pane", pane: 410);
+            share.ToggleSidebar(shareWithPane: true);
+            Assert.Equal("0 / 690 / 410", Parts(share));
+            Assert.Equal(410, share.KeptSidePaneWidth);
+            share.ToggleSidebar();
+            share.RestoreSidePaneWidth();
+            share.ToggleSidebar(shareWithPane: true);
+            Assert.Equal(492, share.SidePaneWidth);
+            share.DragSidePane(430);
+            share.ToggleSidebar();
+            Assert.Equal(430, share.SidePaneWidth);
+            share.ToggleSidebar(shareWithPane: true);
+            Assert.Equal(430, share.SidePaneWidth);
+            Assert.Equal(430, share.KeptSidePaneWidth);
+        }
+
+        [Fact]
+        public void A_sidebar_over_the_drawing_returns_the_extra_width_only_when_it_docks()
+        {
+            WidthShare share = Open(1100, "pane");
+            share.ToggleSidebar(shareWithPane: true);
+            share.Resize(850);
+            share.ToggleSidebar();
+            Assert.True(share.SidebarOverPage);
+            Assert.Equal(492, share.SidePaneWidth);
+            share.Resize(1100);
+            Assert.Equal("320 / 448 / 332", Parts(share));
+        }
+
+        [Fact]
+        public void The_sidebar_over_the_page_and_the_original_window_never_share()
+        {
+            WidthShare over = Open(867, "pane");
+            over.ToggleSidebar(shareWithPane: true);
+            Assert.True(over.SidebarOverPage);
+            over.ToggleSidebar(shareWithPane: true);
+            Assert.Equal("0 / 535 / 332", Parts(over));
+
+            var original = new WidthShare(1100, 320, 332);
+            original.OpenSidePane();
+            original.ToggleSidebar(shareWithPane: true);
+            Assert.Equal("0 / 768 / 332", Parts(original));
+        }
+
         // ---------- the drags ----------
 
         [Fact]

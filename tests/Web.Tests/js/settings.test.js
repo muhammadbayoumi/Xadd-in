@@ -15,7 +15,7 @@ async function openSettings(width = 1100, height = 640, { over = false, card = t
   const page = await openPage(width, height);
   const get = (selector) => page.document.querySelector(selector), all = (selector) => [...page.document.querySelectorAll(selector)];
   const theme = (id, values = {}) => page.say({ t: 'theme', v: 1, id, dark: false, contrast: id === 'contrast', values });
-  theme('clay.light', { '--color-border': 'rgb(4, 4, 4)', '--window-dim': 'rgb(9, 9, 9)' });
+  theme('mbi.light', { '--color-border': 'rgb(4, 4, 4)', '--window-dim': 'rgb(9, 9, 9)' });
   page.say({ t: 'widths', v: 1, sidebar: { width: 260, over, edge: null }, pane: { width: 0, left: false, expanded: false, edge: null } });
   page.say(copy(sample));
   // The message with some of its rows' fields changed, by their ids.
@@ -60,7 +60,7 @@ test('It opens on its first section, over the window', async () => {
   equal([active().textContent, get('.settings h3').textContent], ['Appearance', 'Appearance']);
   // Written last, for Tab, and drawn first.
   equal([box('.settings > header'), box('.settings-sections'), box('.settings-rows')], [[38, 33, 1024, 45], [38, 78, 212, 529], [250, 78, 812, 529]]);
-  equal(rows(), [['Look', 'The colours of the window.', 'Clay'], ['Theme', 'The same as Office, until you choose.', 'Same as Office']]);
+  equal(rows(), [['Look', 'The colours of the window.', 'mbi'], ['Theme', 'The same as Office, until you choose.', 'Same as Office']]);
 });
 
 test('A section shows its rows and keeps the focus', async () => {
@@ -79,10 +79,10 @@ test('A section shows its rows and keeps the focus', async () => {
 
 test('A choice is sent, and shown when answered', async () => {
   const { page, get, all, theme, say, find, sent, active } = await openSettings();
-  const look = find('Clay');
+  const look = find('mbi');
   look.focus();
-  for (const key of ['ArrowDown', 'ArrowDown', 'Enter']) await press(key);
-  equal([sent(), look.textContent, active() === look], [[setting('look', 'mint')], 'Clay', true]);
+  for (const key of ['ArrowDown', 'ArrowUp', 'Enter']) await press(key);
+  equal([sent(), look.textContent, active() === look], [[setting('look', 'mint')], 'mbi', true]);
   theme('supabase.light', { '--color-background': 'rgb(1, 2, 3)' });
   say(false, { look: { value: 'mint' } });
   equal([look.textContent, look.isConnected, active() === look, page.getComputedStyle(get('.settings')).backgroundColor], ['Mint', true, true, 'rgb(1, 2, 3)']);
@@ -110,7 +110,7 @@ test('A switch waits, and a button sends no value', async () => {
 test('Escape closes the open list, and then the card', async () => {
   const { get, all, find, active, account } = await openSettings();
   const lists = () => all('.settings .list').filter((each) => each.checkVisibility()).length;
-  await click(find('Clay'));
+  await click(find('mbi'));
   equal(lists(), 1);
   await press('Escape');
   equal([lists(), get('.settings')?.open], [0, true]);
@@ -125,7 +125,7 @@ test('A press outside closes it, and a drag does not', async () => {
   await mouse('mouseMoved', 10, 600, { button: 'left', buttons: 1 });
   await up(10, 600);
   equal(get('.settings').open, true);
-  for (const close of [async () => { await click(find('Clay')); await pressAt(10, 600); }, () => pressAt(10, 600), () => pressAt(500, 20), () => click(find('Close'))]) {
+  for (const close of [async () => { await click(find('mbi')); await pressAt(10, 600); }, () => pressAt(10, 600), () => pressAt(500, 20), () => click(find('Close'))]) {
     await close();
     await until(() => get('.settings') === null);
     say(true);
@@ -249,7 +249,7 @@ test('A held Escape closes no sidebar behind it', async () => {
 test('Tab goes round inside the card', async () => {
   const { active } = await openSettings();
   const name = () => active().getAttribute('aria-label') ?? active().textContent;
-  const round = ['Appearance', 'Window', 'About', 'Clay', 'Same as Office', 'Close'];
+  const round = ['Appearance', 'Window', 'About', 'mbi', 'Same as Office', 'Close'];
   for (const next of [...round.slice(1), round[0]]) {
     await press('Tab');
     equal(name(), next);
@@ -307,8 +307,8 @@ test('A contrast theme shows the note', async () => {
   const seen = () => get('.settings-note').checkVisibility();
   equal([seen(), get('.settings-note').getAttribute('role')], [false, 'status']);
   theme('contrast');
-  equal([seen(), find('Clay').ariaDisabled, find('Same as Office').ariaDisabled], [true, null, null]);
-  theme('clay.dark');
+  equal([seen(), find('mbi').ariaDisabled, find('Same as Office').ariaDisabled], [true, null, null]);
+  theme('mbi.dark');
   equal(seen(), false);
 });
 
@@ -341,8 +341,9 @@ test('Words are shown as they are, and none runs', async () => {
   const { page, get, all, find } = await openSettings();
   const bad = '<img src=x onerror="window.ran = true">', next = copy(settings);
   next.sections[0].title = bad;
-  next.sections[0].rows[0].title = bad;
-  next.sections[0].rows[0].choices[0].text = bad;
+  const look = next.sections[0].rows[0];
+  look.title = bad;
+  look.choices.find(choice => choice.value === look.value).text = bad;
   next.sections[2].rows[0].title = bad;
   page.say({ ...next, open: false });
   equal([get('.settings h3').textContent, all('.settings-row > .button')[0].textContent], [bad, bad]);
@@ -362,15 +363,27 @@ test('The dark layer covers the whole window', async () => {
 });
 
 test('An open list keeps the choices it opened with', async () => {
-  const { page, all, find, sent } = await openSettings();
-  await click(find('Clay'));
+  const { page, all, find, sent, say, active } = await openSettings();
+  const look = find('mbi');
+  await click(look);
   const next = copy(settings);
   next.sections[0].rows[0].choices.reverse();
   page.say({ ...next, open: false });
   const list = all('.settings [role=listbox]').find((each) => each.checkVisibility());
   equal(list.getAttribute('aria-label'), 'Look');
-  await click([...list.children].find((each) => each.textContent === 'Mint'));
-  equal(sent(), [setting('look', 'mint')]);
+  equal([...list.children].map((each) => each.textContent), ['Clay', 'Mint', 'mbi']);
+  await click(list.firstElementChild);
+  equal(sent(), [setting('look', 'clay')]);
+  say(false, { look: { value: 'clay' } });
+  equal([look.textContent, active() === look, find('Same as Office').isConnected], ['Clay', true, true]);
+});
+
+test('The mbi look keeps both selectors aligned', async () => {
+  for (const width of [600, 1100]) {
+    const { box, find } = await openSettings(width);
+    const [left, , size] = box(find('mbi')), [other, , wide] = box(find('Same as Office'));
+    equal([left, size], [other, wide]);
+  }
 });
 
 test('Long words take more lines and stay in their row', async () => {

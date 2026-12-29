@@ -1,4 +1,4 @@
-/* What the two looks and a Windows contrast theme draw in a list in a way of their own. The names of the looks are looks.css's. */
+/* List styling for the window looks and Windows contrast themes. */
 :root {
   --list-shadow: var(--window-shadow);       /* no pack has it: the window sends it with the theme */
 }

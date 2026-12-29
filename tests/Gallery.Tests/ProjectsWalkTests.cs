@@ -63,6 +63,8 @@ namespace Gallery.Tests
         [InlineData("clay.dark")]
         [InlineData("supabase.light")]
         [InlineData("supabase.dark")]
+        [InlineData("mbi.light")]
+        [InlineData("mbi.dark")]
         public void Projects_and_saving(string look) => Sta.Run(() => Walk(look), TimeSpan.FromMinutes(8));
 
         private void Walk(string look)
@@ -157,8 +159,7 @@ namespace Gallery.Tests
                         }
                         if (project != null)
                         {
-                            string label = width == 600 ? ".status-project" : ".top-project";
-                            Wait($"document.querySelector('{label}')?.getBoundingClientRect().width > 0 && document.querySelector('{label}').innerText === " + JsonConvert.SerializeObject(project));
+                            Wait("document.querySelector('.top-project')?.getBoundingClientRect().width > 0 && document.querySelector('.top-project').innerText === " + JsonConvert.SerializeObject(project));
                         }
                         var current = projects.All.FirstOrDefault(p => projects.TitleOf(p) == project) ?? seed;
                         Check(new PilesPage(page.Window, current), root, id, look, width);
@@ -307,9 +308,44 @@ namespace Gallery.Tests
                     host.File = second;
                     page.Press("Ctrl+o");
                     See("Tower A (Zone 1)", "Tower A (Zone 2) / Pile types", Long);
+                    // Two files with the same base name must stay distinguishable even when the drawing hides the status line.
+                    if (page.Is("!document.querySelector('.pane [role=tab]')"))
+                        page.Click("document.querySelector('.top [aria-label=\"Side pane\"]')");
+                    const string drawing = "[...document.querySelectorAll('.pane [role=tab]')].find(t=>t.textContent==='Drawing')";
+                    Wait("!!" + drawing);
+                    page.Click(drawing);
+                    void Expand()
+                    {
+                        page.Click("document.querySelector('.pane [aria-label=Move]')");
+                        Wait("!!document.querySelector('.pane [role=menu]:popover-open')");
+                        page.Click("document.querySelector('.pane [role=menuitemcheckbox]')");
+                    }
+                    Expand();
+                    Wait("!!document.querySelector('.frame[data-expanded]')");
+                    page.Size(600, 400);
+                    page.Press("Ctrl+b");
+                    Wait("document.querySelector('.frame[data-over] .side')?.getAnimations().length === 0");
+                    const string firstPage = "document.querySelector('[aria-label=\"Tower A (Zone 1)\"] .nav-row[data-level=\"3\"]')";
+                    if (!page.Is("!!" + firstPage))
+                        page.Click("[...document.querySelectorAll('.nav-fold .nav-row')].find(e=>e.innerText==='Tower A (Zone 1)')");
+                    Wait("!!" + firstPage);
+                    page.Read(firstPage + ".scrollIntoView({block:'center'})");
+                    page.Paint();
+                    page.Click(firstPage);
+                    Wait("document.querySelector('.top-project')?.innerText==='Tower A (Zone 1)' && !document.querySelector('.frame[data-over]')");
+                    page.Click("document.querySelector('.top-side [aria-label=Back]')");
+                    Wait("document.querySelector('.top-project')?.innerText==='Tower A (Zone 2)'");
+                    page.Size(1100, 640);
+                    if (page.Is("document.querySelector('.side').hidden")) page.Press("Ctrl+b");
+                    Wait("!document.querySelector('.side').hidden && !document.querySelector('.frame[data-expanded]')");
                     Fold("Tower A (Zone 1)");
                     Fold(Long);
                     Change("1600");
+                    // Check the short status with the drawing still visible, then return to the full-page audit below.
+                    page.Size(600, 400);
+                    Wait("document.querySelector('.pane').offsetWidth>0 && [...document.querySelectorAll('.status .cut')].every(e=>e.scrollWidth<=e.clientWidth)");
+                    page.Click("document.querySelector('.top [aria-label=\"Side pane\"]')");
+                    Wait("document.querySelector('.pane').hidden");
                     Shot("22", "Tower A (Zone 2)");
                     Tooltip("[...document.querySelectorAll('.nav-row .fade')].find(e=>e.textContent==='" + Long + "')");
                     page.Click(Cell);

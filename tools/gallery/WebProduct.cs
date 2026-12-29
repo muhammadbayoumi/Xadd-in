@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
 using System.Linq;
@@ -28,6 +29,8 @@ namespace mbi.gallery
     /// <summary>The web window with the samples or a saved RebarX workbook.</summary>
     internal static class WebProduct
     {
+        internal static readonly IReadOnlyList<Pack> Looks = PackRegistry.All.Concat(new[] { MbiPacks.Dark, MbiPacks.Light }).ToArray();
+
         internal static IPagedProduct RebarX(IModuleLog log) => new RebarXPaged(log, SheetFontFile.Read, new RebarXExport(new ExportDialogs(), log, () => Scheduler(log)));
 
         private sealed class ExportDialogs : IDialogs
@@ -106,7 +109,7 @@ namespace mbi.gallery
 
         private static ProductWindow MakeWindow(string look, WebEngine engine, IShellSettingsStore store, IModuleLog log, IPagedProduct product)
         {
-            Pack pack = PackRegistry.All.FirstOrDefault(p => p.Id == look);
+            Pack pack = Looks.FirstOrDefault(p => p.Id == look);
             if (look != null && pack == null) throw new ArgumentException("There is no look " + look + ".");
             var signals = new ThemeSignalSource(ReadUserValue, () => SystemInformation.HighContrast, (message, problem) => log.Warning(message));
             byte[] font = File.ReadAllBytes(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Fonts), "segoeui.ttf"));

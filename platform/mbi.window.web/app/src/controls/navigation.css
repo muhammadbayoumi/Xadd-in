@@ -91,6 +91,25 @@
 
 .nav-row[aria-current="page"] { background: var(--color-tertiary); }
 
+/* Keep the mark inside the padding, clear of the focus ring and out of the row's layout. */
+.nav-row[aria-current="page"]:not([aria-disabled="true"]) {
+  position: relative;
+}
+
+.nav-row[aria-current="page"]:not([aria-disabled="true"]) > .fade {
+  font-weight: 600;
+}
+
+.nav-row[aria-current="page"]:not([aria-disabled="true"])::before {
+  content: "";
+  position: absolute;
+  inset-block: 8px;
+  inset-inline-start: 5px;
+  width: 3px;
+  border-radius: 2px;
+  background: var(--button-on-accent, var(--color-ring));
+}
+
 .nav-row[aria-disabled="true"] {
   background: none;
   color: var(--button-off-words, var(--color-tertiary-foreground));

@@ -61,6 +61,8 @@ test('The two parts stand over the sidebar and the page', async () => {
   equal([find(read), find('Save'), find('Collapse navigation'), get('.button-split')].map((each) => box(each).height), [26, 28, 28, 28]);
   const [side, back, forward] = ['Collapse navigation', 'Back', 'Forward'].map((each) => box(find(each)));
   equal([side.x, back.x - side.right, forward.x - back.right], [13, 4, 4]);
+  equal(['Collapse navigation', 'Back', 'Forward', 'Side pane'].map((label) => find(label).getAttribute('aria-keyshortcuts')),
+    ['Control+B', 'Alt+ArrowLeft', 'Alt+ArrowRight', 'Control+\\']);
   widths(0);
   equal([box('.page').x, box('.top-side').x, box('.top-side').right < 110, box('.top-page').x, style('.top-side')], [0, 0, true, box('.top-side').right, ['0px', '1px', 'rgba(0, 0, 0, 0)']]);
   // Over the page the sidebar has no part of the row.
@@ -71,19 +73,19 @@ test('The two parts stand over the sidebar and the page', async () => {
   equal([box('.top').width, box('.pane').y, box(find('Side pane')).right], [1100, 45, 1092]);
 });
 
-test('The title names the project and the page', async () => {
-  const { page, get, say, box } = await openTop();
+test('The title keeps both names at every width', async () => {
+  const { page, get, say, box, widths } = await openTop();
   const title = () => get('.top-title').innerText.replace(/\s+/g, ' ');
   equal([get('.top-title').tagName, title(), get('.top-title').dataset.tip], ['H1', 'Level 3 ducts / Ducts', 'Level 3 ducts / Ducts']);
-  equal(get('.status-project').checkVisibility(), false);
-  await resize(page, 760, 640);
-  equal([title(), get('.status-project').checkVisibility()], ['Level 3 ducts / Ducts', false]);
-  await resize(page, 759, 640);
-  equal([title(), get('.status-project').innerText, get('.status-project').checkVisibility(), get('.status-project').tagName], ['Ducts', 'Level 3 ducts', true, 'SPAN']);
-  await resize(page, 1100, 640);
   const frame = made(), name = 'A long name '.repeat(7).slice(0, 80);
   const [own, slash, open] = ['.top-project', '.top-between', '.top-between + .cut'];
   const cut = (part) => get(part).scrollWidth > get(part).clientWidth;
+  for (const width of [760, 759, 600, 1100]) {
+    widths(width === 600 ? 0 : 320);
+    await resize(page, width, 640);
+    equal([width, title(), cut(own), cut(open), get('.status').innerText.includes('Level 3 ducts')],
+      [width, 'Level 3 ducts / Ducts', false, false, false]);
+  }
   frame.projects[0].title = 'برج 2';
   for (const words of ['Ducts', 'مجاري 3']) {
     frame.projects[0].elements[0].pages[0].title = words;
@@ -96,6 +98,23 @@ test('The title names the project and the page', async () => {
   say(frame);
   await resize(page, 900, 640);
   equal([cut(own), cut(open), get('.top-title').dataset.tip], [true, false, `${name} / Ducts of this level`]);
+});
+
+test('More shows both long names while the title drags', async () => {
+  const frame = made(read), project = 'Northern interchange, ramp C, west approach and retaining walls';
+  const title = 'مراجعة القطاعات الإنشائية وحساب كميات حديد التسليح';
+  frame.projects[0].title = project;
+  frame.projects[0].elements[0].pages[0].title = title;
+  const { page, get, all, box, say } = await openTop(frame, 600, 0);
+  page.say({ t: 'caption', v: 1, over: '', held: false, active: true, maximized: false });
+  equal(all('.top-title .cut').map(part => part.clientWidth >= 48 && part.scrollWidth > part.clientWidth), [true, true]);
+  equal([get('.top-title').dataset.tip, page.getComputedStyle(get('.top-title')).getPropertyValue('app-region')], [undefined, 'drag']);
+  const more = get('.top-more > button'), at = box(more);
+  await mouse('mouseMoved', at.x + 8, at.y + 8);
+  await until(() => get('.tip')?.textContent === `More for this page\n${project} / ${title}`);
+  await press('Escape');
+  say(made());
+  equal([more.dataset.tip, more.ariaLabel], [undefined, 'More for this page']);
 });
 
 test('A window that narrows folds buttons into the menu', async () => {
@@ -125,11 +144,12 @@ test('A row with no room folds more, in its order', async () => {
   const { page, widths, say, seen, rows } = await openTop();
   const project = ['Open in Excel', 'Save'], both = [...project, 'Export PDF'];
   const table = [
-    [1000, 320, 332, both, [...project, read, 'Export PDF']],
-    [1000, 420, 0, both, ['Save', read, 'Export PDF']],
-    [760, 420, 0, ['Export PDF'], [read]],
-    [740, 420, 0, ['Export PDF'], []],
-    [600, 0, 280, ['Export PDF'], [read, 'Export PDF']],
+    [1040, 320, 332, both, [...project, read, 'Export PDF']],
+    [1040, 420, 0, both, ['Save', read, 'Export PDF']],
+    [760, 344, 0, ['Export PDF'], [read]],
+    [740, 350, 0, ['Export PDF'], []],
+    [740, 420, 0, [], []],
+    [600, 0, 280, ['Export PDF'], [read]],
   ];
   for (const [width, side, pane, none, main] of table) {
     await resize(page, width, 640);
@@ -147,10 +167,11 @@ test('A row with no room folds more, in its order', async () => {
   widths(320);
   equal(seen(), [...project, read, 'Export PDF']);
   widths(420, 332);
+  equal(seen(), ['Save', read, 'Export PDF']);
   await resize(page, 780, 640);
   equal(seen().length < 4, true);
   await resize(page, 1100, 640);
-  equal(seen(), [...project, read, 'Export PDF']);
+  equal(seen(), ['Save', read, 'Export PDF']);
 });
 
 test('A button that folds gives its focus to the menu', async () => {
@@ -324,7 +345,7 @@ test('Project and status text use their own direction', async () => {
   frame.projects[0].title = 'مشروع 3';
   frame.status[0].text = 'تحديث 5';
   const { all } = await openTop(frame);
-  equal(all('.status .cut').map((label) => [label.textContent, label.dir]), [['مشروع 3', 'auto'], ['تحديث 5', 'auto']]);
+  equal(all('.top-project, .status .cut').map((label) => [label.textContent, label.dir]), [['مشروع 3', 'auto'], ['تحديث 5', 'auto']]);
 });
 
 test('A shortcut waits while something else has the keys', async () => {

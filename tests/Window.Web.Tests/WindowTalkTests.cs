@@ -21,7 +21,7 @@ namespace Window.Web.Tests
     public sealed class WindowTalkTests : IValidationScheduler, IModuleLog, IDisposable
     {
         private static readonly byte[] Font = File.ReadAllBytes(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Fonts), "segoeui.ttf"));
-        private const string Look = @"{""t"":""theme"",""v"":1,""id"":""Clay System""}";
+        private const string Look = @"{""t"":""theme"",""v"":1,""id"":""Mbi System""}";
 
         private readonly Queue<Action> later = new();
         private readonly List<string> sent = new();
@@ -46,7 +46,7 @@ namespace Window.Web.Tests
             {
                 parts = change(parts);
                 kept++;
-            }, now => { looks++; return Look.Replace("Clay System", now.Look + " " + now.Theme); },
+            }, now => { looks++; return Look.Replace("Mbi System", now.Look + " " + now.Theme); },
                 change => choices = change(choices ?? WindowSettings.Install), "DuctX", "1.2.3", new NumberFormatInfo { NumberDecimalSeparator = point, NumberGroupSeparator = point == "." ? "," : "." }, Font, places, clipboard);
             ends.Add(talk);
             return talk;
@@ -564,6 +564,22 @@ namespace Window.Web.Tests
             Press(talk, Button(frame, "Side pane"));
             Assert.Contains(@"""pane"":{""width"":332,", Run()[0]);
             Assert.Null(choices);
+        }
+
+        [Fact]
+        public void The_active_side_drawing_gains_half_the_sidebar_until_reopened_without_saving_a_width()
+        {
+            WindowTalk talk = Ducts(WindowSettings.Install.WithSidePaneAtStart(true));
+            int toggle = Button(Ready(talk, Run)[2], "Collapse navigation");
+            Say(talk, "press", @",""button"":" + toggle + @",""confirmed"":false,""paneActive"":true");
+            var collapsed = Run();
+            Assert.Contains(@"""pane"":{""width"":492,", collapsed[0]);
+            Assert.Contains("drawing", Kinds(collapsed));
+            Press(talk, toggle);
+            Assert.Contains(@"""pane"":{""width"":332,", Run()[0]);
+            Press(talk, toggle);
+            Assert.Contains(@"""pane"":{""width"":332,", Run()[0]);
+            Assert.Equal(0, kept);
         }
 
         [Fact]

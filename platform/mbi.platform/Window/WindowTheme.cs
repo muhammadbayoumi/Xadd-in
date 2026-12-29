@@ -8,9 +8,8 @@ using Oxygen.Tokens;
 namespace mbi.platform.window
 {
     /// <summary>
-    /// The colours the window's frame, top row (A) and status line (E) are drawn in: one Oxygen pack's roles
-    /// (oxygen.json, v0.1.0, #626), each translucent role laid over what is under it, because GDI+ fills opaque. The
-    /// window's pack is Clay (Oxygen rule <c>app-window-follows-claude</c>, decision 0029). A Windows contrast theme
+    /// The frame, top row (A) and status line (E) use the chosen pack's roles. Each translucent role is laid over
+    /// what is under it because GDI+ fills opaque. The default look is mbi. A Windows contrast theme
     /// takes Windows' own colours instead (<see cref="Contrast"/>), as the profile keeps contrast themes native (section 3).
     /// Which role each part takes is listed on W-S6 part 1's reference sheet (#306). This holds the frame's roles; the
     /// parts that later stages draw add theirs.
@@ -85,6 +84,7 @@ namespace mbi.platform.window
                 // A module's drawing canvases (T6a, #1167): the pack's palette, as DrawingPalettes names its roles.
                 DrawingPalettes.From(pack))
             {
+                Pack = pack,
                 // B2's avatar: Supabase's AvatarFallback fill, bg-surface-100 (avatar.tsx@86c813ec:36-41), which
                 // compat.css@86c813ec:29 maps to card (#807, 2c).
                 AvatarFill = Over(bg, t.Card),
@@ -136,7 +136,7 @@ namespace mbi.platform.window
         /// in Settings › Appearance (the owner's answer, #717), and Office's light or dark is read from the signals as
         /// <see cref="ForStart"/> reads it. Mint is Oxygen's <c>supabase</c> packs and Clay its <c>clay</c> packs.
         /// </summary>
-        /// <param name="look">The packs the window is drawn in: Clay's (<c>clay</c>) or Mint's (<c>supabase</c>).</param>
+        /// <param name="look">The pack family for Clay, Mint (Supabase) or the window's own mbi look.</param>
         /// <param name="theme">
         /// Whether the window follows Office's theme (<see cref="WindowThemeChoice.System"/>), or is light or dark of
         /// its own.
@@ -157,7 +157,7 @@ namespace mbi.platform.window
             int? officeUiTheme, bool windowsAppsLight)
         {
             if (!Enum.IsDefined(typeof(WindowLook), look))
-                throw new ArgumentOutOfRangeException(nameof(look), look, "The window's look is Clay or Mint.");
+                throw new ArgumentOutOfRangeException(nameof(look), look, "The window's look is Clay, Mint or mbi.");
             if (!Enum.IsDefined(typeof(WindowThemeChoice), theme))
                 throw new ArgumentOutOfRangeException(nameof(theme), theme,
                     "The window's theme is System, Light or Dark.");
@@ -175,6 +175,9 @@ namespace mbi.platform.window
                 case WindowLook.Mint:
                     pack = dark ? PackRegistry.SupabaseDark : PackRegistry.SupabaseLight;
                     break;
+                case WindowLook.Mbi:
+                    pack = dark ? MbiPacks.Dark : MbiPacks.Light;
+                    break;
                 default:
                     pack = dark ? PackRegistry.ClayDark : PackRegistry.ClayLight;
                     break;
@@ -185,7 +188,7 @@ namespace mbi.platform.window
         /// <summary>
         /// The window's colours when it opens. A Windows contrast theme comes first (the profile, section 3). Otherwise the
         /// window follows Excel's light or dark (Oxygen decision 0027; the owner's answer, #306 -7806971430): Office's
-        /// Black and Dark Gray open Clay dark, White and Colorful open Clay light, and «Use system setting» opens in
+        /// Black and Dark Gray open mbi dark, White and Colorful open mbi light, and «Use system setting» opens in
         /// Windows' app mode. Office's <c>UI Theme</c> values are not documented by Microsoft
         /// (docs/stationx/facts-ui-build.md section 2.6); 0 Colorful, 3 Dark Gray, 4 Black and 5 White are from a Microsoft
         /// Q&amp;A answer (learn.microsoft.com/en-us/answers/questions/104915). No source gives «Use system setting» a
@@ -196,7 +199,8 @@ namespace mbi.platform.window
         /// <param name="windowsAppsLight">Whether Windows gives apps its light mode (<c>AppsUseLightTheme</c>).</param>
         public static WindowTheme ForStart(bool highContrast, int? officeUiTheme, bool windowsAppsLight)
         {
-            return ForSettings(WindowLook.Clay, WindowThemeChoice.System, highContrast, officeUiTheme, windowsAppsLight);
+            var settings = WindowSettings.Install;
+            return ForSettings(settings.Look, settings.Theme, highContrast, officeUiTheme, windowsAppsLight);
         }
 
         /// <summary>
@@ -219,19 +223,8 @@ namespace mbi.platform.window
         /// <summary>The pack's id ("clay.dark"), or "contrast".</summary>
         public string Name { get; }
 
-        /// <summary>The pinned pack this theme was made from, or null for the contrast theme: the one lookup from a theme to
-        /// its pack.</summary>
-        /// <exception cref="InvalidOperationException">A theme that is not the contrast one names no pinned pack.</exception>
-        public Pack Pack
-        {
-            get
-            {
-                if (IsContrast) return null;
-                foreach (Pack p in PackRegistry.All)
-                    if (p.Id == Name) return p;
-                throw new InvalidOperationException("No pinned pack is named '" + Name + "'.");
-            }
-        }
+        /// <summary>The pack this theme was made from, or null for a Windows contrast theme.</summary>
+        public Pack Pack { get; private set; }
 
         /// <summary>Whether the pack is a dark one.</summary>
         public bool IsDark { get; }
