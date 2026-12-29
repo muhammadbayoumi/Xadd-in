@@ -19,7 +19,7 @@ namespace mbi.rebarx.ui.drawing
 
         private static double NotesTop(PileTypeSchedule type) => Title + Heading + Row * type.Bars.Count + 2;
         private static double NotesEnd(PileTypeSchedule type, string references) =>
-            NotesTop(type) + Note * (2 + (references == null ? 0 : 1) + (type.Blocked.Count == 0 ? 0 : 1));
+            NotesTop(type) + Note * (2 + (references == null ? 0 : 1) + (BarScheduleForm.LeftOut(type) == null ? 0 : 1));
 
         internal static double Factor(PileTypeSchedule type, Bounds room, string references = null)
         {
@@ -64,15 +64,14 @@ namespace mbi.rebarx.ui.drawing
             Write("LENGTHS AND DIMENSIONS IN mm; MASSES IN kg.", notes);
             Write("\u00D8 OUTSIDE DIAMETER, @ PITCH (SHAPE 77), T TURNS (SHAPE 77), LAP (SHAPE 75).", notes + Note);
             double next = notes + 2 * Note;
-            if (references != null)
+            string leftOut = BarScheduleForm.LeftOut(type);
+            foreach (string line in new[] { references == null ? null : "FOR CUTTING AND BENDING: THE A4 SCHEDULE, " + references + ".", leftOut }.Where(l => l != null))
             {
-                string line = "FOR CUTTING AND BENDING: THE A4 SCHEDULE, " + references + ".";
                 double width = projectWidth?.Invoke(line) ?? 0;
                 double fit = width > 0 ? Math.Min(size, Width * f * Label.CapHeightPerEm / width) : size;
                 ink.Add(new Label(default, At(0, next), line, fit, SizeUnit.Paper, MiddleLeft, 0, SheetRoles.Text));
                 next += Note;
             }
-            if (BarScheduleForm.LeftOut(type) is string leftOut) Write(leftOut, next);
 
             var layers = new List<Layer> { SheetTable.Build("schedule.bars", At(0, Title), rows, size) };
             if (type.Bars.Count != 0)
@@ -96,7 +95,7 @@ namespace mbi.rebarx.ui.drawing
                 cells.AddRange(columns.Select(m => new SheetCell(width, value(m), alignment)));
                 return new SheetTableRow(MassRow * f, cells);
             }
-            string total = type.Blocked.Count == 0 ? "TOTAL" : "TOTAL WRITTEN";
+            string total = BarScheduleForm.LeftOut(type) == null ? "TOTAL" : "TOTAL WRITTEN";
             bool counted = type.Piles > 0;
             return SheetTable.Build("schedule.summary", start, new[]
             {

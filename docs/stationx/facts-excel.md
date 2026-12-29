@@ -820,7 +820,8 @@ Each question names its test. All run in both 32-bit and 64-bit Excel unless not
     subscription survive? Does releasing on close leave no Excel process behind? Does the subscription survive hours of
     normal use alongside the exports' release-per-get code?
 16. **Manual calculation**: in manual mode, confirm that `Value2` of a formula cell in a StationX table is stale, and
-    whether `Range.Calculate` on that table alone clears the undo stack (see question 2).
+    whether `Range.Calculate` on that table alone clears the undo stack (see question 2). In "Automatic except for data
+    tables", confirm that such a cell is recalculated as in automatic mode, so its value is not stale.
 17. **`UserInterfaceOnly` after reopening** in current Excel: only if StationX ever protects a result sheet.
 
 Effort, as an estimate (not measured): about 4 to 6 working days for one developer for questions 1 to 4 and 6 to 17

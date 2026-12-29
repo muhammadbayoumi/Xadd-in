@@ -1,6 +1,8 @@
 using System;
+using System.Collections.Generic;
 using System.Drawing;
 using System.Globalization;
+using System.Linq;
 using System.Windows.Forms;
 using mbi.platform.designsystem;
 using mbi.platform.hosting;
@@ -46,6 +48,13 @@ namespace mbi.window.webview
         {
         }
 
+        // One name for the main window and every detached tab, so that Windows keeps them on one taskbar button.
+        private const string TaskbarIdentity = "mbi.window";
+
+        // The windows of tabs, while they are open, and the mark that they share with this one.
+        private readonly List<WebWindow> _tabs = new List<WebWindow>();
+        private string _glyph;
+
         /// <summary>The same, with a page of the caller's.</summary>
         internal ProductWindow(IShellWindowApi api, IDpiApi dpiApi, IWindowFrameApi frameApi, Func<WebWindow, WebPage> page, IShellSettingsStore store, IModuleLog log, string title,
                                IntPtr near, string oldModule, Func<WindowSettings, WindowTheme> theme, string product, string version, NumberFormatInfo separators,
@@ -62,11 +71,11 @@ namespace mbi.window.webview
             Window = WebWindow.Create(api, dpiApi, log, title, near, saved, true);
             try
             {
-                Window.TakeTaskbarIdentity(frameApi, "mbi.window");
+                Window.TakeTaskbarIdentity(frameApi, TaskbarIdentity);
                 _page = page(Window);
                 // Post catches nothing, and what a product throws in it would reach Excel.
                 void Later(Action action) => Window.Post(() => ModuleGuard.Run(log, "Bringing the window up to date", action));
-                Size inside = Inside();
+                Size inside = Inside(Window);
                 // The line round the window goes with the look, where the page has the title bar.
                 WindowTheme Look(WindowSettings now)
                 {
@@ -91,6 +100,7 @@ namespace mbi.window.webview
                 throw;
             }
 
+            _talk.Detaching += tab => OpenTab(tab, api, dpiApi, frameApi, page);
             _page.Received += message =>
             {
                 // Before the page is told its widths: its inside grows by Windows' title bar.
@@ -117,7 +127,7 @@ namespace mbi.window.webview
             {
                 // A minimized window has no inside.
                 if (Window.WindowState == FormWindowState.Minimized) return;
-                Size now = Inside();
+                Size now = Inside(Window);
                 _talk.Resize(now.Width, now.Height, moving);
             });
             Window.ClientSizeChanged += (s, e) => Resize();
@@ -207,13 +217,85 @@ namespace mbi.window.webview
         /// <summary>Takes a project out. Whoever opened it closes it after this. False where it is not open.</summary>
         public bool Remove(string key) => _talk.Remove(key);
 
+        // An independent taskbar window, with Windows' own caption. Only the main window owns projects,
+        // saves placement and asks about unsaved work. Both pages share the same browser environment.
+        /// <summary>Shows the product's mark on this window and on every window of a tab.</summary>
+        /// <param name="glyph">The mark's name among <see cref="LucideIcons"/>.</param>
+        public void ShowMark(string glyph)
+        {
+            Window.ShowMark(glyph);
+            _glyph = glyph;
+        }
+
+        /// <summary>Whether a window is this one or one of its tabs': the host gives the keyboard back from any of them.</summary>
+        /// <param name="handle">The window's handle.</param>
+        public bool Owns(IntPtr handle) => handle != IntPtr.Zero && (IsHandle(Window, handle) || _tabs.Any(tab => IsHandle(tab, handle)));
+
+        private static bool IsHandle(WebWindow window, IntPtr handle) => window.IsHandleCreated && window.Handle == handle;
+
+        private void OpenTab(DetachedTab tab, IShellWindowApi api, IDpiApi dpiApi, IWindowFrameApi frameApi, Func<WebWindow, WebPage> make)
+        {
+            WebWindow window = null;
+            try
+            {
+                window = WebWindow.Create(api, dpiApi, _log, tab.Title, Window.Handle, null);
+                window.TakeTaskbarIdentity(frameApi, TaskbarIdentity);
+                void Close() => ModuleGuard.Run(_log, "Closing a detached tab", window.Dispose);
+                void Activate() => ModuleGuard.Run(_log, "Bringing a detached tab into sight", window.ComeInSight);
+                void Name() => window.Text = tab.Title;
+                if (_glyph != null) window.ShowMark(_glyph);
+                _tabs.Add(window);
+                tab.TitleChanged += Name;
+                tab.Closed += Close;
+                tab.Activated += Activate;
+                window.Disposed += (s, e) =>
+                {
+                    _tabs.Remove(window);
+                    tab.TitleChanged -= Name;
+                    tab.Closed -= Close;
+                    tab.Activated -= Activate;
+                    if (!tab.IsClosed) ModuleGuard.Run(_log, "Returning a tab to the pane", tab.Dispose);
+                };
+
+                WebPage page = make(window);
+                page.GaveUp += () => window.Post(Close);
+                page.Received += tab.Receive;
+                Size inside = Inside(window);
+                tab.Connect(page.Send, inside.Width, inside.Height);
+                bool sizing = false;
+                void Resize() => ModuleGuard.Run(_log, "Sizing a detached tab", () =>
+                {
+                    if (sizing || tab.IsClosed || window.WindowState == FormWindowState.Minimized) return;
+                    Size now = Inside(window);
+                    tab.Resize(now.Width, now.Height);
+                });
+                window.ClientSizeChanged += (s, e) => Resize();
+                window.DpiTaken += Resize;
+                window.ResizeBegin += (s, e) => sizing = true;
+                window.ResizeEnd += (s, e) =>
+                {
+                    sizing = false;
+                    Resize();
+                };
+                window.Activated += (s, e) => Window.Post(() => ModuleGuard.Run(_log, "Updating the window colours", _talk.LookAgain));
+                window.Open();
+                page.Open();
+            }
+            catch
+            {
+                window?.Dispose();
+                if (!tab.IsClosed) tab.Dispose();
+                throw;
+            }
+        }
+
         private static string Message(WindowTheme theme, DrawingColours drawing) => theme.IsContrast
             ? WebMessages.ThemeText("contrast", theme.IsDark, true, PackVariables.Contrast())
             : WebMessages.ThemeText(theme.Pack.Id, theme.IsDark, false, PackVariables.Of(theme.Pack, drawing));
 
         // In logical pixels, by the scale the page is drawn at: the window's DPI and Windows' text size (#2336). By the DPI
         // alone a bigger text gave the page half the room the window counted.
-        private Size Inside() => new Size(DpiScale.ToLogical(Window.ClientSize.Width, Window.PageDpi),
-                                          DpiScale.ToLogical(Window.ClientSize.Height, Window.PageDpi));
+        private static Size Inside(WebWindow window) => new Size(DpiScale.ToLogical(window.ClientSize.Width, window.PageDpi),
+                                                                 DpiScale.ToLogical(window.ClientSize.Height, window.PageDpi));
     }
 }

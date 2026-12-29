@@ -66,6 +66,17 @@ namespace Project.File.Tests
         private static XElement Cell(XElement sheet, string at) => sheet.Descendants(M + "c").Single(c => Attr(c, "r") == at);
         private static XElement Style(XElement styles, XElement cell) => styles.Element(M + "cellXfs").Elements().ElementAt((int)cell.Attribute("s"));
 
+        [Fact]
+        public void InputResultAndPrintedSheetsExplicitlyStartLeftToRight()
+        {
+            byte[] file = Write(Form());
+            foreach (string name in new[] { "sheet1.xml", "sheet2.xml", "sheet3.xml" })
+            {
+                var view = Assert.Single(Part(file, "xl/worksheets/" + name).Descendants(M + "sheetView"));
+                Assert.Equal("0", Attr(view, "rightToLeft"));
+            }
+        }
+
         /// <summary>A sheet nearly as wide as A4 says that it is printed smaller, since a printer makes its columns wider than the screen (#2936).</summary>
         [Fact]
         public void AWideSheetIsPrintedSmaller()

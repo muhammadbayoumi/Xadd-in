@@ -1,11 +1,14 @@
 import { useEffectEvent, useId, useLayoutEffect, useRef, useState } from 'react';
 import { putDropDownOn } from '../controls/dropdown.js';
+import { smallControls } from '../controls/small-controls.js';
 import { ignoreHeldKey, ignoreSecondClick } from '../controls/held.js';
 import { on, post } from '../host';
 import { Icon } from '../Icon';
+import { shapes } from '../lucide';
 import { place } from '../place';
 import type { SettingsRow, SettingsSection } from './messages';
 import { focusRoom } from './PageRoom';
+import '../controls/choice.css';
 import '../controls/dropdown.css';
 import '../controls/list.css';
 import '../controls/switch.css';
@@ -50,10 +53,50 @@ function List({ row, said }: { row: SettingsRow; said: Said }) {
   </>;
 }
 
+function IconChoices({ row, said }: { row: SettingsRow; said: Said }) {
+  const group = useRef<HTMLDivElement>(null), asked = useRef(row.value);
+  useLayoutEffect(() => {
+    const host = group.current!;
+    const undo = smallControls(host);
+    // After the shared control, which moves the focus at once. Its own change event is not used: with the mark kept on
+    // the saved choice, a way back to that one before the window answers is no change to it.
+    const picked = (event: Event) => {
+      if (event.type === 'keydown' && !event.defaultPrevented) return;
+      const at = event.type === 'keydown' ? document.activeElement : (event.target as Element).closest('button');
+      if (!(at instanceof HTMLButtonElement) || !host.contains(at)) return;
+      // The mark stays on the saved choice until the window answers.
+      for (const item of host.querySelectorAll('button')) {
+        item.ariaChecked = String(item.value === row.value);
+        item.tabIndex = item.value === row.value ? 0 : -1;
+      }
+      if (at.value === row.value && asked.current === row.value) return;
+      asked.current = at.value;
+      choose(row, at.value);
+    };
+    host.addEventListener('click', picked);
+    host.addEventListener('keydown', picked);
+    return () => {
+      host.removeEventListener('click', picked);
+      host.removeEventListener('keydown', picked);
+      undo();
+    };
+  }, [row]);
+  return <div className="choice" role="radiogroup" ref={group} {...said}>
+    {row.choices.map(({ value, text, glyph }) =>
+      <button key={value} className="button" data-kind="icon" role="radio" value={value} aria-label={text}
+        aria-checked={value === row.value} tabIndex={value === row.value ? 0 : -1}>
+        <Icon name={glyph!} />
+      </button>)}
+  </div>;
+}
+
 function Control({ row, said }: { row: SettingsRow; said: Said }) {
   const own = useId();
   switch (row.kind) {
     case 'list':
+      if (row.choices.length > 0 && row.choices.every(c => c.glyph && Object.hasOwn(shapes, c.glyph))) {
+        return <IconChoices row={row} said={said} />;
+      }
       return <List row={row} said={said} />;
     case 'switch':
       // It turns when the window says so.

@@ -24,6 +24,7 @@ namespace Window.Pages.Tests
         internal string Refusal;
 
         public string Name => "Excel";
+        public string Glyph => "excel";
 
         public event Action<IOpenBook> Saved, Closed;
 
@@ -214,9 +215,12 @@ namespace Window.Pages.Tests
                 _program.Closed?.Invoke(this);
             }
 
-            public void Show()
+            internal string ShownTable { get; private set; }
+
+            public void Show(string tableName)
             {
                 if (_isClosed) throw new InvalidOperationException("The workbook is closed.");
+                ShownTable = tableName;
                 Shown++;
             }
         }
