@@ -110,7 +110,7 @@ namespace RebarX.UI.Tests
 
             foreach (SectionCut cut in PileSections.CutsOf(type).Where(c => c.At < 6000 || c.At > 12000))
             {
-                double[] angles = SectionScene.Draw(type, cut, "v1").Layers.SelectMany(l => l.Primitives).OfType<Marker>()
+                double[] angles = SectionScene.Draw(type, cut, "v1").Layers.Where(l => l.Id.StartsWith("bar.")).SelectMany(l => l.Primitives).OfType<Marker>()
                                               .Select(d => (Math.Atan2(d.Point.X, d.Point.Y) * 180 / Math.PI + 370) % 360).OrderBy(a => a).ToArray();
                 Assert.Equal(26, angles.Length);
                 double[] gaps = angles.Select((a, i) => i + 1 < angles.Length ? angles[i + 1] - a : angles[0] + 360 - a).ToArray();
@@ -136,11 +136,11 @@ namespace RebarX.UI.Tests
             Assert.Contains("P1 has bundled main bars: 13\u00D72H32, then 13 H32.", BbsSummary.Lines(BbsSchedule.Of(input)));
 
             PileInput single = PileInput.Read(Bundled(bundle: 1));
-            Assert.Empty(Named(P1(bundle: 1), PileSections.CutsOf(P1(bundle: 1)).First()));
+            Assert.DoesNotContain("×", Assert.Single(Named(P1(bundle: 1), PileSections.CutsOf(P1(bundle: 1)).First())).Text);
             Assert.DoesNotContain(BbsSummary.Lines(BbsSchedule.Of(single)), line => line.Contains("bundled"));
 
             Label[] Named(PileTypeSchedule of, SectionCut cut)
-                => SectionScene.Draw(of, cut, "v1").Layers.SelectMany(l => l.Primitives).OfType<Label>().ToArray();
+                => SectionScene.Draw(of, cut, "v1").Layers.Single(l => l.Id == "dimensions").Primitives.OfType<Label>().ToArray();
         }
 
         [Fact]

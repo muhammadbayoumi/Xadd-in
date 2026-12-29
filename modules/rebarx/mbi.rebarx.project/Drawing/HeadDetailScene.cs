@@ -102,8 +102,13 @@ namespace mbi.rebarx.ui.drawing
                 Plan bare = At(type, ratio, widthMm, heightMm, cut, narrow: narrow);
                 if (bare == null) continue;
                 Plan plan = At(type, ratio, widthMm, heightMm, cut, turns: true, narrow: narrow) ?? bare;
+                // If the cap contains a spiral, keep both turn notes by shortening
+                // only the plain concrete above it at the same scale.
+                if (!plan.Turns && !cut && type.Cap != null &&
+                    type.Placements.Any(p => p.InCap && p.Role == BarRole.Spiral))
+                    plan = At(type, ratio, widthMm, heightMm, cut: true, turns: true, narrow: narrow, keep: plan.Below) ?? plan;
                 // The rings' last gap comes after all the rest: the elevation gives it too (#2244).
-                yield return At(type, ratio, widthMm, heightMm, cut, turns: plan.Turns, gaps: true, narrow: narrow) ?? plan;
+                yield return At(type, ratio, widthMm, heightMm, plan.Cut > 0, turns: plan.Turns, gaps: true, narrow: narrow) ?? plan;
             }
             // Preserve the last-resort drawing even if the normal fit tests fail.
             yield return At(type, DetailParts.Ratios.Last(), widthMm, heightMm, last: true);

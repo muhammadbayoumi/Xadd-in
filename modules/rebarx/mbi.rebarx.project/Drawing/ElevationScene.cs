@@ -191,7 +191,10 @@ namespace mbi.rebarx.ui.drawing
 
         // The elevation under an exaggeration already checked, the cage drawn tall times as tall as the pile is wide, its cap
         // no further out than the reach, mm, when one is given, and printed on paper at 1:paperRatio across when one is given.
-        private static Scene Drawn(PileTypeSchedule type, string version, double exaggeration, double tall, double? capReach, double? paperRatio, bool refit)
+        internal static Scene InPane(PileTypeSchedule type, string version)
+            => Drawn(type, version, Exaggeration(type.Row), Tall, null, null, false, true);
+
+        private static Scene Drawn(PileTypeSchedule type, string version, double exaggeration, double tall, double? capReach, double? paperRatio, bool refit, bool pane = false)
         {
             double inside = type.SpiralInsideDiameter.Value;      // mm
             var pile = new EntityRef(PileEntities.Type, type.Mark);
@@ -213,7 +216,7 @@ namespace mbi.rebarx.ui.drawing
             IReadOnlyList<Primitive> bottom = paperRatio.HasValue ? PileBottom.Texts(pile, type, toe, capReach ?? double.PositiveInfinity, paperRatio.Value, mm) : Array.Empty<Primitive>();
             // The name goes down under the diameter, or under a toe's range on two lines, which a narrow pile's name would run into.
             bool under = width != null && width.Offset < 0 || bottom.OfType<Label>().Any(l => l.Anchor.Y < -(toe + mm) / 1000);
-            List<Primitive> texts = Texts(pile, type, drawn, stretches.Where(s => !s.Bar.InCap).ToArray(), cuts, across, exaggeration, tall, toe, capReach ?? double.PositiveInfinity, paperRatio, under, refit);
+            List<Primitive> texts = Texts(pile, type, drawn, stretches.Where(s => !s.Bar.InCap).ToArray(), cuts, across, exaggeration, tall, toe, capReach ?? double.PositiveInfinity, paperRatio, under, refit, pane);
             texts.AddRange(bottom);
             var layers = new List<Layer>
             {
@@ -685,10 +688,11 @@ namespace mbi.rebarx.ui.drawing
         /// <param name="paperRatio">The scale across the elevation is printed at on paper, as 1:this, or null on the screen.</param>
         /// <param name="nameDown">Whether the pile's diameter (<see cref="Width"/>) or a toe's range on two lines stands under the toe, which moves the elevation's name down.</param>
         /// <param name="refit">Whether the sheet is refitting a narrow stack.</param>
+        /// <param name="pane">Include bar marks in the interactive elevation.</param>
         private static List<Primitive> Texts(EntityRef pile, PileTypeSchedule type, IReadOnlyList<(CageBar Bar, double X, bool First)> drawn,
                                              IReadOnlyList<(BarPlacement Bar, IReadOnlyList<string> Marks)> stretches,
                                              IReadOnlyList<SectionCut> cuts, double across, double exaggeration, double tall,
-                                             double toe, double reach, double? paperRatio, bool nameDown, bool refit)
+                                             double toe, double reach, double? paperRatio, bool nameDown, bool refit, bool pane)
         {
             double halfWidth = type.Row.Diameter / 2, length = type.Row.CageLength;      // mm
             double down = Down(type, tall);                                              // mm: a page pixel, down
@@ -754,13 +758,40 @@ namespace mbi.rebarx.ui.drawing
                 return texts;
             }
 
-            string steel = BarShapes.SteelLetter(type.ShapeReference);     // H in BS 8666:2005 (#669)
-            foreach (LongitudinalZoneRow zone in PileScenes.LongitudinalZones(type))
-                texts.Add(Text(pile, halfWidth + 30 * across, (zone.From + zone.To) / 2,
-                               BarLabels.Zone(zone, type.ShapeReference), LabelAlignment.MiddleLeft, paperRatio.HasValue));
-            foreach (BarPlacement stretch in stretches.Select(s => s.Bar))
-                texts.Add(Text(pile, halfWidth + 30 * across, (stretch.From + stretch.To) / 2 + 14 * down,
-                               steel + Number(stretch.Bar.Bar) + "@" + Number(stretch.Bar.B.Value), LabelAlignment.MiddleLeft, paperRatio.HasValue));
+            if (pane)
+            {
+                // The pane has no separate strip or schedule. Attach marks to the
+                // corresponding elevations, including rings and staggered stock cuts.
+                foreach (var zone in PileScenes.LongitudinalZones(type))
+                {
+                    var marks = type.Lines.SelectMany(l => l.Bars).Where(b => b.Bar == zone.Bar && b.To > zone.From && b.From < zone.To)
+                        .Select(b => b.Mark).Distinct().ToArray();
+                    if (marks.Length == 0) continue;
+                    texts.Add(Text(new EntityRef(PileEntities.Bar, marks[0]), halfWidth + 30 * across, (zone.From + zone.To)/2,
+                        BarLabels.Of(marks, BarLabels.Zone(zone,type.ShapeReference), null), LabelAlignment.MiddleLeft, false));
+                }
+                foreach (var stretch in stretches)
+                    texts.Add(Text(new EntityRef(PileEntities.Bar,stretch.Bar.Bar.Mark), halfWidth + 30 * across,
+                        (stretch.Bar.From + stretch.Bar.To)/2 + 14*down,
+                        BarLabels.Of(stretch.Marks, null, stretch.Bar.Bar.Bar, type.ShapeReference, stretch.Bar.Bar.B, null),
+                        LabelAlignment.MiddleLeft,false));
+                foreach (var zone in type.RingZones)
+                foreach (var run in DetailParts.CageRuns(type,zone).Where(r => !r.Rings[0].Placement.InCap))
+                    texts.Add(Text(new EntityRef(PileEntities.Bar,run.Mark), halfWidth + 30 * across,
+                        (run.Rings.First().At + run.Rings.Last().At)/2 + 28*down,
+                        BarLabels.Of(new[] {run.Mark}, run.Rings.Length, zone.Bar, type.ShapeReference, null, null)
+                            + (run.First == null ? "" : " @" + run.First), LabelAlignment.MiddleLeft,false));
+            }
+            else
+            {
+                string steel = BarShapes.SteelLetter(type.ShapeReference);     // H in BS 8666:2005 (#669)
+                foreach (LongitudinalZoneRow zone in PileScenes.LongitudinalZones(type))
+                    texts.Add(Text(pile, halfWidth + 30 * across, (zone.From + zone.To) / 2,
+                                   BarLabels.Zone(zone, type.ShapeReference), LabelAlignment.MiddleLeft, paperRatio.HasValue));
+                foreach (BarPlacement stretch in stretches.Select(s => s.Bar))
+                    texts.Add(Text(pile, halfWidth + 30 * across, (stretch.From + stretch.To) / 2 + 14 * down,
+                                   steel + Number(stretch.Bar.Bar) + "@" + Number(stretch.Bar.B.Value), LabelAlignment.MiddleLeft, paperRatio.HasValue));
+            }
 
             texts.Add(Text(pile, 0, length + 18 * down, Title(type), LabelAlignment.Centre, false).WithAnnotation(AnnotationKind.Title));
             texts.Add(Text(pile, 0, length + 34 * down,

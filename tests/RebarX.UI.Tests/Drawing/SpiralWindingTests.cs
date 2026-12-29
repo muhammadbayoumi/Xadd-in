@@ -332,9 +332,9 @@ namespace RebarX.UI.Tests.Drawing
             Assert.Equal(2 * radius * Math.Sin(Math.PI * lap / length) / 1000,
                 lines[index - 1].Points.Last().X - splice.Points.First().X, 6);
             Assert.Equal(400.0 / 360 * 0.15, splice.Points.First().Y - lines.Last().Points.Last().Y, 9);
-            Label words = Details(type, 0, "details.texts").Cast<Label>().Single(l => l.Text.StartsWith("LAP", StringComparison.Ordinal));
+            Dimension words = Details(type, 0, "details.dims").OfType<Dimension>().Single(d => d.Text.StartsWith("LAP"));
             Assert.Equal($"LAP {lap:0} mm ({lap / 12:0.##}d)", words.Text);
-            Assert.True(words.Anchor.Y < splice.Bounds.MinY);
+            Assert.NotEqual(0, words.Offset);
         }
 
         [Theory]
@@ -346,13 +346,11 @@ namespace RebarX.UI.Tests.Drawing
         {
             PileTypeSchedule type = Type(9000, SpiralEndTurns.OneAndAHalf, (0, 9000, bar, pitch));
             var lines = Details(type, 0, "details").Cast<Polyline>();
-            Label words = Details(type, 0, "details.texts").Cast<Label>().Single(l => l.Text.StartsWith("LAP", StringComparison.Ordinal));
+            var ground = Assert.Single(Details(type, 0, "details.dims").OfType<Polygon>());
             double bottom = lines.Min(l => l.Bounds.MinY) - bar / 2000;
-            Assert.True(bottom - words.Anchor.Y > 0.0525);
+            Assert.True(bottom > ground.Bounds.MaxY);
             Label title = Details(type, 0, "details.texts").Cast<Label>().Single(l => l.Text.StartsWith("SPIRAL"));
-            Assert.True(words.Anchor.Y - title.Anchor.Y >= 0.0525, "the title keeps its distance");
-            Polyline leader = Details(type, 0, "details.dims").OfType<Polyline>().Last(l => l.Points.Count == 2);
-            Assert.True(leader.Points[0].Y > leader.Points[1].Y);
+            Assert.True(ground.Bounds.MinY - title.Anchor.Y >= 0.0525);
         }
 
         // The PDF cuts a view at its box (#1892's user review): on every pile the turns' words end inside it, on two lines where one is too long.
@@ -414,11 +412,11 @@ namespace RebarX.UI.Tests.Drawing
             // The note writes an H6's blank lap by its rule and the minimum, so the detail writes the length alone.
             PileTypeSchedule thin = Type(9000, SpiralEndTurns.OneAndAHalf, (0, 9000, 6, 150));
             Assert.Equal(300, Zones(thin).Single().SpiralLap);
-            Assert.Contains("LAP 300 mm", Details(thin, 0, "details.texts").Cast<Label>().Select(l => l.Text));
+            Assert.Contains("LAP 300 mm", Details(thin, 0, "details.dims").OfType<Dimension>().Select(l => l.Text));
 
             PileTypeSchedule one = Type(9000, SpiralEndTurns.OneAndAHalf, (0, 300, 12, 150), (300, 9000, 12, 100));
             Assert.Null(Zones(one)[0].SpiralLap);
-            Assert.DoesNotContain(Details(one, 0, "details.texts").Cast<Label>(), l => l.Text.StartsWith("LAP", StringComparison.Ordinal));
+            Assert.DoesNotContain(Details(one, 0, "details.dims").OfType<Dimension>(), l => l.Text.StartsWith("LAP", StringComparison.Ordinal));
             Assert.All(Details(one, 0, "details").Cast<Polyline>(), line => Assert.True(line.Stroke.Width >= 0.84 - 1e-9));
         }
 

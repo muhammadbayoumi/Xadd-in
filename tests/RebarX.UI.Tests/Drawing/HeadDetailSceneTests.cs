@@ -450,10 +450,10 @@ namespace RebarX.UI.Tests.Drawing
             AssertStandsInside(detail);
             Assert.True(detail.Transform.Ratio <= RebarXSheet2.ElevationRatioOf(type) + 1e-6);
             Assert.Contains(Drawn<Dimension>(detail, "head.texts"), d => d.Text == "4000");
-            Bounds? top = HeadDetailScene.CapTopText(type, detail.Paper);
+            Bounds? top = HeadDetailScene.CapTopText(type, detail.Paper, RebarXSheet2.Layout.Of(type).HeadPlan);
             Assert.True(top.HasValue);
-            Assert.True(top.Value.MinX >= RebarXSheet2.Size.Width / 2 + 1.5 || top.Value.MaxX <= RebarXSheet2.Size.Width / 2
-                        || top.Value.MaxY <= RebarXSheet2.Inside.MaxY - SheetFrame.CentringMarkReachMm);
+            Assert.True(top.Value.MinX >= RebarXSheet2.Size.Width / 2 + 1.5 - 1e-6 || top.Value.MaxX <= RebarXSheet2.Size.Width / 2
+                        || top.Value.MaxY <= RebarXSheet2.Inside.MaxY - SheetFrame.CentringMarkReachMm + 1e-6, top.Value.ToString());
 
             // The cap's concrete in two pieces, 3 mm of paper apart, both over the bars and under PILE CAP.
             double Mm(double metres) => metres * 1000 / detail.Transform.Ratio;

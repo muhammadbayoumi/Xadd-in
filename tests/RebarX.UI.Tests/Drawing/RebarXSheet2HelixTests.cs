@@ -187,7 +187,7 @@ namespace RebarX.UI.Tests.Drawing
             List<StrokeStyle> sections = Cuts().Select(cut => RebarXSheet2.SectionId(cut))
                 .SelectMany(id => sheet.Viewports.Where(v => v.Id == id)).SelectMany(v => SpiralStrokes(v.Scene)).ToList();
             Assert.NotEmpty(sections);
-            Assert.All(sections, stroke => Assert.Equal(SizeUnit.Device, stroke.Unit));
+            Assert.All(sections, stroke => Assert.Equal((SizeUnit.Paper, width), (stroke.Unit,stroke.Width)));
         }
 
         [Fact]
@@ -225,7 +225,7 @@ namespace RebarX.UI.Tests.Drawing
             Assert.NotEmpty(helix);
             Assert.All(helix, line => Assert.Equal(LineWeightType.W35, line.LineWeight));
             Assert.NotEmpty(spiral.OfType<Circle>());
-            Assert.All(spiral.OfType<Circle>(), circle => Assert.Equal(LineWeightType.ByLayer, circle.LineWeight));
+            Assert.All(spiral.OfType<Circle>(), circle => Assert.Equal(LineWeightType.W120, circle.LineWeight));
 
             // The details' helix: an H12 at 1:10, 1.2 mm in front and 0.84 behind, the nearest standard lineweights 1.20 and 0.80.
             List<LwPolyline> details = read.Entities.Where(e => e.Layer.Name == "RX-drawing.spiral-details")

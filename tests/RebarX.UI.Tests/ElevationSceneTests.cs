@@ -1994,8 +1994,8 @@ namespace RebarX.UI.Tests
             var item = new DetailItem(DetailKind.Ring, type.RingZones[0], 4500);
             Scene detail = DetailsScene.Draw(type, new[] { item }, 10, "v1");
             var labels = detail.Layers.SelectMany(l => l.Primitives).OfType<Label>();
-            // The standalone ring detail lists each mark and its length (#1976). The elevation gives the gap.
-            Assert.Equal("(04) 6 H20 \u00B7 L = 3829", Assert.Single(labels, l => l.Text.Contains("6 H20")).Text);
+            // The standalone ring detail lists each mark and its length (#1976). Both drawings give the gap.
+            Assert.Equal("(04) 6 H20 @1785 \u00B7 L = 3829", Assert.Single(labels, l => l.Text.Contains("6 H20")).Text);
             Assert.Contains(PaperCallouts(type), text => text.EndsWith("6 H20 @1785", StringComparison.Ordinal));
         }
 

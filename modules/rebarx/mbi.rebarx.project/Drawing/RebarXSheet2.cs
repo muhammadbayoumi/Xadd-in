@@ -1081,7 +1081,7 @@ namespace mbi.rebarx.ui.drawing
                     Layout candidate = OffTheMark(type, Inside, aside => At((HeadWidth, HeadHeight), aside));
                     if (candidate.Refusal(Inside) != null) continue;
                     candidate = Roomier(candidate, type, Inside, At, useMargins: true);
-                    candidate = NamesOut(type, items.Any(r => r.Any(i => i.Compact)) ? candidate : RowAt(type, candidate) ?? candidate).LargerPair(type);
+                    candidate = (items.Any(r => r.Any(i => i.Compact)) ? candidate : RowAt(type, candidate) ?? candidate).LargerPair(type);
                     if (candidate.HeadPlan.Ratio < best.HeadPlan.Ratio
                         || candidate.HeadPlan.Ratio == best.HeadPlan.Ratio && candidate.HeadPlan.Turns && !best.HeadPlan.Turns)
                         best = candidate;
@@ -1125,7 +1125,7 @@ namespace mbi.rebarx.ui.drawing
                 }
                 var candidate = OffTheMark(type, Inside, aside => At((HeadWidth, HeadHeight), aside));
                 if (candidate.Refusal(Inside) != null) return null;
-                candidate = NamesOut(type, Roomier(candidate, type, Inside, At, useMargins: true)).LargerPair(type);
+                candidate = Roomier(candidate, type, Inside, At, useMargins: true).LargerPair(type);
                 return candidate.HeadPlan.Ratio <= original.HeadPlan.Ratio && candidate.ToePlan.Ratio <= original.ToePlan.Ratio ? candidate : null;
             }
 
@@ -1149,7 +1149,7 @@ namespace mbi.rebarx.ui.drawing
                     step.GrowDetails(type, font);
                     return step;
                 }
-                return NamesOut(type, RowAt(type, step) ?? step);
+                return RowAt(type, step) ?? step;
             }
 
             // Work from the finished sheet so that changing the pair cannot change which sections or bars print.
@@ -1313,24 +1313,6 @@ namespace mbi.rebarx.ui.drawing
                 return null;
             }
 
-            // Where a bar's name stands on its section, the names move out by what the sheet has left up to the blocks, and the
-            // details with them, at the same scale (#2604). A layout that then puts a box or a word in the way stays as it was.
-            private static Layout NamesOut(PileTypeSchedule type, Layout layout)
-            {
-                SectionsLayout was = layout.Sections;
-                if (was.Units.Count == 0) return layout;
-                double right = was.Units.Max(u => Math.Max(u.Section.MaxX, u.DetailsBox?.MaxX ?? 0));
-                double free = Math.Min(SectionUnits.MostWider, BlocksColumn.MinX - right - 1e-6);
-                if (free <= 0 || !was.NamesCover(type)) return layout;
-                void Take(SectionsLayout sections)
-                {
-                    layout.Sections = sections;
-                    layout.Slots = sections.Slots().ToList();
-                }
-                Take(was.Wider(free));
-                if (layout.Refusal(Inside) != null || CentringMarks.Move(layout.Sections.Viewports(type, "place"), 60, 60) != 0) Take(was);
-                return layout;
-            }
 
             private static Layout Chosen(PileTypeSchedule type, int first)
             {
@@ -1491,7 +1473,7 @@ namespace mbi.rebarx.ui.drawing
                 {
                     List<Bounds> words = layout.Sections.Viewports(type, "place").SelectMany(CentringMarks.Words).ToList();
                     Bounds? level = HeadDetailScene.CapTopText(type, layout.HeadDetail, layout.HeadPlan);
-                    if (level != null) words.Add(level.Value);
+                    if (level != null) words.Add(level.Value.Inflate(ClearMm - CentringMarks.ClearMm, 0));
                     return words;
                 }
                 List<Bounds> stand = Words(step);

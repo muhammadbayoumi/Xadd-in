@@ -63,9 +63,9 @@ namespace mbi.platform.drawing
         public Color Ring { get; }
 
         /// <summary>Whether the palette names <paramref name="role"/> itself, rather than drawing it in <see cref="Ink"/>.</summary>
-        public bool Names(string role) => role != null && roles.ContainsKey(role);
+        public bool Names(string role) => role == DrawingRoles.Paper || role != null && roles.ContainsKey(role);
 
         /// <summary>The role's colour, or <see cref="Ink"/> where the palette does not name the role (or it is null).</summary>
-        public Color Of(string role) => role != null && roles.TryGetValue(role, out Color colour) ? colour : Ink;
+        public Color Of(string role) => role == DrawingRoles.Paper ? Background : role != null && roles.TryGetValue(role, out Color colour) ? colour : Ink;
     }
 }

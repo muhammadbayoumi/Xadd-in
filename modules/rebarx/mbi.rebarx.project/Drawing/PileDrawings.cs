@@ -164,7 +164,7 @@ namespace mbi.rebarx.ui.drawing
                 var sections = new List<PileSectionDrawing>();
                 foreach (SectionCut cut in PileSections.CutsOf(type))
                     sections.Add(new PileSectionDrawing(cut, SectionScene.Draw(type, cut, version)));
-                types.Add(new PileTypeDrawing(type.Mark, ElevationScene.Draw(type, version), sections));
+                types.Add(new PileTypeDrawing(type.Mark, ElevationScene.InPane(type, version), sections));
             }
             return new PileDrawings(types, new List<PileLeftOut>(LeftOutOf(schedule)));
         }

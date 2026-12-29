@@ -13,13 +13,8 @@ namespace mbi.rebarx.ui.drawing
     /// details beside it, and the gaps between them. Sheet 2's middle column (<see cref="RebarXSheet2"/>) and the sections
     /// sheet (<see cref="RebarXSheet3"/>) both place them so.
     /// <para>
-    /// A unit is sized as s2:524-531 (units()) sizes it from s3:124-181 (unit()), placed at x0 = EDGE = 3 (s2:528, s3:46): the
-    /// pile's radius R = D / 2 at the scale (s3:127); its axis at x0 + left + R across and EDGE + 10 + R down (s3:131, left = 9
-    /// with dimensions); the unit w + 2 EDGE wide (s2:530), w = left + 2R + LEAD + the widest call-out (s3:166, LEAD = 6 at
-    /// s3:47), and ty + 1.5 H + EDGE tall (s3:181, s2:530), ty = cy + R + 9 (s3:167, H = 3.5 at s3:45; the call-outs, beside
-    /// the circle, end above it). P1 (R = 60 at 1:10): 167.04 by 150.25, the axis at (72, 73). "s2" is
-    /// docs/rebarx/pages/2026-12-21-sheet-2-content/build.py and "s3" docs/rebarx/pages/2026-12-16-drawing-sheet-sections/build.py,
-    /// as <see cref="RebarXSheet2"/> cites them.
+    /// The circle and reinforcement follow the drawing scale. The dimensions and corner descriptions
+    /// reserve their printed size, measured across all cuts of the same type.
     /// </para>
     /// <para>
     /// Only what is drawn follows the scale: the pile's circle and the details' bars. The rest is room for texts and gaps,
@@ -30,7 +25,7 @@ namespace mbi.rebarx.ui.drawing
     {
         // s3:46, s3:131, s3:47, s3:167: the unit's edge, the room left of the circle, above it, the lead to the call-outs and
         // the room under the circle to the title's line.
-        private const double Edge = 3, LeastLeft = 9, Top = 10, Lead = 6, Under = 9;
+        private const double Edge = 3, Top = 10, Under = 9;
 
         /// <summary>How far over the circle the diameter's line stands, mm of paper (s3:147), in the room the unit keeps there.</summary>
         internal const double DiameterOver = 5;
@@ -46,19 +41,6 @@ namespace mbi.rebarx.ui.drawing
         // A title's width at most, in ems a character: over Segoe UI's own for «SECTION W–W», its widest (0.60).
         private const double TitleEms = 0.65;
 
-        // Keep P1's allowance at 1:20 so the same columns still fit. At 1:10 smaller sections can use
-        // up to a spiral name's width without making their unit wider than P1's.
-        private const double CallOutRoom = 26.04;
-
-        // The same room at 1:25 and smaller, where the sheets have width to spare: with 26.04 the names of a lap of two bar sizes covered the
-        // edge of a 3000 mm circle (#1670). The session's own number.
-        private const double CoarsestCallOutRoom = 38;
-
-        /// <summary>
-        /// The most a unit grows, mm of paper, where its names stand on the section and the sheet has the width (#2604): to the room
-        /// they have at 1:25.
-        /// </summary>
-        internal const double MostWider = CoarsestCallOutRoom - CallOutRoom;
 
         /// <summary>
         /// The scales the sections and their details are tried at, as 1:this, finest first: 1:10, else 1:20 (#1521, the
@@ -91,18 +73,13 @@ namespace mbi.rebarx.ui.drawing
         /// <summary>A section's unit's width, mm of paper, at 1:<paramref name="ratio"/>.</summary>
         internal static double Width(PileTypeSchedule type, double ratio)
         {
-            double body = 2 * Edge + LeastLeft + 2 * Radius(type, ratio) + Lead;
-            if (ratio >= RebarXSheet2.CoarsestSectionRatio) return body + CoarsestCallOutRoom;
-            return body + (ratio == RebarXSheet2.SectionRatio ? Math.Max(CallOutRoom, Math.Min(41.25, 167.04 - body)) : CallOutRoom);
+            var room = Room(type, ratio);
+            return room.Left + room.Right;
         }
-
-        // The right edge of the names, from the axis, allowing for the cover figure on the left.
-        internal static double NamesRight(PileTypeSchedule type, double ratio)
-            => Width(type, ratio) - 2 * Edge - Left(type) - Radius(type, ratio);
 
         /// <summary>A section's unit's height, mm of paper, at 1:<paramref name="ratio"/>, before its details make it grow.</summary>
         internal static double Height(PileTypeSchedule type, double ratio)
-            => Edge + Top + 2 * Radius(type, ratio) + Under + ScaleUnder + Edge;
+            => Edge + Top + Room(type, ratio).Extra + 2 * Radius(type, ratio) + Under + ScaleUnder + Edge;
 
         /// <summary>Minimum distance down from the common steel axis to the titles' baseline, mm of paper.</summary>
         internal static double TitleDepth(PileTypeSchedule type, double ratio) => Radius(type, ratio) + Under;
@@ -111,7 +88,7 @@ namespace mbi.rebarx.ui.drawing
         internal static double TitleX(PileTypeSchedule type, double ratio, string title)
         {
             double r = Radius(type, ratio), half = TitleEms * RebarXSheet2.TitleMm / Label.CapHeightPerEm * title.Length / 2;
-            return Math.Max(0, half - (Edge + Left(type) + r));
+            return Math.Max(0, half - (Edge + Left(type, ratio) + r));
         }
 
         /// <summary>Section, spiral and ring use the same two centred lines, measured from the title's baseline in the scene.</summary>
@@ -127,7 +104,7 @@ namespace mbi.rebarx.ui.drawing
         internal static Point2 Axis(Bounds unit, PileTypeSchedule type, double ratio)
         {
             double r = Radius(type, ratio);
-            return new Point2(unit.MinX + Edge + Left(type) + r, unit.MaxY - (Edge + Top + r));
+            return new Point2(unit.MinX + Room(type, ratio).Left, unit.MaxY - (Edge + Top + r + Room(type, ratio).Extra));
         }
 
         /// <summary>
@@ -169,7 +146,7 @@ namespace mbi.rebarx.ui.drawing
                 double height = HeightWith(type, items, ratio);
                 return (height, height - Height(type, ratio));
             }
-            double axis = Edge + Top + Radius(type, ratio);
+            double axis = Edge + Top + Radius(type, ratio) + Room(type, ratio).Extra;
             double above = axis, below = Height(type, ratio) - axis;
             foreach (var column in DetailsScene.Columns(items))
             {
@@ -255,11 +232,36 @@ namespace mbi.rebarx.ui.drawing
             return new Point2(box.MinX, bottom + Edge - ScaleDescent + DetailsScene.Height(type, details, ratio));
         }
 
-        // The room left of the circle, mm of paper: rev 7's, or more where the cover's figure is longer than that and the edge
-        // hold (112.5 lost its first digit at the edge, #1877's gate). The more comes out of the call-outs' room on the right,
-        // and the unit keeps its width: a wider one had sheet 3 refuse piles of 2650 and 2700 mm.
-        private static double Left(PileTypeSchedule type)
-            => type.Cover > 0 ? Math.Max(LeastLeft, CoverOut + DetailParts.Width(DetailParts.Length(type.Cover)) - Edge) : LeastLeft;
+        // Measure the printed corner rows once per scale. In particular the longest
+        // lap description need not set the width of an ordinary pile.
+        private sealed class MeasureCache : System.Collections.Concurrent.ConcurrentDictionary<double, (double Left, double Right, double Extra)> { }
+        private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<PileTypeSchedule, MeasureCache> Sizes =
+            new System.Runtime.CompilerServices.ConditionalWeakTable<PileTypeSchedule, MeasureCache>();
+
+        private static (double Left, double Right, double Extra) Room(PileTypeSchedule type, double ratio)
+            => Sizes.GetOrCreateValue(type).GetOrAdd(ratio, scale =>
+            {
+                double r = Radius(type, scale);
+                double left = r + (type.Cover > 0 ? CoverOut + DetailParts.Width(DetailParts.Length(type.Cover)) : Edge);
+                double right = r + Edge, extra = 0;
+                if (!PileScenes.Drawable(type)) return (left,right,extra);
+                foreach (var cut in PileSections.CutsOf(type))
+                {
+                    var rows = SectionScene.Description(type, cut, scale);
+                    extra = Math.Max(extra, (rows.Count - 1) * SectionScene.NoteStep);
+                    foreach (var label in SectionScene.Names(type, cut, scale))
+                    {
+                        double reach = Math.Abs(label.Anchor.X) * 1000 / scale + SheetFont.PrintedMm(label.Text) + 1.1;
+                        if (label.Anchor.X < 0) left = Math.Max(left, reach);
+                        else right = Math.Max(right, reach);
+                    }
+                }
+                return (left, right, extra);
+            });
+
+        private static double Left(PileTypeSchedule type, double ratio)
+            => Room(type, ratio).Left - Radius(type, ratio) - Edge;
+
 
         // The pile's radius at the scale, mm of paper (s3:127).
         private static double Radius(PileTypeSchedule type, double ratio) => type.Row.Diameter / 2 / ratio;
@@ -322,19 +324,6 @@ namespace mbi.rebarx.ui.drawing
         internal IEnumerable<SheetSlot> Slots()
             => _units.Where(u => u.Details.Count == 0 && u.DetailsBox != null).Select(u => new SheetSlot(RebarXSheet2.DetailsSlotId(u.Cut), u.DetailsBox.Value));
 
-        /// <summary>Whether a bar's name stands on its section, with the units as wide as their scale has them (#2604).</summary>
-        internal bool NamesCover(PileTypeSchedule type) => _units.Any(u => SectionScene.NamesCover(type, u.Cut, Ratio));
-
-        /// <summary>The same sections in one column with every unit <paramref name="wider"/> mm wider, and the details that much further right.</summary>
-        internal SectionsLayout Wider(double wider)
-        {
-            var layout = new SectionsLayout(Ratio, Sheet, Row);
-            foreach (Unit u in _units)
-                layout.Add(u.Cut, new Bounds(u.Section.MinX, u.Section.MinY, u.Section.MaxX + wider, u.Section.MaxY), u.Details,
-                           u.DetailsBox is Bounds box ? new Bounds(box.MinX + wider, box.MinY, box.MaxX + wider, box.MaxY) : (Bounds?)null);
-            layout.Below.AddRange(Below);
-            return layout;
-        }
 
         /// <summary>
         /// The viewports: each section, drawn by <see cref="SectionScene"/> with its axis at its unit's place, and after it its
@@ -345,9 +334,8 @@ namespace mbi.rebarx.ui.drawing
         {
             foreach (Unit u in _units)
             {
-                double wider = u.Section.Width - SectionUnits.Width(type, Ratio);
                 double extraBelow = u.Section.Height - SectionUnits.Height(type, Ratio);
-                yield return RebarXSheet2.Holding(new Viewport(RebarXSheet2.SectionId(u.Cut), SectionScene.OnSheet(type, u.Cut, Ratio, version, wider, extraBelow),
+                yield return RebarXSheet2.Holding(new Viewport(RebarXSheet2.SectionId(u.Cut), SectionScene.OnSheet(type, u.Cut, Ratio, version, extraBelow),
                                                                RebarXSheet2.Placed(u.Section, Ratio, 1, SectionUnits.Axis(u.Section, type, Ratio))),
                                                   Sheet);
                 if (u.Details.Count == 0) continue;

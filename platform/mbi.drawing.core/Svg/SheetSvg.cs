@@ -272,7 +272,7 @@ namespace mbi.platform.drawing.svg
             }
 
             // A colour as a variable, with the ink as its stand-in where the page gives none; a null role is the paper's own.
-            private static string Colour(string role) => role == null ? "var(--drawing-paper)" : "var(" + VariableOf(role) + ",var(--drawing-ink))";
+            private static string Colour(string role) => role == null || role == DrawingRoles.Paper ? "var(--drawing-paper)" : "var(" + VariableOf(role) + ",var(--drawing-ink))";
 
             // A place in metres. At the furthest zoom three places would be 10 px wrong, so it has six.
             private static string Metres(double value) => Number(value, 6, "0.######");

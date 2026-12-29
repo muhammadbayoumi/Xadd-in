@@ -90,6 +90,8 @@ namespace RebarX.UI.Tests.Drawing
             var sheet = PileBottomTests.Sheet(DrawingType(round));
             if (view == "chain")
                 Assert.Contains("SPIRAL H12 @" + pitch + " \u00B7 9000", Notes(sheet.Find("elevation")).OfType<Dimension>().Select(d => d.Text));
+            else if (view == "section-A")
+                Assert.Contains("H12 @" + pitch, Labels(sheet.Find(view).Scene));
             else
                 Assert.Contains(Labels(sheet.Find(view).Scene), text => text.StartsWith("(") && text.EndsWith("H12 @" + pitch));
         }

@@ -124,6 +124,25 @@ namespace mbi.rebarx.ui.drawing
                    + BarShapes.SteelLetter(reference) + Plain(zone.Bar);
         }
 
+        internal static string RingSpacing(PileTypeSchedule type, string mark, int cage, RingZoneRow zone = null)
+        {
+            var runs = type.RingZones.Where(z => zone == null || z.Row == zone.Row)
+                .SelectMany(z => DetailParts.CageRuns(type, z))
+                .Where(r => r.Mark == mark && r.First != null && DetailItem.CageAt(type, r.Rings[0].At) == cage)
+                .OrderBy(r => r.Rings[0].At).Select(r => "@" + r.First).Distinct().ToArray();
+            return runs.Length == 0 ? "" : " " + string.Join(", ", runs);
+        }
+
+        internal static (string Name, string Figures) Section(PileTypeSchedule type, ScheduleBar bar, int? count, SectionCut cut, string action)
+        {
+            string size = Bar(bar.Bar, type.ShapeReference);
+            if (bar.Role == BarRole.Ring)
+                return ("RING", size + RingSpacing(type, bar.Mark, DetailItem.CageAt(type, cut.At), cut.Ring));
+            if (bar.Role == BarRole.Spiral)
+                return ("SPIRAL", size + " @" + Plain(bar.B.Value));
+            return ("MAIN BARS", count.Value.ToString(CultureInfo.InvariantCulture) + " " + size + (action == "" ? "" : " " + action));
+        }
+
         // A wrapped callout breaks at the space following the complete mark list.
         internal static int AfterMark(string words)
         {

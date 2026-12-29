@@ -166,7 +166,7 @@ namespace RebarX.UI.Tests.Drawing
             string[] Symbols(PlatformSheet sheet) => sheet.Viewports[0].Scene.Layers.Single(l => l.Id == "block.legend")
                 .Primitives.OfType<Label>().Where((_, i) => i % 2 == 0).Select(l => l.Text).ToArray();
             Assert.Equal(new[] { "26 H32", "13\u00D72H32", "@", "43.75d", "L", "(01)", "0.425" }.Concat(common), Symbols(sheets[0]));
-            Assert.Equal(new[] { "52 H32", "13\u00D72H32", "@", "50d", "L", "(01)" }.Concat(common), Symbols(sheets[1]));
+            Assert.Equal(new[] { "52 H32", "13\u00D72H32", "@", "50d", "L", "(04)" }.Concat(common), Symbols(sheets[1]));
             foreach (var sheet in sheets.Skip(2)) Assert.Equal(new[] { "43.75d" }.Concat(common), Symbols(sheet));
             Bounds[] FixedBlocks(PlatformSheet sheet) => sheet.Viewports[0].Scene.Layers.Single(l => l.Id == "sheet.blocks")
                 .Primitives.OfType<Polyline>().Take(11).Select(p => p.Bounds).ToArray();

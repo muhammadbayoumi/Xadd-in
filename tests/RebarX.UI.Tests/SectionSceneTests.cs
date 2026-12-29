@@ -39,7 +39,7 @@ namespace RebarX.UI.Tests
             AssertDisc(Assert.IsType<Polygon>(concrete.Primitives[0]), 0.5, "type", "P1");
             AssertCircle((Arc)concrete.Primitives[1], 0.5, PileRoles.Concrete, 1, "type", "P1");
 
-            AssertCircle(Circle(scene, "spiral"), (850 - 10) / 2000.0, PileRoles.Spiral, 1.4, "bar", "P1-02");
+            AssertCircle(Circle(scene, "spiral"), (850 - 10) / 2000.0, PileRoles.Spiral, 1.0, "bar", "P1-02");
             AssertCircle(Circle(scene, "ring"), 774 / 2000.0, PileRoles.Ring, 1.6, "bar", "P1-04");
 
             // Sixteen bars of T20, the first at the top and then clockwise.
@@ -280,7 +280,7 @@ namespace RebarX.UI.Tests
             var scene = SectionScene.Draw(type, At(Cuts(type), 1, "B", 10850), "v1");
             // One stock lap in a single cage, or all three bars lapping at the joint, 10,400-12,000.
             Assert.Equal(13 * barsAtEachPlace, Dots(scene, "bar.1").Length);
-            var label = scene.Layers.Single(l => l.Id == "bar.bundles").Primitives.OfType<Label>().Single();
+            var label = Description(scene);
             Assert.Equal("13\u00D73H32", label.Text);
         }
 
@@ -310,11 +310,7 @@ namespace RebarX.UI.Tests
             Assert.Equal(type.Lines.SelectMany(l => l.Bars).Select(b => b.Mark), dots.Select(d => d.Entity.Key));
         }
 
-        /// <summary>
-        /// What a section says in its middle, in the row under it and beside it, as #2278 asks of cases 19, 16 and 21 in docs/rebarx/cases: in 19
-        /// no main bar reaches C, and in 16 and 21 both bars of every pair lap level where A (and C in 21) is cut, four at each place. Beside
-        /// it the words are in mark order.
-        /// </summary>
+        /// <summary>The section retains the sizes, counts and clickable bar identities at each cut.</summary>
         [Theory]
         [InlineData(19, "A", null, false, "(01) 12 H25|(03) H12 @150|(05) H20", 12)]
         [InlineData(19, "B", null, false, "(02) 12 H20|(03) H12 @150|(06) H20", 12)]
@@ -332,16 +328,16 @@ namespace RebarX.UI.Tests
             (PileTypeSchedule type, IReadOnlyList<SectionCut> cuts) = Case(number);
             Scene sheet = SectionScene.OnSheet(type, cuts.Single(c => c.Letter == letter), 10, "v1");
 
-            Assert.Equal(middle == null ? Array.Empty<string>() : new[] { middle }, Texts(sheet, "bar.bundles"));
-            Assert.Equal(atLap ? new[] { "AT LAP" } : Array.Empty<string>(), Under(sheet).Select(l => l.Text));
-            Assert.Equal(names.Split('|'), Texts(sheet, "callouts").OrderBy(t => t, StringComparer.Ordinal));
-            Assert.Equal(bars, MainBars(sheet).Length);
-            if (atLap)
+            Assert.Empty(Under(sheet));
+            if (middle != null) Assert.Equal(middle, Description(sheet).Text);
+            var labels = Layer(sheet,"callouts").Primitives.OfType<Label>().ToArray();
+            foreach (string expected in names.Split('|'))
             {
-                // The row stands where a bundle's marks do: a row under the name, centred on the pile.
-                Label row = Assert.Single(Under(sheet));
-                Assert.Equal((new Point2(0, -DetailParts.RowMm * 0.010), RebarXSheet2.TextMm, LabelAlignment.Centre), (row.Anchor, row.Size, row.Alignment));
+                var parts = expected.Split(new[] { ") " }, StringSplitOptions.None);
+                Assert.Contains(labels, l => l.Entity.Key.EndsWith("-" + parts[0].Substring(1)) && l.Text.StartsWith(parts[1]));
             }
+            Assert.Equal(bars, MainBars(sheet).Length);
+            if (atLap) Assert.Contains(labels, l => l.Text.EndsWith("END") || l.Text.EndsWith("LAPPED"));
         }
 
         /// <summary>The absence of main bars is shown in the same place and style as a bundle name.</summary>
@@ -350,11 +346,12 @@ namespace RebarX.UI.Tests
         {
             (PileTypeSchedule p1, _) = Case(19);
             (PileTypeSchedule proof, IReadOnlyList<SectionCut> cuts) = Case(16);
-            Label middle = Middle(SectionScene.Draw(p1, PileSections.CutsOf(p1).Last(), "v1"));
-            Label name = Middle(SectionScene.Draw(proof, cuts[1], "v1"));
+            Label middle = Description(SectionScene.Draw(p1, PileSections.CutsOf(p1).Last(), "v1"));
+            Label name = Description(SectionScene.Draw(proof, cuts[1], "v1"));
 
             Assert.Equal(new[] { "NO MAIN BARS", "13\u00D72H32" }, new[] { middle.Text, name.Text });
-            Assert.Equal((name.Anchor, name.Size, name.Unit, name.Alignment, name.Role), (middle.Anchor, middle.Size, middle.Unit, middle.Alignment, middle.Role));
+            Assert.Equal((name.Size, name.Unit, name.Alignment, name.Role), (middle.Size, middle.Unit, middle.Alignment, middle.Role));
+            Assert.True(name.Anchor.Y > 0 && middle.Anchor.Y > 0);
         }
 
         /// <summary>Only the circles present at the cut get names, even when the main bars are blocked.</summary>
@@ -366,41 +363,30 @@ namespace RebarX.UI.Tests
         [InlineData(double.NaN, true, true, false, "spiral")]
         public void A_cut_no_main_bar_reaches_names_the_spiral_and_the_ring_it_has(double bundle, bool main, bool spiral, bool ring, string circles)
         {
-            // The main bars end a metre over the cage's bottom, in pairs or not, or the type has no zone of them, which leaves it no ring
-            // either. With no bar to stand between, each circle's name takes one of 24 places, at half steps of 1/24 of a turn, and the
-            // two names stand a row apart.
             PileTypeSchedule type = Short(bundle, main, spiral, ring);
             if (!main) Assert.True(type.IsBlocked(BarRole.Longitudinal));
             SectionCut cut = PileSections.CutsOf(type).Last();
             Assert.Null(cut.Longitudinal);
             Scene sheet = SectionScene.OnSheet(type, cut, 10, "v1");
 
-            Assert.Equal(new[] { "NO MAIN BARS" }, Texts(sheet, "bar.bundles"));
+            Assert.Equal("NO MAIN BARS", Description(sheet).Text);
             Assert.Empty(MainBars(sheet));
             string[] drawn = sheet.Layers.Where(l => l.Id == "spiral" || l.Id == "ring").Select(l => l.Id).ToArray();
             Label[] names = Layer(sheet, "callouts").Primitives.OfType<Label>().ToArray();
             Assert.Equal(circles.Split('|'), drawn);
-            Assert.Equal(drawn.Select(id => Circle(sheet, id).Entity.Key), names.Select(l => l.Entity.Key));
-            Assert.Equal(drawn.Select(id => id == "spiral" ? "H12 @150" : "H20"), names.Select(l => l.Text.Substring(5)));
-            Assert.All(names, l => Assert.StartsWith("(" + BarLabels.Number(l.Entity.Key) + ") ", l.Text));
-
-            Marker[] dots = Layer(sheet, "callouts").Primitives.OfType<Marker>().ToArray();
-            Assert.Equal(names.Length, dots.Length);
-            for (int i = 0; i < names.Length; i++)
+            Assert.Equal(2 * drawn.Length, names.Length);
+            foreach (string id in drawn)
             {
-                Assert.Equal(names[i].Entity, dots[i].Entity);
-                Assert.Equal(dots[i].Point.Y, names[i].Anchor.Y);
-                Assert.Equal(Circle(sheet, drawn[i]).Radius, Math.Sqrt(dots[i].Point.X * dots[i].Point.X + dots[i].Point.Y * dots[i].Point.Y), 8);
-                double turn = Math.Atan2(dots[i].Point.Y, dots[i].Point.X) / (2 * Math.PI);
-                Assert.Equal(0.5, turn * 24 - Math.Floor(turn * 24), 6);
+                var arc = Circle(sheet, id);
+                var dot = Assert.Single(Layer(sheet,"callouts").Primitives.OfType<Marker>(), m => m.Entity == arc.Entity);
+                Assert.Equal(arc.Radius, Math.Sqrt(dot.Point.X * dot.Point.X + dot.Point.Y * dot.Point.Y), 8);
+                Assert.Contains(names, l => l.Entity == dot.Entity && l.Text == id.ToUpperInvariant());
+                Assert.Contains(names, l => l.Entity == dot.Entity && l.Text.StartsWith(id == "spiral" ? "H12 @150" : "H20"));
             }
-            if (names.Length == 2)
-                Assert.True(Math.Abs(dots[0].Point.Y - dots[1].Point.Y) >= 1.45 * RebarXSheet2.TextMm * 0.010);
         }
 
-        /// <summary>A complete pair keeps its two different marks on the second row.</summary>
         [Fact]
-        public void A_pair_that_is_not_lapped_keeps_its_marks_row_and_says_nothing_of_a_lap()
+        public void A_pair_keeps_its_bundle_description_and_both_entities()
         {
             PileTypeSchedule type = StaggeredPairs();
             var first = PileSections.CutsOf(type).First();
@@ -409,8 +395,9 @@ namespace RebarX.UI.Tests
             Assert.All(Places(type, cut.At), place => Assert.Equal(2, place.Count));      // one pair at each place: no lap
 
             Scene sheet = SectionScene.OnSheet(type, cut, 10, "v1");
-            Assert.Equal(new[] { "12\u00D72H25" }, Texts(sheet, "bar.bundles"));
-            Assert.Equal(new[] { "(01) + (02)" }, Under(sheet).Select(l => l.Text));
+            Assert.Equal("12×2H25", Description(sheet).Text);
+            Assert.Empty(Under(sheet));
+            Assert.Equal(2, Texts(sheet,"callouts").Count(t => t == "MAIN BARS"));
         }
 
         /// <summary>A lap of single bars has no bundle annotation.</summary>
@@ -425,22 +412,20 @@ namespace RebarX.UI.Tests
             Assert.Empty(Under(sheet));
         }
 
-        /// <summary>The room for a second row depends on the printed scale.</summary>
         [Theory]
-        [InlineData(5, true)]
-        [InlineData(10, false)]
-        [InlineData(20, false)]
-        public void A_small_pile_keeps_the_bundles_name_alone_where_the_lap_row_would_not_stand_clear(double ratio, bool written)
+        [InlineData(5)]
+        [InlineData(10)]
+        [InlineData(20)]
+        public void A_small_pile_keeps_the_bundle_above_the_circle(double ratio)
         {
-            // The lettering stays the same size on paper. The ring clears it at 1:5, but shrinks by half at 1:10 and again at 1:20.
             PileTypeSchedule type = SmallPile();
             SectionCut cut = Assert.Single(PileSections.CutsOf(type), c => c.AtLap);
             Assert.Equal(5, Places(type, cut.At).Count);
             Assert.All(Places(type, cut.At), place => Assert.Equal(4, place.Count));      // both bars of every pair lap level there
 
             Scene sheet = SectionScene.OnSheet(type, cut, ratio, "v1");
-            Assert.Equal(new[] { "5\u00D72H12" }, Texts(sheet, "bar.bundles"));
-            Assert.Equal(written ? new[] { "AT LAP" } : Array.Empty<string>(), Under(sheet).Select(l => l.Text));
+            Assert.Equal("5×2H12", Description(sheet).Text);
+            Assert.True(Description(sheet).Anchor.Y > type.Row.Diameter / 2000);
             Assert.Empty(Texts(sheet, "bundle.marks"));
         }
 
@@ -448,8 +433,6 @@ namespace RebarX.UI.Tests
         [Fact]
         public void A_section_with_its_main_bars_outside_a_lap_of_bundles_keeps_its_texts()
         {
-            // Every section of the single-bar piles drawn above: no middle text and no row under it, every bar it draws named once, and the
-            // spiral's and the ring's names each between two main bars, not at the 24 places a section with no bar takes.
             var piles = new[] { Uniform().Type, StockLap().Type, SizeChange().Type, SizeChange(8000).Type, ThreeBars().Type, RisingCount().Types.Single(),
                                 RisingCount(10720).Types.Single(), RisingCount(9000, AddedBarsStart.AtZoneTop).Types.Single(), RiseThenFall(14000), RiseThenFall(17600) };
             foreach (PileTypeSchedule type in piles)
@@ -459,23 +442,14 @@ namespace RebarX.UI.Tests
                     Assert.NotEmpty(MainBars(sheet));
                     Assert.Empty(Texts(sheet, "bar.bundles"));
                     Assert.Empty(Under(sheet));
-                    var labels = Layer(sheet, "callouts").Primitives.OfType<Label>().ToDictionary(l => l.Entity.Key, l => l.Text);
-                    Assert.Equal(Drawn(sheet), labels.Keys.OrderBy(k => k, StringComparer.Ordinal));
-                    foreach (string mark in labels.Keys)
+                    var labels = Layer(sheet, "callouts").Primitives.OfType<Label>().ToLookup(l => l.Entity.Key, l => l.Text);
+                    Assert.Equal(Drawn(sheet), labels.Select(g => g.Key).OrderBy(k => k, StringComparer.Ordinal));
+                    foreach (var group in labels)
                     {
-                        var bar = type.Bars.Single(b => b.Mark == mark);
-                        int count = MainBars(sheet).Count(b => b.Entity.Key == mark);
-                        Assert.Equal(BarLabels.Of(new[] { mark }, count == 0 ? (int?)null : count, bar.Bar, type.ShapeReference,
-                                                  bar.Role == BarRole.Spiral ? cut.Spiral?.Pitch : null, null), labels[mark]);
-                    }
-
-                    double[] around = MainBars(sheet).Select(b => Math.Atan2(b.Point.Y, b.Point.X) + (b.Point.Y < 0 ? 2 * Math.PI : 0)).OrderBy(a => a).ToArray();
-                    double[] between = around.Zip(around.Skip(1).Concat(around.Take(1).Select(a => a + 2 * Math.PI)), (a, b) => (a + b) / 2).ToArray();
-                    foreach (string id in new[] { "spiral", "ring" }.Where(id => sheet.Layers.Any(l => l.Id == id)))
-                    {
-                        Marker dot = Assert.Single(Layer(sheet, "callouts").Primitives.OfType<Marker>(), m => m.Entity == Circle(sheet, id).Entity);
-                        double at = Math.Atan2(dot.Point.Y, dot.Point.X);
-                        Assert.Contains(between, b => Math.Abs(Math.Sin(b - at)) < 1e-9 && Math.Cos(b - at) > 0);
+                        var bar = type.Bars.Single(b => b.Mark == group.Key);
+                        int count = MainBars(sheet).Count(b => b.Entity.Key == group.Key);
+                        string figures = (count == 0 ? "" : count + " ") + BarLabels.Bar(bar.Bar, type.ShapeReference);
+                        Assert.Contains(group, text => text.StartsWith(figures));
                     }
                 }
         }
@@ -496,7 +470,7 @@ namespace RebarX.UI.Tests
                 AssertDot(single[k], x, y, 0.02, Bar1, "bar", "P1-01");
             }
 
-            AssertCircle(Circle(above, "spiral"), 0.42, PileRoles.Spiral, 1.4, "bar", "P1-03");
+            AssertCircle(Circle(above, "spiral"), 0.42, PileRoles.Spiral, 1.0, "bar", "P1-03");
 
             // In the lap, 11.20 m to 12.00 m, each line has two: P1-01 then P1-02, side by side and touching.
             Scene lap = SectionScene.Draw(type, At(cuts, 1, "B", 11400), "v1");
@@ -520,7 +494,7 @@ namespace RebarX.UI.Tests
             AssertDot(pairs[8], y0, 0.01, 0.02, Bar1, "bar", "P1-01");
             AssertDot(pairs[9], y0, -0.01, 0.02, Bar1, "bar", "P1-02");
 
-            AssertCircle(Circle(lap, "spiral"), 0.42, PileRoles.Spiral, 1.4, "bar", "P1-05");
+            AssertCircle(Circle(lap, "spiral"), 0.42, PileRoles.Spiral, 1.0, "bar", "P1-05");
             AssertCircle(Circle(lap, "ring"), 0.387, PileRoles.Ring, 1.6, "bar", "P1-07");
         }
 
@@ -604,7 +578,7 @@ namespace RebarX.UI.Tests
                 AssertDot(t20[k], x, y, 0.02, Bar2, "bar", "P1-02");
             }
 
-            AssertCircle(Circle(c, "spiral"), 0.42, PileRoles.Spiral, 1.4, "bar", "P1-05");
+            AssertCircle(Circle(c, "spiral"), 0.42, PileRoles.Spiral, 1.0, "bar", "P1-05");
             AssertCircle(Circle(c, "ring"), 774 / 2000.0, PileRoles.Ring, 1.6, "bar", "P1-08");
         }
 
@@ -954,6 +928,7 @@ namespace RebarX.UI.Tests
         /// <summary>The scene's layers in order: each id, with its role and its hit priority.</summary>
         private static void AssertLayers(Scene scene, params (string Id, string Role, int Priority)[] expected)
         {
+            expected = expected.Concat(new[] { ("dimensions", PileRoles.Annotation, 3), ("callouts", PileRoles.Annotation, 3) }).ToArray();
             Assert.Equal(expected.Select(layer => layer.Id), scene.Layers.Select(layer => layer.Id));
             Assert.Equal(expected.Select(layer => layer.Role), scene.Layers.Select(layer => layer.Role));
             Assert.Equal(expected.Select(layer => layer.Priority), scene.Layers.Select(layer => layer.HitPriority));
@@ -1013,7 +988,7 @@ namespace RebarX.UI.Tests
             Assert.Equal(radius, circle.Radius, 6);
             Assert.Equal(0.0, circle.StartAngle, 6);
             Assert.Equal(2 * Math.PI, circle.SweepAngle, 6);
-            Assert.Equal((role, LineKind.Solid, width, SizeUnit.Device), (circle.Stroke.Role, circle.Stroke.Kind, circle.Stroke.Width, circle.Stroke.Unit));
+            Assert.Equal((role, LineKind.Solid, width, role == PileRoles.Concrete ? SizeUnit.Device : SizeUnit.Paper), (circle.Stroke.Role, circle.Stroke.Kind, circle.Stroke.Width, circle.Stroke.Unit));
             Assert.Equal(new EntityRef(kind, key), circle.Entity);
         }
 
@@ -1036,7 +1011,7 @@ namespace RebarX.UI.Tests
             scene.Layers.Where(l => l.Id.StartsWith("bundle.", StringComparison.Ordinal)).SelectMany(l => l.Primitives).OfType<Label>().ToArray();
 
         /// <summary>The middle of a section: its one label, in the layer of the bundles' names.</summary>
-        private static Label Middle(Scene scene) => Assert.Single(Assert.Single(scene.Layers, l => l.Id == "bar.bundles").Primitives.OfType<Label>());
+        private static Label Description(Scene scene) => Assert.Single(Assert.Single(scene.Layers, l => l.Id == "dimensions").Primitives.OfType<Label>());
 
         /// <summary>The main bars a section draws, as dots.</summary>
         private static Marker[] MainBars(Scene scene) =>

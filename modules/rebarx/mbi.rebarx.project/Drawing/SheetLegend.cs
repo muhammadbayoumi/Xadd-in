@@ -44,7 +44,8 @@ namespace mbi.rebarx.ui.drawing
             Bars(@"(?<![\w.])\d+ [A-Z]\d+\b", "BARS: NUMBER, STEEL");
             Bars(@"\d+\u00D7\d+[A-Z]\d+\b", "BUNDLES \u00D7 BARS IN EACH, STEEL");
             if (First("@") != null) entries.Add(new SheetLegendEntry("@", "SPACING OR PITCH, CENTRES, mm"));
-            var lap = First(@"(\d+(?:\.\d+)?)d\b", texts.Concat(notes.Where(n => n != null)));
+            var lapWords = views.SelectMany(v => v.Layers).SelectMany(l => l.Primitives).OfType<Dimension>().Select(d => d.Text);
+            var lap = First(@"(\d+(?:\.\d+)?)d\b", texts.Concat(lapWords).Concat(notes.Where(n => n != null)));
             if (lap != null) entries.Add(new SheetLegendEntry(lap.Value, lap.Groups[1].Value + " \u00D7 NOMINAL BAR SIZE d (BS 8666)"));
             if (First(@"\bL = \d") != null) entries.Add(new SheetLegendEntry("L", "CUT LENGTH, mm"));
             var dimensions = new Regex(@"\b([A-E]) = \d", options);

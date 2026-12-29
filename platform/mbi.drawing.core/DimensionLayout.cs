@@ -81,13 +81,13 @@ namespace mbi.platform.drawing
         internal static IReadOnlyList<Primitive> Parts(EntityRef entity, Point2 from, Point2 to, double offset,
                                                         string text, double size, SizeUnit unit, Point2? textAt,
                                                         DimensionTextSide side, string role, ViewTransform view, bool halo = true,
-                                                        double lineBreak = 0, double textGap = 0)
+                                                        double lineBreak = 0, double textGap = 0, double textShift = 0, bool witnesses = true)
         {
             (Point2 A, Point2 B) ends = Ends(from, to, offset);
             Point2 a = ends.A, b = ends.B;
 
             var parts = new List<Primitive>(7);
-            if (offset != 0)
+            if (witnesses && offset != 0)
             {
                 Polyline extension = Extension(view, entity, role, from, a);
                 if (extension != null) parts.Add(extension);
@@ -117,6 +117,12 @@ namespace mbi.platform.drawing
             parts.Add(Tick(view, entity, role, b, ux, uy));
 
             var mid = new Point2((a.X + b.X) / 2, (a.Y + b.Y) / 2);
+            if (textShift != 0)
+            {
+                double dx = b.X - a.X, dy = b.Y - a.Y;
+                double factor = textShift / Math.Sqrt(dx * dx + dy * dy);
+                mid = new Point2(mid.X + factor * dx, mid.Y + factor * dy);
+            }
             if (textAt.HasValue)
             {
                 // The text hangs level from where it is placed, over a leader from the middle of the line.

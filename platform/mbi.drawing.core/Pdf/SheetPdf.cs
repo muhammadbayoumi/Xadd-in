@@ -327,7 +327,7 @@ namespace mbi.platform.drawing.pdf
                     List<IReadOnlyList<Point2>> inside = window.Contains(area.Bounds)
                         ? loops
                         : loops.Select(loop => Clipping.Loop(loop, window)).Where(loop => loop.Count >= 3).ToList();
-                    if ((gray < 1 || alone) && inside.Count > 0)
+                    if ((gray < 1 || alone || area.FillRole == DrawingRoles.Paper) && inside.Count > 0)
                     {
                         content.Save();
                         content.FillAlpha(area.Opacity);
