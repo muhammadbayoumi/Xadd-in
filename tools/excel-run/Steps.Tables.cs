@@ -260,6 +260,46 @@ namespace mbi.excelrun
             book.Close(false);
         }
 
+        // ---- rows: the first row of an empty table (#2956)
+
+        // An empty table shows one blank row, and in case C5 the add-in's own came below it. This asks Excel which call makes a row of the blank one: none of it is judged.
+        private void FirstRowOfAll()
+        {
+            TableSchema own = With(LegalOwner);
+            void Ask(string name, params (string What, Action<dynamic> Do)[] calls)
+            {
+                dynamic book = Open(Copy("C", "rows"));
+                dynamic table = Table((object)book, own);
+                if (Cells((object)table)[0].Contains(LegalOwner)) table.ListColumns[LegalOwner].Delete();
+                while ((int)table.ListRows.Count > 0) table.ListRows[1].Delete();
+                string Now()
+                {
+                    object body = table.DataBodyRange, blank = table.InsertRowRange;
+                    return (int)table.ListRows.Count + " row(s), " + (body == null ? "no body" : "body " + (string)((dynamic)body).Address) + ", " + (blank == null ? "no blank row" : "blank row " + (string)((dynamic)blank).Address);
+                }
+                var told = new List<string> { "at first " + Now() };
+                foreach (var call in calls)
+                {
+                    try
+                    {
+                        call.Do(table);
+                        told.Add(call.What + ": " + Now());
+                    }
+                    catch (COMException e) { told.Add(call.What + " REFUSED 0x" + e.HResult.ToString("X8") + ": " + Now()); }
+                }
+                Seen(name, "how many rows Excel counts after each call", string.Join("; ", told));
+                book.Close(false);
+            }
+            // The cell under the last header, as the add-in takes it: from the table's own range, whatever Excel calls that row.
+            dynamic Cell(dynamic table) => table.Range.Cells[2, (int)table.ListColumns.Count];
+            (string, Action<dynamic>) add = ("the column added", t => t.ListColumns.Add()), row = ("a row added at the end", t => t.ListRows.Add());
+            Ask("a column and then a row, call by call", add, ("named", t => t.ListColumns[(int)t.ListColumns.Count].Name = LegalOwner), ("its format", t => Cell(t).NumberFormat = "General"),
+                ("its list", t => { Cell(t).Validation.Delete(); Cell(t).Validation.Add(3, 2, Type.Missing, "a,b", Type.Missing); }), ("its width", t => Cell(t).ColumnWidth = 12), row);
+            Ask("a column and a row, and nothing between", add, row);
+            Ask("a row alone", row);
+            Ask("a row and then a column", row, add);
+        }
+
         // ---- 3: a new column (#2678)
 
         private enum Comes { Last, NoRoom, Locked }

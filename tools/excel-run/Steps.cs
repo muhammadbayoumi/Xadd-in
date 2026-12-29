@@ -41,10 +41,11 @@ namespace mbi.excelrun
                 ("0", 120, new[] { "D.", "E.", "F." }, s => s.Variants()), ("1", 900, new[] { "F." }, s => s.Filtered()), ("2", 1200, new[] { "G." }, s => s.ManyRows()),
                 ("3", 900, new[] { "C." }, s => s.NewColumn()), ("4", 120, new[] { "B." }, s => s.Calculated()), ("5", 240, new[] { Prepare.Made }, s => s.PrintedFile()),
                 ("6", 1800, new[] { "A." }, s => s.PrintedInWorkbook()), ("7", 300, new[] { "B." }, s => s.Saves()), ("23", 240, new[] { "H." }, s => s.ReadOnly()),
+                ("rows", 180, new[] { "C." }, s => s.FirstRowOfAll()),
                 ("probe", 600, new[] { "A.", "B.", "F.", "H.", Prepare.Made }, null),
             };
-            var asked = step == "all" ? all.Where(s => s.Name != "23" && s.Name != "probe").ToArray() : all.Where(s => s.Name == step).ToArray();
-            if (asked.Length == 0) throw new StopException("There is no step " + step + " here: probe, 0 to 7, 23, or all, which is 0 to 7.");
+            var asked = step == "all" ? all.Where(s => s.Name != "23" && s.Name != "probe" && s.Name != "rows").ToArray() : all.Where(s => s.Name == step).ToArray();
+            if (asked.Length == 0) throw new StopException("There is no step " + step + " here: probe, rows, 0 to 7, 23, or all, which is 0 to 7.");
             Home.MustBeMine(copies, asked.SelectMany(s => s.Needs).Concat(new[] { Path.Combine(Prepare.Made, Prepare.Starter) }).ToArray());
             var report = new Report(copies, step);
             Console.WriteLine(report.File_);
