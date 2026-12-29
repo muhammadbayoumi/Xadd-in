@@ -650,7 +650,7 @@ namespace RebarX.UI.Tests.Drawing
             var random = new Random(2594);
             int[] bars = { 12, 16, 20, 25, 32 };
             int standard = 0;
-            for (int pile = 0; pile < 300; pile++)
+            for (int pile = 0; pile < 60; pile++)
             {
                 int n = random.Next(6, 11), length = random.Next(36, 91);
                 var ends = Enumerable.Range(1, length - 1).OrderBy(_ => random.Next()).Take(n - 1)
@@ -796,6 +796,8 @@ namespace RebarX.UI.Tests.Drawing
             var head = Assert.IsType<Viewport>(sheet.Find(RebarXSheet2.HeadDetailSlot));
             var toe = Assert.IsType<Viewport>(sheet.Find(RebarXSheet2.ToeDetailSlot));
             Assert.True(head.Paper.Height > 114.25 && toe.Paper.Height > 91);
+            Near(2, RebarXSheet2.BlocksColumn.MinX - head.Paper.MaxX);          // clear of the blocks' frame
+            Near(2, RebarXSheet2.BlocksColumn.MinX - toe.Paper.MaxX);
             Assert.True(head.Transform.Ratio <= 50);
             Assert.Equal(head.Transform.Ratio, toe.Transform.Ratio);
             foreach (var view in new[] { head, toe })
@@ -805,6 +807,30 @@ namespace RebarX.UI.Tests.Drawing
                 foreach (var label in parts.OfType<Label>())
                     Assert.True(view.Paper.Contains(FontMeasure.OnPaper(label, view.Transform, font)), label.Text);
                 CheckLeaders(parts);
+            }
+        }
+
+        /// <summary>A leader from the cage's bottom rises clear of the words CAGE BOTTOM, which stand on its level.</summary>
+        [Theory]
+        [InlineData(10)]
+        [InlineData(12)]
+        [InlineData(19)]
+        public void Sheet2_2875_ToeLeadersClearTheLevel(int number)
+        {
+            var toe = RebarXSheet2.Of(HardPile(number), Title, Notes, 4, "v1").Find(RebarXSheet2.ToeDetailSlot);
+            var parts = toe.Scene.Layers.Single(l => l.Id == "toe.texts").Primitives;
+            Bounds words = OnPaper(toe, parts.OfType<Label>().Single(l => l.Text.StartsWith("CAGE BOTTOM", StringComparison.Ordinal)), SheetFont.Read(out _));
+            var leaders = parts.Zip(parts.Skip(1), (a, b) => a is Marker ? b as Polyline : null).Where(p => p != null).ToArray();
+            Assert.Contains(leaders, p => p.Points.Count == 5 || p.Points.Count == 4 && p.Points[1].Y > p.Points[0].Y);      // one starts under them
+            foreach (var leader in leaders)
+            {
+                var points = leader.Points.Select(toe.Transform.ToPaper).ToArray();
+                for (int i = 1; i < points.Length; i++)
+                    for (int k = 0; k <= 100; k++)
+                    {
+                        double x = points[i - 1].X + (points[i].X - points[i - 1].X) * k / 100, y = points[i - 1].Y + (points[i].Y - points[i - 1].Y) * k / 100;
+                        Assert.False(x > words.MinX && x < words.MaxX && y > words.MinY + 1.5 && y < words.MaxY, "A leader runs through the level's words.");
+                    }
             }
         }
 

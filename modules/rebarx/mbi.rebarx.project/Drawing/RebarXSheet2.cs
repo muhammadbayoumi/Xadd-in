@@ -4,6 +4,7 @@ using System.Globalization;
 using System.Linq;
 using mbi.platform;
 using mbi.platform.drawing;
+using mbi.platform.drawing.pdf;
 using mbi.rebarx.core;
 
 namespace mbi.rebarx.ui.drawing
@@ -1021,10 +1022,12 @@ namespace mbi.rebarx.ui.drawing
                 // The existing ladder fixes all scales, including the head and toe. Prefer the
                 // row at that step only, even when its shorter stack could fit a finer scale.
                 Layout step = Chosen(type);
-                if (step.Under && (step.HeadPlan.Ratio > 50 || step.HeadDetail.MaxX > BlocksColumn.MinX + 1e-9))
+                // Without the sheet's font nothing can be measured to fit: the step stays, or is refused, as it is.
+                var font = SheetFont.Read(out _);
+                if (font != null && step.Under && (step.HeadPlan.Ratio > 50 || step.HeadDetail.MaxX > BlocksColumn.MinX + 1e-9))
                 {
                     step.Refit = true;
-                    step.GrowDetails(type);
+                    step.GrowDetails(type, font);
                     return step;
                 }
                 return NamesOut(type, RowAt(type, step) ?? step);
@@ -1032,16 +1035,15 @@ namespace mbi.rebarx.ui.drawing
 
             // With the sections on sheet 3 the stack has the full height between the marks.
             // Retain the ordinary layout through 1:50, including its exact paper coordinates.
-            private void GrowDetails(PileTypeSchedule type)
+            private void GrowDetails(PileTypeSchedule type, TrueTypeFont font)
             {
                 double ratio = ElevationRatioOf(type);
                 double right = type.Row.Diameter / (2 * ratio) + ElevationScene.CalloutReachMm;
                 double left = ElevationScene.LeftMm(type, ratio, right) + MiddleGap / 2;
                 double axis = Math.Min(CutOff.X, Elevation.MinX + left);
-                double x = Math.Min(HeadDetail.MinX, axis + Math.Max(left, right) + MiddleGap / 2);
-                double width = BlocksColumn.MinX - x;
-                var font = SheetFont.Read(out _);
-                if (font == null) throw NoFit("The sheet font is unavailable.");
+                // The 2 mm kept clear of the blocks come off the gap beside the elevation, whose words end short of its box.
+                double x = Math.Min(HeadDetail.MinX - MiddleGap / 2, axis + Math.Max(left, right));
+                double width = BlocksColumn.MinX - MiddleGap / 2 - x;      // clear of the blocks' frame, as the ordinary stack is (#2594)
                 var measure = SheetFont.Width(font);
                 // Reserve the sheet 3 reference even if the details have to be omitted.
                 double Printed(string words) => measure(words) * TitleMm / Label.CapHeightPerEm;
@@ -1065,7 +1067,7 @@ namespace mbi.rebarx.ui.drawing
                 double top = Inside.MaxY - SheetFrame.CentringMarkReachMm;
                 double height = (top - bottom - tall - SectionUnits.GapMm - DetailsClearMm) / 2;
                 CutOff = new Point2(axis, CutOff.Y);
-                Elevation = new Bounds(Elevation.MinX, Elevation.MinY, x - MiddleGap / 2, Elevation.MaxY);
+                Elevation = new Bounds(Elevation.MinX, Elevation.MinY, x, Elevation.MaxY);
                 HeadPlan = null;
                 ToePlan = null;
                 foreach (var head in HeadDetailScene.Plans(type, width, height, narrow: true))
@@ -1157,7 +1159,7 @@ namespace mbi.rebarx.ui.drawing
                         Layout alone = OffTheMark(type, inside, aside => Place(type, Array.Empty<SectionCut>(), Array.Empty<IReadOnlyList<DetailItem>>(), SectionRatio, inside, see, heading, aside: aside, under: under));
                         if ((conflict = alone.Refusal(inside)) == null)
                             return Roomier(alone, type, inside, (head, aside) => Place(type, Array.Empty<SectionCut>(), Array.Empty<IReadOnlyList<DetailItem>>(), SectionRatio, inside, see, heading, aside: aside, head: head, under: under));
-                        if (under && alone.HeadDetail.MaxX > BlocksColumn.MinX) return alone;
+                        if (under && alone.HeadDetail.MaxX > BlocksColumn.MinX && SheetFont.Read(out _) != null) return alone;
                     }
                     throw NoFit(conflict);
                 }

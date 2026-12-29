@@ -129,9 +129,12 @@ namespace mbi.rebarx.ui.drawing
 
         // A tall stack may show several more bar ends. Order their rows by the actual
         // dots, leaving enough rows under each for the remainder. All slopes start at
-        // the face and end at the same bend, so they keep that order across the gap.
+        // the face and end at the same bend, so they keep that order across the gap. A dot
+        // lower than under, the top of a level's words beside the face, has its leader rise
+        // over them inside the pile first.
         internal static IEnumerable<Primitive> OrderedCallouts(Paper paper, double face, double text, double first,
-                                                               double spare, IEnumerable<DetailCallout> callouts)
+                                                               double spare, IEnumerable<DetailCallout> callouts,
+                                                               double under = double.NegativeInfinity)
         {
             double row = first;
             var dots = new List<(DetailCallout Name, double At)>();
@@ -144,6 +147,9 @@ namespace mbi.rebarx.ui.drawing
                 row -= name.Words.Split('\n').Length * RowMm;
             }
             row = first;
+            var low = dots.Where(d => d.At < under).ToList();
+            double rise = low.Select(d => d.Name.X).DefaultIfEmpty().Max();
+            int below = low.Select(d => d.At).Distinct().Count();
             foreach (var level in dots.GroupBy(d => d.At).OrderByDescending(g => g.Key))
             {
                 double dot = level.Key;
@@ -152,7 +158,9 @@ namespace mbi.rebarx.ui.drawing
                 spare -= drop;
                 var left = level.OrderBy(d => d.Name.X).First().Name;
                 yield return new Marker(left.Entity, paper.P(left.X, dot), MarkerKind.Dot, DotMm, SizeUnit.Paper, PileRoles.Annotation);
-                yield return new Polyline(left.Entity, dot == row
+                yield return new Polyline(left.Entity, dot < under
+                    ? new[] { paper.P(left.X, dot), paper.P(rise, dot), paper.P(face, under + 0.5 * below--), paper.P(text - Bend, row), paper.P(text - LeaderShort, row) }.Distinct().ToArray()
+                    : dot == row
                     ? new[] { paper.P(left.X, dot), paper.P(text - LeaderShort, row) }
                     : new[] { paper.P(left.X, dot), paper.P(face, dot), paper.P(text - Bend, row), paper.P(text - LeaderShort, row) }, false, Leader);
                 foreach (var item in level)

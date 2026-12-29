@@ -305,7 +305,8 @@ namespace mbi.rebarx.ui.drawing
             int Order(DetailCallout c) => !ringMarks.Contains(c.Entity.Key) ? spiralMarks.Contains(c.Entity.Key) ? 3 : 1
                                           : c.Places[0].High > between ? 0 : c.Places[0].High > spiralRow - DetailParts.RowMm / 2 ? 2 : 4;
             notes.AddRange(plan.Ordered
-                ? DetailParts.OrderedCallouts(paper, face, face + CalloutOutMm, first, first - cage - Rows(type, plan, levels, callouts), callouts.OrderBy(Order))
+                ? DetailParts.OrderedCallouts(paper, face, face + CalloutOutMm, first, first - cage - Rows(type, plan, levels, callouts), callouts.OrderBy(Order),
+                                              levels.Count > 0 ? DetailParts.LevelsTop(levels) : double.NegativeInfinity)
                 : DetailParts.Callouts(paper, face + CalloutOutMm, first, callouts.OrderBy(Order)));
 
             // A dimension down the pile's side, its words level beside its line, a first line over them: left of the pile, or right with side 1.

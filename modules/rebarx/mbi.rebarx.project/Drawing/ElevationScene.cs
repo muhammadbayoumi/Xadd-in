@@ -1163,6 +1163,8 @@ namespace mbi.rebarx.ui.drawing
                 int line = 0;
                 foreach (var member in callout.Joined ?? new[] { callout })
                 {
+                    if (callout.Joined != null && member.Inner.HasValue)
+                        primitives.Add(new Polyline(member.Entity, new[] { Place(member.Inner.Value, dotAt), Place(member.Places[0].X, dotAt) }, false, leader));
                     if (callout.Joined != null && member.Places[0].X > dotX)
                         primitives.Add(new Marker(member.Entity, Place(member.Places[0].X, dotAt), MarkerKind.Dot, DotMm, SizeUnit.Paper, PileRoles.Annotation));
                     foreach (string words in member.Lines)
