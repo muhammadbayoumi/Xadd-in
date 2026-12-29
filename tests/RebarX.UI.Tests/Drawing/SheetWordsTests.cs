@@ -122,4 +122,3 @@ namespace RebarX.UI.Tests.Drawing
         }
     }
 }
-
