@@ -173,7 +173,7 @@ test('Record undo leaves the keyboard with who types on', async () => {
   go(10);
   equal([sent('typed').map(m => m.edit), active() === next], [[11], true]);
   go(12);
-  equal(active() === cover.closest('tr'), true);
+  equal(active() === cover, true);
 });
 
 test('Record keeps half a text when the window is left', async () => {
