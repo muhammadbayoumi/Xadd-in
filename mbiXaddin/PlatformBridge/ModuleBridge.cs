@@ -207,7 +207,7 @@ namespace mbiXaddin.PlatformBridge
         }
 
         /// <summary>
-        /// Opens the web window on the workbook in front, in a Developer build only (#2029). Null when it is open, and else why
+        /// Opens the web window with the project of the workbook in front, in a Developer build only (#2029, #2681). Null when it is open, and else why
         /// it is not, in words for the user. No Excel window (zero) means that Excel would not say. A release build holds none of it.
         /// </summary>
         [MethodImpl(MethodImplOptions.NoInlining)]
@@ -218,10 +218,11 @@ namespace mbiXaddin.PlatformBridge
             if (excelWindow == IntPtr.Zero) return WebWindowRun.Unreadable;
             ILoggerService logger = Resolve<ILoggerService>();
             Shell();
-            WorkbookRef front;
             try
             {
-                front = _anchors.ForActiveWorkbook();
+                // The window asks by itself which workbook is in front (#2681). One that Excel does not tell is no missing workbook, so that is said here. It also lets
+                // go of the workbooks that closed while no window was open.
+                _anchors.ForActiveWorkbook();
             }
             catch (Exception failure) when (failure is COMException || failure is InvalidComObjectException)
             {
@@ -237,7 +238,9 @@ namespace mbiXaddin.PlatformBridge
                 return ModuleRuntimeMap.WebStartProblem(entry.Runtime, told, rebarX.DisplayName);
             }
 
-            return WebWindowRun.Open(_shellServices, front, excelWindow, (mbi.window.pages.IPagedProduct)entry.Runtime.Module, () => ThemeSignals(logger));
+            entry.Adapter.TryGetService(out IWorkbookTableStore store);
+            entry.Adapter.TryGetService(out IResultSheets results);
+            return WebWindowRun.Open(_shellServices, excelWindow, (mbi.window.pages.IPagedProduct)entry.Runtime.Module, store, results, () => ThemeSignals(logger));
 #else
             return null;
 #endif
@@ -258,6 +261,8 @@ namespace mbiXaddin.PlatformBridge
                 logger?.LogError("The web window did not close.", ex, SourceName);
             }
 #endif
+            // After the windows that hear Excel through them, and before the shell lets go of the workbooks. Nothing here throws.
+            _shellServices?.EndSignals();
 
             // First: the shell closes its windows itself, since the add-in shuts down before Excel destroys them (SP-S).
             if (_shell != null)

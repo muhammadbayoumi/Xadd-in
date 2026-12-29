@@ -217,20 +217,30 @@ namespace mbi.platform.projects
         }
 
         /// <summary>
-        /// Saves a workbook to its file. One that cannot be saved, or of which that is not known, is not tried: the program would ask with its own Save As window,
-        /// and wait (#2618). A save that was cancelled raises no error in Excel, so its signal counts. Where no signal came, as where another add-in keeps Excel's
+        /// Whether a workbook can be saved to its file by now. One that cannot, or of which that is not known, is not tried: the program would ask with its own
+        /// Save As window, and wait (#2618).
+        /// </summary>
+        public WriteResult CanSave(TBook book)
+        {
+            if (book == null) throw new ArgumentNullException(nameof(book));
+            if (_source.IsClosed(book)) return WriteResult.Fail(WriteOutcome.Missing, "The workbook is closed.");
+            string path = Known(book).Path;
+            if (path == null) return WriteResult.Fail(WriteOutcome.Failed, "The workbook has no file whose place is known here.");
+            bool? isReadOnly = _source.IsReadOnly(book), isMarked = _source.IsFileReadOnly(path);
+            if (isReadOnly == true || isMarked == true) return WriteResult.Fail(WriteOutcome.ReadOnly, "The workbook's file is read-only.");
+            if (isReadOnly == null) return WriteResult.Fail(WriteOutcome.Busy, "The program does not say whether the workbook is read-only.");
+            return isMarked == null ? WriteResult.Fail(WriteOutcome.Failed, "It cannot be seen whether the workbook's file is read-only.") : WriteResult.Written;
+        }
+
+        /// <summary>
+        /// Saves a workbook to its file, if it can be (<see cref="CanSave"/>). A save that was cancelled raises no error in Excel, so its signal counts. Where no signal came, as where another add-in keeps Excel's
         /// events back, nobody knows how it ended: the file is read after this in any case, and what it holds is what was saved.
         /// </summary>
         public WriteResult Save(TBook book)
         {
-            if (book == null) throw new ArgumentNullException(nameof(book));
-            if (_source.IsClosed(book)) return WriteResult.Fail(WriteOutcome.Missing, "The workbook is closed.");
+            WriteResult can = CanSave(book);
+            if (can.Outcome != WriteOutcome.Written) return can;
             Entry entry = Known(book);
-            if (entry.Path == null) return WriteResult.Fail(WriteOutcome.Failed, "The workbook has no file whose place is known here.");
-            bool? isReadOnly = _source.IsReadOnly(book), isMarked = _source.IsFileReadOnly(entry.Path);
-            if (isReadOnly == true || isMarked == true) return WriteResult.Fail(WriteOutcome.ReadOnly, "The workbook's file is read-only.");
-            if (isReadOnly == null) return WriteResult.Fail(WriteOutcome.Busy, "The program does not say whether the workbook is read-only.");
-            if (isMarked == null) return WriteResult.Fail(WriteOutcome.Failed, "It cannot be seen whether the workbook's file is read-only.");
             entry.IsSaved = null;
             WriteResult result = _source.Save(book);
             if (result.Outcome != WriteOutcome.Written || entry.IsSaved == true) return result;

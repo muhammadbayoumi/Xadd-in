@@ -66,7 +66,9 @@ namespace Gallery.Tests
                     else if (name != null) Save(projects, projects.New(owner.Product), path, name);
 
                     var bytes = path == null ? null : File.ReadAllBytes(path);
-                    var project = path == null ? projects.New(owner.Product) : ProjectCopy.Open(projects, path, _ => false).Project;
+                    // As the file has it: with nothing to undo.
+                    foreach (var open in projects.All) projects.Close(open);
+                    var project = path == null ? projects.New(owner.Product) : WebProduct.OpenFile(projects, path);
                     using var engine = new WebEngine(root, HoldWatch.Instance);
                     using var window = WebProduct.Open(look, engine, new ShellSettingsFile(root, log), log, owner, project).Window;
                     var page = new PilesPage(window, project);
