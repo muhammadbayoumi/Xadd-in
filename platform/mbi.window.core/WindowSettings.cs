@@ -39,8 +39,15 @@ namespace mbi.window.core
         /// <summary>Creates the window settings including the web window's selection style.</summary>
         public WindowSettings(WindowLook look, WindowThemeChoice theme, BannerTime banners, bool sidebarAtStart,
             bool sidePaneAtStart, SidebarCollapse collapse, bool colouredBars)
+            : this(look, theme, banners, sidebarAtStart, sidePaneAtStart, collapse, colouredBars, DrawingColours.Standard) { }
+
+        /// <summary>Creates the window settings including the user's colours for the drawing.</summary>
+        /// <exception cref="ArgumentNullException"><paramref name="drawing"/> is null.</exception>
+        public WindowSettings(WindowLook look, WindowThemeChoice theme, BannerTime banners, bool sidebarAtStart,
+            bool sidePaneAtStart, SidebarCollapse collapse, bool colouredBars, DrawingColours drawing)
         {
             ColouredBars = colouredBars;
+            Drawing = drawing ?? throw new ArgumentNullException(nameof(drawing));
             if (!Enum.IsDefined(typeof(WindowLook), look))
                 throw new ArgumentOutOfRangeException(nameof(look), look, "The window's look is Clay or Mint.");
             if (!Enum.IsDefined(typeof(WindowThemeChoice), theme))
@@ -88,7 +95,15 @@ namespace mbi.window.core
 
         /// <summary>Changes how the web window shows a selected range.</summary>
         public WindowSettings WithColouredBars(bool value) =>
-            new WindowSettings(Look, Theme, Banners, SidebarAtStart, SidePaneAtStart, Collapse, value);
+            new WindowSettings(Look, Theme, Banners, SidebarAtStart, SidePaneAtStart, Collapse, value, Drawing);
+
+        /// <summary>The user's colours for the steel of a drawing on the screen (#2920).</summary>
+        public DrawingColours Drawing { get; }
+
+        /// <summary>The same settings with other colours for the drawing.</summary>
+        /// <exception cref="ArgumentNullException"><paramref name="drawing"/> is null.</exception>
+        public WindowSettings WithDrawing(DrawingColours drawing) =>
+            new WindowSettings(Look, Theme, Banners, SidebarAtStart, SidePaneAtStart, Collapse, ColouredBars, drawing);
 
         /// <summary>
         /// The values the window has today, so a user who never opens Settings sees no change: what the Window
@@ -116,7 +131,7 @@ namespace mbi.window.core
         /// </exception>
         public WindowSettings WithLook(WindowLook look)
         {
-            return new WindowSettings(look, Theme, Banners, SidebarAtStart, SidePaneAtStart, Collapse, ColouredBars);
+            return new WindowSettings(look, Theme, Banners, SidebarAtStart, SidePaneAtStart, Collapse, ColouredBars, Drawing);
         }
 
         /// <summary>The same settings with another theme, and the other six values kept.</summary>
@@ -126,7 +141,7 @@ namespace mbi.window.core
         /// </exception>
         public WindowSettings WithTheme(WindowThemeChoice theme)
         {
-            return new WindowSettings(Look, theme, Banners, SidebarAtStart, SidePaneAtStart, Collapse, ColouredBars);
+            return new WindowSettings(Look, theme, Banners, SidebarAtStart, SidePaneAtStart, Collapse, ColouredBars, Drawing);
         }
 
         /// <summary>The same settings with another time for banners, and the other six values kept.</summary>
@@ -136,7 +151,7 @@ namespace mbi.window.core
         /// </exception>
         public WindowSettings WithBanners(BannerTime banners)
         {
-            return new WindowSettings(Look, Theme, banners, SidebarAtStart, SidePaneAtStart, Collapse, ColouredBars);
+            return new WindowSettings(Look, Theme, banners, SidebarAtStart, SidePaneAtStart, Collapse, ColouredBars, Drawing);
         }
 
         /// <summary>
@@ -145,7 +160,7 @@ namespace mbi.window.core
         /// <param name="sidebarAtStart">Whether the sidebar is on when the window starts.</param>
         public WindowSettings WithSidebarAtStart(bool sidebarAtStart)
         {
-            return new WindowSettings(Look, Theme, Banners, sidebarAtStart, SidePaneAtStart, Collapse, ColouredBars);
+            return new WindowSettings(Look, Theme, Banners, sidebarAtStart, SidePaneAtStart, Collapse, ColouredBars, Drawing);
         }
 
         /// <summary>
@@ -154,7 +169,7 @@ namespace mbi.window.core
         /// <param name="sidePaneAtStart">Whether the side pane is open when the window starts.</param>
         public WindowSettings WithSidePaneAtStart(bool sidePaneAtStart)
         {
-            return new WindowSettings(Look, Theme, Banners, SidebarAtStart, sidePaneAtStart, Collapse, ColouredBars);
+            return new WindowSettings(Look, Theme, Banners, SidebarAtStart, sidePaneAtStart, Collapse, ColouredBars, Drawing);
         }
 
         /// <summary>
@@ -167,7 +182,7 @@ namespace mbi.window.core
         /// </exception>
         public WindowSettings WithCollapse(SidebarCollapse collapse)
         {
-            return new WindowSettings(Look, Theme, Banners, SidebarAtStart, SidePaneAtStart, collapse, ColouredBars);
+            return new WindowSettings(Look, Theme, Banners, SidebarAtStart, SidePaneAtStart, collapse, ColouredBars, Drawing);
         }
 
         /// <summary>
@@ -201,7 +216,8 @@ namespace mbi.window.core
                 && Banners == other.Banners
                 && SidebarAtStart == other.SidebarAtStart
                 && SidePaneAtStart == other.SidePaneAtStart
-                && Collapse == other.Collapse && ColouredBars == other.ColouredBars;
+                && Collapse == other.Collapse && ColouredBars == other.ColouredBars
+                && Drawing.Equals(other.Drawing);
         }
 
         /// <summary>Whether the object is settings with the same six values.</summary>
@@ -222,7 +238,8 @@ namespace mbi.window.core
                 hash = hash * 31 + (SidebarAtStart ? 1 : 0);
                 hash = hash * 31 + (SidePaneAtStart ? 1 : 0);
                 hash = hash * 31 + (int)Collapse;
-                return hash * 31 + ColouredBars.GetHashCode();
+                hash = hash * 31 + ColouredBars.GetHashCode();
+                return hash * 31 + Drawing.GetHashCode();
             }
         }
     }

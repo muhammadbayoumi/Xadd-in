@@ -60,6 +60,18 @@
   text-overflow: ellipsis;
 }
 
+/* A patch of the colour a choice names, before its words in the list and on the button. */
+.colour-patch {
+  flex: none;
+  width: 12px;
+  height: 12px;
+  border-radius: 3px;
+}
+
+.list-rows > * > .colour-patch {
+  margin-inline-end: -16px;                  /* 8 from its words, in the row's gap of 24 */
+}
+
 /* The check: the two legs of Lucide's at 16 px, as two edges of a box that is turned. */
 .list-rows > [aria-selected="true"]::after {
   content: "";

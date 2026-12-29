@@ -140,26 +140,34 @@ namespace mbi.rebarx.ui.results
             foreach (PileTypeSchedule type in read.Schedule.Types)
             {
                 if (listed.Contains(type.Mark)) continue;
+                var fit = read.Numbers[type.Mark];
+                if (fit == null)
+                {
+                    // A caller without the export's sheet diagnostics still needs the type's findings.
+                    if (ofType[type.Mark].Count != 0)
+                        types.Add(new TypeWarnings(type.Mark, true, "No sheet", Ordered(ofType[type.Mark])));
+                    continue;
+                }
                 if (scaleWarnings != null && scaleWarnings.TryGetValue(type.Mark, out string warning))
                 {
                     InputCell cell = read.Input.Find(new SourceRef(PileTables.Types, type.Row.Row, PileTables.Diameter));
                     EntityRef[] subjects = cell == null ? Array.Empty<EntityRef>() : new[] { TableEntities.Cell(cell.TableId, cell.Key, cell.Header) };
-                    ofType[type.Mark].Add(new Finding("Sheet 2 scale", Severity.Warning, warning,
+                    ofType[type.Mark].Add(new Finding("Sheet " + Counts.Number(fit.First) + " scale", Severity.Warning, warning,
                                                       cell == null ? "See Diameter in Pile types." : null, null, subjects, null, null));
                 }
                 if (detailsWarnings != null && detailsWarnings.TryGetValue(type.Mark, out string details))
-                    ofType[type.Mark].Add(new Finding("Sheet " + RebarXSheet3.SectionsSheetOf(type).ToString(CultureInfo.InvariantCulture) + " details", Severity.Warning, details,
+                    ofType[type.Mark].Add(new Finding("Sheet " + fit.Sections.ToString(CultureInfo.InvariantCulture) + " details", Severity.Warning, details,
                         "See the Bar schedule for each bar's A, B and Length. B is the spiral pitch or the ring lap.",
                         null, null, null, null));
-                // Its sheets run from 2 to the bar schedule's, and to the lists' where it has one.
-                int last = RebarXScheduleSheet.NumberOf(type);
+                // Its sheets run from the elevation to the bar schedule's, and to the lists' where it has one.
+                int last = fit.Sheets;
                 if (listWarnings != null && listWarnings.TryGetValue(type.Mark, out var lists))
                 {
                     last = lists.Number;
                     ofType[type.Mark].Add(new Finding("Sheet lists", Severity.Warning,
                         type.Mark + "'s lists are longer than the space beside its drawings.", lists.Detail, null, null, null, null));
                 }
-                string state = "Sheets " + string.Join(", ", Enumerable.Range(2, last - 2).Select(Counts.Number)) + " and " + Counts.Number(last);
+                string state = "Sheets " + string.Join(", ", Enumerable.Range(fit.First, last - fit.First).Select(Counts.Number)) + " and " + Counts.Number(last);
                 if (ofType[type.Mark].Count > 0)
                     types.Add(new TypeWarnings(type.Mark, true, state, Ordered(ofType[type.Mark])));
             }

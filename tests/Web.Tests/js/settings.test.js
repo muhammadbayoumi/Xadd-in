@@ -60,7 +60,8 @@ test('It opens on its first section, over the window', async () => {
   equal([active().textContent, get('.settings h3').textContent], ['Appearance', 'Appearance']);
   // Written last, for Tab, and drawn first.
   equal([box('.settings > header'), box('.settings-sections'), box('.settings-rows')], [[38, 33, 1024, 45], [38, 78, 212, 529], [250, 78, 812, 529]]);
-  equal(rows(), [['Look', 'The colours of the window.', 'Clay'], ['Theme', 'The same as Office, until you choose.'], ['Selected zone in the drawing', 'Coloured bars']]);
+  equal(rows(), [['Look', 'The colours of the window.', 'Clay'], ['Theme', 'The same as Office, until you choose.'], ['Main bars in the drawing', 'On the screen. The PDF and CAD files keep theirs.', 'Standard'],
+    ['Spiral in the drawing', 'Standard'], ['Rings in the drawing', 'Standard'], ['Selected zone in the drawing', 'Theme colour']]);
   const group = get('.settings [role=radiogroup]');
   equal(page.document.getElementById(group.getAttribute('aria-labelledby')).textContent, 'Theme');
   equal([...group.children].map(item => [item.ariaLabel, item.ariaChecked, item.tabIndex, !!item.querySelector('svg > *')]),
@@ -94,6 +95,35 @@ test('A choice is sent, and shown when answered', async () => {
   await click(look);
   await click(all('.settings [role=option]').find((each) => each.checkVisibility() && each.textContent === 'Mint'));
   equal(sent(), []);
+});
+
+test('A colour stands as a patch before its name', async () => {
+  const { page, get, all, theme, say, find, sent } = await openSettings();
+  const values = { '--standard-ring': 'rgb(1, 2, 3)', '--choice-ochre': 'rgb(2, 3, 4)', '--choice-teal': 'rgb(3, 4, 5)', '--choice-magenta': 'rgb(4, 5, 6)' };
+  theme('clay.light', values);
+  const ring = all('.settings .dropdown')[3], patch = (each) => { const one = each.querySelector('.colour-patch'); return one && page.getComputedStyle(one).backgroundColor; };
+  const open = () => all('.settings [role=option]').filter((each) => each.checkVisibility());
+  equal([patch(ring), patch(find('Clay'))], ['rgb(1, 2, 3)', null]);
+  await click(ring);
+  equal(open().map((each) => [each.textContent, patch(each)]), [['Standard', 'rgb(1, 2, 3)'], ['Ochre', 'rgb(2, 3, 4)'], ['Teal', 'rgb(3, 4, 5)'], ['Magenta', 'rgb(4, 5, 6)']]);
+  // The gap to the words is the list's 8, and the whole list is on the window.
+  const [first] = open(), side = (what) => first.querySelector(what).getBoundingClientRect(), list = first.closest('.list').getBoundingClientRect();
+  equal([side('span').left - side('i').right, list.top >= 8, list.bottom <= 632], [8, true, true]);
+  // Office can change between light and dark under an open list.
+  theme('clay.dark', { ...values, '--choice-teal': 'rgb(7, 8, 9)' });
+  equal(patch(open()[2]), 'rgb(7, 8, 9)');
+  theme('clay.light', values);
+  await click(open()[2]);
+  equal(sent(), [setting('ring-colour', 'teal')]);
+  say(false, { 'ring-colour': { value: 'teal' } });
+  equal([ring.textContent, patch(ring)], ['Teal', 'rgb(3, 4, 5)']);
+  // Windows' colours are the drawing's in a contrast theme, so no patch shows another. With the note the card scrolls.
+  theme('contrast', values);
+  equal(all('.colour-patch').every((each) => !each.checkVisibility()), true);
+  ring.scrollIntoView({ block: 'nearest' });
+  await click(ring);
+  const box = open()[0].closest('.list').getBoundingClientRect();
+  equal([open().length, box.top >= 8, box.bottom <= 632], [4, true, true]);
 });
 
 test('A switch waits, and a button sends no value', async () => {
@@ -253,7 +283,7 @@ test('A held Escape closes no sidebar behind it', async () => {
 test('Tab goes round inside the card', async () => {
   const { active } = await openSettings();
   const name = () => active().getAttribute('aria-label') ?? active().textContent;
-  const round = ['Appearance', 'Window', 'About', 'Clay', 'Same as Office', 'Coloured bars', 'Close'];
+  const round = ['Appearance', 'Window', 'About', 'Clay', 'Same as Office', 'Standard', 'Standard', 'Standard', 'Theme colour', 'Close'];
   for (const next of [...round.slice(1), round[0]]) {
     await press('Tab');
     equal(name(), next);
@@ -388,7 +418,7 @@ test('Long words take more lines and stay in their row', async () => {
 });
 
 test('Theme buttons follow the saved selection', async () => {
-  const { get, find, sent, say, active } = await openSettings();
+  const { get, all, find, sent, say, active } = await openSettings();
   const selected = () => get('.settings [role=radio][aria-checked=true]').value;
   await click(find('Same as Office'));
   equal(sent(), []);
@@ -405,7 +435,7 @@ test('Theme buttons follow the saved selection', async () => {
     equal([selected(), active().tabIndex], [value, 0]);
   }
   await press('Tab');
-  equal(active() === find('Coloured bars'), true);
+  equal(active() === all('.settings .dropdown')[1], true);
 });
 
 test('Missing icons fall back to the text list', async () => {

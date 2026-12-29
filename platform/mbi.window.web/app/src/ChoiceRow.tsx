@@ -13,9 +13,10 @@ interface Options {
   chosen: string;
   choose: (value: string) => void;
   wait?: boolean;
+  again?: boolean; // Whether the list may choose what is chosen already.
 }
 
-export function Choice({ label, items, chosen, choose, wait = false }: Options) {
+export function Choice({ label, items, chosen, choose, wait = false, again = false }: Options) {
   const host = useRef<HTMLDivElement>(null), row = useRef<HTMLDivElement>(null);
   const button = useRef<HTMLButtonElement>(null), list = useRef<HTMLDivElement>(null);
   const mark = () => {
@@ -37,7 +38,7 @@ export function Choice({ label, items, chosen, choose, wait = false }: Options) 
       row.current!.querySelector<HTMLButtonElement>('button[tabindex="0"]')?.focus();
     }
   }, [identity, choose, wait]);
-  useLayoutEffect(() => putChoiceOn(host.current!, row.current!, button.current!, list.current!, take), [identity]);
+  useLayoutEffect(() => putChoiceOn(host.current!, row.current!, button.current!, list.current!, take, again), [identity]);
   const current = items.find(item => (item.id ?? item.text) === chosen);
   return <div className="pane-choice" ref={host}>
     <div className="choice" role="radiogroup" aria-label={label} ref={row}>
