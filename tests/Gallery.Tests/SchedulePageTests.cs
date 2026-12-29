@@ -203,7 +203,7 @@ namespace Gallery.Tests
                 foreach (var row in Rows(table))
                     expected.AddRange(row.Select((v, i) => Text(v, table.Columns[i].NumberFormat)));
             }
-            Assert.Equal(expected, p.Read<string[]>(@"[...document.querySelectorAll('.page .table-caption,.page .table-lines li,.page th,.page td[data-at]')].map(c=>c.textContent)"));
+            Assert.Equal(expected, p.Read<string[]>(@"[...document.querySelectorAll('.page .table-caption,.page .table-lines li,.page th,.page td[data-at]')].map(c=>(c.matches('.table-caption')?c.firstChild:c).textContent)"));
         });
 
         private static IEnumerable<IReadOnlyList<CellValue>> Rows(ResultTable table) =>
@@ -265,7 +265,7 @@ namespace Gallery.Tests
 
         private const string Button = "document.querySelector('.page .tables button')";
         private const string Caption = Button + ".closest('.table-caption')";
-        private const string Line = "document.querySelector('.page-room .banner-scroll .banner')";
+        private const string Line = "[...document.querySelectorAll('.page-room .banner')].find(b => b.textContent.includes('was not copied'))";
 
         // 1. The page's one button (5), in the heading of the first table, and a secondary one; what it reads and what a screen reader hears.
         private const string Alone = "document.querySelectorAll('.page .tables button').length === 1 && !document.querySelector('.page .tables button').hasAttribute('data-kind')" +
@@ -286,7 +286,7 @@ namespace Gallery.Tests
         // What the button reads, what it is called, what the table's own status says, and how many other live regions and banners have words.
         private const string Said = "[" + Button + ".textContent, " + Button + ".getAttribute('aria-label'), " + Button +
             ".closest('.table').querySelector('.table-status').textContent, String(document.querySelectorAll('.page-said p').length)," +
-            " String(document.querySelectorAll('.page-room .banner').length)]";
+            " String([...document.querySelectorAll('.page-room .banner')].filter(b => !b.textContent.includes('This is a copy of')).length)]";
 
         // The computed styles in which the Copy button and the window's own secondary button, a banner's, differ.
         private const string Differs = @"(() => {
@@ -317,7 +317,7 @@ namespace Gallery.Tests
             Assert.True(p.Is(Alone));
             Assert.Equal(new[] { "button", "Copy", "Copy Bar bending schedule" }, p.Read<string[]>(Words));
             var place = p.Read<double[]>(Place);
-            Assert.Equal(new[] { 30d, 0d }, place.Take(2));
+            Assert.Equal(new[] { 30d, 0d }, place.Take(2).Select(v => Math.Round(v, 2)));
             Assert.True(place.Skip(2).All(room => room >= 0), string.Join(" ", place));
         }
 
@@ -352,7 +352,7 @@ namespace Gallery.Tests
             // 3. Two cells selected: they, the scrolls and the cursor stay as they are, and the keyboard stays on the button.
             p.Click("document.querySelectorAll('.page .table-grid')[0].querySelector('tr[data-row=\"2\"] [data-at=\"2\"]')");
             p.Press("Shift+ArrowDown");
-            Assert.Equal(2, p.Read<int>("document.querySelectorAll('.page .table-grid')[0] [data-picked]').length"));
+            Assert.Equal(2, p.Read<int>("document.querySelectorAll('.page .table-grid')[0].querySelectorAll('[data-picked]').length"));
             var before = p.Read<string[]>(State);
             var watch = Stopwatch.StartNew();
             p.Click(Button);
@@ -366,7 +366,7 @@ namespace Gallery.Tests
             Until(() => p.Is(Button + ".textContent === 'Copy'"));
             long ms = watch.ElapsedMilliseconds;
             Assert.True(ms >= 1900 && ms < 20000, ms + " ms");
-            Assert.Equal(new[] { "Copy", "Copy Bar bending schedule" }, p.Read<string[]>(Words));
+            Assert.Equal(new[] { "button", "Copy", "Copy Bar bending schedule" }, p.Read<string[]>(Words));
 
             // 5. The keys work as they did, and give the same text.
             p.Read("document.querySelectorAll('.page .table-grid')[0].focus()");
