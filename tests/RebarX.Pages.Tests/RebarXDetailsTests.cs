@@ -221,6 +221,16 @@ namespace RebarX.Pages.Tests
             Assert.Equal("0", Of(Show(read, SpiralZones), "Bars"));
         }
 
+        [Theory]
+        [InlineData(false, "COVER TO THE SPIRAL: 100 mm.", "Cover is to the spiral; the bars sit inside it and the rings inside the bars.")]
+        [InlineData(true, "COVER TO THE MAIN BARS: 100 mm.", "Cover is to the main bars; the rings sit inside them.")]
+        public void What_the_cover_is_to_is_said_as_on_the_sheet(bool leftOut, string sheet, string note)
+        {
+            var read = Typed(null, null, leftOut ? new[] { (SpiralZones, Array.Empty<object[]>()) } : Array.Empty<(TableSchema, object[][])>());
+            Assert.Contains(sheet, mbi.rebarx.core.SheetNotes.Lines(read.TypeAt(0), read.Schedule.Preferences, Array.Empty<string>()));
+            foreach (var schema in new[] { LongitudinalZones, RingZones }) Assert.Equal(note, Show(read, schema).Sections.Single().Note);
+        }
+
         [Fact]
         public void The_chosen_row_is_found_by_its_key_where_another_stands_at_its_place()
         {
