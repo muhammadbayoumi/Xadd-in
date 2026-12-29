@@ -417,6 +417,7 @@ namespace RebarX.Core.Tests
                 { "return-mixed-lines", 172 },
                 { "return-third-bar", 247 },
                 { "cages-pairs-not-laid", 330 },
+                { "cages-staggered-singles", 265 },
                 { "projection-automatic", 123 },
                 { "projection-fixed", 122 },
                 { "projection-grades", 123 },

@@ -2151,7 +2151,7 @@ namespace mbi.rebarx.core
         /// top, save by the projection into the pile cap of the runs that start there (<see cref="PilePreferences.Projection"/>), or ends past the bottom; bar
         /// lines of one run and size are one group (#231 issuecomment-7517656844). Each bar line keeps its runs, for S-01 at
         /// its laps; a bar added where one stopped stands in its place, on its line (#231 issuecomment-7564656022). Where a
-        /// zone bundles its bars, bar line i stands in the bundle at place i modulo the zone's places, the bundle's bar of
+        /// zone as laid bundles its bars, bar line i stands in the bundle at place i modulo the zone's places, the bundle's bar of
         /// rank i over them, and a run of a bar of rank 1 or more is cut with its laps a stagger or more from those of the
         /// bars before it in its bundle (#1501, #1624).
         /// </summary>
@@ -2170,7 +2170,8 @@ namespace mbi.rebarx.core
             {
                 var zone = (LongitudinalZoneRow)zones[j];
                 int count = (int)zone.Count;
-                int places = count / BarsPerBundle(zone);
+                var laid = (LongitudinalZoneRow)type.Laid[j];
+                int places = (int)laid.Count / BarsPerBundle(laid);      // a bar laid single is no bundle's second bar (#3014)
                 double start = 0;
                 if (j > 0)
                 {

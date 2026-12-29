@@ -1127,7 +1127,7 @@ def runs(zones, s, stock=None, step=1, with_ends=False, rise=None, level=(), unc
     stagger = BUNDLE_STAGGER[s.get("bundleLapStagger") or "OnePointThreeLaps"]
     entered = [z.get("entered", z) for z in zones]
     counts = [int(z["count"]) for z in entered]
-    places = [counts[j] // bundle_of(z) for j, z in enumerate(entered)]
+    places = [int(z["count"]) // bundle_of(z) for z in zones]      # as laid: a bar laid single is no bundle's second bar (#3014)
     chains, spans, ends = [], [], []                # spans[i]: line i's runs as (start, its first zone, its last)
     additions, boundaries = [], []
 
@@ -4238,6 +4238,12 @@ def short_zone_cases():
                                                     (16025, 38000, 30, 25.0, 1)]]
     yield dict(id="cages-pairs-not-laid", note="#2191: the pairs typed over 125 mm are laid as the single bars that pass through, so no run "
                "is parted at a joint where its own laps already are.", input=pile)
+    pile = warned_pile(cage=49000.0, diameter=2000.0, lifted=22500.0, added="OneLapAbove", stopping="OneLap")
+    pile["preferences"]["projection"] = 0.0
+    pile["longitudinal"] = [{"type": "P1", "from": a, "to": b, "bar": 25.0, "count": n, "bundle": k}
+                            for a, b, n, k in [(0, 11500, 17, 1), (11500, 12000, 12, 1), (12000, 14000, 16, 2), (14000, 49000, 17, 1)]]
+    yield dict(id="cages-staggered-singles", note="#3022's review: every zone is laid single, but the lines that restart where pairs were "
+               "typed are laid single too: no stagger, no K-14, and no bar over the joint at 22,500.", input=pile)
 
 
 def projection_cases():

@@ -13,7 +13,6 @@ asks for a release. A release fails when its top heading is not its version. The
 `docs/RELEASE-AUTOMATION.md`, "Cut a release".
 
 ---
-- RebarX no longer suggests raising a lap where that would cut a whole bar short, on piles where it had to correct a value you entered.
 - The update is about 30% smaller to download. The license works as before.
 
 ## Unreleased
@@ -148,6 +147,7 @@ asks for a release. A release fails when its top heading is not its version. The
 - In RebarX, a pile type now gets one warning when some of its piles have no Cut-off or Toe. It names the piles, says what sheet 2 shows instead of the real levels, and which cells to fill in.
 - RebarX now warns on the first pasted cell when it can keep only the decimals Excel shows. To keep all decimals, show all the rows and columns you are copying and copy again.
 - On RebarX sheet 2, the elevation and head and toe details now show the last part of a spiral up to its scheduled end, even when it ends between half turns at a cage joint or pile end.
+- RebarX no longer suggests raising a lap where that would cut a whole stock bar short in another run, on piles where it had to correct a value you entered. On those piles, single bars are no longer staggered as if they were bundled, which could carry a bar across a cage joint.
 - On RebarX sheet 2, where a cage stands on the pile toe or near it, the toe detail now gives how far its last ring and the end of its spiral stand above the toe, such as 75.
 - On RebarX sheet 2, the ring spacing written beside the pile is that of the rings in the pile, also where a ring stands in the pile cap.
 - In RebarX's tables, a value in italics now says where it comes from when you rest the pointer on it. Before, it said "[words pending #296]".
