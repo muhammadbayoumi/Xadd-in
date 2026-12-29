@@ -43,8 +43,7 @@ namespace mbi.rebarx.core
         // K-03: the shortest lap, mm (PilePreferences.MinimumLap).
         private const double MinLap = PilePreferences.MinimumLap;
 
-        // The two ranges a gate reads apart from V-01: the bar sizes, gathered before the zones are read, and the counts
-        // CountRises compares. V-01 reads the same two, so the gates cannot drift from it.
+        // The bar sizes are gathered before the zones are read. V-01 reads the same range, so the gate cannot drift from it.
         private static readonly ValueRange BarRange = new ValueRange(0, true, PileTables.MaxBar, false);
         private static readonly ValueRange MadeBarRange = new ValueRange(PileTables.MinBar, false, PileTables.MaxBar, false);
         private static readonly ValueRange CoverRange = new ValueRange(0, false, MaxCover, false);
@@ -1333,8 +1332,8 @@ namespace mbi.rebarx.core
             PileZoneRow worst = over.OrderByDescending(typed).First();
             var data = new List<KeyValuePair<string, string>>
             {
-                IssueText.Pair("type", type.Mark), IssueText.Pair("role", RoleName(role)), IssueText.Pair("lap", typed(worst)),
-                IssueText.Pair("stock", _preferences.StockLength),
+                IssueText.Pair("type", type.Mark), IssueText.Pair("role", RoleName(role)), IssueText.Pair("bar", worst.Bar),
+                IssueText.Pair("lap", typed(worst)), IssueText.Pair("stock", _preferences.StockLength),
             };
             bool cut = over.All(z => Cuts(ZoneLap(role, z)));
             double used = ZoneLap(role, worst);
@@ -4048,11 +4047,6 @@ namespace mbi.rebarx.core
         private static bool IsValidBar(double bar)
         {
             return BarRange.Contains(bar);
-        }
-
-        private static bool IsValidCount(double count)
-        {
-            return CountRange.Contains(count);
         }
 
         private void Add(string rule, IssueSeverity severity, IEnumerable<SourceRef> cells, IEnumerable<OutputKey> blocks,
