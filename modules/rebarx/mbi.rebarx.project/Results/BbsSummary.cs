@@ -53,7 +53,8 @@ namespace mbi.rebarx.ui.results
                 lines.Add(type.Mark + " has bundled main bars: "
                           + string.Join(", then ", type.LongitudinalZones.Select(z => BarLabels.Zone(z, reference))) + ".");
             // A fault the table's own check and the core both find is told once, in the core's words (#1851).
-            Func<string, bool> drawn = PileScenes.DrawnOf(bbs.Schedule), listed = BbsSchedule.ListedOf(bbs.Schedule);
+            Func<string, bool> drawn = PileScenes.DrawnOf(bbs.Schedule);
+            Func<string, PileTypeSchedule> scheduled = BbsSchedule.TypeOf(bbs.Schedule);
             ISet<TableProblem> told = KeyFaults.Told(input, issues);
             IReadOnlyDictionary<Issue, TableProblem> cells = CellFaults.Told(input, issues);
             told.UnionWith(cells.Values);
@@ -62,7 +63,7 @@ namespace mbi.rebarx.ui.results
             {
                 List<string> said = group.Problems.Where(p => !told.Contains(p))
                                          .Select(p => unread.TryGetValue(p, out (string Title, string Detail) own) ? (own.Title + " " + own.Detail).TrimEnd('.') : p.Message.TrimEnd('.'))
-                                         .Concat(group.Issues.Select(i => Item(i, reference, input.Project, KeyFaults.TitleOfRepeated(i, input), drawn, ProblemOf(i, cells), listed))).Distinct().ToList();
+                                         .Concat(group.Issues.Select(i => Item(i, reference, input.Project, KeyFaults.TitleOfRepeated(i, input), drawn, ProblemOf(i, cells), scheduled))).Distinct().ToList();
                 if (said.Count > 0) lines.Add(Where(group.Cell) + ": " + string.Join("; ", said));
             }
             return lines.AsReadOnly();
@@ -117,12 +118,12 @@ namespace mbi.rebarx.ui.results
         /// <param name="named">The title that names the issue's rows (<see cref="KeyFaults.TitleOfRepeated"/>); null for the words' own.</param>
         /// <param name="drawn">Whether a pile type is drawn (<see cref="PileScenes.DrawnOf"/>); null for a project whose types all are.</param>
         /// <param name="cell">The table's own problem on the issue's cell, told with it (<see cref="CellFaults"/>); null for none.</param>
-        /// <param name="listed">Whether a pile type's bars are in the schedule (<see cref="BbsSchedule.ListedOf"/>); null for a project whose types all are.</param>
+        /// <param name="scheduled">A pile type as it was calculated (<see cref="BbsSchedule.TypeOf"/>); null for a project whose types all are.</param>
         internal static string Item(Issue issue, BarShapeReference reference, PileProject project = null, string named = null, Func<string, bool> drawn = null,
-                                    TableProblem cell = null, Func<string, bool> listed = null)
+                                    TableProblem cell = null, Func<string, PileTypeSchedule> scheduled = null)
         {
             string title, detail, type;
-            bool worded = IssueWords.TryWord(issue, reference, out title, out detail, project, drawn, listed);
+            bool worded = IssueWords.TryWord(issue, reference, out title, out detail, project, drawn, scheduled);
             if (worded && named != null) title = named;
             string titleOfCell, detailOfCell;
             if (worded && cell != null && FindingWords.OfCell(issue, cell, detail, out titleOfCell, out detailOfCell))

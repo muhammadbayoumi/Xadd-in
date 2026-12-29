@@ -119,13 +119,13 @@ namespace mbi.rebarx.ui.results
         }
 
         // A type with nothing to write, as an Error or a Warning left all of its bars out.
-        private static bool LeavesOut(PileTypeSchedule type) => type.Blocked.Count > 0 && type.Bars.Count == 0;
+        internal static bool LeavesOut(PileTypeSchedule type) => type.Blocked.Count > 0 && type.Bars.Count == 0;
 
-        /// <summary>Whether a mark is of a type of the schedule that is written, for the words of its findings (#1904).</summary>
-        internal static Func<string, bool> ListedOf(PileSchedule schedule)
+        /// <summary>The type of the schedule with a mark, null for none, for the words of its findings: which of its bars are made (#1904).</summary>
+        internal static Func<string, PileTypeSchedule> TypeOf(PileSchedule schedule)
         {
-            var listed = new HashSet<string>(schedule.Types.Where(t => !LeavesOut(t)).Select(t => t.Mark), PileMarks.Comparer);
-            return listed.Contains;
+            Dictionary<string, PileTypeSchedule> types = schedule.Types.GroupBy(t => t.Mark, PileMarks.Comparer).ToDictionary(g => g.Key, g => g.First(), PileMarks.Comparer);
+            return mark => types.TryGetValue(mark, out PileTypeSchedule type) ? type : null;
         }
 
         private static BbsSchedule Of(PileInput input, PileSchedule schedule)

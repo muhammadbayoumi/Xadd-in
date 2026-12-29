@@ -146,6 +146,25 @@ namespace RebarX.UI.Tests
             Assert.Contains(BbsSummary.Lines(bbs), l => l.Contains(says.Substring(3)));
         }
 
+        /// <summary>Close main bars whose lap can't be cut are left out, though the pile is drawn, so they are not said to be made (#1904).</summary>
+        [Theory]
+        [InlineData(1400, false)]
+        [InlineData(12000, true)]
+        public void Close_bars_that_are_left_out_are_not_said_to_be_made(int stock, bool made)
+        {
+            var tables = new[]
+            {
+                Put(PileTables.Settings, 0, PileTables.StockLength, stock),
+                new KeyValuePair<string, object[][]>(PileTables.Longitudinal, new[] { Sheet.Row("P1", 1, 18000, 32, 25) }),
+            };
+            string words = Assert.Single(Of(PileRules.ClearSpacing, tables));
+            Assert.StartsWith("Warning: ", words);
+            Assert.Equal(made, words.Contains("They are made as typed, but concrete"));
+            Assert.Equal(!made, words.Contains(" | Concrete may not flow between them."));
+            BbsSchedule bbs = BbsSchedule.Of(PileInput.Read(Workbook(tables)));
+            Assert.Equal(made, BbsSummary.Lines(bbs).Any(l => l.Contains("They are made as typed, but concrete")));
+        }
+
         [Fact]
         public void A_small_spacing_shortfall_does_not_read_as_145_under_145()
         {
