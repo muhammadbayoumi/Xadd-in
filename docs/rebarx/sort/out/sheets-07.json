@@ -1,0 +1,314 @@
+{
+  "1666": [
+    {
+      "point": "SheetsOf gives the sections sheet's number as the sheet count of a type with no sections sheet",
+      "verdict": "small",
+      "why": "The line is unchanged, Needed(type) ? Number + 1 : Number: the count of a type without a sections sheet still rests on the sections sheet's number. The values are right today, 3 and 4, and no user meets it.",
+      "file": "modules/rebarx/mbi.rebarx.project/Drawing/RebarXSheet3.cs",
+      "line": 72,
+      "quote": "public static int SheetsOf(PileTypeSchedule type) => Needed(type) ? Number + 1 : Number;"
+    },
+    {
+      "point": "Of's three overloads refuse a sheets count that their contracts do not state",
+      "verdict": "done",
+      "why": "All three overloads now state the case in their sheets parameter and in their exception: a type of more than three cuts takes 3 or more sheets, and less than 3 refuses it.",
+      "file": "modules/rebarx/mbi.rebarx.project/Drawing/RebarXSheet2.cs",
+      "line": 402,
+      "quote": "is less than 2, or less than 3 for a type of more than three cuts."
+    },
+    {
+      "point": "Of's docs still state the old contract, and its summaries say one section per cut",
+      "verdict": "done",
+      "why": "The refusal is in the three parameter lines and the three exception lines, and each summary now says that a type of more than three cuts has none of its sections here: they are on its sections sheet, which a line on sheet 2 names.",
+      "file": "modules/rebarx/mbi.rebarx.project/Drawing/RebarXSheet2.cs",
+      "line": 386,
+      "quote": "has none of its sections here: they are on its sections sheet"
+    },
+    {
+      "point": "The tab's comments still describe one sheet and two views",
+      "verdict": "native",
+      "why": "Part is done: the group's name, the views' comment and Run's summary are reworded. The class doc still says the tab holds sheet 2 alone, the export buttons' comment says a type with a sheet, and the Sheet 2 heading heads the sections sheet's getter too.",
+      "file": "modules/rebarx/mbi.rebarx.ui/RebarXDrawingTab.cs",
+      "line": 27,
+      "quote": "The tab also holds sheet 2 of the chosen type",
+      "web": "none"
+    },
+    {
+      "point": "The set of views is restated by hand in the press's hold and in Picked",
+      "verdict": "native",
+      "why": "HoldForPress and Picked each still list the views by hand, five of them now, so a view added to the group has to be added to both lists again. Only the native tab has these views.",
+      "file": "modules/rebarx/mbi.rebarx.ui/RebarXDrawingTab.cs",
+      "line": 335,
+      "quote": "new Control[] { _drawingsChoice, _sheetChoice, _sectionsChoice, _scheduleChoice, _listsChoice }",
+      "web": "none"
+    },
+    {
+      "point": "The sheet getters repeat what a sheet is made of, and the export's Run restates the all-or-none rule",
+      "verdict": "small",
+      "why": "The getters moved into RebarXSheets, whose four composers still pass the same title, notes, parties, revisions, references, key plan, sheet count and version to each Of. RebarXExport.Run still returns on each missing sheet instead of asking CanExport.",
+      "file": "modules/rebarx/mbi.rebarx.ui/RebarXExport.cs",
+      "line": 166,
+      "quote": "if (needs && sections == null) return null;"
+    },
+    {
+      "point": "Sheet 3's file path re-derives the default name's ending, and its comment is not a sentence",
+      "verdict": "small",
+      "why": "SheetPath still builds the ending by hand, SheetFileSuffix and a literal 2, as FileBaseName does on its own line, so a change to one would not reach the other. The comment over it is the same hard sentence, and now heads the schedule's and lists' paths too.",
+      "file": "modules/rebarx/mbi.rebarx.ui/RebarXExport.cs",
+      "line": 408,
+      "quote": "string two = SheetFileSuffix + \"2\", suffix = \" - \" + view;"
+    },
+    {
+      "point": "Of's box check runs on boxes the ladder's steps have already passed",
+      "verdict": "small",
+      "why": "Of still calls Check on the layout's boxes at once after Layout.Of, whose steps run the same Conflict on them, and no line at the call says so. The call stays as the box check's one production caller.",
+      "file": "modules/rebarx/mbi.rebarx.project/Drawing/RebarXSheet2.cs",
+      "line": 517,
+      "quote": "Check(layout.Boxes(), Inside);"
+    },
+    {
+      "point": "A step refused for a box does not say its scale",
+      "verdict": "small",
+      "why": "Refusal still gives a height refusal its scale and a box refusal Check's words alone. No user reads the raw words: the sheet's view and the export give RebarXSheets.NoSheetText instead, and the log keeps the exception's type alone.",
+      "file": "modules/rebarx/mbi.rebarx.project/Drawing/RebarXSheet2.cs",
+      "line": 1415,
+      "quote": "DetailsPass ? \"The spiral and ring details do not fit one column.\" : Conflict(Boxes(), inside);"
+    },
+    {
+      "point": "No test holds the sheet 3 reference's box among the layout's boxes",
+      "verdict": "small",
+      "why": "Tests read the line's label and its place 2 mm under the head slot, but none reads the layout's Boxes(): a layout that leaves the reference's box out, so that no box check sees it, fails nothing.",
+      "file": "modules/rebarx/mbi.rebarx.project/Drawing/RebarXSheet2.cs",
+      "line": 1444,
+      "quote": "if (SeeSections != null) boxes.Add((SeeSectionsId, SeeSectionsBox));"
+    },
+    {
+      "point": "No test gives a sheet's file path a name typed in another case",
+      "verdict": "small",
+      "why": "SheetPath still matches the default ending without case, and the tests pass it only names of the same case or with no ending. A match with case alone would fail nothing, and a name typed 'sheet 2' would get 'Sheet 3' appended.",
+      "file": "modules/rebarx/mbi.rebarx.ui/RebarXExport.cs",
+      "line": 410,
+      "quote": "name = name.EndsWith(two, StringComparison.OrdinalIgnoreCase) ? name.Substring(0, name.Length - two.Length) + suffix : name + suffix;"
+    },
+    {
+      "point": "No test calls sheet 2's sheets guard at its boundary, 3, for a type with a sections sheet",
+      "verdict": "small",
+      "why": "The tests give a type with a sections sheet 4 sheets, and 2 for the refusal. A guard that asked 4 of sheet 2 as well, sheets <= Number, would still fail nothing.",
+      "file": "modules/rebarx/mbi.rebarx.project/Drawing/RebarXSheet2.cs",
+      "line": 498,
+      "quote": "if (RebarXSheet3.Needed(type) && sheets < RebarXSheet3.Number)"
+    },
+    {
+      "point": "The export's Run summary still says the export writes one sheet",
+      "verdict": "small",
+      "why": "The tab's Run now says sheets, but the writing is RebarXExport.Run's, and its summary still says it writes the chosen type's sheet there while it writes sheet 2, the sections sheet, the bar schedule and the lists sheet.",
+      "file": "modules/rebarx/mbi.rebarx.ui/RebarXExport.cs",
+      "line": 153,
+      "quote": "then writes the chosen type's sheet there, and beside it the project's warnings page"
+    },
+    {
+      "point": "Nine doc lines of Of write the cut threshold as the word three, not MostSections",
+      "verdict": "small",
+      "why": "Of's three summaries, three sheets parameters and three exception lines still write 'more than three cuts' in words. If MostSections changes, the class docs' crefs follow it and these nine lines stay wrong.",
+      "file": "modules/rebarx/mbi.rebarx.project/Drawing/RebarXSheet2.cs",
+      "line": 393,
+      "quote": "three cuts (RebarXSheet3.SheetsOf counts them).</param>"
+    },
+    {
+      "point": "Of's docs write sheet 3's rule and its number as words, where the class doc names the constants",
+      "verdict": "small",
+      "why": "The lines are true today and still write the rule as 'more than three cuts' and the sheet's number as 3. The code decides both in MostSections and RebarXSheet3.Number, and a change to either leaves these lines wrong with no warning.",
+      "file": "modules/rebarx/mbi.rebarx.project/Drawing/RebarXSheet2.cs",
+      "line": 475,
+      "quote": "is less than 2, or less than 3 for a type of more than three cuts."
+    },
+    {
+      "point": "The press test on Sheet 3 checks nothing inside the press, so it passes with the hold undone",
+      "verdict": "native",
+      "why": "Between the refill and the end of the press the test still asserts nothing; all its checks come after. With the hold undone the views are kept and the same checks hold. The older test guards the hold alone.",
+      "file": "tests/RebarX.UI.Tests/DrawingTabTests.cs",
+      "line": 508,
+      "quote": "sections.Checked = true;",
+      "web": "none"
+    },
+    {
+      "point": "The press test on Sheet 3 asserts nothing inside the press, though its comment names the hold",
+      "verdict": "native",
+      "why": "Still so: after the refill the test only checks the radio, and every assert stands after the press is over. Neither road was taken: no assert on the old reads' sheet inside the press, and the comment still names the hold.",
+      "file": "tests/RebarX.UI.Tests/DrawingTabTests.cs",
+      "line": 506,
+      "quote": "RecognizeAgain(content);",
+      "web": "none"
+    },
+    {
+      "point": "The gallery's first-press tests still have no Sheet 3 row",
+      "verdict": "native",
+      "why": "The first-press tests press Sheet 2 and the drawings alone. Whether the replacement recorded on #1597 was accepted is on that pull request, which cannot be read from here.",
+      "file": "tests/Gallery.Tests/RebarXFirstPressTests.cs",
+      "line": 31,
+      "quote": "private const string SheetView = \"Sheet 2\";",
+      "web": {
+        "file": "tests/RebarX.Pages.Tests/RebarXProductPagesTests.cs",
+        "line": 307,
+        "quote": "Assert.Equal(\"Sheet 3\", Sheets.Shown.Title);"
+      }
+    },
+    {
+      "point": "The elevation check after leaving a type with a sections sheet passes whatever view is shown",
+      "verdict": "native",
+      "why": "The test still looks for the elevation canvas, which every body of that type holds and a sheet view only hides, and asserts nothing about a sheet canvas. A sheet 2 shown in place of the elevation would pass.",
+      "file": "tests/RebarX.UI.Tests/ExportTests.cs",
+      "line": 445,
+      "quote": "c => c.AccessibleName == \"Elevation, P1\");",
+      "web": "none"
+    },
+    {
+      "point": "The test of a refused sections sheet does not assert its own premise",
+      "verdict": "native",
+      "why": "The test still reads only the buttons, the dialog and the folder. Nothing asserts that sheet 2 composes at that diameter and the sections sheet does not, so the all-or-none rule goes untested again if sheet 2 is refused too.",
+      "file": "tests/RebarX.UI.Tests/ExportTests.cs",
+      "line": 461,
+      "quote": "Assert.Equal(ButtonState.Inactive, Slot(export).State);",
+      "web": "none"
+    },
+    {
+      "point": "The test of a type no step fits says every step fits the column's height",
+      "verdict": "native",
+      "why": "The test now takes a 4500 mm pile with two cuts, and its comment still says every step fits the height: by the suite's unit height, 30.25 mm and the diameter over the scale, two units need 1078.75 mm at 1:10 and 628.75 mm at 1:20 against 574 mm.",
+      "file": "tests/RebarX.UI.Tests/Drawing/SectionsSheetTests.cs",
+      "line": 1545,
+      "quote": "every step a box runs into the blocks column. Of refuses the type, and Slots and DetailsLeftOut refuse it in",
+      "web": "none"
+    },
+    {
+      "point": "The test of a type refused for its boxes pins the refusal that #1655 asks to lift",
+      "verdict": "done",
+      "why": "The test no longer takes a type of four runs: it takes a 4500 mm pile with two runs and two cuts, refused because a box runs into the blocks column. A type of four runs composes now: by the file's own helper, the main bars' column is too wide for the two details side by side only from nine runs.",
+      "file": "tests/RebarX.UI.Tests/Drawing/SectionsSheetTests.cs",
+      "line": 1550,
+      "quote": "PileTypeSchedule type = RebarXSheet2Tests.Type(4500, 18000, TwoRuns(), new[] { Spiral(0, 0, 18000, 150) });"
+    }
+  ],
+  "1816": [
+    {
+      "point": "Above a cap of about 1547 mm the head detail went to 1:50; the 11 mm under the last callout is spare",
+      "verdict": "done",
+      "why": "A cap too tall for its slot no longer sends the detail to 1:50: at the elevation's scale a break line through the cap's plain part shortens it, and the tests hold caps of 600 to 4000 mm no smaller than the elevation. The 11 mm under the pile's break hold the detail's name.",
+      "file": "modules/rebarx/mbi.rebarx.project/Drawing/HeadDetailScene.cs",
+      "line": 147,
+      "quote": "if (type.Cap != null && r <= limit) yield return (r, true);"
+    },
+    {
+      "point": "A first bar zone shorter than the cap's embedment draws the pile's break inside the cap",
+      "verdict": "user",
+      "why": "The detail stops where the first zone of main bars ends, a rule a test draws with a 50 mm zone under a 75 mm embedment. So a user whose first zone is shorter than the embedment gets DETAIL: PILE HEAD with the pile's break line above the soffit, inside the cap.",
+      "file": "modules/rebarx/mbi.rebarx.project/Drawing/HeadDetailScene.cs",
+      "line": 169,
+      "quote": "Math.Min(type.Row.CageLength, zones[0].To), least = Math.Min(LeastBelow, deepest);"
+    },
+    {
+      "point": "A callout's dot can stand on the pile's break line",
+      "verdict": "user",
+      "why": "A callout's dot still takes the height of its text's row, held to the stretch of steel it may stand on, and the bars' stretch ends at the pile's break. Where the rows reach below it, as with a 200 mm first zone and several callouts, the dot stands on the break line.",
+      "file": "modules/rebarx/mbi.rebarx.project/Drawing/DetailParts.cs",
+      "line": 117,
+      "quote": "double dot = callout.Places.Select(p => Math.Min(Math.Max(at, p.Low), p.High)).OrderBy(y => Math.Abs(y - at)).First();"
+    },
+    {
+      "point": "The white box behind the projection's dimension can cover the cap's top line",
+      "verdict": "user",
+      "why": "The projection's dimension is still made with its halo, and nothing keeps its text's box off the cap's lines. The text stands beside the line's middle, so where the cap's top is near it, as with bars standing out of a 600 mm cap, the white box covers part of that line.",
+      "file": "modules/rebarx/mbi.rebarx.project/Drawing/HeadDetailScene.cs",
+      "line": 442,
+      "quote": "null, PileRoles.Annotation, DimensionTextSide.Above);"
+    },
+    {
+      "point": "A head with callouts too many for any scale still passes its slot at 1:200",
+      "verdict": "user",
+      "why": "Plans still ends with a plan at the last scale, taken without the fit checks. A type with more callouts in its head than the slot holds has them drawn past the slot's foot, where the page's clip cuts them: the user loses callouts, and nothing refuses the type or says so.",
+      "file": "modules/rebarx/mbi.rebarx.project/Drawing/HeadDetailScene.cs",
+      "line": 109,
+      "quote": "yield return At(type, DetailParts.Ratios.Last(), widthMm, heightMm, last: true);"
+    },
+    {
+      "point": "No test pins where the elevation's dashed box ends, only that it holds the detail",
+      "verdict": "small",
+      "why": "The box's tests assert that it holds the pile the detail draws, that its left edge is clear of the cap's texts and that the leader ends short of the name. None pins its right end 6 mm out from the pile, its top just under the cap's top, or the name over the cap.",
+      "file": "modules/rebarx/mbi.rebarx.project/Drawing/HeadDetailScene.cs",
+      "line": 364,
+      "quote": "double right = Math.Max(face + 1, Math.Min(face + Math.Min(6, 15 * pixel), texts - 1));"
+    },
+    {
+      "point": "The detail's height in its slot is pinned only as inside it",
+      "verdict": "small",
+      "why": "The tests still pin the slot's first size, 177.88 by 114.25 mm, and that every part of the detail stands inside it or that a roomier slot is taller. None pins how far the drawing fills the slot: its foot, its top and the room over the cap.",
+      "file": "modules/rebarx/mbi.rebarx.project/Drawing/HeadDetailScene.cs",
+      "line": 134,
+      "quote": "yield return (width, Math.Max(heightMm, plan.Foot + Over(type) / ratio + (TopMm + Second(type))));"
+    },
+    {
+      "point": "No test draws a cage shorter than the head detail shows",
+      "verdict": "done",
+      "why": "The detail now stops where the first zone of main bars ends, and a test draws a 50 mm first zone, shorter than the detail's 300 mm: the first ring is not dimensioned. A 9 mm cage is refused on sheet 2, which another test holds.",
+      "file": "tests/RebarX.UI.Tests/Drawing/HeadDetailSceneTests.cs",
+      "line": 228,
+      "quote": "}, firstBars: 50));"
+    },
+    {
+      "point": "Where the cap's top is near the cut-off, the CAP TOP line strikes through the CUT-OFF text",
+      "verdict": "user",
+      "why": "Each level's text still stands over its own line; only the lowest one hangs under its line where the level over it is close. So a CAP TOP line less than about 7 mm of paper over the cut-off, as under a thin cap, still runs through the CUT-OFF text.",
+      "file": "modules/rebarx/mbi.rebarx.project/Drawing/DetailParts.cs",
+      "line": 95,
+      "quote": "yield return new Polyline(entity, new[] { paper.P(edge, level.Y), paper.P(mark + HalfMark, level.Y) }, false, LevelLine);"
+    },
+    {
+      "point": "PILE CAP over a thin cap at 1:50 touches the cap's break line",
+      "verdict": "done",
+      "why": "A cap thinner than 12 mm of paper now gets PILE CAP on one line over it, and 4 mm more of the cap beside the pile, so the name ends clear of the break. A test holds that the words end inside the break and start past the bars.",
+      "file": "modules/rebarx/mbi.rebarx.project/Drawing/HeadDetailScene.cs",
+      "line": 313,
+      "quote": "paper.P((face + half) / 2, thin ? top + 3.5 : (top + soffit) / 2),"
+    },
+    {
+      "point": "Case 16's head prints at 1:50 with its bar pairs running into black; cut the cap or give the detail room",
+      "verdict": "unclear",
+      "why": "Both roads are in the code now: a break through the cap's plain part, and a slot that takes free room of the column. At 1:20 that break may take at most 19.25 mm from case 16's cap, so reading cannot tell at which scale its detail prints. A print of case 16 would tell.",
+      "file": "modules/rebarx/mbi.rebarx.project/Drawing/HeadDetailScene.cs",
+      "line": 187,
+      "quote": "if (type.Cap == null || taken <= 0 || taken > (CapTop(type) - Projection(type)) / ratio - PlainMm) return null;"
+    },
+    {
+      "point": "With cover of 150 mm or more the first ring's dimension touches the pile's face and its number wipes it",
+      "verdict": "user",
+      "why": "The dimension's line still stands 10 mm out from the outermost bar, not from the pile's face: at 1:20 a cover of 150 mm leaves it about 1.3 mm outside the face for H25 bars in an H12 spiral, more cover puts it inside, and the box of the number covers part of the face's line.",
+      "file": "modules/rebarx/mbi.rebarx.project/Drawing/HeadDetailScene.cs",
+      "line": 329,
+      "quote": "double x = -radius / sc, line = (bars.Count > 0 ? bars.Min(b => b.X) / sc : x) - ProjectionOutMm;"
+    },
+    {
+      "point": "At 1:100 and 1:200 the first ring's dimension has its two ticks overlapping",
+      "verdict": "user",
+      "why": "A dimension still gets a tick of 4 DIP each way at both ends, whatever its length. The 75 mm dimension is 0.75 mm at 1:100 and 0.375 mm at 1:200, so on a sheet whose head detail prints at those scales its two ticks merge into one stroke.",
+      "file": "platform/mbi.drawing.core/DimensionLayout.cs",
+      "line": 116,
+      "quote": "parts.Add(Tick(view, entity, role, a, ux, uy));"
+    },
+    {
+      "point": "CAD: a dimension whose text is placed away gets the text's foot as its middle point",
+      "verdict": "user",
+      "why": "SheetCad still writes the anchor of a text placed away, the foot of its box, as the dimension's TextMiddlePoint, where other texts get their letters' middle. A CAD program that works such a dimension out again, as on editing it, drops the text about 1.75 mm.",
+      "file": "platform/mbi.cad/SheetCad.cs",
+      "line": 589,
+      "quote": "? paper.ToPaper(dimension.TextAt.Value)"
+    },
+    {
+      "point": "CAD: the leader hides under the text's mask, and a viewer without masks shows it through the text",
+      "verdict": "done",
+      "why": "A leader that comes down on its text now ends at the top of the text's box, not inside it, and is left out where it has no room. No viewer shows it through the letters, mask or no mask.",
+      "file": "platform/mbi.drawing.core/DimensionLayout.cs",
+      "line": 131,
+      "quote": "if (above || mid.Y > top) parts.Add(Line(entity, role, mid, end, LeaderWidthDip));"
+    }
+  ]
+}
