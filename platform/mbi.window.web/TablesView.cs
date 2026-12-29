@@ -498,9 +498,11 @@ namespace mbi.window.web
 
             string name = message.Text("page");
             // A choice takes effect before its tables arrive. Refresh before the session captures the
-            // choice for a new row. Rows already begun keep their own part and saved rows keep their id.
+            // choice for a new row. Rows already begun keep their own part and saved rows keep their id:
+            // a block that begins in one belongs to its choice, with the rows that it adds.
             if (open?.Name == name && frame.ProjectKey == open.Project && frame.PageId == open.PageId &&
-                (message.Name == WebMessages.Add || message.Name == WebMessages.Paste || message.Name == WebMessages.Fill ||
+                (message.Name == WebMessages.Add ||
+                 (message.Name == WebMessages.Paste || message.Name == WebMessages.Fill) && message.Has("rows") && message.Text("rows").StartsWith("-", StringComparison.Ordinal) ||
                  (message.Name == WebMessages.Typed || message.Name == WebMessages.Draft) && message.Number("row") < 0))
                 frame.BringUpToDate();
             // The page has moved on, and its messages come in order: nothing that names a page before comes any more.

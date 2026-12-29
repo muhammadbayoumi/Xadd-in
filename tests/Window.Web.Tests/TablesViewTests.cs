@@ -1729,6 +1729,28 @@ namespace Window.Web.Tests
         }
 
         [Theory]
+        [InlineData("typed", "Damper", "Damper")]
+        [InlineData("paste", "Tee", "Damper")]
+        [InlineData("fill", "Bend", "Bend")]
+        [InlineData("paste down", "Bend", "Tee")]
+        public void A_block_or_value_in_rows_that_stand_goes_into_them_right_after_another_choice(string how, string first, string second)
+        {
+            var project = Ducts("fittings");
+            string page = At(project, "fittings");
+            Run();
+            clipboard.Text = how == "paste down" ? "Tee\nDamper" : "Tee";
+            Choose(project, "D-02");
+            if (how == "typed") Type(1, page, 1, "Kind", "Damper", "fittings");
+            else Say(new JsonText().Add("t", how.Split(' ')[0]).Add("v", 1).Add("page", page).Add("table", "fittings").Add("edit", 1)
+                .Add("rows", how == "fill" ? "1,2" : how == "paste down" ? "2" : "1").Add("columns", "4:Kind"));
+            Assert.DoesNotContain(Run(), text => text.Contains("refused"));
+            var rows = project.Edits.Current.Tables["fittings"].Rows;
+            Assert.Equal(new[] { first, second, "Damper" }.Take(how == "paste down" ? 3 : 2), rows.Select(row => row["Kind"].Text));
+            Assert.All(rows, row => Assert.Equal("D-01", row["Duct"].Text));
+            Assert.Equal("D-02", ((TablesBody)frame.PageBody).Choice.Chosen);
+        }
+
+        [Theory]
         [InlineData("undo", false)]
         [InlineData("undo", true)]
         [InlineData("redo", false)]
