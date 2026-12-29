@@ -144,6 +144,7 @@ asks for a release. A release fails when its top heading is not its version. The
 - In RebarX's window, a table or the Settings page with a very long text in one cell, some thousands of characters, now opens. Before, it stopped the page from opening (#1731).
 - On RebarX's sheets, a lap that ends in half a millimetre is now written the same in the details, the notes and the bar schedule. Before, the details could give 1 mm less.
 - Where a table cannot be read, RebarX now says why and what to do.
+- Where the rings of one zone have no room, RebarX's bar schedule now names those rings and marks its total as "TOTAL WRITTEN".
 - In RebarX, a pile type now gets one warning when some of its piles have no Cut-off or Toe. It names the piles, says what sheet 2 shows instead of the real levels, and which cells to fill in.
 - RebarX now warns on the first pasted cell when it can keep only the decimals Excel shows. To keep all decimals, show all the rows and columns you are copying and copy again.
 - On RebarX sheet 2, the elevation and head and toe details now show the last part of a spiral up to its scheduled end, even when it ends between half turns at a cage joint or pile end.
