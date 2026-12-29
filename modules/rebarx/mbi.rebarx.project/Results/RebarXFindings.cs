@@ -131,8 +131,9 @@ namespace mbi.rebarx.ui.results
         private sealed class Told
         {
             private readonly List<(string Title, string Detail)> _words = new List<(string, string)>();
-            // The words of a close spacing beside one that stops the drawing: they are said without "made as typed" (#1904).
-            private readonly HashSet<(string, string)> _milder = new HashSet<(string, string)>();
+            // The words of the close spacings that warn. Beside an Error of bars that run into each other, which stops the
+            // drawing, their lines are left out: they say the bars are made as typed (#1904).
+            private readonly HashSet<(string, string)> _close = new HashSet<(string, string)>();
             private readonly HashSet<(string, string)> _said = new HashSet<(string, string)>();
             // The rows of the issues' first cells.
             private readonly HashSet<int> _rows = new HashSet<int>();
@@ -147,15 +148,15 @@ namespace mbi.rebarx.ui.results
                 _said.Add(_words[0]);
                 Row(issue);
                 Block(first);
+                Close(first);
             }
 
             internal void Add(Finding next, Issue issue, bool worded)
             {
                 Row(issue);
                 Block(next);
+                Close(next);
                 bool graver = next.Severity > _first.Severity;
-                if (next.RuleId == PileRules.ClearSpacing && graver) _milder.UnionWith(_words);
-                else if (next.RuleId == PileRules.ClearSpacing && next.Severity < _first.Severity) _milder.Add((next.Title, next.Detail));
                 if (graver) _first = next;
                 if (graver && !worded) _words.Clear();
                 if (!worded && !graver) return;
@@ -180,13 +181,18 @@ namespace mbi.rebarx.ui.results
                 bool once = _first.RuleId == PileRules.NoZones;
                 IEnumerable<string> said = told.SelectMany((w, i) => new[]
                 {
-                    i == 0 ? null : w.Title, i > 0 && _milder.Contains(w) || once && i + 1 < told.Count && told[i + 1].Detail == w.Detail ? null : w.Detail,
+                    i == 0 ? null : w.Title, _first.Severity == Severity.Error && _close.Contains(w) || once && i + 1 < told.Count && told[i + 1].Detail == w.Detail ? null : w.Detail,
                 });
                 // Several rows may say one sentence, so the rest are the rows past the sentences told; none is counted where all are told.
                 int more = most == int.MaxValue ? 0 : _rows.Count - Math.Min(_words.Count, most);
                 if (more > 0) said = said.Concat(new[] { "The same is wrong on " + more.ToString(System.Globalization.CultureInfo.InvariantCulture) + " more." });
                 string detail = string.Join(" ", said.Where(w => !string.IsNullOrEmpty(w)));
                 return new Finding(_first.RuleId, _first.Severity, _first.Title, detail.Length == 0 ? null : detail, _first.SectionId, _first.Subjects, _first.Fixes, _blocks);
+            }
+
+            private void Close(Finding finding)
+            {
+                if (finding.RuleId == PileRules.ClearSpacing && finding.Severity == Severity.Warning) _close.Add((finding.Title, finding.Detail));
             }
 
             private void Row(Issue issue)

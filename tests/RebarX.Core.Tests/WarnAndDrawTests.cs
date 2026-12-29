@@ -585,16 +585,16 @@ namespace RebarX.Core.Tests
                                             notes.Count(n => n.StartsWith("BARS ARE CUT FROM ", StringComparison.Ordinal))));
         }
 
-        /// <summary>K-01 names the bar size its lap is of: with H25 over H40, the lap is the H40's (#1904).</summary>
+        /// <summary>K-01 names the bar size its lap is of: with H32 over H40, both too long, it is the H40's (#1904).</summary>
         [Fact]
         public void A_lap_too_long_names_its_bar_size()
         {
-            var input = new Input { Preferences = Input.With(lapLong: 190) };
+            var input = new Input { Preferences = Input.With(lapLong: 200) };
             input.Longitudinal.Clear();
-            input.Longitudinal.Add(new LongitudinalZoneRow(0, "P1", 0, 6000, 16, 25));
+            input.Longitudinal.Add(new LongitudinalZoneRow(0, "P1", 0, 6000, 16, 32));
             input.Longitudinal.Add(new LongitudinalZoneRow(1, "P1", 6000, 12000, 16, 40));
             Issue lap = Expect.Single(input.Build(), PileRules.LapTooLong);
-            Assert.Equal(("40", "7600"), (lap.Data["bar"], lap.Data["lap"]));
+            Assert.Equal(("40", "8000"), (lap.Data["bar"], lap.Data["lap"]));
         }
 
         [Fact]
