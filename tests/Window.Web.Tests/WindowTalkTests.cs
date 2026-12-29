@@ -357,7 +357,7 @@ namespace Window.Web.Tests
             }
         }
 
-        private DetachedTab DrawingTab(WindowTalk talk, List<string> child)
+        private DetachedTab SeparateTab(WindowTalk talk, List<string> child, string id = "drawing")
         {
             DetachedTab view = null;
             talk.Detaching += tab =>
@@ -366,7 +366,7 @@ namespace Window.Web.Tests
                 tab.Connect(child.Add, 1000, 720);
                 tab.Receive(PageMessage.Read(@"{""t"":""ready"",""v"":1,""protocol"":1}"));
             };
-            talk.Receive(PageMessage.Read(WebMessages.Message("detach").Add("project", project.Key).Add("tab", "drawing").ToString()));
+            talk.Receive(PageMessage.Read(WebMessages.Message("detach").Add("project", project.Key).Add("tab", id).ToString()));
             Run();
             return view;
         }
@@ -385,8 +385,8 @@ namespace Window.Web.Tests
             return talk;
         }
 
-        private PageMessage Choose(string what, string value) => PageMessage.Read(WebMessages.Message("choose")
-            .Add("project", project.Key).Add("page", "").Add("tab", "drawing").Add("what", what).Add("value", value).ToString());
+        private PageMessage Choose(string what, string value, string tab = "drawing") => PageMessage.Read(WebMessages.Message("choose")
+            .Add("project", project.Key).Add("page", "").Add("tab", tab).Add("what", what).Add("value", value).ToString());
 
         private void ShowAnotherProject(WindowTalk talk)
         {
@@ -405,7 +405,7 @@ namespace Window.Web.Tests
         public void A_link_in_a_separate_window_shows_its_own_project(bool behind)
         {
             var talk = WithDrawing(d => new DrawingBody(d.Views, d.Shown.Id, d.Show, notes: new[] { new BodyNote("See fittings", () => PagePlace.Of("fittings")) }));
-            var view = DrawingTab(talk, new List<string>());
+            var view = SeparateTab(talk, new List<string>());
             if (behind) ShowAnotherProject(talk);
             view.Receive(Choose("note", "See fittings"));
             string frame = Run().Last(m => m.StartsWith("{\"t\":\"frame\""));
@@ -419,11 +419,28 @@ namespace Window.Web.Tests
         {
             var talk = Ducts(WindowSettings.Install.WithSidePaneAtStart(true));
             Ready(talk, Run);
-            var view = DrawingTab(talk, new List<string>());
+            var view = SeparateTab(talk, new List<string>());
             if (behind) ShowAnotherProject(talk);
             view.Receive(PageMessage.Read(WebMessages.Message("picked").Add("project", project.Key).Add("page", "").Add("tab", "drawing")
                 .Add("room", "side").Add("entity", "row:ducts/D-02").ToString()));
             Assert.Contains(Run(), m => m.StartsWith("{\"t\":\"go\"") && m.Contains("\"table\":\"ducts\",\"row\":2"));
+        }
+
+        [Theory]
+        [InlineData(false)]
+        [InlineData(true)]
+        public void An_issue_in_a_separate_window_moves_its_own_projects_cursor(bool behind)
+        {
+            var talk = Ducts(WindowSettings.Install.WithSidePaneAtStart(true));
+            Ready(talk, Run);
+            var child = new List<string>();
+            var view = SeparateTab(talk, child, "issues");
+            project.Check();
+            Run();
+            Assert.Contains("\"id\":1,", child.Last(m => m.StartsWith("{\"t\":\"findings\"")));
+            if (behind) ShowAnotherProject(talk);
+            view.Receive(Choose("finding", "1", "issues"));
+            Assert.Contains(Run(), m => m.StartsWith("{\"t\":\"go\"") && m.Contains("\"table\":\"ducts\""));
         }
 
         [Theory]
@@ -438,7 +455,7 @@ namespace Window.Web.Tests
             var talk = WithDrawing(d => new DrawingBody(d.Views, d.Shown.Id, d.Show, choice), new FramePlaces(() => new[] { button }));
             Say(talk, "ready", @",""protocol"":1");
             string frame = Run().Last(m => m.StartsWith("{\"t\":\"frame\""));
-            var view = separate ? DrawingTab(talk, new List<string>()) : null;
+            var view = separate ? SeparateTab(talk, new List<string>()) : null;
             void Pick()
             {
                 if (separate) view.Receive(Choose("choice", "B"));
@@ -460,7 +477,7 @@ namespace Window.Web.Tests
         {
             string name = "Project 1";
             var talk = WithDrawing(d => d, title: () => name);
-            var view = DrawingTab(talk, new List<string>());
+            var view = SeparateTab(talk, new List<string>());
             Assert.Equal("Project 1 / Drawing", view.Title);
             int told = 0;
             view.TitleChanged += () => told++;
