@@ -102,8 +102,8 @@ namespace Platform.Tests.DesignSystem
         }
 
         [Theory]
-        [InlineData(WindowThemeChoice.Light, "#ffffff", "#f3f3f3", "#317fdd", "#e5e5e5")]
-        [InlineData(WindowThemeChoice.Dark, "#191919", "#303030", "#75b2ff", "#303030")]
+        [InlineData(WindowThemeChoice.Light, "#ffffff", "#f3f3f3", "#317fdd", "#ebebeb")]
+        [InlineData(WindowThemeChoice.Dark, "#202020", "#333333", "#75b2ff", "#3d3d3d")]
         public void Mbi_surfaces_and_controls_have_their_own_colours_and_all_page_roles(
             WindowThemeChoice mode, string paper, string field, string blue, string border)
         {

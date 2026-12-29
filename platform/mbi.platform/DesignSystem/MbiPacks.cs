@@ -15,32 +15,31 @@ namespace mbi.platform.designsystem
         {
             Pack source = dark ? PackRegistry.ClayDark : PackRegistry.ClayLight;
             ThemeColors status = source.Colors;
-            uint paper = dark ? 0xFF191919 : 0xFFFFFFFF;
-            uint ink = dark ? 0xFFF2F2F2 : 0xFF202020;
-            uint surface = dark ? 0xFF252525 : 0xFFFFFFFF;
-            uint field = dark ? 0xFF303030 : 0xFFF3F3F3;
-            uint quiet = dark ? 0xFFAEAEAE : 0xFF636363;
-            uint dim = dark ? 0xFFA1A1A1 : 0xFF6F6F6F;
+            uint paper = dark ? 0xFF202020 : 0xFFFFFFFF;
+            uint ink = dark ? 0xFFFFFFFF : 0xFF1B1B1B;
+            uint surface = dark ? 0xFF2C2C2C : 0xFFFFFFFF;
+            uint field = dark ? 0xFF333333 : 0xFFF3F3F3;
+            uint quiet = dark ? 0xFFCCCCCC : 0xFF616161;
+            uint dim = dark ? 0xFF9D9D9D : 0xFF6F6F6F;
             uint blue = dark ? 0xFF75B2FF : 0xFF317FDD;
             // A stronger blue behind small white text keeps it legible on hover and press.
             uint action = dark ? blue : 0xFF155BB5;
-            uint onAction = dark ? 0xFF101010 : 0xFFFFFFFF;
+            uint onAction = dark ? 0xFF000000 : 0xFFFFFFFF;
             string mode = source.Appearance;
             return new Pack("mbi." + mode, "mbi", mode, mode, "system.mbi", source.ThemeLabelKey,
                 new ThemeColors(
-                    background: paper, foreground: ink, foregroundContrast: paper,
+                    background: paper, foreground: ink, foregroundContrast: dark ? 0xFF1B1B1B : 0xFFFFFFFF,
                     card: surface, popover: surface, secondary: surface,
-                    // Over the sidebar this gives #404040 in dark and #e1e1e1 in light.
-                    tertiary: dark ? 0x26FFFFFFu : 0x20323232u,
-                    // PackVariables draws the sidebar at 40% muted over paper (#1f1f1f or #fafafa).
-                    muted: dark ? 0xFF282828 : field, accent: dark ? 0x13FFFFFFu : 0x0D000000u,
+                    tertiary: dark ? 0x12FFFFFFu : 0x18000000u,
+                    // PackVariables draws the sidebar at 40% muted over paper (#232323 or #fafafa).
+                    muted: dark ? 0xFF282828 : field, accent: dark ? 0x0FFFFFFFu : 0x09000000u,
                     mutedForeground: quiet, tertiaryForeground: dim,
-                    primary: action, primaryForeground: onAction, field: field, controlRaised: dark ? 0xFF2A2A2A : surface,
+                    primary: action, primaryForeground: onAction, field: field, controlRaised: dark ? 0xFF333333 : surface,
                     warning: status.Warning, destructive: status.Destructive, info: status.Info, success: status.Success,
                     warningForeground: status.WarningForeground, destructiveForeground: status.DestructiveForeground,
                     infoForeground: status.InfoForeground, borderDestructive: status.BorderDestructive,
                     borderWarning: status.BorderWarning, borderInfo: blue, borderBrand: blue,
-                    border: dark ? 0xFF303030 : 0xFFE5E5E5, input: dark ? 0xFF767676 : 0xFF949494,
+                    border: dark ? 0xFF3D3D3D : 0xFFEBEBEB, input: dark ? 0xFF9D9D9D : 0xFF8A8A8A,
                     borderControlHover: dim, ring: blue, brandLink: action, brandDefault: blue,
                     brand600: ink, brandFillForeground: onAction, brandFillIcon: onAction,
                     brand500: blue, brand400: action, brand300: blue, brand200: blue,

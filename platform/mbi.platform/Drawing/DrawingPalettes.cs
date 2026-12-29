@@ -33,7 +33,6 @@ namespace mbi.platform.drawing
             ["drawing.annotation"] = 0x2B2B2B,
             ["drawing.concrete"] = 0x938E81,
             [ConcreteArea] = 0x938E81,
-            ["drawing.lap"] = 0x1F5FBF,
             ["drawing.section-cut"] = 0x111820,
             ["drawing.structure"] = 0x2B2B2B,
         };
@@ -46,7 +45,6 @@ namespace mbi.platform.drawing
             ["drawing.alignment"] = 0x256EDC,
             ["drawing.concrete"] = 0xA8A398,
             [ConcreteArea] = 0x000000,
-            ["drawing.lap"] = 0x256EDC,
         };
 
         private static readonly string[] BarRoles = { "drawing.bar", "drawing.bar.1", "drawing.bar.2", "drawing.bar.3", "drawing.bar.4" };
@@ -75,19 +73,23 @@ namespace mbi.platform.drawing
             Color bar = PackColours.Over(paper, t.MutedForeground);
             foreach (string role in BarRoles) roles[role] = bar;
             roles["drawing.ring"] = PackColours.Over(paper, t.TertiaryForeground);
-            // No token gives the faintest grey that holds 3.10:1 on paper and band, and 3.60:1 on dark concrete.
-            roles["drawing.spiral"] = Color.FromArgb(unchecked((int)0xFF000000) | Spiral(pack));
+            var (spiral, lap) = Own(pack);
+            roles["drawing.spiral"] = Color.FromArgb(unchecked((int)0xFF000000) | spiral);
+            roles["drawing.lap"] = Color.FromArgb(unchecked((int)0xFF000000) | lap);
             roles[Link] = PackColours.Over(paper, t.BrandLink);
             return new DrawingPalette(paper, PackColours.Over(paper, t.Foreground), PackColours.Over(paper, t.BrandLink), PackColours.Over(paper, t.Ring), roles);
         }
 
-        private static int Spiral(Pack pack)
+        // Two colours that no token gives, so each look has its own (oxygen#138). The spiral is the faintest grey that holds 3.10:1
+        // on paper and band, and 3.60:1 on dark concrete. The lap must not look like the selection or like steel the user coloured,
+        // so it is blue in Clay, violet in Mint and green in mbi, the owner's answer of 2026-12-29 (#2932).
+        private static (int Spiral, int Lap) Own(Pack pack)
         {
-            if (pack.Id == PackRegistry.SupabaseLight.Id) return 0x767676;
-            if (pack.Id == PackRegistry.SupabaseDark.Id) return 0x696B6A;
-            if (pack.Id == MbiPacks.Light.Id) return 0x7A7A7A;
-            if (pack.Id == MbiPacks.Dark.Id) return 0x6C6C6C;
-            return PackColours.IsDark(pack) ? 0x737169 : 0x76756F;
+            if (pack.Id == PackRegistry.SupabaseLight.Id) return (0x767676, 0x7F56FB);
+            if (pack.Id == PackRegistry.SupabaseDark.Id) return (0x696B6A, 0x6B47FA);
+            if (pack.Id == MbiPacks.Light.Id) return (0x7A7A7A, 0x078854);
+            if (pack.Id == MbiPacks.Dark.Id) return (0x707070, 0x03860E);
+            return PackColours.IsDark(pack) ? (0x737169, 0x256EDC) : (0x76756F, 0x1F5FBF);
         }
 
         /// <summary>

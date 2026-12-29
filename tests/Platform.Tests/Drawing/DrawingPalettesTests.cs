@@ -98,6 +98,16 @@ namespace Platform.Tests.Drawing
             Assert.Equal(0x111820, Rgb(Light.Of("drawing.section-cut")));
         }
 
+        [Theory]
+        [InlineData("clay.light", 0x1F5FBF)]
+        [InlineData("clay.dark", 0x256EDC)]
+        [InlineData("supabase.light", 0x7F56FB)]
+        [InlineData("supabase.dark", 0x6B47FA)]
+        [InlineData("mbi.light", 0x078854)]
+        [InlineData("mbi.dark", 0x03860E)]
+        public void Each_look_has_a_lap_colour_of_its_own(string theme, int lap) =>
+            Assert.Equal(lap, Rgb(DrawingPalettes.From(PackOf(theme)).Of("drawing.lap")));
+
         [Fact]
         public void The_dark_concrete_area_is_recessed_to_191917()
         {
@@ -124,8 +134,8 @@ namespace Platform.Tests.Drawing
         [Fact]
         public void Mbi_steel_has_greys_of_its_own()
         {
-            AssertSteel(DrawingPalettes.From(MbiPacks.Light), 0x636363, 0x6F6F6F, 0x7A7A7A);
-            AssertSteel(DrawingPalettes.From(MbiPacks.Dark), 0xAEAEAE, 0xA1A1A1, 0x6C6C6C);
+            AssertSteel(DrawingPalettes.From(MbiPacks.Light), 0x616161, 0x6F6F6F, 0x7A7A7A);
+            AssertSteel(DrawingPalettes.From(MbiPacks.Dark), 0xCCCCCC, 0x9D9D9D, 0x707070);
         }
 
         private static Pack PackOf(string id) => PackRegistry.All.Concat(new[] { MbiPacks.Light, MbiPacks.Dark }).Single(p => p.Id == id);
