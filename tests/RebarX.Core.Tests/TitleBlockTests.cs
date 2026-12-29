@@ -72,57 +72,70 @@ namespace RebarX.Core.Tests
         }
 
         [Fact]
-        public void A_typed_number_is_every_sheets_number()
+        public void A_typed_number_replaces_only_the_prefix()
         {
             var block = Block("PRJ-RX", Pair("P1", "S-100"));
 
-            Assert.Equal("S-100", block.DrawingNumber("P1", 1));
-            Assert.Equal("S-100", block.DrawingNumber("P1", 3));
+            Assert.Equal("S-100-01", block.DrawingNumber("P1", 1));
+            Assert.Equal("S-100-02", block.DrawingNumber("P1", 2));
+            Assert.Equal("S-100-03", block.DrawingNumber("P1", 3));
+        }
+
+        [Fact]
+        public void Project_numbers_include_the_latest_revision()
+        {
+            var title = Block("ABC-ST").WithRevision(" A ");
+            Assert.Equal("ABC-ST-01-A", title.DrawingNumber("P1", 1));
+            Assert.Equal("ABC-ST-02-A", title.DrawingNumber("P1", 2));
+            Assert.Equal("ABC-ST-03-A", title.DrawingNumber("P2", 3));
+            Assert.Equal("ABC-ST-04-A", title.DrawingNumber("P2", 4));
+            Assert.Equal("ABC-ST-01", title.WithRevision(" ").DrawingNumber("P1", 1));
+            Assert.Equal("01-A", Block("").WithRevision("A").DrawingNumber("P1", 1));
         }
 
         [Fact]
         public void A_typed_number_is_trimmed()
         {
-            Assert.Equal("S-100", Block("PRJ-RX", Pair("P1", "  S-100 ")).DrawingNumber("P1", 1));
+            Assert.Equal("S-100-01", Block("PRJ-RX", Pair("P1", "  S-100 ")).DrawingNumber("P1", 1));
         }
 
         [Fact]
         public void A_type_is_matched_trimmed_and_ignoring_case()
         {
-            Assert.Equal("S-100", Block("PRJ-RX", Pair(" p1 ", "S-100")).DrawingNumber("P1", 1));
+            Assert.Equal("S-100-01", Block("PRJ-RX", Pair(" p1 ", "S-100")).DrawingNumber("P1", 1));
         }
 
         [Fact]
-        public void A_blank_number_with_a_prefix_is_made_from_the_prefix_type_and_sheet()
+        public void A_blank_number_with_a_prefix_is_made_from_the_prefix_and_sheet()
         {
             var block = Block("PRJ-RX", Pair("P1", ""));
 
-            Assert.Equal("PRJ-RX-P1-01", block.DrawingNumber("P1", 1));
-            Assert.Equal("PRJ-RX-P1-02", block.DrawingNumber("P1", 2));
+            Assert.Equal("PRJ-RX-01", block.DrawingNumber("P1", 1));
+            Assert.Equal("PRJ-RX-02", block.DrawingNumber("P1", 2));
         }
 
         [Fact]
         public void A_type_with_no_row_takes_the_made_number()
         {
-            Assert.Equal("PRJ-RX-P2-01", Block("PRJ-RX").DrawingNumber("P2", 1));
+            Assert.Equal("PRJ-RX-01", Block("PRJ-RX").DrawingNumber("P2", 1));
         }
 
         [Fact]
-        public void A_blank_number_and_a_blank_prefix_give_the_type_and_sheet()
+        public void A_blank_number_and_a_blank_prefix_give_the_sheet()
         {
-            Assert.Equal("P1-01", Block(null, Pair("P1", "  ")).DrawingNumber("P1", 1));
+            Assert.Equal("01", Block(null, Pair("P1", "  ")).DrawingNumber("P1", 1));
         }
 
         [Fact]
-        public void The_made_number_keeps_the_types_case_trimmed()
+        public void The_type_mark_is_left_out()
         {
-            Assert.Equal("p1-01", Block("").DrawingNumber(" p1 ", 1));
+            Assert.Equal("01", Block("").DrawingNumber(" p1 ", 1));
         }
 
         [Theory]
-        [InlineData(9, "P1-09")]
-        [InlineData(12, "P1-12")]
-        [InlineData(100, "P1-100")]
+        [InlineData(9, "09")]
+        [InlineData(12, "12")]
+        [InlineData(100, "100")]
         public void The_sheet_takes_two_digits_or_more(int sheet, string expected)
         {
             Assert.Equal(expected, Block("").DrawingNumber("P1", sheet));
@@ -131,21 +144,21 @@ namespace RebarX.Core.Tests
         [Fact]
         public void The_first_row_of_a_type_counts()
         {
-            Assert.Equal("PRJ-RX-P1-01",
+            Assert.Equal("PRJ-RX-01",
                          Block("PRJ-RX", Pair("P1", ""), Pair("P1", "S-200")).DrawingNumber("P1", 1));
-            Assert.Equal("S-100", Block("PRJ-RX", Pair("P1", "S-100"), Pair("P1", "S-200")).DrawingNumber("P1", 1));
+            Assert.Equal("S-100-01", Block("PRJ-RX", Pair("P1", "S-100"), Pair("P1", "S-200")).DrawingNumber("P1", 1));
         }
 
         [Fact]
         public void A_null_key_is_a_blank_type()
         {
-            Assert.Equal("S-100", Block("PRJ-RX", Pair(null, "S-1"), Pair("P1", "S-100")).DrawingNumber("P1", 1));
+            Assert.Equal("S-100-01", Block("PRJ-RX", Pair(null, "S-1"), Pair("P1", "S-100")).DrawingNumber("P1", 1));
         }
 
         [Fact]
         public void A_null_number_is_blank()
         {
-            Assert.Equal("PRJ-RX-P1-01", Block("PRJ-RX", Pair("P1", null)).DrawingNumber("P1", 1));
+            Assert.Equal("PRJ-RX-01", Block("PRJ-RX", Pair("P1", null)).DrawingNumber("P1", 1));
         }
 
         [Fact]
@@ -153,7 +166,7 @@ namespace RebarX.Core.Tests
         {
             var block = new TitleBlock(null, null, null, null, null, null, null, "", null);
 
-            Assert.Equal("P1-01", block.DrawingNumber("P1", 1));
+            Assert.Equal("01", block.DrawingNumber("P1", 1));
         }
 
         [Fact]
@@ -164,7 +177,7 @@ namespace RebarX.Core.Tests
 
             typed.Clear();
 
-            Assert.Equal("S-100", block.DrawingNumber("P1", 1));
+            Assert.Equal("S-100-01", block.DrawingNumber("P1", 1));
         }
 
         [Theory]
@@ -199,7 +212,7 @@ namespace RebarX.Core.Tests
             {
                 Thread.CurrentThread.CurrentCulture = new CultureInfo(culture);
 
-                Assert.Equal("PRJ-P1-01", Block("PRJ").DrawingNumber("P1", 1));
+                Assert.Equal("PRJ-01", Block("PRJ").DrawingNumber("P1", 1));
             }
             finally
             {

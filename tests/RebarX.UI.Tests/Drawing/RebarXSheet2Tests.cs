@@ -303,7 +303,7 @@ namespace RebarX.UI.Tests.Drawing
             string[] texts = Sheet2().Viewports[0].Scene.Layers.Where(l => l.Id == "block.title").SelectMany(l => l.Primitives).OfType<Label>().Select(l => l.Text).ToArray();
             Assert.Contains("PILE TYPE P1", texts);          // blk:223
             Assert.Contains("[AB]", texts);
-            Assert.Contains("PRJ-RX-P1-01", texts);
+            Assert.Contains("PRJ-RX-01", texts);
             Assert.Contains("1 OF 3", texts);                                         // blk:228
             // The notes from ProjectNotes (#1186).
             Assert.Contains(Sheet2().Viewports[0].Scene.Layers.Single(l => l.Id == "block.notes").Primitives.OfType<Label>(), l => l.Text == Notes[0]);

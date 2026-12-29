@@ -119,13 +119,14 @@ namespace RebarX.UI.Tests.Drawing
         {
             var revisions = dated ? new[] { new Revision(0, "A", "2026-12-01", "FIRST", "", "", ""),
                 new Revision(1, "B", "2026-12-02", "SECOND", "", "", "") } : Revisions;
+            var title = Title.WithRevision(revisions.LastOrDefault()?.Rev);
             var width = SheetFont.Width(Font);
             var fit = RebarXListsSheet.Fit(Type, Notes(0), Notes(0), revisions, Docs(60), Plan, width);
             var sheets = new[] {
-                RebarXSheet2.Of(Type, Title, fit.Notes, Parties, revisions, fit.References, Plan, 4, "v", width),
-                RebarXSheet3.Of(Type, Title, fit.Notes, Parties, revisions, fit.References, Plan, 4, "v", width),
-                RebarXScheduleSheet.Of(Type, Title, fit.Notes, Parties, revisions, fit.References, Plan, 4, "v", width),
-                RebarXListsSheet.Of(fit, Title, Parties, "v", width).Sheet };
+                RebarXSheet2.Of(Type, title, fit.Notes, Parties, revisions, fit.References, Plan, 4, "v", width),
+                RebarXSheet3.Of(Type, title, fit.Notes, Parties, revisions, fit.References, Plan, 4, "v", width),
+                RebarXScheduleSheet.Of(Type, title, fit.Notes, Parties, revisions, fit.References, Plan, 4, "v", width),
+                RebarXListsSheet.Of(fit, title, Parties, "v", width).Sheet };
             string[] shows = { "ELEVATION", "SECTIONS, SPIRAL AND RING DETAILS", "BAR SCHEDULE AND SUMMARY", "NOTES AND REFERENCES" };
             for (int i = 0; i < sheets.Length; i++)
             {
@@ -136,7 +137,7 @@ namespace RebarX.UI.Tests.Drawing
                 var expected = new[] { "LEGAL OWNER", "[Owner]", "DOCUMENT TYPE", "REINFORCEMENT SHOP DRAWING",
                     "DRAWING TITLE", "PILE TYPE TP1", "4 PILES \u00B7 DIAMETER 1000 \u00B7 " + shows[i],
                     "DRAWN", "AB", "REVIEWED", "CD", "APPROVED", "EF", "SCALE", "AS SHOWN", "SHEET SIZE", sheet.Size.Name,
-                    "UNITS", "mm / m", "SHEET", (i + 1) + " OF 4", "DRAWING NO.", "PRJ-RX-TP1-0" + (i + 1), "REV." };
+                    "UNITS", "mm / m", "SHEET", (i + 1) + " OF 4", "DRAWING NO.", "PRJ-RX-0" + (i + 1) + (dated ? "-B" : ""), "REV." };
                 Assert.Equal(expected.Concat(dated ? new[] { "B", "DATE", "2026-12-02" } : new[] { "DATE" }),
                     RebarXScheduleSheetTests.Title(sheet));
             }

@@ -99,7 +99,8 @@ namespace mbi.rebarx.ui
 
         internal static TitleBlock TitleOf(PileInput input) =>
             new TitleBlock(input.LegalOwnerName, input.SettingText(RebarXTables.ProjectName), "", input.SettingText(RebarXTables.DrawnBy),
-                           input.SettingText(RebarXTables.CheckedBy), input.SettingText(RebarXTables.ApprovedBy), TitleBlock.DefaultStatus, "", null);
+                           input.SettingText(RebarXTables.CheckedBy), input.SettingText(RebarXTables.ApprovedBy), TitleBlock.DefaultStatus, "", null)
+                .WithRevision(input.Revisions.LastOrDefault()?.Rev);
 
         // What the core made of the tables, which the warnings page is made of (#1839).
         internal RebarXRead Read { get; }

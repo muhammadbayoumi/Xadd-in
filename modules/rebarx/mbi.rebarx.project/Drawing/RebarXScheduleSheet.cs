@@ -39,6 +39,7 @@ namespace mbi.rebarx.ui.drawing
 
             var size = RebarXSheet2.Size;
             var heading = new RebarXSheet2.SheetTitle("BAR SCHEDULE AND SUMMARY", number);
+            titleBlock = titleBlock.WithRevision(revisions.LastOrDefault()?.Rev);
             var paper = RebarXSheet2.Paper(type, heading, titleBlock, notes, parties, revisions, references, keyPlan,
                                            sheets, version, size, projectWidth, Array.Empty<Scene>());
             string pages = BarScheduleForm.References(type, titleBlock, revisions, number);

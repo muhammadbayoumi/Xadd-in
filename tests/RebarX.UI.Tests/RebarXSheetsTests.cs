@@ -97,7 +97,12 @@ namespace RebarX.UI.Tests
         [Fact]
         public void ProjectNumbersAcrossTypes()
         {
-            var sheets = Of(Copies(2));
+            var sheets = Of(Copies(2).Append(Sheet.Read(RebarXTables.Revisions,
+                Sheet.Row("A", "2026-01-01", "First"))).ToArray());
+            Assert.Contains("01-A", Drawing.RebarXScheduleSheetTests.Title(sheets.SheetOf("P1", out _)));
+            Assert.Contains("02-A", Drawing.RebarXScheduleSheetTests.Title(sheets.ScheduleSheetOf("P1", out _)));
+            Assert.Contains("03-A", Drawing.RebarXScheduleSheetTests.Title(sheets.SheetOf("P2", out _)));
+            Assert.Contains("04-A", Drawing.RebarXScheduleSheetTests.Title(sheets.ScheduleSheetOf("P2", out _)));
             foreach (int i in new[] { 2, 1 })
             {
                 string mark = "P" + i;
@@ -130,7 +135,8 @@ namespace RebarX.UI.Tests
             var book = Example.Workbook(tables);
             var reads = RebarXTables.All.ToDictionary(t => t, t => ReadResult.Of(book.Tables[t.TableId]));
             var forms = RebarXInputs.SheetsOf(book, DateTimeOffset.MinValue, "Book", reads, TextHasher.Instance).Printed;
-            Assert.Contains(forms.Last().Cells, cell => (cell.Value.Text ?? "").StartsWith("P3-04 01", StringComparison.Ordinal));
+            Assert.Equal(new[] { "02 01", "P2 01", "04 01" }, forms.Select(form =>
+                form.Cells.Single(c => c.Range.FirstRow == 2 && c.Range.FirstColumn == 15).Value.Text));
         }
 
         /// <summary>The second type's warnings, their page and its notes name its own sheets, project notes or none.</summary>
