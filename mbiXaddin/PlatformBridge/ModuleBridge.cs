@@ -12,6 +12,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using mbi.platform.hosting;
 using mbi.platform.modules;
+using mbi.platform.validation;
 using mbi.platform.window;
 using mbi.window.core;
 using mbiXaddin.Bootstrap;
@@ -374,6 +375,8 @@ namespace mbiXaddin.PlatformBridge
                     { typeof(IWorkbookTableCreation), () => tableCreation },
                     { typeof(IWorkbookTableStore), () => tableStore },
                     { typeof(IContentHasher), () => hasher },
+                    // The windows' own, once there are windows: a module's work off Excel's thread goes through it (guard G13, #2583).
+                    { typeof(IValidationScheduler), () => _shellServices?.Scheduler },
                 });
             }
 

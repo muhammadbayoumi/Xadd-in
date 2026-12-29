@@ -23,7 +23,4 @@ RebarX gives this schedule exactly, with no finding.
 - The pile head's detail draws them, gives their height, 925, inside the bars' 1000, and names them: «(05, 06) · H12 @150 +1.5 TURNS» and «(07) · 1 H20».
 - The spiral's detail says that both spirals have 1.5 more turns at each end: they do not lap at the cut-off.
 
-| On the sheet | Issue |
-|---|---|
-| Beside the pile the rings are «@1000»; they are 2,000 apart | #2858 |
-| The toe detail's dashed frame runs through «Ø1200» | #2859 |
+**Fixed since the first print:** beside the pile the rings read «@1000», as the ring in the cap was counted (#2858), and the toe detail's dashed frame ran through «Ø1200» (#2859).

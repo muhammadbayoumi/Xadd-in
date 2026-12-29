@@ -138,3 +138,25 @@ test('Sheet captions choices and links are text', async () => {
   link.click();
   equal(page.sent.at(-1), { t: 'choose', v: 1, project: frame.open.project, page: frame.open.page, tab: '', what: 'note', value: text });
 });
+
+test('Notes and links wrap and scroll by key', async () => {
+  const { page, get } = await open(600, 400, 300);
+  const notes = [false, true, false].map(go => ({ text: 'A long explanation ' + 'W'.repeat(70), go }));
+  page.say({ ...body, notes });
+  page.say({ ...pane, notes });
+  draw(page);
+  for (const room of ['main', '.pane']) {
+    const list = get(room + ' .pane-notes');
+    for (const line of list.children) {
+      equal(line.scrollWidth <= line.clientWidth && line.clientHeight >= line.scrollHeight, true);
+    }
+    list.focus();
+    equal(page.document.activeElement === list, true);
+    await press('End');
+    await until(() => list.scrollTop + list.clientHeight >= list.scrollHeight - 1);
+    list.querySelector('button').focus();
+    await press('Enter');
+    equal(page.sent.at(-1).what, 'note');
+  }
+  equal(get('main .drawing').clientHeight >= 200, true);
+});

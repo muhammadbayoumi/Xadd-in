@@ -97,7 +97,7 @@ function Panel({ pane, parts, visible, frame, region, findings, facts }: Shown) 
     {frame && tab && <Tabs frame={frame} region={region} />}
     <div className="pane-content" role={tab ? 'tabpanel' : undefined} aria-label={tab?.title}
       data-alone={(!pane && !frame) || undefined} hidden={!shown}>
-      <Drawings visible={shown} pane={pane} parts={parts} open={frame?.open} />
+      <Drawings visible={shown} pane={pane} parts={parts} open={frame?.open} normal={!!region?.width && !region.expanded} />
     </div>
     {facts && <Facts data={facts} name={tab?.title} hidden={!display} />}
     {findings && list && <Findings key={JSON.stringify([findings.project, findings.tab])}

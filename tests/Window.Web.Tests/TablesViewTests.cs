@@ -955,6 +955,99 @@ namespace Window.Web.Tests
         private FrameAnswer Step(string page, int edit = 2, string name = "undo", string project = null) =>
             Say(new JsonText().Add("t", name).Add("v", 1).Add("page", page).Add("project", project ?? frame.ProjectKey ?? "").Add("edit", edit));
 
+        private Gate EmptySavedRow(int row = -1)
+        {
+            var gate = Open(new Gate());
+            string page = At(gate);
+            if (row == 3) Rows(page);
+            if (row == -3) Say(Named("add", page, "ducts", row, "Mark").Add("edit", 1));
+            Focus(page, row);
+            int edit = row == -3 ? 2 : 1;
+            Type(edit, page, row, "Size", "B");
+            Focus(page, -2);
+            Say(Named("select", page, "ducts", row, "Size").Add("here", true));
+            Assert.Equal(FrameAnswer.Done, Block(page, "clear", row.ToString(), "4:Size", edit + 1));
+            Run();
+            Assert.Equal(new[] { 1, 2, row }, view.SessionOf("ducts").Rows);
+            return gate;
+        }
+
+        [Theory]
+        [InlineData(3)]
+        [InlineData(-3)]
+        [InlineData(-1)]
+        public void Empty_saved_row_takes_the_next_size(int row)
+        {
+            var gate = EmptySavedRow(row);
+            Type(view.SessionOf("ducts").HighestEdit + 1, At(gate), row, "Size", "A7");
+            var rows = gate.Edits.Current.Tables["ducts"].Rows;
+            Assert.Equal("D-02", rows[1].Key);
+            Assert.Equal(new[] { "A", "A", "A7" }, rows.Select(r => r["Size"].Text));
+            Assert.Equal(row, view.SessionOf("ducts").Rows.Last());
+        }
+
+        [Theory]
+        [InlineData("arrow")]
+        [InlineData("press")]
+        [InlineData("table")]
+        [InlineData("page")]
+        [InlineData("project")]
+        public void Empty_saved_row_leaves_without_redirecting_the_cursor(string move)
+        {
+            using var selection = new PageSelections(frame, view.SessionOf, sent.Add);
+            var gate = EmptySavedRow();
+            var session = view.SessionOf("ducts");
+            string page = At(gate);
+            if (move == "project") Ducts("ducts");
+            else if (move == "page") Assert.True(frame.Open(gate.Key, "start"));
+            else
+            {
+                string table = move == "table" ? "sizes" : "ducts";
+                int row = move == "arrow" ? 2 : 1;
+                var message = PageMessage.Read(Named("select", page, table, row, "Size").Add("here", true).ToString());
+                selection.Select(message);
+                view.Receive(message);
+                var current = gate.Content.Page("ducts").Selection.Current;
+                Assert.Equal(table, current.TableId);
+                Assert.Equal(row + 1, current.SheetRow);
+            }
+            Assert.DoesNotContain(Run(), m => m.StartsWith("{\"t\":\"go\""));
+            Assert.Equal(new[] { 1, 2 }, session.Rows);
+            if (move == "page") Assert.Equal("start", frame.PageId);
+            if (move == "project") Assert.NotEqual(gate.Key, frame.ProjectKey);
+        }
+
+        [Theory]
+        [InlineData(false)]
+        [InlineData(true)]
+        public void Empty_saved_row_undo_restores_one_row_in_one_step(bool leave)
+        {
+            var gate = EmptySavedRow();
+            if (leave) Focus(At(gate), 2);
+            Step(At(gate), 3);
+            Run();
+            var session = view.SessionOf("ducts");
+            Assert.Equal(3, session.Rows.Count);
+            if (!leave) Assert.Equal(-1, session.Rows.Last());
+            Assert.Equal("B", gate.Edits.Current.Tables["ducts"].Rows.Last()["Size"].Text);
+            Step(At(gate), 4);
+            Run();
+            Assert.Equal(new[] { 1, 2 }, session.Rows);
+        }
+
+        [Fact]
+        public void Empty_saved_row_does_not_block_finish_for_save_calculate_or_close()
+        {
+            var gate = EmptySavedRow();
+            var reasons = new List<string>();
+            Finished(Finish(gate.Key, reasons.Add));
+            Assert.Null(Assert.Single(reasons));
+            Assert.False(view.IsTyping(gate.Key));
+            Assert.Equal(2, gate.Edits.Current.Tables["ducts"].Rows.Count);
+            Assert.Equal(2, gate.Edits.Current.Tables["ducts"].BodyRowCount);
+            Assert.Empty(view.SessionOf("ducts").Problems);
+        }
+
         private static string Answer(string page, int edit) =>
             new JsonText().Add("t", "answer").Add("v", 1).Add("edit", edit).Add("page", page).ToString();
 
@@ -1093,6 +1186,149 @@ namespace Window.Web.Tests
             Assert.Contains("\"order\":[1,2," + id + "]", answer);
             Assert.DoesNotContain("\"state\":\"new\"", answer);
             Assert.Equal(CellValue.FromNumber(length), project.Edits.Current.Tables["ducts"].Rows.Last()["Length"]);
+        }
+
+        private void FittingBlock(string page, string name, string rows) =>
+            Assert.Equal(FrameAnswer.Done, Say(new JsonText().Add("t", name).Add("v", 1).Add("page", page).Add("table", "fittings")
+                .Add("edit", 1).Add("rows", rows).Add("columns", "4:Kind")));
+
+        [Theory]
+        [InlineData("2,-1", "Tee\nDamper", "Bend,Tee,Damper")]
+        [InlineData("2,-1", "Tee", "Bend,Tee,Tee")]
+        [InlineData("2,-1", "Tee\nBend\nDamper", "Bend,Tee,Bend,Damper")]
+        [InlineData("-1", "Tee\nBend", "Bend,Damper,Tee,Bend")]
+        [InlineData("2,-1", "Tee\n\n", "Bend,Tee")]
+        public void New_line_paste_is_one_step(string rows, string text, string expected)
+        {
+            var project = Ducts("fittings");
+            string page = At(project, "fittings");
+            Run();
+            string Kinds() => string.Join(",", project.Edits.Current.Tables["fittings"].Rows.Select(r => r["Kind"].Text));
+            clipboard.Text = text;
+            FittingBlock(page, "paste", rows);
+            Assert.DoesNotContain(Run(), m => m.Contains("refused"));
+            Assert.Equal(expected, Kinds());
+            Step(page);
+            Assert.Equal("Bend,Damper", Kinds());
+        }
+
+        [Theory]
+        [InlineData("paste", false)]
+        [InlineData("fill", false)]
+        [InlineData("paste", true)]
+        [InlineData("fill", true)]
+        public void New_line_block_distinguishes_a_hidden_fitting_from_a_deleted_one(string name, bool deleted)
+        {
+            var project = Ducts("fittings");
+            string page = At(project, "fittings");
+            Run();
+            var row = project.Edits.Current.Tables["fittings"].Rows[0];
+            if (deleted) project.Edits.Submit(new EditBatch("Delete").DeleteRow("fittings", new RowRef(row.Key, row.SheetRow)));
+            else Choose(project, "D-02");
+            Run();
+            clipboard.Text = "Tee";
+            FittingBlock(page, name, "1");
+            string reason = deleted ? "This row was deleted, so the value was not saved."
+                : name == "paste" ? "The page changed before the paste arrived, so nothing was pasted. Paste it again."
+                : "The page changed before the fill arrived, so nothing was filled. Fill it again.";
+            Assert.Contains(Run(), m => m.Contains("refused") && m.Contains(reason));
+            Assert.Equal(deleted ? 1 : 2, project.Edits.Current.Tables["fittings"].Rows.Count);
+        }
+
+        [Theory]
+        [InlineData("paste", "pasted. Paste")]
+        [InlineData("fill", "filled. Fill")]
+        public void A_block_with_a_later_row_that_went_to_another_duct_is_refused_whole(string name, string words)
+        {
+            var project = Ducts("fittings");
+            string page = At(project, "fittings");
+            Run();
+            var row = project.Edits.Current.Tables["fittings"].Rows[1];
+            project.Edits.Submit(new EditBatch("Move").Set("fittings", new RowRef(row.Key, row.SheetRow), "Duct", CellValue.FromText("D-02")));
+            Run();
+            clipboard.Text = "Tee\nTee";
+            FittingBlock(page, name, "1,2");
+            Assert.Contains(Run(), m => m.Contains("refused") && m.Contains(words));
+            Assert.Equal(new[] { "Bend", "Damper" }, project.Edits.Current.Tables["fittings"].Rows.Select(r => r["Kind"].Text));
+        }
+
+        [Fact]
+        public void A_paste_on_the_new_row_line_alone_takes_the_place_of_its_draft()
+        {
+            var project = Ducts("fittings");
+            string page = At(project, "fittings");
+            Run();
+            Say(Named("draft", page, "fittings", -1, "Kind").Add("text", "Da").Add("open", true));
+            clipboard.Text = "Tee";
+            FittingBlock(page, "paste", "-1");
+            Assert.DoesNotContain(Run(), m => m.Contains("refused"));
+            Assert.Equal("Tee", project.Edits.Current.Tables["fittings"].Rows[2]["Kind"].Text);
+            Assert.Null(view.SessionOf("fittings").Open);
+        }
+
+        [Theory]
+        [InlineData(false)]
+        [InlineData(true)]
+        public void New_line_paste_refuses_an_invalid_line_or_an_unfinished_draft(bool draft)
+        {
+            var project = Ducts("fittings");
+            string page = At(project, "fittings");
+            Run();
+            if (draft) Say(Named("draft", page, "fittings", -1, "Kind").Add("text", "Da").Add("open", true));
+            clipboard.Text = draft ? "Tee\nBend" : "Tee\nInvalid";
+            FittingBlock(page, "paste", "2,-1");
+            string answer = Assert.Single(Run(), m => m.Contains("\"edit\":1") && m.Contains("\"t\":\"answer\""));
+            Assert.Contains("\"state\":\"refused\"", answer);
+            Assert.Contains(draft ? "Da' in Kind is not finished" : "Line 2 of what you copied:", answer);
+            Assert.Null(project.Edits.UndoDescription);
+            Assert.Equal(new[] { "Bend", "Damper" }, project.Edits.Current.Tables["fittings"].Rows.Select(r => r["Kind"].Text));
+            if (draft)
+            {
+                Type(2, page, -1, "Kind", "Tee", "fittings");
+                Assert.Equal("Tee", project.Edits.Current.Tables["fittings"].Rows[2]["Kind"].Text);
+            }
+        }
+
+        [Theory]
+        [InlineData("fill")]
+        [InlineData("clear")]
+        public void New_line_fill_or_clear_does_not_create_a_row(string name)
+        {
+            var project = Ducts();
+            Run();
+            Block(At(project), name, "2,-1");
+            var answers = Run();
+            Assert.Equal(2, project.Edits.Current.Tables["ducts"].Rows.Count);
+            if (name == "fill")
+            {
+                Assert.Contains(answers, m => m.Contains("refused"));
+                Assert.Equal(CellValue.FromNumber(3100), Length(project, "D-02"));
+            }
+            else Assert.Equal(CellValue.Empty, Length(project, "D-02"));
+        }
+
+        [Fact]
+        public void New_line_is_unavailable_in_a_fixed_table()
+        {
+            var gate = Open(new Gate());
+            gate.ChangeTo(new TablePart(DuctX.Ducts));
+            Run();
+            clipboard.Text = "5\n6";
+            Block(At(gate), rows: "2");
+            Assert.Contains(Run(), m => m.Contains("You copied more rows than there are from here to the last one."));
+            Assert.Null(gate.Edits.UndoDescription);
+        }
+
+        [Fact]
+        public void New_line_is_not_needed_for_a_paste_in_filtered_selection_order()
+        {
+            var gate = Open(new Gate(3));
+            gate.ChangeTo(new TablePart(DuctX.Ducts).Showing(row => row["Mark"].Text != "D-02"));
+            Run();
+            clipboard.Text = "5\n6";
+            Block(At(gate), rows: "3,1");
+            Assert.DoesNotContain(Run(), m => m.Contains("refused"));
+            Assert.Equal(new[] { 6d, 1002d, 5d }, gate.Edits.Current.Tables["ducts"].Rows.Select(r => r["Length"].Number));
         }
 
         [Fact]
@@ -1592,6 +1828,12 @@ namespace Window.Web.Tests
         [Theory]
         [InlineData("typed", "", false)]
         [InlineData("typed", "", true)]
+        [InlineData("paste", "", false)]
+        [InlineData("paste", "", true)]
+        [InlineData("add", "", false)]
+        [InlineData("add", "", true)]
+        [InlineData("draft", "", false)]
+        [InlineData("draft", "", true)]
         [InlineData("typed", "undo", false)]
         [InlineData("typed", "undo", true)]
         [InlineData("typed", "redo", false)]
@@ -1614,17 +1856,124 @@ namespace Window.Web.Tests
             if (step != "") Assert.Equal("D-01", ((TablesBody)frame.PageBody).Choice.Chosen);
 
             int before = project.Edits.Current.Tables["fittings"].Rows.Count;
+            if (how == "draft")
+                Say(Named("draft", page, "fittings", -1, "Kind").Add("text", "Da").Add("open", true));
             if (how == "add") Say(new JsonText().Add("t", "add").Add("v", 1).Add("page", page).Add("table", "fittings").Add("edit", 4).Add("row", -1));
+            if (how == "draft" || how == "add") Run();
             if (how == "paste")
             {
                 clipboard.Text = "Bend\nTee";
                 Say(new JsonText().Add("t", "paste").Add("v", 1).Add("page", page).Add("table", "fittings").Add("edit", 5).Add("rows", "-1").Add("columns", "4:Kind"));
             }
             else Type(5, page, -1, "Kind", "Damper", "fittings");
-            // With no undo it is as before: the choice counts once the window has shown it.
-            string duct = step == "" && shown ? "D-02" : "D-01";
+            string duct = step == "" ? "D-02" : "D-01";
             var made = project.Edits.Current.Tables["fittings"].Rows.Skip(before).Select(r => r["Duct"]).ToArray();
             Assert.Equal(Enumerable.Repeat(CellValue.FromText(duct), how == "paste" ? 2 : 1), made);
+        }
+
+        [Theory]
+        [InlineData("typed", "Damper", "Damper")]
+        [InlineData("paste", "Tee", "Damper")]
+        [InlineData("fill", "Bend", "Bend")]
+        [InlineData("paste down", "Bend", "Tee")]
+        public void A_block_or_value_in_rows_that_stand_goes_into_them_right_after_another_choice(string how, string first, string second)
+        {
+            var project = Ducts("fittings");
+            string page = At(project, "fittings");
+            Run();
+            clipboard.Text = how == "paste down" ? "Tee\nDamper" : "Tee";
+            Choose(project, "D-02");
+            if (how == "typed") Type(1, page, 1, "Kind", "Damper", "fittings");
+            else Say(new JsonText().Add("t", how.Split(' ')[0]).Add("v", 1).Add("page", page).Add("table", "fittings").Add("edit", 1)
+                .Add("rows", how == "fill" ? "1,2" : how == "paste down" ? "2" : "1").Add("columns", "4:Kind"));
+            Assert.DoesNotContain(Run(), text => text.Contains("refused"));
+            var rows = project.Edits.Current.Tables["fittings"].Rows;
+            Assert.Equal(new[] { first, second, "Damper" }.Take(how == "paste down" ? 3 : 2), rows.Select(row => row["Kind"].Text));
+            Assert.All(rows, row => Assert.Equal("D-01", row["Duct"].Text));
+            Assert.Equal("D-02", ((TablesBody)frame.PageBody).Choice.Chosen);
+        }
+
+        [Theory]
+        [InlineData("undo", false)]
+        [InlineData("undo", true)]
+        [InlineData("redo", false)]
+        [InlineData("redo", true)]
+        public void A_step_from_the_project_being_left_waits_for_another_press(string key, bool shown)
+        {
+            var one = Ducts();
+            Run();
+            Type(1, At(one), 1, "Length", "5");
+            if (key == "redo") Step(At(one), 2);
+            var two = Ducts("ducts");
+            if (shown) Run();
+            Assert.Equal(FrameAnswer.Dropped, Step(At(one), 3, key, one.Key));
+            Run();
+            Assert.Equal(CellValue.FromNumber(key == "undo" ? 5 : 4200), Length(one, "D-01"));
+            Assert.Equal(CellValue.FromNumber(4200), Length(two, "D-01"));
+            frame.Open(one.Key, "ducts");
+            Run();
+            Assert.Equal(FrameAnswer.Done, Step(At(one), 4, key));
+            Assert.Equal(CellValue.FromNumber(key == "undo" ? 4200 : 5), Length(one, "D-01"));
+        }
+
+        [Theory]
+        [InlineData("rename", false)]
+        [InlineData("rename", true)]
+        [InlineData("deleted", false)]
+        [InlineData("deleted", true)]
+        [InlineData("hidden rename", false)]
+        [InlineData("hidden rename", true)]
+        [InlineData("switch", false)]
+        [InlineData("switch", true)]
+        [InlineData("saved", false)]
+        [InlineData("saved", true)]
+        public void A_fitting_keeps_its_duct_when_the_choice_changes(string how, bool shown)
+        {
+            var project = Ducts("fittings");
+            string page = At(project, "fittings");
+            Run();
+            int row = how == "saved" ? 1 : -1;
+            Say(Named("draft", page, "fittings", row, "Kind").Add("text", "Te").Add("open", true));
+            if (how == "hidden rename") Choose(project, "D-02");
+            if (how.EndsWith("rename") || how == "deleted")
+            {
+                var duct = project.Edits.Current.Tables["ducts"].Rows[0];
+                var at = new RowRef(duct.Key, duct.SheetRow);
+                project.Edits.Submit(how == "deleted" ? new EditBatch("Delete").DeleteRow("ducts", at)
+                    : new EditBatch("Rename").Set("ducts", at, "Mark", CellValue.FromText("D-1")));
+            }
+            else Choose(project, "D-02");
+            if (shown) Run();
+            Type(1, page, row, "Kind", "Tee", "fittings");
+            var messages = Run();
+            if (how == "deleted")
+            {
+                Assert.DoesNotContain(project.Edits.Current.Tables["fittings"].Rows, r => r["Kind"].Text == "Tee");
+                Assert.Contains(messages, m => m.Contains("This row was deleted, so the value was not saved."));
+                return;
+            }
+            var fitting = Assert.Single(project.Edits.Current.Tables["fittings"].Rows, r => r["Kind"].Text == "Tee");
+            Assert.Equal(how.EndsWith("rename") ? "D-1" : "D-01", fitting["Duct"].Text);
+            if (row == 1) Assert.Equal(1, fitting["No."].Number);
+        }
+
+        [Theory]
+        [InlineData(false)]
+        [InlineData(true)]
+        public void Losing_all_ducts_explains_the_refusal_even_without_a_fittings_table(bool shown)
+        {
+            var project = Ducts("fittings");
+            string page = At(project, "fittings");
+            Run();
+            Say(Named("draft", page, "fittings", -1, "Kind").Add("text", "Te").Add("open", true));
+            var delete = new EditBatch("Delete");
+            foreach (var duct in project.Edits.Current.Tables["ducts"].Rows)
+                delete.DeleteRow("ducts", new RowRef(duct.Key, duct.SheetRow));
+            project.Edits.Submit(delete);
+            if (shown) Run();
+            Type(1, page, -1, "Kind", "Tee", "fittings");
+            Assert.Contains(Run(), m => m.Contains("This row was deleted, so the value was not saved."));
+            Assert.DoesNotContain(project.Edits.Current.Tables["fittings"].Rows, r => r["Kind"].Text == "Tee");
         }
 
         [Fact]
@@ -1754,14 +2103,14 @@ namespace Window.Web.Tests
             Run();
             // Opened, and the frame has yet to say so.
             var two = Ducts("ducts");
-            Step(At(one, "fittings"));
-            Assert.Contains(Sent(), text => text.StartsWith("{\"t\":\"answer\",\"v\":1,\"edit\":2,\"page\":\"" + At(one, "fittings") + "\""));
-            Assert.Equal(CellValue.FromNumber(4200), Length(one, "D-01"));
+            Assert.Equal(FrameAnswer.Dropped, Step(At(one, "fittings")));
+            Assert.Empty(Sent());
+            Assert.Equal(CellValue.FromNumber(5), Length(one, "D-01"));
             Run();
             Assert.Equal(two.Key, frame.ProjectKey);
             Assert.Equal("ducts", frame.PageId);
             Assert.Equal(FrameAnswer.Dropped, Step(At(one, "fittings"), 3, "redo"));
-            Assert.Equal(CellValue.FromNumber(4200), Length(one, "D-01"));
+            Assert.Equal(CellValue.FromNumber(5), Length(one, "D-01"));
         }
 
         [Fact]

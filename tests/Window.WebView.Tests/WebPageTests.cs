@@ -648,6 +648,41 @@ namespace Window.WebView.Tests
             Assert.Equal(new[] { "open", "hung", "dispose" }, _made[0].Did);
         }
 
+        // One that loads has no script yet to answer with, and is not a page that hangs.
+        [Fact]
+        public void A_page_that_is_not_ready_is_not_asked_whether_it_lives()
+        {
+            _window.Open();
+            _page.Open();
+            bool silent = false;
+            _page.WhenSilent(() => silent = true);
+            Assert.Equal(0, _made[0].PageAsked);
+            PumpFor(6000);
+            Assert.False(silent);
+            _made[0].Send(Ready);
+            Pump();
+            _page.WhenSilent(() => silent = true);
+            Assert.Equal(1, _made[0].PageAsked);
+        }
+
+        // WebView2 tells it late on a busy computer, as late as a minute after (#2773). What it says then is of a browser nobody has.
+        [Fact]
+        public void A_browser_that_has_gone_is_replaced_before_anybody_tells_it()
+        {
+            OpenAskingQuickly();
+            FakeBrowser gone = _made[0];
+            gone.HasGone = true;
+            Pump(() => _made.Count == 2);
+            Assert.Equal(2, _made.Count);
+            Assert.Equal("dispose", gone.Did.Last());
+            _made[1].Send(Ready);
+            Pump();
+            gone.End(PageRepair.NewBrowser);
+            PumpFor(300);
+            Assert.Equal(2, _made.Count);
+            Assert.DoesNotContain("dispose", _made[1].Did);
+        }
+
         // A browser that hangs is left alone until the user wants something that waits for it. Then it is ended, and the page comes back.
         [Fact]
         public void A_browser_that_hangs_is_replaced_only_where_a_new_size_waits_for_it()

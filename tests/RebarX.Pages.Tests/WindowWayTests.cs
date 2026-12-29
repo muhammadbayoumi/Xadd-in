@@ -12,6 +12,55 @@ namespace RebarX.Pages.Tests
 {
     public sealed partial class RebarXProductPagesTests
     {
+        [Theory]
+        [InlineData("typed", false, "P2")]
+        [InlineData("typed", true, "P2")]
+        [InlineData("saved", false, "P1")]
+        [InlineData("saved", true, "P1")]
+        [InlineData("draft after", false, "P2")]
+        [InlineData("draft after", true, "P2")]
+        [InlineData("draft before", false, "P1")]
+        [InlineData("draft before", true, "P1")]
+        [InlineData("rename before", false, "P7")]
+        [InlineData("rename before", true, "P7")]
+        [InlineData("rename after", false, "P7")]
+        [InlineData("rename after", true, "P7")]
+        public void A_zone_belongs_to_the_type_chosen_when_typing_began(string order, bool shown, string expected)
+        {
+            Open("12-three-types");
+            var later = new Queue<Action>();
+            var font = File.ReadAllBytes(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Fonts), "segoeui.ttf"));
+            using var talk = new WindowTalk(_ => { }, later.Enqueue, this, 1100, 700, WindowSettings.Install, KeptParts.Install, change => { },
+                settings => "theme", change => { }, "RebarX", "1.2.3", NumberFormatInfo.InvariantInfo, font);
+            talk.Add(new FrameProject(_project, _pages, Array.Empty<string>()));
+            void Run() { while (later.Count > 0) later.Dequeue()(); }
+            void Say(JsonText fields) => talk.Receive(PageMessage.Read(fields.Add("v", 1).ToString()));
+            JsonText Page(string name) => new JsonText().Add("t", name).Add("project", _project.Key).Add("page", "cage").Add("tab", "");
+            int row = order == "saved" ? 1 : -1;
+            JsonText Cell(string name) => new JsonText().Add("t", name).Add("page", _project.Key.Length + ":" + _project.Key + "cage")
+                .Add("table", "SpiralZones").Add("row", row).Add("column", "Length");
+            void Draft() => Say(Cell("draft").Add("text", "11").Add("open", true));
+            Say(new JsonText().Add("t", "ready").Add("protocol", 1));
+            Run();
+            Say(Page("open"));
+            Run();
+            Assert.Equal("P1", Cage.Choice.Chosen);
+            if (order == "draft before" || order == "rename after") Draft();
+            if (order.StartsWith("rename")) Rename("P1", "P7");
+            else Say(Page("choose").Add("what", "choice").Add("value", "P2"));
+            if (shown) Run();
+            if (order == "draft after" || order == "rename before")
+            {
+                Draft();
+                Run();
+            }
+            Say(Cell("typed").Add("edit", 1).Add("text", "1150").Add("back", false));
+            Run();
+            var zone = Assert.Single(_project.Edits.Current.Tables["SpiralZones"].Rows, r => r["Length"].Number == 1150);
+            Assert.Equal(expected, zone["Type"].Text);
+            if (order == "saved") Assert.Equal(1, zone["No."].Number);
+        }
+
         // From a type to its bars through the window's own messages, as the page sends them: the value, then the press.
         [Theory]
         [InlineData("a value", 2, "Diameter", "1300", "P2")]

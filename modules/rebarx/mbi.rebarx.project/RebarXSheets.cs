@@ -240,11 +240,24 @@ namespace mbi.rebarx.ui
             foreach (PileTypeSchedule type in Schedule.Types)
             {
                 if (none.ContainsKey(type.Mark) || Drawings.LeftOut.Any(l => PileMarks.Comparer.Equals(l.Mark, type.Mark))) continue;
-                string why;
-                Compose(type, out why);
-                if (why == null && RebarXSheet3.Needed(type)) ComposeSections(type, out why);
-                if (why == null) ScheduleSheetOf(type.Mark, out why);
-                if (why == null && NeedsListsSheet(type.Mark)) ListsSheetOf(type.Mark, out why);
+                // Reuse both successful previews and refusals. Check other types without evicting the previews.
+                string why = _noSheet;
+                if (!PileMarks.Comparer.Equals(_sheetMark, type.Mark)) Compose(type, out why);
+                if (why == null && RebarXSheet3.Needed(type))
+                {
+                    why = _noSectionsSheet;
+                    if (!PileMarks.Comparer.Equals(_sectionsMark, type.Mark)) ComposeSections(type, out why);
+                }
+                if (why == null)
+                {
+                    why = _noScheduleSheet;
+                    if (!PileMarks.Comparer.Equals(_scheduleMark, type.Mark)) ComposeSchedule(type, out why);
+                }
+                if (why == null && NeedsListsSheet(type.Mark))
+                {
+                    why = _noListsSheet;
+                    if (!PileMarks.Comparer.Equals(_listsMark, type.Mark)) ComposeLists(type, out why);
+                }
                 if (why != null) none.Add(type.Mark, why);
             }
             return _noSheets = none;
@@ -354,24 +367,29 @@ namespace mbi.rebarx.ui
             if (_scheduleMark != type.Mark)
             {
                 _scheduleMark = type.Mark;
-                _scheduleSheet = null;
-                _noScheduleSheet = null;
-                try
-                {
-                    var fit = Fit(type);
-                    Made++;
-                    _scheduleSheet = RebarXScheduleSheet.Of(type, Title, fit.Notes, Parties, Revisions, fit.References,
-                                                           Schedule.KeyPlan(type), fit.Sheets, Version, ProjectWidth());
-                }
-                catch (Exception ex) when (ex is ArgumentException || ex is InvalidOperationException)
-                {
-                    string view = ScheduleSheetView(type.Mark);
-                    _log?.Warning("RebarX has no " + view + " for " + Location(type) + " (" + ex.GetType().Name + ").");
-                    _noScheduleSheet = NoSheetText(type.Mark, view, type, ex);
-                }
+                _scheduleSheet = ComposeSchedule(type, out _noScheduleSheet);
             }
             why = _noScheduleSheet;
             return _scheduleSheet;
+        }
+
+        private Sheet ComposeSchedule(PileTypeSchedule type, out string why)
+        {
+            why = null;
+            try
+            {
+                var fit = Fit(type);
+                Made++;
+                return RebarXScheduleSheet.Of(type, Title, fit.Notes, Parties, Revisions, fit.References,
+                                              Schedule.KeyPlan(type), fit.Sheets, Version, ProjectWidth());
+            }
+            catch (Exception ex) when (ex is ArgumentException || ex is InvalidOperationException)
+            {
+                string view = ScheduleSheetView(type.Mark);
+                _log?.Warning("RebarX has no " + view + " for " + Location(type) + " (" + ex.GetType().Name + ").");
+                why = NoSheetText(type.Mark, view, type, ex);
+                return null;
+            }
         }
 
         internal bool NeedsListsSheet(string mark) => ListsSheetView(mark) != null;
@@ -387,31 +405,35 @@ namespace mbi.rebarx.ui
         internal Sheet ListsSheetOf(string mark, out string why)
         {
             why = null;
-            string view = ListsSheetView(mark);
-            if (view == null) return null;
+            if (!NeedsListsSheet(mark)) return null;
             if (_listsMark != mark)
             {
                 _listsMark = mark;
-                _listsSheet = null;
-                _noListsSheet = null;
-                var type = Schedule.Types.First(t => PileMarks.Comparer.Equals(t.Mark, mark));
-                var fit = Fit(type);
-                try
-                {
-                    Made++;
-                    var extra = RebarXListsSheet.Of(fit, Title, Parties, Version, ProjectWidth());
-                    _listsSheet = extra.Sheet;
-                    ListWarnings[type.Mark] = (fit.Sheets, results.ProjectWarnings.ListDetail(
-                        fit.DocumentsLeft, References.Count, fit.ProjectNotesLeft, Notes.Count, fit.Sheets, extra.Unprinted, extra.UnprintedNotes));
-                }
-                catch (Exception ex) when (ex is ArgumentException || ex is InvalidOperationException)
-                {
-                    _log?.Warning("RebarX has no " + view + " for " + Location(type) + " (" + ex.GetType().Name + ").");
-                    _noListsSheet = NoSheetText(mark, view, type, ex);
-                }
+                _listsSheet = ComposeLists(Schedule.Types.First(t => PileMarks.Comparer.Equals(t.Mark, mark)), out _noListsSheet);
             }
             why = _noListsSheet;
             return _listsSheet;
+        }
+
+        private Sheet ComposeLists(PileTypeSchedule type, out string why)
+        {
+            why = null;
+            var fit = Fit(type);
+            try
+            {
+                Made++;
+                var extra = RebarXListsSheet.Of(fit, Title, Parties, Version, ProjectWidth());
+                ListWarnings[type.Mark] = (fit.Sheets, results.ProjectWarnings.ListDetail(
+                    fit.DocumentsLeft, References.Count, fit.ProjectNotesLeft, Notes.Count, fit.Sheets, extra.Unprinted, extra.UnprintedNotes));
+                return extra.Sheet;
+            }
+            catch (Exception ex) when (ex is ArgumentException || ex is InvalidOperationException)
+            {
+                string view = ListsSheetView(type.Mark);
+                _log?.Warning("RebarX has no " + view + " for " + Location(type) + " (" + ex.GetType().Name + ").");
+                why = NoSheetText(type.Mark, view, type, ex);
+                return null;
+            }
         }
     }
 }

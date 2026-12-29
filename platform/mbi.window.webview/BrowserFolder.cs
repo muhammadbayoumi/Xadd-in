@@ -13,11 +13,15 @@ namespace mbi.window.webview
         private const int Most = 20;
         private readonly FileStream _held;
 
-        private BrowserFolder(string path, FileStream held)
+        private BrowserFolder(string root, string path, FileStream held)
         {
+            Root = root;
             Path = path;
             _held = held;
         }
+
+        /// <summary>What <see cref="Take"/> was given.</summary>
+        internal string Root { get; }
 
         /// <summary>The folder.</summary>
         public string Path { get; }
@@ -32,7 +36,7 @@ namespace mbi.window.webview
                 try
                 {
                     Directory.CreateDirectory(path);
-                    return new BrowserFolder(path, new FileStream(System.IO.Path.Combine(path, "in-use"), FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None));
+                    return new BrowserFolder(root, path, new FileStream(System.IO.Path.Combine(path, "in-use"), FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None));
                 }
                 catch (IOException) when (number < Most)
                 {
