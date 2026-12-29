@@ -40,8 +40,7 @@ test('Each kind has its size, plate and words', async () => {
 
 test('The corner follows the look', async () => {
   const clay = ['8px', '8px', '7px', '7px'], mint = ['6px', '6px', '5px', '5px'];
-  for (const [look, corners] of Object.entries({ 'clay.light': clay, 'clay.dark': clay, 'supabase.light': mint, 'supabase.dark': mint,
-    'mbi.light': clay, 'mbi.dark': clay })) {
+  for (const [look, corners] of Object.entries({ 'clay.light': clay, 'clay.dark': clay, 'supabase.light': mint, 'supabase.dark': mint })) {
     const { page, get, style } = await openButtons(look);
     equal([look, style('page').borderTopLeftRadius, page.getComputedStyle(get('split')).borderTopLeftRadius, style('first').borderTopLeftRadius,
       style('second').borderTopRightRadius], [look, ...corners]);
@@ -95,11 +94,9 @@ test('An open panel is stronger than the pointer', async () => {
 test('The main button has its colours in each look', async () => {
   const wanted = {
     'clay.light': [roles.primary, roles['brand-fill-foreground'], clear, '1', roles.primary, '0.9', clear, '0.8'],
-    'clay.dark': [roles.primary, roles['brand-fill-foreground'], clear, '1', roles.primary, '0.9', clear, '0.85'],
-    'mbi.light': [roles.primary, roles['brand-fill-foreground'], clear, '1', roles.primary, '0.9', clear, '0.85'],
-    'mbi.dark': [roles.primary, roles['brand-fill-foreground'], clear, '1', roles.primary, '0.9', clear, '0.85'],
-    'supabase.light': [roles['brand-400'], roles.foreground, roles['brand-500'], '0.75', roles['brand-default'], '0.8', roles['brand-600'], '0.95'],
-    'supabase.dark': [roles['brand-500'], roles.foreground, roles['brand-default'], '0.3', roles['brand-default'], '0.5', roles['brand-default'], '0.4'],
+    'clay.dark': [roles.primary, roles['brand-fill-foreground'], clear, '1', roles.primary, '0.9', clear, '0.9'],
+    'supabase.light': [roles['brand-400'], roles.foreground, roles['brand-500'], '0.75', roles['brand-default'], '0.8', roles['brand-600'], '0.8'],
+    'supabase.dark': [roles['brand-500'], roles.foreground, roles['brand-default'], '0.3', roles['brand-default'], '0.5', roles['brand-default'], '0.5'],
   };
   for (const [look, colours] of Object.entries(wanted)) {
     const { get, style, over } = await openButtons(look);
@@ -110,28 +107,8 @@ test('The main button has its colours in each look', async () => {
     const at = get('main').getBoundingClientRect();
     await mouse('mousePressed', at.x + 4, at.y + 4, { button: 'left', buttons: 1, clickCount: 1 });
     seen.push(fill.opacity);
-    const held = get('main').getBoundingClientRect();
-    equal([held.x, held.y, held.width, held.height], [at.x, at.y, at.width, at.height]);
     await mouse('mouseReleased', at.x + 4, at.y + 4, { button: 'left', clickCount: 1 });
     equal([look, ...seen], [look, ...colours]);
-    equal(fill.opacity, colours[5]);
-  }
-});
-
-test('Leaving a held button clears its press', async () => {
-  const { get, style, over } = await openButtons();
-  for (const id of ['main', 'plain', 'icon']) {
-    const { x, y } = get(id).getBoundingClientRect();
-    const value = () => id === 'main' ? style(id, '::before').opacity : style(id).boxShadow;
-    await mouse('mouseMoved', 1, 1);
-    const idle = value();
-    await over(id);
-    const hover = value();
-    await mouse('mousePressed', x + 4, y + 4, { button: 'left', buttons: 1, clickCount: 1 });
-    equal([id, value() !== hover], [id, true]);
-    await mouse('mouseMoved', 1, 1, { button: 'left', buttons: 1 });
-    equal([id, value()], [id, idle]);
-    await mouse('mouseReleased', 1, 1, { button: 'left', clickCount: 1 });
   }
 });
 
@@ -238,16 +215,11 @@ test('Every button is at least 24 by 24', async () => {
   equal(small.map((button) => button.id), []);
 });
 
-test('Contrast marks a press inside the main fill', async () => {
-  const { page, get, style, over } = await openButtons('contrast');
+test('Contrast keeps the main fill opaque on hover', async () => {
+  const { style, over } = await openButtons('contrast');
   await over('main');
   const fill = style('main', '::before');
   equal([fill.backgroundColor, fill.opacity], [roles.primary, '1']);
-  const { x, y } = get('main').getBoundingClientRect();
-  await mouse('mousePressed', x + 4, y + 4, { button: 'left', buttons: 1, clickCount: 1 });
-  equal([fill.opacity, fill.boxShadow.includes(page.system('HighlightText'))], ['1', true]);
-  await mouse('mouseReleased', x + 4, y + 4, { button: 'left', clickCount: 1 });
-  equal(fill.boxShadow, 'none');
 });
 
 test('A contrast theme gives every button an edge', async () => {

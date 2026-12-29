@@ -1,5 +1,5 @@
-/* Clay and mbi use the same card geometry. Mint follows Supabase's alert dialog.
-   The window supplies the dark layer behind the card. */
+/* What the two looks draw in a card in a way of their own. Clay is Claude's card, and Mint is Supabase's alert dialog: today's
+   window, AlertCard.cs, has both. The dark layer behind a card is no pack's colour: the window sends it with the theme. */
 :root {
   --card-corner: 12px;                       /* Clay's; a banner and the loading box have it too */
   --card-dim: var(--window-dim);

@@ -5,10 +5,10 @@ using System.Globalization;
 using System.Linq;
 using mbi.platform.designsystem;
 using mbi.platform.drawing;
-using mbi.platform.window;
-using mbi.window.core;
 using Oxygen.Tokens;
 using Xunit;
+using mbi.platform.window;
+using mbi.window.core;
 
 namespace Platform.Tests.DesignSystem
 {
@@ -49,22 +49,6 @@ namespace Platform.Tests.DesignSystem
         };
 
         private static Pack PackOf(string id) => PackRegistry.All.Single(pack => pack.Id == id);
-
-        [Theory]
-        [InlineData(WindowThemeChoice.Light, "#ffffff", "#f3f3f3", "#317fdd", "#e5e5e5")]
-        [InlineData(WindowThemeChoice.Dark, "#191919", "#303030", "#75b2ff", "#303030")]
-        public void Mbi_surfaces_and_controls_have_their_own_colours_and_all_page_roles(
-            WindowThemeChoice mode, string paper, string field, string blue, string border)
-        {
-            var theme = WindowTheme.ForSettings(WindowLook.Mbi, mode, false, null, true);
-            var variables = PackVariables.Of(theme.Pack);
-            Assert.Equal(paper, variables["--color-background"]);
-            Assert.Equal(paper, variables["--drawing-paper"]);
-            Assert.Equal(field, variables["--color-field"]);
-            Assert.Equal(blue, variables["--color-ring"]);
-            Assert.Equal(border, variables["--color-border"]);
-            Assert.Equal(Sorted(PackVariables.Contrast()).Select(pair => pair.Key), Sorted(variables).Select(pair => pair.Key));
-        }
 
         // Rule 4's dictionary, made from any palette: each role by its name, and the palette's own four.
         private static Dictionary<string, string> Drawing(DrawingPalette palette)
@@ -113,6 +97,22 @@ namespace Platform.Tests.DesignSystem
         public void A_name_is_the_role_s_id_and_a_value_is_CSS_s(string id, string name, string value)
         {
             Assert.Equal(value, PackVariables.Of(PackOf(id))[name]);
+        }
+
+        [Theory]
+        [InlineData(WindowThemeChoice.Light, "#ffffff", "#f3f3f3", "#317fdd", "#e5e5e5")]
+        [InlineData(WindowThemeChoice.Dark, "#191919", "#303030", "#75b2ff", "#303030")]
+        public void Mbi_surfaces_and_controls_have_their_own_colours_and_all_page_roles(
+            WindowThemeChoice mode, string paper, string field, string blue, string border)
+        {
+            var theme = WindowTheme.ForSettings(WindowLook.Mbi, mode, false, null, true);
+            var variables = PackVariables.Of(theme.Pack);
+            Assert.Equal(paper, variables["--color-background"]);
+            Assert.Equal(paper, variables["--drawing-paper"]);
+            Assert.Equal(field, variables["--color-field"]);
+            Assert.Equal(blue, variables["--color-ring"]);
+            Assert.Equal(border, variables["--color-border"]);
+            Assert.Equal(Sorted(PackVariables.Contrast()).Select(pair => pair.Key), Sorted(variables).Select(pair => pair.Key));
         }
 
         [Fact]

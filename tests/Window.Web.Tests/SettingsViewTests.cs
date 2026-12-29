@@ -104,7 +104,7 @@ namespace Window.Web.Tests
             var rows = Rows(sent[0]);
             Assert.Equal(Ids, rows.Select(r => Of(r, "id")));
             Assert.Equal(new[] {
-                "Look | The colours of the window. | list | mbi | clay Clay, mint Mint, mbi mbi",
+                "Look | The colours of the window. | list | clay | clay Clay, mint Mint, mbi mbi",
                 "Theme | The same as Office, until you choose. | list | system | system Same as Office, light Light, dark Dark",
                 "Selected zone in the drawing |  | list | band | band Light band, bars Coloured bars",
                 "Side pane | The side of the page it stands on. | list | right | left Left, right Right",
@@ -128,11 +128,11 @@ namespace Window.Web.Tests
 
         [Theory]
         [InlineData("mint", WindowLook.Mint)]
-        [InlineData("clay", WindowLook.Clay)]
+        [InlineData("mbi", WindowLook.Mbi)]
         public void A_look_is_seen_before_it_is_kept_and_only_it_is_kept(string value, WindowLook look)
         {
             Choose("look", value);
-            Assert.Equal(new[] { $"{look} System", "settings", "kept" }, Sent());
+            Assert.Equal(new[] { look + " System", "settings", "kept" }, Sent());
             Assert.Equal("false", Of(Read(sent[1]), "open"));
             Assert.Equal(value, Value(sent[1], "look"));
             Assert.Equal(Other.WithLook(look), Assert.Single(kept)(Other));
@@ -143,7 +143,7 @@ namespace Window.Web.Tests
             false, true, SidebarCollapse.Icons);
 
         [Theory]
-        [InlineData("look", "mbi")]
+        [InlineData("look", "clay")]
         [InlineData("theme", "system")]
         [InlineData("theme", "light")]
         [InlineData("theme", "dark")]
@@ -155,7 +155,7 @@ namespace Window.Web.Tests
         {
             var expected = (id, value) switch
             {
-                ("look", _) => Other.WithLook(WindowLook.Mbi),
+                ("look", _) => Other.WithLook(WindowLook.Clay),
                 ("theme", "system") => Other.WithTheme(WindowThemeChoice.System),
                 ("theme", "light") => Other.WithTheme(WindowThemeChoice.Light),
                 ("theme", _) => Other,
@@ -210,7 +210,7 @@ namespace Window.Web.Tests
         [Fact]
         public void The_same_value_is_answered_too()
         {
-            Choose("look", "mbi");
+            Choose("look", "clay");
             Choose("pane-side", "right");
             Assert.Equal(new[] { "settings", "kept", "settings" }, Sent());
         }
@@ -235,9 +235,9 @@ namespace Window.Web.Tests
             var moved = Regions(new KeptParts(280, null, true));
             Start(moved, Other);
             Choose("reset");
-            Assert.Equal(new[] { "Mbi System", "kept", "widths", "settings", "kept" }, Sent());
+            Assert.Equal(new[] { "Clay System", "kept", "widths", "settings", "kept" }, Sent());
             Assert.Equal(Regions(KeptParts.Install).Message(), sent[2]);
-            Assert.Equal(new[] { "mbi", "system", "band", "right", "true", "false" }, Ids.Take(6).Select(id => Value(sent[3], id)));
+            Assert.Equal(new[] { "clay", "system", "band", "right", "true", "false" }, Ids.Take(6).Select(id => Value(sent[3], id)));
             Assert.Equal(WindowSettings.Install, Assert.Single(kept)(Other));
             Assert.Equal(KeptParts.Install, Assert.Single(parts)(new KeptParts(270, 410, true)));
         }
@@ -267,7 +267,7 @@ namespace Window.Web.Tests
             var error = Assert.Throws<PageMessageException>(() => view.Receive(Setting(id, value)));
             Assert.Equal("The page's message \"setting\" has " + reason, error.Message);
             Assert.Empty(sent);
-            Assert.Equal(new[] { "mbi", "system", "band", "right", "true", "false" }, Ids.Take(6).Select(row => Value(Opened(), row)));
+            Assert.Equal(new[] { "clay", "system", "band", "right", "true", "false" }, Ids.Take(6).Select(row => Value(Opened(), row)));
         }
 
         [Fact]

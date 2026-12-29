@@ -496,10 +496,29 @@ test('Crowded tabs list every name beside Move', async () => {
   send('summary');
   equal([visible(), active().textContent], [true, 'Summary']);
   await click(drop);
-  widths(page, 780, true);
+  // Not over the page: the window gives the open tab the focus there by itself.
+  widths(page, 780);
   await drawn(page);
   equal([get('.pane-all'), get('.menu:popover-open'), page.document.activeElement === active()], [null, null, true]);
   equal(tabs(page).every(({ firstChild: name }) => name.scrollWidth <= name.clientWidth), true);
+});
+
+test('Quick arrows in crowded tabs are not pulled back', async () => {
+  const page = await open(), names = ['Drawing', 'Plan', 'Details', 'Help', 'Issues', 'Dimensions', 'Quantities', 'Summary'];
+  const send = tab => page.say({ ...frame, move, open: { ...frame.open, tab }, tabs: names.map(title => ({ title, id: title.toLowerCase() })) });
+  widths(page, 280);
+  send('drawing');
+  tabs(page)[0].focus();
+  await press('ArrowRight');
+  await press('ArrowRight');
+  // The window's answer to the first press comes after the second.
+  send('plan');
+  equal(page.document.activeElement.textContent, 'Details');
+  send('details');
+  equal(page.document.activeElement.textContent, 'Details');
+  // The window can open another tab by itself, and then the focus is not left on a tab out of sight.
+  send('help');
+  equal(page.document.activeElement.textContent, 'Help');
 });
 
 test('Move stays closed when its pane comes back', async () => {

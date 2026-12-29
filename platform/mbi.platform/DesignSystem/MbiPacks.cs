@@ -3,9 +3,8 @@ using Oxygen.Tokens;
 namespace mbi.platform.designsystem
 {
     /// <summary>
-    /// The window's own neutral surfaces and blue controls. Keep these apart from the generated Oxygen packs.
-    /// Surfaces are sampled from the desktop frame in both modes and the light Appearance dialog.
-    /// Reuse the corresponding Clay status colours for warnings, errors and drawings.
+    /// A stand-in, so that the look can be seen: it goes when Oxygen's pin brings mbi.light and mbi.dark. The values are the ones
+    /// proposed there (oxygen#138, drafts/mbi-window/2026-12-29-mbi-look/values.json), and are changed there only.
     /// </summary>
     internal static class MbiPacks
     {
@@ -21,7 +20,7 @@ namespace mbi.platform.designsystem
             uint surface = dark ? 0xFF252525 : 0xFFFFFFFF;
             uint field = dark ? 0xFF303030 : 0xFFF3F3F3;
             uint quiet = dark ? 0xFFAEAEAE : 0xFF636363;
-            uint dim = dark ? 0xFFA1A1A1 : 0xFF707070;
+            uint dim = dark ? 0xFFA1A1A1 : 0xFF6F6F6F;
             uint blue = dark ? 0xFF75B2FF : 0xFF317FDD;
             // A stronger blue behind small white text keeps it legible on hover and press.
             uint action = dark ? blue : 0xFF155BB5;
@@ -41,10 +40,10 @@ namespace mbi.platform.designsystem
                     warningForeground: status.WarningForeground, destructiveForeground: status.DestructiveForeground,
                     infoForeground: status.InfoForeground, borderDestructive: status.BorderDestructive,
                     borderWarning: status.BorderWarning, borderInfo: blue, borderBrand: blue,
-                    border: dark ? 0xFF303030 : 0xFFE5E5E5, input: dark ? 0xFF767676 : 0xFF969696,
+                    border: dark ? 0xFF303030 : 0xFFE5E5E5, input: dark ? 0xFF767676 : 0xFF949494,
                     borderControlHover: dim, ring: blue, brandLink: action, brandDefault: blue,
                     brand600: ink, brandFillForeground: onAction, brandFillIcon: onAction,
-                    brand500: blue, brand400: blue, brand300: blue, brand200: blue,
+                    brand500: blue, brand400: action, brand300: blue, brand200: blue,
                     warning600: status.Warning600, warning500: status.Warning500, warning400: status.Warning400,
                     warning300: status.Warning300, warning200: status.Warning200,
                     destructiveDefault: status.DestructiveDefault, destructive600: status.Destructive600,

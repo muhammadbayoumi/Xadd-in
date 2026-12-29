@@ -170,16 +170,8 @@
   opacity: 1;
 }
 
-/* Respond immediately to a short press, including Space. A pointer dragged out of the button leaves its plate alone. */
-.button[data-kind="main"]:active:is(:hover, :focus-visible)::before {
-  background: var(--button-main-hover, var(--button-main, var(--color-primary)));
+.button[data-kind="main"]:active::before {
   opacity: var(--button-main-pressed-share, var(--button-main-hover-share, .9));
-  box-shadow: inset 0 0 0 1px var(--button-main-pressed-line, transparent);
-  transition-duration: 0s;
-}
-
-.button:is([data-kind="icon"], [data-kind="plain"]):where(:not([role], [aria-disabled="true"])):active:is(:hover, :focus-visible) {
-  box-shadow: inset 0 0 0 1px var(--button-on-accent, var(--color-border-control-hover));
 }
 
 /* Off comes last, so that no pointer, press or kind lights it up. A main button that is off is a page's button that is off. */

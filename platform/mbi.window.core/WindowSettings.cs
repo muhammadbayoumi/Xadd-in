@@ -91,10 +91,13 @@ namespace mbi.window.core
             new WindowSettings(Look, Theme, Banners, SidebarAtStart, SidePaneAtStart, Collapse, value);
 
         /// <summary>
-        /// The values for a new installation and for the Window section's Reset row (<see cref="Reset"/>).
+        /// The values the window has today, so a user who never opens Settings sees no change: what the Window
+        /// section's Reset row puts back (<see cref="Reset"/>). The source of each value stands beside it.
         /// </summary>
         public static WindowSettings Install { get; } = new WindowSettings(
-            WindowLook.Mbi,
+            // The window's pack is Clay: Oxygen rule app-window-follows-claude, decision 0029, cited in WindowTheme's
+            // summary.
+            WindowLook.Clay,
             // The window opens in Office's light or dark (WindowTheme.ForStart, Oxygen decision 0027).
             WindowThemeChoice.System,
             // Today only the banner's × closes it (PageArea.CloseBanner).

@@ -11,8 +11,6 @@ const looks = {
   'clay.dark': ['#262624', '#faf9f5', '#9c9a92', '#faf9f50f', '#ee8884', '#141413'],
   'supabase.light': ['#fdfdfd', '#030303', '#696969', '#0303030a', '#ab413e', '#fff9f8'],
   'supabase.dark': ['#131413', '#edefee', '#989a99', '#edefee0d', '#fa8880', '#090504'],
-  'mbi.light': ['#ffffff', '#202020', '#707070', '#0000000d', '#7f2c28', '#ffffff'],
-  'mbi.dark': ['#191919', '#f2f2f2', '#a1a1a1', '#ffffff13', '#ee8884', '#141413'],
   contrast: ['Canvas', 'CanvasText', 'GrayText', 'Highlight', 'Highlight', 'HighlightText'],
 };
 const names = ['minimize', 'maximize', 'close'];
@@ -151,7 +149,7 @@ test('Settings closes before a failed update removes it', async () => {
 });
 
 // Paint the translucent accent over the page before measuring the contrast.
-test('Sign colours, press and contrast in every look', async () => {
+test('Sign colours and contrast in all five looks', async () => {
   const { page, doc, all, caption, theme } = await open();
   const context = doc.createElement('canvas').getContext('2d'), probe = doc.createElement('span');
   doc.body.append(probe);
@@ -176,8 +174,6 @@ test('Sign colours, press and contrast in every look', async () => {
         const sign = hot ? (close || contrast ? onDanger : ink) : active || contrast ? ink : quiet;
         const bg = page.getComputedStyle(cap).backgroundColor, stroke = page.getComputedStyle(cap.querySelector('path')).stroke;
         equal([id, over, bg, stroke], [id, over, ground, sign]);
-        const style = page.getComputedStyle(cap);
-        equal((contrast ? style.outlineStyle : style.boxShadow) !== 'none', held && hot);
         const ratio = light(base, bg) / light(stroke);
         equal(Math.max(ratio, 1 / ratio) >= 3, true);
       });

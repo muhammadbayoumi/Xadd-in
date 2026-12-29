@@ -162,6 +162,20 @@ namespace Window.Core.Tests
             Assert.Equal("0 / 768 / 332", Parts(original));
         }
 
+        [Theory]
+        [InlineData(false)]
+        [InlineData(true)]
+        public void A_closed_pane_comes_back_at_its_own_width(bool byActivity)
+        {
+            WidthShare share = Open(1100, "pane");
+            share.ToggleSidebar(shareWithPane: true);
+            Assert.Equal(492, share.SidePaneWidth);
+            if (byActivity) share.OpenActivityPanel();
+            else share.CloseSidePane();
+            share.OpenSidePane();
+            Assert.Equal(332, share.SidePaneWidth);
+        }
+
         // ---------- the drags ----------
 
         [Fact]

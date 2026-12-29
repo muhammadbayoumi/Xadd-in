@@ -8,8 +8,9 @@ using Oxygen.Tokens;
 namespace mbi.platform.window
 {
     /// <summary>
-    /// The frame, top row (A) and status line (E) use the chosen pack's roles. Each translucent role is laid over
-    /// what is under it because GDI+ fills opaque. The default look is mbi. A Windows contrast theme
+    /// The colours the window's frame, top row (A) and status line (E) are drawn in: one Oxygen pack's roles
+    /// (oxygen.json, v0.1.0, #626), each translucent role laid over what is under it, because GDI+ fills opaque. The
+    /// window's pack is Clay (Oxygen rule <c>app-window-follows-claude</c>, decision 0029). A Windows contrast theme
     /// takes Windows' own colours instead (<see cref="Contrast"/>), as the profile keeps contrast themes native (section 3).
     /// Which role each part takes is listed on W-S6 part 1's reference sheet (#306). This holds the frame's roles; the
     /// parts that later stages draw add theirs.
@@ -136,7 +137,7 @@ namespace mbi.platform.window
         /// in Settings › Appearance (the owner's answer, #717), and Office's light or dark is read from the signals as
         /// <see cref="ForStart"/> reads it. Mint is Oxygen's <c>supabase</c> packs and Clay its <c>clay</c> packs.
         /// </summary>
-        /// <param name="look">The pack family for Clay, Mint (Supabase) or the window's own mbi look.</param>
+        /// <param name="look">The packs the window is drawn in: Clay's (<c>clay</c>) or Mint's (<c>supabase</c>) or mbi's (<c>mbi</c>).</param>
         /// <param name="theme">
         /// Whether the window follows Office's theme (<see cref="WindowThemeChoice.System"/>), or is light or dark of
         /// its own.
@@ -188,7 +189,7 @@ namespace mbi.platform.window
         /// <summary>
         /// The window's colours when it opens. A Windows contrast theme comes first (the profile, section 3). Otherwise the
         /// window follows Excel's light or dark (Oxygen decision 0027; the owner's answer, #306 -7806971430): Office's
-        /// Black and Dark Gray open mbi dark, White and Colorful open mbi light, and «Use system setting» opens in
+        /// Black and Dark Gray open Clay dark, White and Colorful open Clay light, and «Use system setting» opens in
         /// Windows' app mode. Office's <c>UI Theme</c> values are not documented by Microsoft
         /// (docs/stationx/facts-ui-build.md section 2.6); 0 Colorful, 3 Dark Gray, 4 Black and 5 White are from a Microsoft
         /// Q&amp;A answer (learn.microsoft.com/en-us/answers/questions/104915). No source gives «Use system setting» a
@@ -199,8 +200,7 @@ namespace mbi.platform.window
         /// <param name="windowsAppsLight">Whether Windows gives apps its light mode (<c>AppsUseLightTheme</c>).</param>
         public static WindowTheme ForStart(bool highContrast, int? officeUiTheme, bool windowsAppsLight)
         {
-            var settings = WindowSettings.Install;
-            return ForSettings(settings.Look, settings.Theme, highContrast, officeUiTheme, windowsAppsLight);
+            return ForSettings(WindowLook.Clay, WindowThemeChoice.System, highContrast, officeUiTheme, windowsAppsLight);
         }
 
         /// <summary>
