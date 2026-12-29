@@ -215,9 +215,12 @@ namespace Window.Pages.Tests
                 _program.Closed?.Invoke(this);
             }
 
-            public void Show()
+            internal string ShownTable { get; private set; }
+
+            public void Show(string tableName)
             {
                 if (_isClosed) throw new InvalidOperationException("The workbook is closed.");
+                ShownTable = tableName;
                 Shown++;
             }
         }
