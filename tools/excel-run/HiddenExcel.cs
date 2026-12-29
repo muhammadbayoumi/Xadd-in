@@ -163,7 +163,7 @@ namespace mbi.excelrun
         }
 
         // A dialog that waits for an answer stays. One that only shows how far an export has come goes by itself, and gets longer.
-        private const double Stays = 3, Exports = 25;
+        private const double Stays = 3, Exports = 25, Unread = 60;
 
         // Excel's own workbook windows, and the small ones of Office that come and go by themselves: the start picture, tooltips, shadows, the input method.
         private static readonly string[] Known = { "XLMAIN", "MsoSplash", "MSO_BORDEREFFECT_WINDOW_CLASS", "Net UI Tool Window", "Net UI Tool Window Layered", "OfficeTooltip", "tooltips_class32", "IME", "MSCTFIME UI", "Ghost" };
@@ -191,7 +191,13 @@ namespace mbi.excelrun
                         bool isExport = words.IndexOf("Publishing", StringComparison.OrdinalIgnoreCase) >= 0 || words.IndexOf("Printing", StringComparison.OrdinalIgnoreCase) >= 0;
                         if ((DateTime.UtcNow - first).TotalSeconds > (isExport ? Exports : Stays))
                         {
-                            if (!notices.TryGetValue(window, out bool isNotice)) notices[window] = isNotice = kind == "NUIDialog" && DialogWords.IsAboutTheSubscription(window);
+                            if (!notices.TryGetValue(window, out bool isNotice))
+                            {
+                                bool? answer = kind == "NUIDialog" ? DialogWords.IsAboutTheSubscription(window) : false;
+                                // Nobody presses anything in it, so it can wait until it says what it is, for a while.
+                                if (answer == null && (DateTime.UtcNow - first).TotalSeconds < Unread) return true;
+                                notices[window] = isNotice = answer == true;
+                            }
                             if (isNotice) { lock (_seen) _seen.Add("(Microsoft's notice about the subscription, left as it is)"); return true; }
                         }
                         if ((DateTime.UtcNow - first).TotalSeconds > (isExport ? Exports : Stays)) why = why ?? "Excel showed a dialog or a window during " + _step + ": " + kind + DialogWords.Title(title) + "." + DialogWords.Of(window, Folder) + ".";

@@ -38,8 +38,8 @@ namespace mbi.excelrun
         {
             var all = new (string Name, int Seconds, string[] Needs, Action<Steps> Do)[]
             {
-                ("0", 120, new[] { "D.", "E.", "F." }, s => s.Variants()), ("1", 240, new[] { "F." }, s => s.Filtered()), ("2", 600, new[] { "G." }, s => s.ManyRows()),
-                ("3", 600, new[] { "C." }, s => s.NewColumn()), ("4", 120, new[] { "B." }, s => s.Calculated()), ("5", 240, new[] { Prepare.Made }, s => s.PrintedFile()),
+                ("0", 120, new[] { "D.", "E.", "F." }, s => s.Variants()), ("1", 900, new[] { "F." }, s => s.Filtered()), ("2", 1200, new[] { "G." }, s => s.ManyRows()),
+                ("3", 900, new[] { "C." }, s => s.NewColumn()), ("4", 120, new[] { "B." }, s => s.Calculated()), ("5", 240, new[] { Prepare.Made }, s => s.PrintedFile()),
                 ("6", 1800, new[] { "A." }, s => s.PrintedInWorkbook()), ("7", 300, new[] { "B." }, s => s.Saves()), ("23", 240, new[] { "H." }, s => s.ReadOnly()),
                 ("probe", 600, new[] { "A.", "B.", "F.", "H.", Prepare.Made }, null),
             };

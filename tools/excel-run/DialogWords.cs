@@ -20,10 +20,12 @@ namespace mbi.excelrun
         /// Whether a window is Microsoft's own notice about the subscription, which Office shows some seconds after a start. It is about the user's account and not about
         /// a workbook, and Excel answers under it. It is left as it is: nobody presses anything in it.
         /// </summary>
-        internal static bool IsAboutTheSubscription(IntPtr window)
+        /// <returns>Null where its words cannot be read yet, as on a computer that is busy.</returns>
+        internal static bool? IsAboutTheSubscription(IntPtr window)
         {
             List<string> words = Words(window);
-            return words != null && words.Any(w => w.IndexOf("Microsoft 365 subscription", StringComparison.OrdinalIgnoreCase) >= 0);
+            if (words == null || words.Count == 0) return null;
+            return words.Any(w => w.IndexOf("Microsoft 365 subscription", StringComparison.OrdinalIgnoreCase) >= 0);
         }
 
         internal static string Of(IntPtr window, string folder)
