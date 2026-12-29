@@ -6,6 +6,7 @@ using mbi.platform.modules;
 using mbi.rebarx.core;
 using mbi.rebarx.ui;
 using mbi.rebarx.ui.drawing;
+using mbi.rebarx.ui.results;
 using Xunit;
 // Here Sheet is the fixture that reads a table, so a sheet of the drawing has its full name.
 using PlatformSheet = mbi.platform.drawing.Sheet;
@@ -106,6 +107,72 @@ namespace RebarX.UI.Tests
                 Assert.Contains(2 * i + " OF 4", Words(sheets.ScheduleSheetOf(mark, out _)));
                 Assert.Equal("Sheet " + (2 * i), sheets.ScheduleSheetView(mark));
                 if (i == 2) Assert.DoesNotContain("SHEET 2", elevation.ToUpperInvariant());
+            }
+        }
+
+        /// <summary>A cage too short to draw between two types takes no number, on the sheets and on the forms in Excel.</summary>
+        [Fact]
+        public void ProjectNumbersPassATypeThatIsNotDrawn()
+        {
+            var rows = Example.Rows();
+            TableSnapshot Between(TableSchema schema, string key, params object[] p2) => Sheet.Read(schema, new[] { "P1", "P2", "P3" }
+                .SelectMany(m => m == "P2" ? new[] { p2 } : rows[key].Select(r => new object[] { m }.Concat(r.Skip(1)).ToArray())).ToArray());
+            var tables = new[]
+            {
+                Between(RebarXTables.PileTypes, PileTables.Types, "P2", 7812.5, 75, 0.03, 1),
+                Between(RebarXTables.LongitudinalZones, PileTables.Longitudinal, "P2", 1, 0.03, 16, 20),
+                Between(RebarXTables.SpiralZones, PileTables.Spiral, "P2", 1, 0.03, 10, 150),
+            };
+            var sheets = Of(tables);
+            Assert.Equal("P2", Assert.Single(sheets.Drawings.LeftOut).Mark);
+            Assert.Contains("3 OF 4", Words(sheets.SheetOf("P3", out _)));
+
+            var book = Example.Workbook(tables);
+            var reads = RebarXTables.All.ToDictionary(t => t, t => ReadResult.Of(book.Tables[t.TableId]));
+            var forms = RebarXInputs.SheetsOf(book, DateTimeOffset.MinValue, "Book", reads, TextHasher.Instance).Printed;
+            Assert.Contains(forms.Last().Cells, cell => (cell.Value.Text ?? "").StartsWith("P3-04 01", StringComparison.Ordinal));
+        }
+
+        /// <summary>The second type's warnings, their page and its notes name its own sheets, project notes or none.</summary>
+        [Theory]
+        [InlineData(false)]
+        [InlineData(true)]
+        public void ProjectNumbersInTheSecondTypesWarnings(bool projectNotes)
+        {
+            object[][] Both(params object[] row) => new[] { "P1", "P2" }.Select(m => new object[] { m }.Concat(row).ToArray()).ToArray();
+            var tables = new List<TableSnapshot>
+            {
+                Types(Both(2000, 75, 60000, 1)),
+                Sheet.Read(RebarXTables.LongitudinalZones, Enumerable.Range(1, 15).SelectMany(i => Both(i, 4000, 44 - 2 * i, 25)).ToArray()),
+                Sheet.Read(RebarXTables.SpiralZones, Both(1, 60000, 12, 150)),
+                Sheet.Read(RebarXTables.RingZones, Both(1, 60000, 20, 2000)),
+            };
+            if (projectNotes) tables.Add(LongSettings());
+            var sheets = Of(tables.ToArray());
+            string words = Words(sheets.SheetOf("P2", out _));
+            Assert.Contains("SHEET 4 DRAWS", words);
+            Assert.DoesNotContain("SHEET 1", words);
+            Assert.StartsWith("Sheet 4 ", sheets.ScaleWarnings["P2"]);
+            var page = ProjectWarnings.Of(sheets.Read, sheets.Drawings.LeftOut, sheets.NoSheets(), sheets.ScaleWarnings, sheets.DetailsWarnings, sheets.ListWarnings);
+            Assert.Equal("Sheets 4, 5 and 6", page.Types.Single(t => t.Mark == "P2").State);
+        }
+
+        /// <summary>RebarX's own notes wrap with room for the project's widest sheet number.</summary>
+        [Fact]
+        public void OwnNotesWrapForTheWidestSheetNumber()
+        {
+            var read = Read(null);
+            var type = read.Schedule.Types[0];
+            var own = SheetNotes.Lines(type, read.Schedule.Preferences, Array.Empty<string>(), 101, 100);
+            var whole = new List<string>();
+            foreach (string line in own)
+                if (line.StartsWith(" ", StringComparison.Ordinal)) whole[whole.Count - 1] += " " + line.TrimStart(' ');
+                else whole.Add(line);
+            for (int letters = 40; letters <= 90; letters++)
+            {
+                Func<string, double> width = text => text.Length * 100.0 / letters;
+                var expected = whole.SelectMany(note => mbi.platform.drawing.SheetBlockContent.NoteLines(note, RebarXSheet2.ColumnWidthMm, width).Select((l, n) => (n == 0 ? "" : " ") + l));
+                Assert.Equal(expected, RebarXListsSheet.Fit(type, own, own, read.Input.Revisions, read.Input.References, null, width, 100, 3).Notes);
             }
         }
 
