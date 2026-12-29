@@ -148,14 +148,14 @@ namespace mbi.rebarx.ui.results
             return "NOT IN THIS SCHEDULE: " + string.Join(", ", names) + ". SEE THE WARNINGS.";
         }
 
-        // The zones' levels, two that meet as one stretch: "FROM 0 TO 3000 AND FROM 6000 TO 12000".
+        // The zones' levels, two that meet, as the line writes them, as one stretch: "FROM 0 TO 3000 AND FROM 6000 TO 12000".
         private static string Stretches(IEnumerable<RingZoneRow> zones)
         {
             var stretches = new List<(double From, double To)>();
             foreach (RingZoneRow zone in zones)
             {
                 int last = stretches.Count - 1;
-                if (last >= 0 && zone.From <= stretches[last].To) stretches[last] = (stretches[last].From, Math.Max(stretches[last].To, zone.To));
+                if (last >= 0 && zone.From <= stretches[last].To + 0.005) stretches[last] = (stretches[last].From, Math.Max(stretches[last].To, zone.To));
                 else stretches.Add((zone.From, zone.To));
             }
             return string.Join(" AND ", stretches.Select(s => string.Format(CultureInfo.InvariantCulture, "FROM {0:0.##} TO {1:0.##}", s.From, s.To)));

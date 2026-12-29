@@ -176,7 +176,7 @@ namespace RebarX.UI.Tests
             Assert.Null(Line(150, (0, 6000, 12), (6000, 12000, 12)));
             Assert.Equal("NOT IN THIS SCHEDULE: THE RINGS FROM 6000 TO 12000. SEE THE WARNINGS.", Line(150, (0, 6000, 12), (6000, 12000, 32)));
             Assert.Equal("NOT IN THIS SCHEDULE: THE RINGS FROM 0 TO 3000.5 AND FROM 6000 TO 12000. SEE THE WARNINGS.",
-                         Line(150, (0, 3000.5, 32), (3000.5, 6000, 12), (6000, 9000, 32), (9000, 12000, 32)));
+                         Line(150, (0, 3000.5, 32), (3000.5, 6000, 12), (6000, 9000, 32), (9000.0000001, 12000, 32)));
             Assert.Equal("NOT IN THIS SCHEDULE: RINGS. SEE THE WARNINGS.", Line(150, (0, 6000, 32), (6000, 12000, 32)));
             Assert.Equal("NOT IN THIS SCHEDULE: SPIRAL, THE RINGS FROM 6000 TO 12000. SEE THE WARNINGS.", Line(0, (0, 6000, 12), (6000, 12000, 32)));
         }
