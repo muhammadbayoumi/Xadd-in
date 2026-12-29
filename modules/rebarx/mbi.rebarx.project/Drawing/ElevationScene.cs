@@ -1543,17 +1543,21 @@ namespace mbi.rebarx.ui.drawing
             double down = Down(type, tall);                                                             // mm
             if (paperRatio.HasValue)
             {
-                // Each on one line (the owner, 2026-12-29): the cap's top over the cap, the soffit on a line out of it to the right.
-                double r = paperRatio.Value, up = down * PageWidth / type.Row.Diameter * r / 1000, at = -half + 2.6 * r, out1 = half + 2.6 * r;
+                // Each on one line (the owner, 2026-12-29): CAP TOP on the cap's top left of the pile, SOFFIT on the cap right of it, and the
+                // embedment dimensioned in the cut-off's place, whose level the head's detail gives.
+                double r = paperRatio.Value, up = down * PageWidth / type.Row.Diameter * r / 1000, face = type.Row.Diameter / 2, x = face + CapLevelMm * r;
                 string topWords = "CAP TOP " + Level(type, top), soffitWords = "SOFFIT " + Level(type, soffit);
-                return new List<Primitive>
+                var cap = new List<Primitive>
                 {
-                    ZoneChains.Mark(pile, at / 1000, -top / 1000, r / 1000, up),
-                    Text(pile, at + 1.8 * r, top, topWords, LabelAlignment.BottomLeft, true),
-                    Line(pile, half, soffit, out1 + (1.8 + SheetFont.PrintedMm(soffitWords)) * r, soffit, DetailParts.Leader),
-                    ZoneChains.Mark(pile, out1 / 1000, -soffit / 1000, r / 1000, up),
-                    Text(pile, out1 + 1.8 * r, soffit, soffitWords, LabelAlignment.BottomLeft, true),
+                    ZoneChains.Mark(pile, -x / 1000, -top / 1000, r / 1000, up),
+                    Text(pile, -x - 1.8 * r, top, topWords, LabelAlignment.BottomRight, true),
+                    ZoneChains.Mark(pile, x / 1000, -soffit / 1000, r / 1000, up),
+                    Text(pile, x + 1.8 * r, soffit, soffitWords, LabelAlignment.BottomLeft, true),
                 };
+                if (soffit > 0)
+                    cap.Add(new Dimension(pile, Place(-face, 0), Place(-face, soffit), -6.5 * r / 1000, DetailParts.Length(soffit), RebarXSheet2.TextMm, SizeUnit.Paper,
+                                          Place(-face - 6.5 * r, -(1.2 * up * 1000)), PileRoles.Annotation, DimensionTextSide.Above, false));
+                return cap;
             }
             if (paperRatio.HasValue)
             {
@@ -1635,7 +1639,7 @@ namespace mbi.rebarx.ui.drawing
         // longest of them, "CAP TOP" and a level of six figures, 41.5 mm in Segoe UI at the sheet's text height, and 2.5 mm
         // clear of the face. The session's own. The tests measure the words in the font.
         private const double CapInset = 14, CapWordsMm = 44;
-        internal const double CapOutMm = 9.5;
+        internal const double CapOutMm = 9.5, CapLevelMm = 5;       // the levels' marks, from the pile's face
 
         // How far a break line's zigzag stands out from the line, either way, in the page's pixels.
         private const double Zigzag = 4;
@@ -1652,7 +1656,8 @@ namespace mbi.rebarx.ui.drawing
         private static double CapHalfWidth(PileTypeSchedule type, double across, double? reach, double? paperRatio)
         {
             double room = CapRoom * across;
-            if (paperRatio.HasValue) room = CapOutMm * paperRatio.Value;
+            // On paper as wide as the soffit's level needs beside the pile's box, and no more (the owner, 2026-12-29).
+            if (paperRatio.HasValue) room = (CapLevelMm + 1.8 + new[] { Soffit(type.Cap), CapTop(type.Cap) }.Zip(new[] { "SOFFIT ", "CAP TOP " }, (at, name) => SheetFont.PrintedMm(name + Level(type, at))).Max() + 2) * paperRatio.Value;
             double face = type.Row.Diameter / 2, half = face + room;
             return reach.HasValue ? Math.Max(face, Math.Min(half, reach.Value - Zigzag * across)) : half;
         }
