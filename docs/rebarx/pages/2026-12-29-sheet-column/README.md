@@ -22,6 +22,7 @@ The pictures shown to the owner on 2026-12-29 while the right-hand column of Reb
 | [14](14-north-arrow-A-B.png) | The north arrow | B, N above the tip |
 | [15](15-a3-column-A-B.png) | Boxes that do not fit on A3 | Neither: all of them stay in the column |
 | [16](16-a3-all-boxes-A-B.png) | How they fit on A3 | Neither: standard heights hold, and the user chooses the boxes |
+| [18](18-input-page-words.png) | The words of the Input page's three tables | «أيوة، زي ما هو» |
 
 ## Build
 
