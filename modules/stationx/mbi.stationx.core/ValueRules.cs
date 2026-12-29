@@ -137,7 +137,7 @@ namespace mbi.stationx.core
         /// A cell that is neither a number nor text, as C-01 and C-06 report it: a bool as Excel spells it, and
         /// anything else in the invariant culture.
         /// </summary>
-        private static string AsText(object raw)
+        internal static string AsText(object raw)
         {
             return raw is bool flag ? (flag ? "TRUE" : "FALSE") : Convert.ToString(raw, CultureInfo.InvariantCulture);
         }
