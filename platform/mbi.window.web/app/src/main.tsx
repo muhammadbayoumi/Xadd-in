@@ -35,5 +35,11 @@ on('theme', ({ id, dark, values }) => {
   document.documentElement.dataset.theme = id;
 });
 
+on('pageBar', ({ shown }) => {
+  const { dataset } = document.documentElement;
+  if (shown) dataset.pageMark = '';
+  else delete dataset.pageMark;
+});
+
 flushSync(() => root.render(<App />));
 post('ready', { protocol });
