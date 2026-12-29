@@ -6,7 +6,7 @@ namespace Gallery.Tests
     [Collection(RealBrowserTests.Name)]
     public class ZoneBarsWalkTests
     {
-        private const string Box = "document.querySelector('.drawing')";
+        private const string Box = "document.querySelector('.drawing-first .drawing')";
         private static string Cell(int table, int row, int at) =>
             $"document.querySelectorAll('.page .tables > div')[{table}].querySelectorAll('tr[data-row]')[{row}].querySelector('[data-at=\"{at}\"]')";
         private static string Nav(string name) => $"[...document.querySelectorAll('.nav-row[data-level=\"3\"]')].find(e => e.querySelector('.fade').textContent === '{name}')";

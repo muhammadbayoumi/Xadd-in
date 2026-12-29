@@ -28,7 +28,7 @@ namespace RebarX.Pages.Tests
             first.Choice.Choose("P3");
             Assert.Equal(new[] { "cage", "rebarx.drawing" }, _events);
             Assert.Same(cursor, pages.First().Selection.Current);
-            Assert.Equal("Elevation, P3", Drawing.Shown.Parts.First().Caption);
+            Assert.Equal("Elevation, P3", Drawing.MainPart.Caption);
             foreach (var body in new[] { first, Cage })
             foreach (var part in body.Tables)
             {
@@ -71,9 +71,9 @@ namespace RebarX.Pages.Tests
             var drawing = Drawing;
             Assert.Equal(Cage.Choice.Items.Select(i => (i.Text, i.Error)), drawing.Choice.Items.Select(i => (i.Text, i.Error)));
             Assert.Equal(item.Text, drawing.Choice.Chosen);
-            Assert.Empty(drawing.Shown.Parts);
-            Assert.Equal(item.Error.Replace("Not drawn", "Not drawn: " + item.Text), drawing.Shown.WhyNone);
-            Assert.Equal(drawing.Shown.WhyNone, Assert.Single(drawing.Notes).Text);
+            Assert.Null(drawing.MainPart.Scene);
+            Assert.Equal(item.Error.Replace("Not drawn", "Not drawn: " + item.Text), drawing.MainPart.Words);
+            Assert.Equal(drawing.MainPart.Words, Assert.Single(drawing.Notes).Text);
         }
 
         [Fact]
