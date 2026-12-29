@@ -339,6 +339,16 @@ namespace mbi.excelrun
                 catch (StopException stop) { words = stop.Message; }
                 Say("the watch on a program that comes to: " + one.Item1, words.Contains(one.Item2), words);
             }
+            // The proof of safe mode, on a program with .NET in it, which is this one, and on one of Windows without it.
+            string own = SafeMode.Wrong(System.Diagnostics.Process.GetCurrentProcess().Id, out _);
+            Say("the proof of safe mode, on a program with .NET", own != null, own ?? "nothing was found in it");
+            using (var plain = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("ping.exe", "-n 4 127.0.0.1") { UseShellExecute = false, CreateNoWindow = true }))
+            {
+                System.Threading.Thread.Sleep(700);
+                string none = SafeMode.Wrong(plain.Id, out string looked);
+                Say("and on one without it", none == null, none ?? looked);
+                plain.WaitForExit(10000);
+            }
             foreach (string line in logged) Line("logged: " + line);
             Line(wrong == 0 ? "All as it should be. Nothing here started Excel." : wrong + " wrong.");
             return wrong == 0 ? 0 : 1;

@@ -45,24 +45,18 @@ namespace mbi.excelrun
             string exe = Registry.GetValue(@"HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows\CurrentVersion\App Paths\excel.exe", null, null) as string;
             if (exe == null || !File.Exists(exe)) throw new StopException("Excel's program was not found.");
             // With no add-in, no start-up file and no toolbar of the user's. One switch only: Excel does not promise what two do together.
-            HiddenExcel one = Of(exe, "/safe \"" + starter + "\"", 90, folder, file => string.Equals(file, starter, StringComparison.OrdinalIgnoreCase));
-            try { one.MustBeSafe(starter); }
-            catch (Exception)
-            {
-                one.Dispose();
-                // Where the watch ended it, its reason stands, and not the error that came of that.
-                if (one.Ended != null) throw new StopException(one.Ended);
-                throw;
-            }
-            return one;
+            return Of(exe, "/safe \"" + starter + "\"", 90, folder, file => string.Equals(file, starter, StringComparison.OrdinalIgnoreCase));
         }
 
-        // What it was asked for is one thing, and what it did another: no add-in runs, and no workbook came by itself.
-        private void MustBeSafe(string starter)
+        /// <summary>
+        /// What it was asked for is one thing, and what it did another. Stops where an add-in runs in it, or where a workbook came by itself.
+        /// <paramref name="say"/> takes what was looked at first.
+        /// </summary>
+        internal void MustBeSafe(string starter, Action<string> say)
         {
-            var running = new List<string>();
-            foreach (dynamic one in App.COMAddIns) if ((bool)one.Connect) running.Add((string)one.ProgId);
-            if (running.Count > 0) throw new StopException("This Excel is not in safe mode: an add-in runs in it (" + string.Join(", ", running) + ").");
+            string wrong = SafeMode.Wrong(Id, out string seen);
+            say(seen);
+            if (wrong != null) throw new StopException(wrong);
             foreach (dynamic book in App.Workbooks)
                 if (!((string)book.FullName).EndsWith("\\" + Path.GetFileName(starter), StringComparison.OrdinalIgnoreCase) && ((string)book.Path).Length > 0)
                     throw new StopException("This Excel is not in safe mode: it opened a workbook by itself.");

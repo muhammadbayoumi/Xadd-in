@@ -23,6 +23,8 @@ All that can be tried without Excel: the build's libraries and classes, the copi
 ```powershell
 pwsh tools/excel-run/run.ps1 -Step all -Copies <copies> -Build <build>
 ```
+**`-Step probe` first:** it tries every kind of call into Excel once, on copies of its own, and writes down each answer or error. It goes on after an error, so that one run tells all.
+
 The steps 0 to 7 in order. **Better one by one, 4 first,** as `-Step 4`: it is short, and tries the start, the watch and the end of Excel. A step that is stopped then costs that step alone, and one can be run again as often as needed. Step 0 makes in Excel what only Excel can make for the steps on the screen: D's protected structure, E's last column, F's filter.
 
 ```powershell
@@ -34,7 +36,7 @@ The result is `result-<step>-<time>.md` in the folder of copies: what was expect
 
 ## What it does and does not do
 - **It runs the build's own code.** No product library stands beside it, and it refuses to start if one does. It makes the add-in's classes for Excel's workbooks as the add-in does, and presses Save and Open in Excel through the same code as the web window. What a printed sheet has to hold is what that code asked its writer for.
-- **It starts an Excel of its own,** in safe mode, and stops if an add-in runs in it all the same. It sets no option of the user's. Excel may keep the starter file among its recent files. It runs on a desktop that nobody sees, and refuses the one that the user sees.
+- **It starts an Excel of its own,** in safe mode, and stops if an add-in runs in it all the same: if .NET, a loader of add-ins or a registered add-in's library is loaded in the process. Excel itself answers no question about its add-ins in safe mode. It sets no option of the user's. Excel may keep the starter file among its recent files. It runs on a desktop that nobody sees, and refuses the one that the user sees.
 - **It ends only that process.** Windows ends it too when this program ends in any other way. If an Excel is open already, it stops and says so. A workbook that came into its Excel from elsewhere is kept as a copy, with what was not saved in it, before it is closed.
 - **It stops at once** when Excel shows a dialog or a window that is not named here, when a step's time is over, when Excel ends by itself, or when a file changes or comes that the case does not name: that is looked at after every case. Excel's own questions stay on, so that one which the user would get is seen. A dialog that shows how far an export has come goes by itself: a dialog counts from its third second, and one of an export from its 25th.
 - **It leaves the clipboard alone.** Step 1 writes its block by the call that a paste comes to, and says so.

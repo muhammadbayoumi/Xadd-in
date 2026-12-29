@@ -41,16 +41,19 @@ namespace mbi.excelrun
                 ("0", 120, new[] { "D.", "E.", "F." }, s => s.Variants()), ("1", 240, new[] { "F." }, s => s.Filtered()), ("2", 600, new[] { "G." }, s => s.ManyRows()),
                 ("3", 600, new[] { "C." }, s => s.NewColumn()), ("4", 120, new[] { "B." }, s => s.Calculated()), ("5", 240, new[] { Prepare.Made }, s => s.PrintedFile()),
                 ("6", 1800, new[] { "A." }, s => s.PrintedInWorkbook()), ("7", 300, new[] { "B." }, s => s.Saves()), ("23", 240, new[] { "H." }, s => s.ReadOnly()),
+                ("probe", 600, new[] { "A.", "B.", "C.", "F.", "H.", Prepare.Made }, s => s.Probe()),
             };
-            var asked = step == "all" ? all.Where(s => s.Name != "23").ToArray() : all.Where(s => s.Name == step).ToArray();
-            if (asked.Length == 0) throw new StopException("There is no step " + step + " here: 0 to 7, 23, or all, which is 0 to 7.");
+            var asked = step == "all" ? all.Where(s => s.Name != "23" && s.Name != "probe").ToArray() : all.Where(s => s.Name == step).ToArray();
+            if (asked.Length == 0) throw new StopException("There is no step " + step + " here: probe, 0 to 7, 23, or all, which is 0 to 7.");
             Home.MustBeMine(copies, asked.SelectMany(s => s.Needs).Concat(new[] { Path.Combine(Prepare.Made, Prepare.Starter) }).ToArray());
             var report = new Report(copies, step);
             Console.WriteLine(report.File_);
             HiddenExcel excel = null;
             try
             {
-                excel = HiddenExcel.Start(Path.Combine(copies, Prepare.Made, Prepare.Starter), copies);
+                string starter = Path.Combine(copies, Prepare.Made, Prepare.Starter);
+                excel = HiddenExcel.Start(starter, copies);
+                excel.MustBeSafe(starter, seen => report.Note("Safe mode, by what is loaded in the process: " + seen));
                 string version = excel.App.Version, build = Convert.ToString((object)excel.App.Build, CultureInfo.InvariantCulture);
                 report.Note("Excel " + version + " build " + build + ", process " + excel.Id + ", with no add-in running in it, on a hidden desktop. The add-in's code ran from outside it.");
                 using (var addin = new AddIn((object)excel.App, line => report.Note("Logged by the add-in: " + line)))
