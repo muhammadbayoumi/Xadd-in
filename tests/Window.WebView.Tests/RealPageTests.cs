@@ -595,33 +595,44 @@ namespace Window.WebView.Tests
             public void Dispose() => _turns?.Dispose();
         }
 
-        // The close asks it anew, and the close is what can hold the thread next.
+        // The watch hears what the browser owes: a second for each turn it missed, as the close asks it anew too, and nothing from the moment
+        // it answers.
         [RealBrowserFact]
-        public void A_browser_that_has_answered_owes_nothing_when_it_is_asked_anew()
+        public void The_watch_is_told_what_the_browser_owes_and_of_its_answer_as_it_comes()
         {
             Run(() =>
             {
-                var watch = new Told();
+                var watch = new Told { Follows = false };
                 _engine.Dispose();
                 _engine = new WebEngine(_root, watch);
-                using (WebWindow window = Waiting(out int[] ready, out Func<WebViewBrowser> held, 30000))
+                // The page's own turns are 20 s apart here, so each of these is the test's.
+                using (WebWindow window = Waiting(out int[] ready, out Func<WebViewBrowser> held, 600000))
                 {
                     Until(() => ready[0] == 1);
                     using (Process browser = BrowserOf(window))
+                    using (Rescue(browser, out Func<bool> rescued))
                     {
+                        Until(() => held().Answered);
+                        held().Ask();
+                        Until(() => held().Answered);
                         Assert.Equal(0, NtSuspendProcess(browser.Handle));
-                        Until(() => watch.Silent >= TimeSpan.FromSeconds(2));
+                        for (int missed = 0; missed < 3; missed++)
+                        {
+                            held().Ask();
+                            Assert.Equal(TimeSpan.FromSeconds(missed), watch.Silent);
+                        }
+
                         watch.Silent = TimeSpan.Zero;
                         held().AskAnew();
-                        Assert.True(watch.Silent >= TimeSpan.FromSeconds(2));
+                        Assert.Equal(TimeSpan.FromSeconds(2), watch.Silent);
                         NtResumeProcess(browser.Handle);
+                        Until(() => held().Answered);
+                        Assert.Equal(TimeSpan.Zero, watch.Silent);
+                        watch.Silent = TimeSpan.FromSeconds(9);
+                        held().AskAnew();
+                        Assert.Equal(TimeSpan.Zero, watch.Silent);
+                        Assert.False(rescued());
                     }
-
-                    Until(() => held().Answered);
-                    watch.Silent = TimeSpan.FromSeconds(9);
-                    held().AskAnew();
-                    Assert.Equal(TimeSpan.Zero, watch.Silent);
-                    Assert.Equal(1, ready[0]);
                 }
             });
         }

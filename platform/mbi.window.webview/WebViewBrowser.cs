@@ -116,7 +116,15 @@ namespace mbi.window.webview
         // The turns come a second apart, and the one that asks is owed nothing yet.
         private void TellWatch() => _turns.Turn(_view.Handle, TimeSpan.FromSeconds(Math.Max(0, _silent - 1)));
 
-        private void Question() => _question = _view.CoreWebView2.CallDevToolsProtocolMethodAsync("Browser.getVersion", "{}");
+        private void Question()
+        {
+            Task asked = _question = _view.CoreWebView2.CallDevToolsProtocolMethodAsync("Browser.getVersion", "{}");
+            // Said as it comes, on the window's thread: until the next turn the watch would hold the older silence against the browser.
+            asked.ContinueWith(_ =>
+            {
+                if (_process != null && ReferenceEquals(asked, _question)) _turns.Turn(_view.Handle, TimeSpan.Zero);
+            }, TaskContinuationOptions.ExecuteSynchronously);
+        }
 
         public bool Answered => _question?.IsCompleted ?? true;
 
