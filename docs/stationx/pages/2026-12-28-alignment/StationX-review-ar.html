@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>StationX | ما تم بناؤه وخطة صفحة Alignment</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#f2f4f2;color:#1f302f;font:17px/1.8 "Segoe UI",Tahoma,Arial,sans-serif}
+main,nav{max-width:940px;margin:auto}
+nav{padding:16px 4%;display:flex;flex-wrap:wrap;gap:8px 24px;font-size:15px}
+nav a{font-weight:600}a{color:#006559;text-underline-offset:4px}
+section{background:white;border-top:4px solid #136859;padding:32px 6% 38px;margin:0 0 23px}
+header,footer{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;color:#526862;font-size:14px}
+header{font-weight:600}header b{font:700 19px/1.4 "Segoe UI",Arial,sans-serif;color:#005c4c}
+footer{border-top:1px solid #d8e1dd;margin-top:27px;padding-top:12px}
+h1,h2,h3{line-height:1.45;color:#14342f}h1,h2{font-size:31px;margin:16px 0 12px}h3{font-size:21px;margin:24px 0 6px}
+p{margin:6px 0 12px}.lead{font-size:19px;margin-bottom:16px}aside{border-right:4px solid #c38136;background:#fff8ec;padding:12px 17px;margin:16px 0}
+code,bdi,.en{direction:ltr;unicode-bidi:isolate}code{font:0.89em Consolas,monospace;overflow-wrap:anywhere}
+table{width:100%;border-collapse:collapse;font-size:16px;line-height:1.65;margin:10px 0 14px}
+th,td{text-align:right;padding:10px 11px;border-bottom:1px solid #dce4df;vertical-align:top}th{background:#e9f2ef;color:#16483e}
+tbody tr:last-child td{border-bottom:1px solid #9cb5ab}td:first-child{font-weight:600}
+.nums{font-variant-numeric:tabular-nums;white-space:nowrap;direction:ltr}.nums th,.nums td{text-align:center}
+.small{font-size:15px;color:#425d56}.scroll{overflow-x:auto}
+ol,ul{padding-inline-start:23px;margin:6px 0 15px}li{margin-bottom:7px}strong{color:#12483e}
+@media(max-width:600px){body{font-size:16px}section{padding:20px 5%}h1,h2{font-size:25px}h3,.lead{font-size:18px}td,th{padding:8px 6px;font-size:14px}table:not(.nums){overflow-wrap:anywhere}nav{gap:7px 12px}}
+@page{size:A4;margin:13mm 15mm}
+@media print{body{background:white;font:11pt/1.53 "Segoe UI",Tahoma,Arial,sans-serif}section{padding:4mm 0 0;margin:0;break-after:page}section:last-child{break-after:auto}nav{display:none}h1,h2{font-size:20pt;margin:9px 0}h3{font-size:14pt;margin:12px 0 4px}p,ul,ol{margin:4px 0 8px}li{margin-bottom:4px}table{font-size:10pt;line-height:1.48;margin:6px 0 8px}td,th{padding:5px 7px}.lead{font-size:12pt}.small,header,footer{font-size:9.5pt}footer{margin-top:12px}aside{margin:9px 0;padding:8px 13px}a{text-decoration:none}tr,aside{break-inside:avoid}.scroll{overflow:visible}}
+</style>
+<nav aria-label="أقسام المراجعة"><a href="#state">الموقف الحالي</a><a href="#build">خطة البناء</a><a href="#check">تجربة حسابية ومعايير القبول</a></nav>
+<main>
+<section id="state">
+<header><b dir="ltr">StationX</b><span>مراجعة التنفيذ في <bdi>Xadd-in</bdi> · ٢٨ ديسمبر ٢٠٢٦</span></header>
+<h1>أول صفحة نحتاجها هي <bdi>Alignment</bdi></h1>
+<p class="lead">الهدف أن يُدخل المهندس نقطة البداية واتجاهها وعناصر المسار، فيرى المسقط والإحداثيات فورًا، ثم يحفظ المشروع ويستعيده من ملف <bdi>Excel</bdi>. النواة تحسب هذه الهندسة اليوم. ما ينقص هو قراءة الجداول وربط الحساب بالصفحة والحفظ.</p>
+<h3>كيف يستخدمها المهندس؟</h3>
+<p>يفتح مشروع <bdi>StationX</bdi> من الشريط الجانبي لنافذة الويب المشتركة. في الوسط تظهر بيانات البداية وجدول العناصر. يعرض الجانب الآخر المسقط، ويبرز العنصر المختار. عند الخطأ ينتقل المهندس من الرسالة إلى الخلية المسببة له. يوضح شريط الحالة ما إذا كانت النتائج المعروضة تخص آخر تعديل وما إذا كان الملف محفوظًا.</p>
+<p class="small">هذا ترتيب مقترح للمحتوى داخل الإطار القائم. يجمع بين <a href="https://github.com/muhammadbayoumi/Xadd-in/issues/182#issuecomment-7438737476">متطلبات الإدخال</a> و<a href="https://github.com/muhammadbayoumi/Xadd-in/pull/1955#issuecomment-8067216863">قرار النافذة الواحدة للمنتجات المتاحة في البرنامج نفسه</a>.</p>
+<h3>ما الموجود فعلًا؟</h3>
+<table>
+<thead><tr><th>الجزء</th><th>ما ثبت بالمراجعة</th></tr></thead>
+<tbody>
+<tr><td>الهندسة</td><td>تدعم <a href="https://github.com/muhammadbayoumi/Xadd-in/tree/2beb81bc56023ecc5d178746217aa9552ec8cfba/modules/stationx/mbi.stationx.core">النواة</a> المستقيم والقوس والمنحنى الانتقالي، وحساب النقطة من المحطة والإزاحة والعكس، والقطاع الطولي والميول العرضية والمحاور الثانوية وحسابات التوقيع والمناسيب.</td></tr>
+<tr><td>جداول المشروع</td><td>دُمجت مهام <bdi>1a</bdi> الخمس من <a href="https://github.com/muhammadbayoumi/Xadd-in/issues/126#issuecomment-7838309243">خطة الجزء الأول</a>. يعرّف <a href="https://github.com/muhammadbayoumi/Xadd-in/blob/2beb81bc56023ecc5d178746217aa9552ec8cfba/modules/stationx/mbi.stationx.core/Layout.cs#L247-L326">Layout.cs</a> جدولَي <bdi>T1</bdi> و<bdi>T2</bdi>. توجد قواعد القيم والتحويلات ووصف التصحيحات. ما زالت قراءة المشروع وتجميع حساباته وتقاريره مطلوبة.</td></tr>
+<tr><td>زر <bdi>StationX</bdi></td><td>يفتح <a href="https://github.com/muhammadbayoumi/Xadd-in/blob/2beb81bc56023ecc5d178746217aa9552ec8cfba/modules/stationx/mbi.stationx.ui/StationXModule.cs#L64-L100">إطارًا فارغًا</a> مرتبطًا بالمصنف. لا توجد صفحات أو محتويات جانبية، وفحص النافذة يعيد قائمة فارغة.</td></tr>
+<tr><td>نافذة الويب</td><td>نجحت <a href="https://github.com/muhammadbayoumi/Xadd-in/issues/1969#issuecomment-8140749833">تجربة صفحة Piles في Excel</a> وفُتحت <a href="https://github.com/muhammadbayoumi/Xadd-in/issues/1980#issuecomment-8140763946">المرحلة التالية</a>. يختار <a href="https://github.com/muhammadbayoumi/Xadd-in/blob/2beb81bc56023ecc5d178746217aa9552ec8cfba/mbiXaddin/PlatformBridge/ModuleBridge.cs#L207-L242">زر التجربة</a> منتج <bdi>RebarX</bdi> تحديدًا، ويعمل على <a href="https://github.com/muhammadbayoumi/Xadd-in/blob/2beb81bc56023ecc5d178746217aa9552ec8cfba/mbiXaddin/PlatformBridge/WebWindowRun.cs#L24-L30">نسخة في الذاكرة</a> لا تكتب إلى الملف.</td></tr>
+</tbody>
+</table>
+<aside><strong>أين توقف العمل؟</strong> ترك <a href="https://github.com/muhammadbayoumi/Xadd-in/issues/126#issuecomment-7888746839">آخر تسليم على المهمة 126</a> مراجعة <bdi>#1178</bdi> معلّقة. بعدها دُمج <a href="https://github.com/muhammadbayoumi/Xadd-in/pull/1178">التغيير</a> في ٢٠ ديسمبر. الخطوة التالية في الخطة هي <bdi>1b-1</bdi>، قارئ إعدادات المشروع وبداية <bdi>Alignment</bdi>.</aside>
+<p class="small"><strong>الفرع القديم.</strong> راجعت تصوّر ديسمبر ومذكرة تسليم كلود و<a href="https://github.com/muhammadbayoumi/Xadd-in/issues/182#issuecomment-7456135555">عمل ٦ ديسمبر</a>. الفرع <code>9f32c78</code> يحوي جداول مؤقتة واختبارات. يستخدم <code>StationX_AlignmentElements</code> بينما الاسم المعتمد في النواة حاليًا <code>StationX_Alignment</code>. نستفيد من حالات الاختبار ونشتق بنية الصفحة من النواة.</p>
+<footer><span>المرجع التقني · <a href="https://github.com/muhammadbayoumi/Xadd-in/tree/2beb81bc56023ecc5d178746217aa9552ec8cfba"><bdi>main · 2beb81bc</bdi></a></span><span>١ / ٣</span></footer>
+</section>
+<section id="build">
+<header><b dir="ltr">StationX</b><span>خطة البناء المقترحة</span></header>
+<h2>نربط الحساب بالصفحة على مراحل</h2>
+<p class="lead">يمكن بدء قارئ الجداول وتجهيز الصفحة الآن. نُبقي زر التشغيل الحالي كما هو إلى أن تثبت التجربة أن التعديل والحفظ وإعادة الفتح تعمل معًا.</p>
+<h3>مسار الحساب في <bdi>C#</bdi></h3>
+<ol>
+<li><strong>توحيد فحص الخلية</strong> وفق <a href="https://github.com/muhammadbayoumi/Xadd-in/issues/1213">المشكلة 1213</a>. نكتب اختبارًا يمرر القيمة نفسها من الجدول والنافذة. أوصي بأن تتيح المنصة للمنتج فحص القيمة الخام قبل أحكام النوع والفراغ، مع بقاء السلوك الافتراضي للمنتجات الأخرى. يجب أن يصل رمز واحد واقتراح الإصلاح نفسه للمستخدم.</li>
+<li><strong><bdi>1b-1</bdi> · قراءة <bdi>T1</bdi>.</strong> يبدأ <code>ProjectReader</code> من <code>InputTable</code> و<code>StationXLayout</code>. يقرأ الإعدادات بالاسم ويحدد الخلايا الأصلية. نختبر تغيير ترتيب الأعمدة، والتكرار، والإعداد الزائد، والصيغ، ونقص بيانات البداية. عند غياب سماحية المطابقة أو فسادها يصدر تحذير ويُستخدم <bdi>0.030 m</bdi>.</li>
+<li><strong><bdi>1b-2 → 1b-4</bdi> · قراءة <bdi>T2</bdi>.</strong> نرتب حسب <code>No.</code> ونحتفظ برقم الصف الأصلي. يحوّل <code>TableFrame</code> الاتجاه وأنصاف الأقطار. نختبر زوال الخطأ بعد تطبيق إصلاحه، ثم توافق إصدار الجداول ومنع التعديل في الإصدارات غير المدعومة.</li>
+<li><strong><bdi>1c</bdi> · الحساب والتقرير.</strong> يحدد <code>ProjectCalculator</code> المتاح بعد كل تعديل. ينتج <code>ResultGrids</code> الملخص وبيانات <bdi>Alignment</bdi> والملاحظات مع بصمة المدخلات. تُترك النتيجة المتعذرة فارغة ويظهر سببها. نقارن التقرير بالمثالين المرجعيين وحالة متعددة العناصر.</li>
+</ol>
+<h3>مسار الواجهة بالتوازي</h3>
+<ul>
+<li>نستخدم <a href="https://github.com/muhammadbayoumi/Xadd-in/issues/1969">إطار الويب المشترك</a> داخل الإضافة عبر <bdi>WebView2</bdi> و<bdi>React / TypeScript</bdi>. يتولى <a href="https://github.com/muhammadbayoumi/Xadd-in/blob/2beb81bc56023ecc5d178746217aa9552ec8cfba/platform/mbi.project.core/Modules/IProduct.cs"><code>IProduct</code></a> تعريف المشروع وتنسيقه، وتقدم <a href="https://github.com/muhammadbayoumi/Xadd-in/blob/2beb81bc56023ecc5d178746217aa9552ec8cfba/platform/mbi.window.pages/IPagedProduct.cs"><code>IPagedProduct</code></a> محتوى صفحاته. تبقى معادلات الهندسة داخل النواة.</li>
+<li>نجرّب <code>TablesBody</code> بجدولين في بيئة المطور. نتحقق مبكرًا من أن خلية <code>Value</code> في <bdi>T1</bdi> تقبل نوعًا مختلفًا حسب الإعداد. بعد ربط القارئ، يظهر المسقط وتتبع العلامة الصف المحدد وتُلغى النتائج الأقدم عند التعديل السريع.</li>
+<li>نسجّل المنتجين المتاحين عند فتح النافذة، ونختبر فتح المشروعين معًا وتبديلهما والتراجع في كل منهما. توجد <a href="https://github.com/muhammadbayoumi/Xadd-in/issues/2334">سابقة اختبار لمنتجين تجريبيين</a>. نختبر <bdi>StationX</bdi> منفردًا أيضًا، بلا اعتماد على <bdi>RebarX</bdi>.</li>
+</ul>
+<aside><strong>قرار الحفظ يحتاج حسمًا قبل ربط الملف.</strong> تنص <a href="https://github.com/muhammadbayoumi/Xadd-in/blob/2beb81bc56023ecc5d178746217aa9552ec8cfba/docs/stationx/STATIONX-DECISIONS.md">القرارات الأصلية</a> على الكتابة الفورية في المصنف. أوصي بتبنّي <a href="https://github.com/muhammadbayoumi/Xadd-in/issues/1956">أسلوب المشروع المشترك</a> بعد اعتماده لـ<bdi>StationX</bdi>، مع تعديل في الذاكرة وحفظ صريح وإعادة قراءة تغييرات Excel عند الرجوع، ومعالجة التعارض قبل الكتابة. المحسوم في <a href="https://github.com/muhammadbayoumi/Xadd-in/issues/1961">#1961</a> أن إنشاء الجداول يتم في مصنف جديد مستقل، حتى لو كان المصنف المفتوح فارغًا.</aside>
+<footer><span><a href="https://github.com/muhammadbayoumi/Xadd-in/issues/126#issuecomment-7838221387">خطة النواة المعتمدة</a> · ربط الويب والحفظ هنا توصية تنفيذية</span><span>٢ / ٣</span></footer>
+</section>
+<section id="check">
+<header><b dir="ltr">StationX</b><span>دليل التحقق · حالة قبول للصفحة الأولى</span></header>
+<h2>هل تعرض الصفحة ما تحسبه النواة؟</h2>
+<p>شغّلت النواة مباشرة على بيانات افتراضية. يبدأ <bdi>Alignment</bdi> من المحطة <bdi>1000 m</bdi> عند <bdi>E = 500000</bdi> و<bdi>N = 2500000</bdi> باتجاه الشمال <bdi>0°</bdi>. تليه ثلاثة عناصر مرتبة كما في الجدول. الإزاحة الاختبارية <bdi>+5 m</bdi> إلى اليمين في اتجاه تزايد المحطات.</p>
+<div class="scroll"><table class="nums" lang="en">
+<thead><tr><th>No.</th><th>Type</th><th>Length (m)</th><th>Start R (m)</th><th>End R (m)</th><th>Turn</th></tr></thead>
+<tbody><tr><td>1</td><td>Straight</td><td>100</td><td>—</td><td>—</td><td>—</td></tr>
+<tr><td>2</td><td>Arc</td><td>50</td><td>300</td><td>300</td><td>Right</td></tr>
+<tr><td>3</td><td>Clothoid</td><td>60</td><td>300</td><td>—</td><td>Right</td></tr></tbody>
+</table></div>
+<p class="small">الشرطة تعني خلية فارغة. في نهاية المنحنى الانتقالي تمثّل نصف قطر لا نهائيًا.</p>
+<h3>القيم المتوقعة بعد التقريب للعرض</h3>
+<div class="scroll"><table class="nums" lang="en" id="points">
+<thead><tr><th>Station</th><th>E (m)</th><th>N (m)</th><th>Azimuth (°)</th><th>E (+5 m)</th><th>N (+5 m)</th></tr></thead>
+<tbody>
+<tr><td>1000</td><td>500000.000</td><td>2500000.000</td><td>0.000000</td><td>500005.000</td><td>2500000.000</td></tr>
+<tr><td>1100</td><td>500000.000</td><td>2500100.000</td><td>0.000000</td><td>500005.000</td><td>2500100.000</td></tr>
+<tr><td>1150</td><td>500004.157</td><td>2500149.769</td><td>9.549297</td><td>500009.088</td><td>2500148.939</td></tr>
+<tr><td>1210</td><td>500018.024</td><td>2500208.117</td><td>15.278875</td><td>500022.848</td><td>2500206.799</td></tr>
+</tbody></table></div>
+<p class="small">تحققت من القيم العشرين بحساب مستقل بالتكامل العددي لاتجاه المماس. تطابقت عند ثلاث منازل للإحداثيات وست للاتجاه. ملف <code>StationX-Alignment-check.json</code> المرفق يضم المدخلات والنتائج للمطور، ولا يفترض دعم استيراد <bdi>JSON</bdi> في المنتج.</p>
+<h3>أين يضيع اقتراح التصحيح؟</h3>
+<p>اختبرت <a href="https://github.com/muhammadbayoumi/Xadd-in/blob/2beb81bc56023ecc5d178746217aa9552ec8cfba/platform/mbi.project.core/Editing/TableReading.cs#L285-L322">فحص المنصة</a> و<a href="https://github.com/muhammadbayoumi/Xadd-in/blob/2beb81bc56023ecc5d178746217aa9552ec8cfba/modules/stationx/mbi.stationx.core/ValueRules.cs#L88-L115">فحص النواة</a> كلًا على حدة. أعاد قارئ المنصة أحكامه قبل استدعاء فحص المنتج في الحالات الأربع، بينما استدعاه مع قيمتين سليمتين.</p>
+<table><thead><tr><th>المدخل</th><th>حكم المنصة</th><th>ما ينبغي أن يصل من النواة</th></tr></thead>
+<tbody>
+<tr><td>طول نصي <bdi>12,5</bdi></td><td><code>value.wrong-type</code></td><td><bdi>C-01</bdi> واقتراح تحويله إلى <bdi>12.5</bdi></td></tr>
+<tr><td>طول فارغ</td><td><code>value.missing</code></td><td><bdi>C-02</bdi> والانتقال إلى الخلية</td></tr>
+<tr><td><bdi>#DIV/0!</bdi></td><td><code>value.error</code></td><td><bdi>C-03</bdi> والانتقال إلى الخلية</td></tr>
+<tr><td><bdi>Straigt</bdi></td><td><code>value.not-a-choice</code></td><td><bdi>C-06</bdi> واقتراح <bdi>Straight</bdi></td></tr>
+</tbody></table>
+<p><strong>قبول أول نسخة.</strong> يغيّر المستخدم طول المستقيم، فيتحدّث المسقط والمحطات. يعيد التراجع القيم أعلاه. يظهر خطأ واحد قابل للتصحيح عن كل سبب. بعد الحفظ وإعادة الفتح تعود المدخلات والنتائج نفسها ويظل المصنف الآخر دون تغيير.</p>
+<p><strong>بعدها</strong> ننتقل إلى <bdi>Profile</bdi> والميول العرضية <bdi>T4/T5</bdi>، ثم المحاور الثانوية ومواضع التوقيع <bdi>T3/T8</bdi>، ثم القطاعات والقوالب <bdi>T6/T7</bdi>. يبقى استيراد <bdi>LandXML</bdi> والتصدير للبرامج الأخرى خارج هذه الدفعة وفق <a href="https://github.com/muhammadbayoumi/Xadd-in/issues/126#issuecomment-7438737105">ترتيب الأولويات</a>.</p>
+<footer><span>نجح <bdi>447/447</bdi> في كل من <bdi>.NET 8</bdi> و<bdi>.NET Framework 4.8 x64 / x86</bdi>. الاختبار محلي للنواة، ولم يُشغّل <bdi>StationX</bdi> داخل <bdi>Excel</bdi>.</span><span>٣ / ٣</span></footer>
+</section>
+</main>
+</html>

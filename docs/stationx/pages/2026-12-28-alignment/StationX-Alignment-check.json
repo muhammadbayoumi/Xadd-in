@@ -1,0 +1,143 @@
+{
+  "purpose": "Synthetic Alignment acceptance case for developers. No StationX JSON import is implied.",
+  "source": "mbi.stationx.core 723e5d275. Results from HorizontalAlignment evaluated directly. Checked by independent integration of the unit tangent.",
+  "units": {
+    "length": "m",
+    "coordinates": "m",
+    "azimuth": "decimal degrees clockwise from north",
+    "offset": "m, positive right with increasing station"
+  },
+  "inputTables": [
+    {
+      "name": "StationX_Project",
+      "headers": [
+        "Setting",
+        "Value",
+        "Unit"
+      ],
+      "rows": [
+        [
+          "Project name",
+          "Geometry check",
+          null
+        ],
+        [
+          "Coordinate system",
+          null,
+          null
+        ],
+        [
+          "Matching tolerance",
+          0.03,
+          "m"
+        ],
+        [
+          "Alignment name",
+          "A01",
+          null
+        ],
+        [
+          "Alignment start station",
+          1000,
+          "m"
+        ],
+        [
+          "Alignment start E",
+          500000,
+          "m"
+        ],
+        [
+          "Alignment start N",
+          2500000,
+          "m"
+        ],
+        [
+          "Alignment start azimuth",
+          0,
+          "°"
+        ],
+        [
+          "Table layout version",
+          1,
+          null
+        ]
+      ]
+    },
+    {
+      "name": "StationX_Alignment",
+      "headers": [
+        "No.",
+        "Type",
+        "Length",
+        "Start radius",
+        "End radius",
+        "Turn"
+      ],
+      "rows": [
+        [
+          1,
+          "Straight",
+          100,
+          null,
+          null,
+          null
+        ],
+        [
+          2,
+          "Arc",
+          50,
+          300,
+          300,
+          "Right"
+        ],
+        [
+          3,
+          "Clothoid",
+          60,
+          300,
+          null,
+          "Right"
+        ]
+      ]
+    }
+  ],
+  "queryOffset": 5,
+  "compareAfterRounding": {
+    "coordinateDecimals": 3,
+    "azimuthDecimals": 6
+  },
+  "expected": [
+    {
+      "Station": 1000,
+      "E": 500000.0,
+      "N": 2500000.0,
+      "Azimuth": 0.0,
+      "Eright5": 500005.0,
+      "Nright5": 2500000.0
+    },
+    {
+      "Station": 1100,
+      "E": 500000.0,
+      "N": 2500100.0,
+      "Azimuth": 0.0,
+      "Eright5": 500005.0,
+      "Nright5": 2500100.0
+    },
+    {
+      "Station": 1150,
+      "E": 500004.157,
+      "N": 2500149.769,
+      "Azimuth": 9.549297,
+      "Eright5": 500009.088,
+      "Nright5": 2500148.939
+    },
+    {
+      "Station": 1210,
+      "E": 500018.024,
+      "N": 2500208.117,
+      "Azimuth": 15.278875,
+      "Eright5": 500022.848,
+      "Nright5": 2500206.799
+    }
+  ]
+}

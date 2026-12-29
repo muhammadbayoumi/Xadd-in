@@ -4,21 +4,19 @@ Run the StationX project and Alignment pages in the shared WebView2 window witho
 
 ## Project window
 
-The packaged preview uses the project host from [#2774](https://github.com/muhammadbayoumi/Xadd-in/pull/2774) at `b45464d5e` in an isolated build. That revision includes the pending editor, project list and file dialog work. Use **New** or **Projects** to open or switch between workbooks. Ctrl+N, Ctrl+O and Ctrl+S work through the shared frame. Save as and Close project are in the menu beside the title.
+The shared [project host](https://github.com/muhammadbayoumi/Xadd-in/pull/2774) is included on this branch. Use **New** or **Projects** to open or switch between workbooks. Ctrl+N, Ctrl+O and Ctrl+S work through the shared frame. Save as and Close project are in the menu beside the title.
 
 ## Build from source
 
-In a disposable checkout of the project host revision above, overlay this branch's `modules/stationx` and `tools/stationx` folders. Build the web assets there before compiling the preview with the .NET SDK. Keep the generated files in that checkout only. The packaged preview already includes them. The preview project selects the shared host when both WindowProjects and WindowFiles are present. Against the earlier window it still builds in single-project mode, where Save as creates a new workbook and recovery is unavailable.
+Use a clean checkout of this branch on Windows with the .NET SDK and the .NET Framework 4.8 targeting pack. The shared web assets are checked in. From the repository root, build and open the [example](../../../docs/stationx/cases/01-curve/README.md).
 
 ```powershell
-Push-Location platform/mbi.window.web/app
-npm ci --ignore-scripts
-npm run build
-Pop-Location
-dotnet build tools/stationx/preview/StationX.Preview.csproj -c Release
+dotnet build tools/stationx/preview/StationX.Preview.csproj -c Release -p:DebugType=None -p:DebugSymbols=false
 $preview = '.\tools\stationx\preview\bin\Release\net48\StationX.Preview.exe'
-& $preview
+& $preview '.\docs\stationx\cases\01-curve\StationX-Curve.xlsx'
 ```
+
+To rebuild the portable zip after a clean build, run `python tools/stationx/preview/package.py` with Python 3. The archive appears in `tools/stationx/preview/bin/Release` with the example, reference drawings and dependency notices.
 
 With no argument the project window shows Projects or recovered work. To open a specific StationX workbook, pass its path as the only argument.
 

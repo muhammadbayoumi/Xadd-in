@@ -1,0 +1,1568 @@
+<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>StationX Concept | Alignment</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+
+<style>
+/* Layout: an Arabic explainer around ONE interactive StationX window (LTR, English), painted with Supabase's roles at pin 86c813ec, the way Xadd-in would paint them. */
+:root {
+  --background: #fdfdfd;          /* --background */
+  --card: #ffffff;                /* --card, bg-surface-100 */
+  --popover: #ffffff;             /* --popover */
+  --muted: #f7f7f7;               /* --muted, bg-surface-200 */
+  --accent: #f3f3f3;              /* --accent: hover and selection */
+  --foreground: #030303;          /* text-foreground */
+  --foreground-light: #464646;    /* text-foreground-light */
+  --foreground-lighter: #696969;  /* text-foreground-lighter */
+  --border: #e9e9e9;              /* --border */
+  --input: #d9d9d9;               /* --input, border-control */
+  --border-hover: #b3b3b3;        /* --border-control-hover */
+  --primary: #45cd8e;             /* --primary */
+  --primary-foreground: #030303;  /* ink on --primary */
+  --brand-link: #0a844e;          /* text-brand-link */
+  --brand-fill: #e8f9f1;          /* Admonition success fill */
+  --warning: #ca8a10;
+  --warning-fill: #fbf3e2;
+  --warning-ink: #6b4400;
+  --destructive: #ab413e;
+  --destructive-fill: #f9eceb;
+  --destructive-ink: #8a302d;
+  --info: #6c5eba;
+  --ring: #98e3c0;                /* --ring flattened on the canvas */
+  --excel: #f3f2f1;               /* Office chrome, native: drawn only to give the window a place */
+  --excel-ink: #252423;
+  --excel-tab: #217346;           /* Excel's own accent, on Excel's surface only */
+  --paper: #ffffff;               /* drawing roles */
+  --grid-minor: #eef1ef;
+  --grid-major: #d9dfdb;
+  --ink-muted: #8a8d8b;
+  --alignment: #0a844e;
+  --structure: #3c3f3d;
+  --pier: #c9cdca;
+  --footing: #e2e5e3;
+  --font-ui: "Segoe UI", system-ui, -apple-system, "Helvetica Neue", Arial, sans-serif;
+  --font-ar: "Segoe UI", "Noto Sans Arabic", system-ui, sans-serif;
+  --font-mono: Consolas, "Cascadia Mono", "SFMono-Regular", Menlo, monospace;
+  --radius-control: 6px;
+  --radius-card: 8px;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --background: #131413; --card: #181a19; --popover: #1b1d1c; --muted: #1a1b1b; --accent: #1e1f1e;
+    --foreground: #edefee; --foreground-light: #bcbdbc; --foreground-lighter: #989a99;
+    --border: #232524; --input: #303231; --border-hover: #505151;
+    --primary: #45cd8e; --primary-foreground: #131413; --brand-link: #00c573; --brand-fill: #172720;
+    --warning: #f2af48; --warning-fill: #2a2112; --warning-ink: #f2c47d;
+    --destructive: #fa8880; --destructive-fill: #2c1817; --destructive-ink: #fbb0aa;
+    --info: #9b8ff0; --ring: #2e7a57;
+    --excel: #292929; --excel-ink: #e8e6e3; --excel-tab: #3fa36b;
+    --paper: #181a19; --grid-minor: #1f2221; --grid-major: #2c302e; --ink-muted: #8e918f;
+    --alignment: #00c573; --structure: #d7d9d8; --pier: #3b3f3d; --footing: #2a2d2b;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --background: #131413; --card: #181a19; --popover: #1b1d1c; --muted: #1a1b1b; --accent: #1e1f1e;
+  --foreground: #edefee; --foreground-light: #bcbdbc; --foreground-lighter: #989a99;
+  --border: #232524; --input: #303231; --border-hover: #505151;
+  --primary: #45cd8e; --primary-foreground: #131413; --brand-link: #00c573; --brand-fill: #172720;
+  --warning: #f2af48; --warning-fill: #2a2112; --warning-ink: #f2c47d;
+  --destructive: #fa8880; --destructive-fill: #2c1817; --destructive-ink: #fbb0aa;
+  --info: #9b8ff0; --ring: #2e7a57;
+  --excel: #292929; --excel-ink: #e8e6e3; --excel-tab: #3fa36b;
+  --paper: #181a19; --grid-minor: #1f2221; --grid-major: #2c302e; --ink-muted: #8e918f;
+  --alignment: #00c573; --structure: #d7d9d8; --pier: #3b3f3d; --footing: #2a2d2b;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body {
+  background: var(--background); color: var(--foreground); font-family: var(--font-ar);
+  font-size: 15px; line-height: 1.7; margin: 0;
+  padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px));
+}
+.page { max-width: 1180px; margin: 0 auto; padding-block: 28px 64px; display: flex; flex-direction: column; gap: 40px; }
+header.top { display: flex; flex-wrap: wrap; gap: 16px 24px; align-items: flex-end; justify-content: space-between; border-bottom: 1px solid var(--border); padding-bottom: 20px; }
+header.top h1 { font-size: 30px; line-height: 1.25; margin: 0 0 6px; font-weight: 700; text-wrap: balance; }
+header.top h1 bdi { font-family: var(--font-ui); }
+header.top p { margin: 0; color: var(--foreground-light); max-width: 64ch; }
+.facts { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+.chip { font-family: var(--font-ui); font-size: 12px; border: 1px solid var(--border); border-radius: 999px; padding: 2px 10px; color: var(--foreground-light); background: var(--card); white-space: nowrap; }
+.theme-switch { display: flex; gap: 4px; border: 1px solid var(--input); border-radius: var(--radius-control); padding: 3px; background: var(--card); font-family: var(--font-ui); }
+.theme-switch button { all: unset; cursor: pointer; padding: 4px 12px; border-radius: 4px; font-size: 13px; color: var(--foreground-light); }
+.theme-switch button[aria-pressed="true"] { background: var(--accent); color: var(--foreground); font-weight: 600; }
+.theme-switch button:focus-visible, .btn:focus-visible, .nav-item:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
+section.block { display: flex; flex-direction: column; gap: 14px; }
+section.block > h2 { font-size: 21px; margin: 0; font-weight: 700; text-wrap: balance; display: flex; gap: 10px; align-items: baseline; }
+section.block > h2 .step { font-family: var(--font-ui); font-size: 13px; color: var(--brand-link); font-weight: 600; }
+section.block > p, section.block > ul { margin: 0; color: var(--foreground-light); max-width: 74ch; }
+section.block > ul { padding-inline-start: 20px; display: flex; flex-direction: column; gap: 4px; }
+.regions { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 10px; }
+.regions div { border: 1px solid var(--border); border-radius: var(--radius-card); padding: 10px 12px; background: var(--card); font-size: 14px; color: var(--foreground-light); }
+.regions b { display: block; color: var(--foreground); margin-bottom: 2px; }
+.legend { display: flex; flex-wrap: wrap; gap: 14px; font-size: 13px; color: var(--foreground-light); }
+.legend span { display: inline-flex; gap: 6px; align-items: center; }
+.sw { width: 10px; height: 10px; border-radius: 2px; display: inline-block; }
+
+/* ---------- the program's surfaces (LTR, English, Supabase roles) ---------- */
+.ui { direction: ltr; text-align: left; font-family: var(--font-ui); font-size: 13px; line-height: 1.5; color: var(--foreground); }
+.excel { background: var(--excel); color: var(--excel-ink); border: 1px solid var(--border); border-radius: var(--radius-card); overflow: hidden; }
+.excel .tabsbar { display: flex; gap: 18px; padding: 6px 14px 0; font-size: 13px; overflow-x: auto; white-space: nowrap; }
+.excel .tabsbar span { padding-bottom: 5px; }
+.excel .tabsbar .on { border-bottom: 3px solid var(--excel-tab); font-weight: 600; }
+.excel .ribbon { display: flex; padding: 8px 10px 4px; border-top: 1px solid var(--border); overflow-x: auto; }
+.excel .group { display: flex; flex-direction: column; align-items: center; padding: 0 14px; border-inline-end: 1px solid var(--border); }
+.excel .group .btns { display: flex; gap: 6px; }
+.excel .rbtn { display: flex; flex-direction: column; align-items: center; gap: 4px; width: 76px; font-size: 11.5px; text-align: center; line-height: 1.25; padding: 2px 0; }
+.excel .rbtn svg { width: 30px; height: 30px; }
+.excel .rbtn.pressed { background: var(--accent); outline: 1px solid var(--input); border-radius: 4px; }
+.excel .gname { font-size: 11px; color: var(--foreground-lighter); margin-top: 6px; }
+.ribbons { display: flex; flex-wrap: wrap; gap: 12px; }
+.ribbons > .excel { flex: 1 1 360px; min-width: 0; }
+
+/* the one window: sidebar, centre, side pane (a desktop-assistant layout pattern) */
+.win { border: 1px solid var(--border-hover); border-radius: var(--radius-card); overflow: hidden; background: var(--background); box-shadow: 0 8px 24px rgba(0, 0, 0, .08); }
+.win-title { display: flex; align-items: center; gap: 10px; min-height: 34px; padding: 0 12px; background: var(--card); border-bottom: 1px solid var(--border); font-size: 12px; color: var(--foreground-light); }
+.win-title b { color: var(--foreground); font-weight: 600; }
+.win-title .ctrls { margin-inline-start: auto; display: flex; gap: 16px; color: var(--foreground-lighter); font-size: 13px; }
+.win-body { display: grid; grid-template-columns: 216px minmax(0, 1fr) minmax(0, 1.15fr); min-height: 640px; }
+.win-body.no-pane { grid-template-columns: 216px minmax(0, 1fr); }
+.win-body.collapsed { grid-template-columns: 52px minmax(0, 1fr) minmax(0, 1.15fr); }
+.win-body.collapsed.no-pane { grid-template-columns: 52px minmax(0, 1fr); }
+.win-side { border-inline-end: 1px solid var(--border); background: var(--card); display: flex; flex-direction: column; min-width: 0; }
+.side-head { display: flex; align-items: center; justify-content: space-between; gap: 6px; padding: 10px 10px 6px; }
+.side-head b { font-size: 13px; }
+.icon-btn { all: unset; cursor: pointer; width: 26px; height: 26px; display: inline-grid; place-items: center; border-radius: var(--radius-control); color: var(--foreground-light); }
+.icon-btn:hover { background: var(--muted); }
+.icon-btn:focus-visible, .pane-tab:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
+.icon-btn svg { width: 16px; height: 16px; }
+.side-project { margin: 4px 8px 8px; padding: 8px 10px; border: 1px solid var(--border); border-radius: var(--radius-card); background: var(--background); font-size: 12px; }
+.side-project .t { font-weight: 600; }
+.side-project .s { color: var(--foreground-lighter); font-size: 11px; }
+.win-nav { padding: 0 8px; display: flex; flex-direction: column; gap: 2px; flex: 1 1 auto; }
+.nav-group { font-size: 10.5px; text-transform: uppercase; letter-spacing: .06em; color: var(--foreground-lighter); padding: 10px 10px 2px; }
+.nav-item { all: unset; cursor: pointer; display: flex; align-items: center; gap: 8px; padding: 6px 10px; border-radius: var(--radius-control); font-size: 12.5px; color: var(--foreground-light); }
+.nav-item:hover { background: var(--muted); }
+.nav-item[aria-current="page"] { background: var(--accent); color: var(--foreground); font-weight: 600; }
+.nav-item .ico { width: 16px; height: 16px; flex: 0 0 16px; color: var(--foreground-lighter); }
+.nav-item[aria-current="page"] .ico { color: var(--foreground); }
+.nav-item .txt { flex: 1 1 auto; min-width: 0; }
+.nav-item .term { display: block; font-size: 10.5px; color: var(--foreground-lighter); font-weight: 400; }
+.side-foot { border-top: 1px solid var(--border); padding: 8px 10px; font-size: 11.5px; color: var(--foreground-lighter); display: flex; align-items: center; gap: 8px; }
+.side-foot svg { width: 14px; height: 14px; flex: 0 0 14px; }
+.win-body.collapsed .side-head b, .win-body.collapsed .side-project, .win-body.collapsed .nav-item .txt,
+.win-body.collapsed .nav-group, .win-body.collapsed .side-foot span, .win-body.collapsed .nav-item .count { display: none; }
+.win-body.collapsed .side-head, .win-body.collapsed .nav-item { justify-content: center; }
+.win-center { min-width: 0; display: flex; flex-direction: column; }
+.center-head { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: space-between; padding: 10px 14px; border-bottom: 1px solid var(--border); background: var(--card); }
+.win-inputs { padding: 14px; display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+.win-pane { border-inline-start: 1px solid var(--border); background: var(--paper); display: flex; flex-direction: column; min-width: 0; position: relative; }
+.win-pane[hidden] { display: none !important; }
+.splitter { position: absolute; top: 0; bottom: 0; left: -3px; width: 6px; cursor: col-resize; }
+.pane-tabs { display: flex; align-items: center; gap: 2px; padding: 0 8px; border-bottom: 1px solid var(--border); background: var(--card); overflow-x: auto; }
+.pane-tab { all: unset; cursor: pointer; padding: 8px 10px; font-size: 12px; color: var(--foreground-light); border-bottom: 2px solid transparent; margin-bottom: -1px; white-space: nowrap; }
+.pane-tab[aria-selected="true"] { color: var(--foreground); border-bottom-color: var(--foreground); font-weight: 600; }
+.pane-tabs .spacer { flex: 1 1 auto; }
+.win-draw { min-width: 0; display: flex; flex-direction: column; }
+.win-draw[hidden] { display: none !important; }
+.draw-cap { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 6px; padding: 8px 12px; font-size: 12px; color: var(--foreground-light); border-bottom: 1px solid var(--border); background: var(--card); }
+.svg-wrap { overflow-x: auto; padding: 8px; }
+.svg-wrap svg { display: block; width: 100%; min-width: 520px; height: auto; }
+svg text { font-family: var(--font-ui); }
+.win-status { display: flex; flex-wrap: wrap; gap: 6px 16px; padding: 5px 12px; border-top: 1px solid var(--border); background: var(--card); font-size: 11.5px; color: var(--foreground-light); }
+.win-status .err { color: var(--destructive-ink); font-weight: 600; }
+.win-status .wrn { color: var(--warning-ink); font-weight: 600; }
+.view-title { margin: 0; font-size: 15px; font-weight: 600; }
+.view-title .term { display: block; font-size: 11.5px; font-weight: 400; color: var(--foreground-lighter); }
+.field { display: flex; flex-direction: column; gap: 4px; }
+.lbl { display: flex; flex-direction: column; }
+.lbl .main { font-size: 12px; font-weight: 600; color: var(--foreground); }
+.lbl .term { font-size: 11px; color: var(--foreground-lighter); }
+.inputs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.input { border: 1px solid var(--input); border-radius: var(--radius-control); background: var(--background); height: 30px; display: flex; align-items: center; padding: 0 8px; font-variant-numeric: tabular-nums; justify-content: space-between; gap: 6px; min-width: 0; }
+.input span.u { color: var(--foreground-lighter); font-size: 11px; white-space: nowrap; }
+.input.computed { background: var(--muted); border-style: dashed; }
+.btn { all: unset; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; height: 26px; padding: 0 10px; border-radius: var(--radius-control); font-size: 12px; border: 1px solid var(--input); background: var(--card); color: var(--foreground); white-space: nowrap; }
+.btn:hover { border-color: var(--border-hover); }
+.btn.primary { background: var(--primary); border-color: var(--primary); color: var(--primary-foreground); font-weight: 600; }
+.btn.disabled { opacity: .5; cursor: default; }
+.btn-row { display: flex; flex-wrap: wrap; gap: 6px; }
+.tbl-wrap { overflow-x: auto; border: 1px solid var(--border); border-radius: var(--radius-card); background: var(--card); }
+table.t { border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nums; font-size: 12px; }
+table.t th { text-align: left; font-weight: 600; color: var(--foreground-light); background: var(--muted); padding: 6px 8px; border-bottom: 1px solid var(--border); vertical-align: bottom; white-space: nowrap; }
+table.t th .term { display: block; font-weight: 400; color: var(--foreground-lighter); font-size: 10.5px; }
+table.t td { padding: 5px 8px; border-bottom: 1px solid var(--border); white-space: nowrap; }
+table.t tbody tr:last-child td { border-bottom: 0; }
+table.t tfoot td { color: var(--foreground-lighter); border-top: 1px solid var(--border); white-space: normal; }
+table.t td.num, table.t th.num { text-align: right; }
+table.t tr.flagged td { background: var(--warning-fill); }
+.badge { display: inline-block; border-radius: 999px; padding: 0 8px; font-size: 11px; font-weight: 600; line-height: 18px; border: 1px solid; }
+.badge.pass { color: var(--brand-link); border-color: var(--brand-link); background: var(--brand-fill); }
+.badge.fail { color: var(--destructive-ink); border-color: var(--destructive); background: var(--destructive-fill); }
+.badge.warn { color: var(--warning-ink); border-color: var(--warning); background: var(--warning-fill); }
+.badge.info { color: var(--info); border-color: var(--info); background: transparent; }
+table.t tr.conflict td { background: var(--destructive-fill); }
+.todo-h { margin: 18px 0 8px; font-size: 15px; }
+.count { font-size: 10.5px; font-weight: 600; border-radius: 999px; padding: 0 6px; line-height: 16px; }
+.count.err { background: var(--destructive-fill); color: var(--destructive-ink); }
+.adm { border: 1px solid var(--border); border-radius: var(--radius-card); padding: 10px 12px; display: grid; grid-template-columns: 16px minmax(0, 1fr); gap: 4px 10px; background: var(--card); }
+.adm .ic { width: 16px; height: 16px; margin-top: 2px; }
+.adm h4 { margin: 0; font-size: 12.5px; font-weight: 600; }
+.adm p { margin: 0; font-size: 12px; color: var(--foreground-light); grid-column: 2; }
+.adm .btn-row { grid-column: 2; margin-top: 4px; }
+.adm.destructive { border-color: var(--destructive); background: var(--destructive-fill); }
+.adm.destructive .ic { color: var(--destructive); }
+.adm.warning { border-color: var(--warning); background: var(--warning-fill); }
+.adm.warning .ic { color: var(--warning); }
+.adm.success .ic { color: var(--brand-link); }
+.adm.info .ic { color: var(--info); }
+.rule-id { font-family: var(--font-mono); font-size: 10.5px; color: var(--foreground-lighter); margin-inline-start: 6px; font-weight: 400; }
+.lookup-row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.lookup-err { color: var(--destructive-ink); font-size: 12px; white-space: normal; }
+.checks-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 10px; }
+.notes { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 12px; }
+.notes div { border: 1px solid var(--border); border-radius: var(--radius-card); padding: 12px 14px; background: var(--card); font-size: 14px; color: var(--foreground-light); }
+.notes h3 { margin: 0 0 6px; font-size: 15px; color: var(--foreground); }
+.notes ul { margin: 0; padding-inline-start: 18px; display: flex; flex-direction: column; gap: 5px; }
+.open-q { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 10px; }
+.open-q div { border: 1px solid var(--border); border-radius: var(--radius-card); padding: 10px 12px; background: var(--card); font-size: 14px; }
+.open-q b { display: block; margin-bottom: 2px; }
+.anatomy { direction: ltr; display: grid; grid-template-columns: 150px minmax(0, 1fr) minmax(0, 1fr); grid-template-rows: auto minmax(150px, auto) auto; gap: 6px; font-family: var(--font-ui); font-size: 12px; }
+.anatomy > div { border: 1px dashed var(--border-hover); border-radius: var(--radius-control); padding: 8px 10px; background: var(--card); color: var(--foreground-light); }
+.anatomy b { display: block; color: var(--foreground); font-size: 12.5px; margin-bottom: 2px; }
+.anatomy .a-title { grid-column: 1 / -1; }
+.anatomy .a-status { grid-column: 1 / -1; }
+.anatomy .slot { color: var(--brand-link); font-weight: 600; }
+.provides { overflow-x: auto; }
+.provides table { border-collapse: collapse; width: 100%; font-size: 14px; }
+.provides th, .provides td { border-bottom: 1px solid var(--border); padding: 8px 10px; text-align: start; vertical-align: top; }
+.provides th { color: var(--foreground); background: var(--muted); font-weight: 600; }
+.provides td { color: var(--foreground-light); }
+.mini .win-body { min-height: 0; grid-template-columns: 200px minmax(0, 1fr); }
+@media (max-width: 960px) { .mini .win-body { grid-template-columns: minmax(0, 1fr); } .anatomy { grid-template-columns: minmax(0, 1fr); } }
+footer.src { font-size: 12.5px; color: var(--foreground-lighter); border-top: 1px solid var(--border); padding-top: 16px; }
+@media (max-width: 960px) {
+  .win-body, .win-body.no-pane, .win-body.collapsed, .win-body.collapsed.no-pane { grid-template-columns: minmax(0, 1fr); }
+  .win-side { border-inline-end: 0; border-bottom: 1px solid var(--border); }
+  .win-nav { flex-direction: row; overflow-x: auto; padding-bottom: 8px; }
+  .nav-group, .side-foot, #collapse { display: none; }
+  .nav-item { flex: 0 0 auto; }
+  .win-pane { border-inline-start: 0; border-top: 1px solid var(--border); }
+  .splitter { display: none; }
+}
+@media (max-width: 520px) { header.top h1 { font-size: 24px; } .inputs { grid-template-columns: minmax(0, 1fr); } }
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+</style>
+
+<div class="page" dir="rtl" lang="ar">
+  <header class="top">
+    <div>
+      <h1>تصوّر <bdi>StationX</bdi> قبل البناء</h1>
+      <p>نافذة واحدة فيها كل شيء، مرسومة بأرقام ملفك الحقيقي <bdi>(Wadi Deck, Bridge 2+500)</bdi>. الرسومات تُحسب في الصفحة من نفس الأرقام ولم يُرسم شيء باليد. ألوان وأحجام النافذة من نظام Supabase كما سيرسمها Xadd-in.</p>
+      <div class="facts" id="facts"></div>
+    </div>
+    <div class="theme-switch" role="group" aria-label="Theme">
+      <button type="button" id="th-system" aria-pressed="true">System</button>
+      <button type="button" id="th-light" aria-pressed="false">Light</button>
+      <button type="button" id="th-dark" aria-pressed="false">Dark</button>
+    </div>
+  </header>
+
+  <section class="block">
+    <h2><span class="step">1</span>من أين تُفتح</h2>
+    <p>تبويب <bdi>«Module»</bdi> مخفي افتراضيًا مثل تبويب Repository تمامًا، ويظهر ويختفي بزر تبديل <bdi>«Module»</bdi> بجانب زر <bdi>«Repository»</bdi> في تبويب RateX، مجموعة Profile. داخله مجموعة لكل تطبيق، وزر StationX يفتح نافذته. الشريط من رسم Office ولا نغيّر شكله؛ نحن نختار الكلمات والأيقونات فقط.</p>
+    <div class="ribbons">
+      <div class="ui excel" aria-label="RateX tab, Profile group, with the Repository and Module toggles">
+        <div class="tabsbar"><span>File</span><span>Home</span><span class="on">RateX</span><span>Repository</span><span>Module</span><span>Insert</span></div>
+        <div class="ribbon">
+          <div class="group">
+            <div class="btns">
+              <div class="rbtn"><svg viewBox="0 0 32 32" aria-hidden="true"><rect x="5" y="7" width="22" height="18" rx="2" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M5 12h22" stroke="currentColor" stroke-width="1.6"/></svg>Repository</div>
+              <div class="rbtn pressed"><svg viewBox="0 0 32 32" aria-hidden="true"><rect x="5" y="7" width="22" height="18" rx="2" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M5 12h22M12 12v13" stroke="currentColor" stroke-width="1.6"/></svg>Module</div>
+            </div>
+            <div class="gname">Profile</div>
+          </div>
+        </div>
+      </div>
+      <div class="ui excel" aria-label="Module tab with the StationX group">
+        <div class="tabsbar"><span>File</span><span>Home</span><span>RateX</span><span>Repository</span><span class="on">Module</span><span>Insert</span></div>
+        <div class="ribbon">
+          <div class="group">
+            <div class="btns">
+              <div class="rbtn"><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M3 24 L29 18" stroke="currentColor" stroke-width="1.8" fill="none"/><path d="M9 21v-8M17 19v-9M24 17.5v-7" stroke="currentColor" stroke-width="1.4" fill="none"/></svg>StationX</div>
+            </div>
+            <div class="gname">StationX</div>
+          </div>
+          <div class="group" style="opacity:.55"><div class="btns"><div class="rbtn"><svg viewBox="0 0 32 32" aria-hidden="true"><circle cx="16" cy="16" r="9" fill="none" stroke="currentColor" stroke-width="1.6"/></svg>Next module</div></div><div class="gname">(future)</div></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="block">
+    <h2><span class="step">2</span>نافذة StationX، من القالب العام</h2>
+    <p>تخطيط مثل نافذة Claude Code: شريط جانبي يسار يمكن طيّه، والمحتوى في الوسط، ولوحة جانبية يمين للرسومات بتبويباتها تُفتح وتُغلق. اضغط أي قسم أو أي تبويب رسم لتجربتها. النافذة مستقلة لا توقف Excel، وتبقى حادة على أي شاشة، وتتذكر حجمها ومكانها. الحقول المنقّطة محسوبة وليست مُدخَلة. المدخلات تُكتب في النافذة نفسها وتُحفظ في جداول StationX داخل الملف، وإذا عدّلها أحد يدويًا في الجدول تقرؤها النافذة وتفحصها بنفس القواعد.</p>
+    <style>
+.sx-map{font:16px/1.6 "Segoe UI",Tahoma,Arial,sans-serif; background:var(--card);color:var(--foreground);border:1px solid var(--border);border-radius:12px;padding:13px 20px;margin:0 0 14px}
+.sx-row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}.sx-map strong{font-size:20px;flex:1;min-width:260px}.sx-map button{color:inherit;font:inherit;font-size:14px;border:1px solid var(--border-hover);padding:5px 12px;border-radius:7px;background:var(--background);cursor:pointer}
+.sx-map p{margin:6px 0 0}.sx-map button[aria-pressed=true],.sx-num{background:#08735f!important;color:white!important;border-color:#08735f!important}
+.sx-num{display:inline-block;font:bold 13px/22px "Segoe UI";width:22px;border-radius:50%;text-align:center;margin-inline:4px}
+.sx-focused .win{scroll-margin:12px}.sx-focused #nav-axis,.sx-focused #tab-plan[aria-selected=true],.sx-focused #body:has(#nav-axis[aria-current]) #inputs>.inputs>.field:nth-child(-n+4),.sx-focused #body:has(#nav-axis[aria-current]) #inputs>.field:nth-child(2){box-shadow:0 0 0 2px #12a58b;border-radius:7px}
+.sx-focused #body:has(#nav-axis[aria-current]) #inputs>.field:nth-child(2){padding:9px}
+.sx-focused #body:has(#nav-axis[aria-current]) #inputs>.inputs>.field:nth-child(-n+4){padding:6px}
+.sx-focused #body:has(#nav-axis[aria-current]) #inputs>.field:nth-child(3),.sx-focused #body:has(#nav-axis[aria-current]) #inputs>.inputs>.field:nth-child(5),.sx-focused .center-head .btn-row span{opacity:.48}
+.sx-focused #draw-plan:not([hidden]){box-shadow:inset 0 0 0 2px #12a58b}
+.sx-focused .win-body{min-height:540px}
+.sx-focused .win-body:not(.collapsed):not(.no-pane){grid-template-columns:195px minmax(0,1.15fr) minmax(0,1fr)}
+.sx-focused #nav-axis .txt:after{content:" · Alignment";color:#12997f;font-weight:600}
+#sx-guide{scroll-margin-top:10px}
+@media(max-width:900px){.sx-focused .win-body:not(.collapsed):not(.no-pane){grid-template-columns:1fr}}
+</style>
+<div id="sx-guide" class="sx-map" lang="ar" dir="rtl">
+<div class="sx-row"><strong>الجزء الجاري بناؤه · <bdi>Alignment</bdi></strong>
+<button id="sx-focus" aria-pressed="true">تحديد نطاق العمل</button><button id="sx-all">التصوّر كاملًا</button></div>
+<p><span class="sx-num">١</span> إحداثيات البداية والمحطة والاتجاه
+<span class="sx-num">٢</span> عناصر <bdi>Plan segments</bdi> وحساب المحطات والإحداثيات
+<span class="sx-num">٣</span> مسقط <bdi>Plan</bdi> وربطه بالصف المحدد</p>
+<p style="font-size:14px">الإطار الأخضر يحدّد مواضع العمل في التصوّر القديم. تفاصيل المنشأ والمحاور الثانوية والقطاعات مراحل لاحقة. النسخة قيد البناء تستخدم نافذة الويب المشتركة وتحفظ في ملف <bdi>Excel</bdi> مستقل. الأرقام والأزرار هنا للتوضيح.</p>
+</div><div class="ui win" aria-label="StationX window">
+      <div class="win-title"><b>StationX</b><span id="win-doc"></span><span class="ctrls" aria-hidden="true"><span>&#x2013;</span><span>&#x25A1;</span><span>&#x2715;</span></span></div>
+      <div class="win-body" id="body">
+        <aside class="win-side" aria-label="StationX navigation">
+          <div class="side-head"><b>StationX</b><button type="button" class="icon-btn" id="collapse" aria-label="Collapse sidebar" aria-expanded="true"><svg viewBox="0 0 16 16" aria-hidden="true"><rect x="1.5" y="2.5" width="13" height="11" rx="2" fill="none" stroke="currentColor" stroke-width="1.3"/><path d="M6 2.5v11" stroke="currentColor" stroke-width="1.3"/></svg></button></div>
+          <div class="side-project"><div class="t" id="proj-title"></div><div class="s" id="proj-sub"></div></div>
+          <nav class="win-nav" id="nav"></nav>
+          <div class="side-foot"><svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="2.4" fill="none" stroke="currentColor" stroke-width="1.3"/><path d="M8 1.5v2M8 12.5v2M1.5 8h2M12.5 8h2M3.4 3.4l1.4 1.4M11.2 11.2l1.4 1.4M3.4 12.6l1.4-1.4M11.2 4.8l1.4-1.4" stroke="currentColor" stroke-width="1.3"/></svg><span>Theme follows Office</span></div>
+        </aside>
+        <div class="win-center">
+          <div class="center-head"><div id="view-head"></div><div class="btn-row"><span class="btn primary">Calculate</span><span class="btn">Write result sheets</span><span class="btn">Import LandXML</span><span class="btn disabled" title="Phase 3">Export to AutoCAD</span><button type="button" class="btn" id="pane-open" hidden>Show drawings</button></div></div>
+          <div class="win-inputs" id="inputs"></div>
+        </div>
+        <section class="win-pane" id="pane" aria-label="Drawings">
+          <div class="splitter" aria-hidden="true"></div>
+          <div class="pane-tabs" role="tablist" aria-label="Drawings">
+            <button type="button" class="pane-tab" role="tab" id="tab-plan" aria-selected="true">Plan</button>
+            <button type="button" class="pane-tab" role="tab" id="tab-long" aria-selected="false">Longitudinal section</button>
+            <button type="button" class="pane-tab" role="tab" id="tab-xs" aria-selected="false">Cross-section</button>
+            <span class="spacer"></span>
+            <button type="button" class="icon-btn" id="pane-close" aria-label="Close drawings"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8" stroke="currentColor" stroke-width="1.4"/></svg></button>
+          </div>
+          <div class="win-draw" id="draw-plan"><div class="draw-cap"><span><b>Plan</b> · Plan View</span><span id="plan-cap"></span></div><div class="svg-wrap"><svg id="plan" role="img" aria-label="Plan of the bridge axis with stations and supports"></svg></div></div>
+          <div class="win-draw" id="draw-long" hidden><div class="draw-cap"><span><b>Longitudinal section</b> · Longitudinal Section</span><span>Vertical scale × 2 · piers and footings schematic</span></div><div class="svg-wrap"><svg id="long" role="img" aria-label="Longitudinal section with profile, deck, piers and footings"></svg></div></div>
+          <div class="win-draw" id="draw-xs" hidden><div class="draw-cap"><span><b>Cross-section</b> · <span id="xs-title"></span></span><span>Outline from the section's point loops · point 38 in conflict</span></div><div class="svg-wrap"><svg id="xs" role="img" aria-label="Cross-section points of SEC06"></svg></div></div>
+        </section>
+      </div>
+      <div class="win-status" id="status"></div>
+    </div>
+    <div class="legend" aria-hidden="true">
+      <span><i class="sw" style="background:var(--alignment)"></i>محور الطريق والمحطات (رئيسي)</span>
+      <span><i class="sw" style="background:repeating-linear-gradient(90deg,var(--alignment) 0 4px,transparent 4px 7px)"></i>محور الجسر (ثانوي)</span>
+      <span><i class="sw" style="background:var(--structure)"></i>البلاطة</span>
+      <span><i class="sw" style="background:var(--pier)"></i>الأعمدة (رمزي)</span>
+      <span><i class="sw" style="background:var(--footing)"></i>القواعد (رمزي)</span>
+      <span><i class="sw" style="background:var(--info)"></i>يختلف عن المخطط (معلومة)</span>
+      <span><i class="sw" style="background:var(--destructive)"></i>تعارض يوقف حساب القطاع</span>
+    </div>
+  </section>
+
+  <section class="block">
+    <h2><span class="step">3</span>كيف تعمل النافذة الواحدة</h2>
+    <div class="regions">
+      <div><b>الشريط الجانبي (يسار)</b>المشروع ثم الأقسام في مجموعتين: الإدخال ثم المراجعة، مع عدّاد الأخطاء. يُطوى إلى أيقونات لتوسيع المساحة، ويتسع لأقسام ووحدات قادمة دون زحمة.</div>
+      <div><b>الوسط</b>القسم المختار وأزراره. كل تسمية تحتها المصطلح العام بخط أصغر، والحقول المحسوبة منقّطة.</div>
+      <div><b>اللوحة الجانبية (يمين)</b>الرسومات بتبويبات: المسقط والقطاع الطولي والقطاع العرضي. تفتح على الرسم المناسب للقسم، ويمكنك تغيير التبويب أو إغلاقها.</div>
+      <div><b>شريط الحالة</b>المصنف الذي تعمل عليه، وآخر حساب، وعدد الأخطاء والتحذيرات، والسمة التي تتبع Office.</div>
+    </div>
+    <ul>
+      <li>النافذة لا تمنعك من العمل في Excel، وتبقى فوق Excel دون أن تغطي برامج أخرى.</li>
+      <li>تعمل على المصنف النشط، واسمه ظاهر في عنوانها؛ إذا غيّرت المصنف تتحدث النافذة أو تسألك.</li>
+      <li>المدخلات تُكتب في النافذة وتُحفظ فورًا في جداول StationX داخل الملف، بلا نسخة ثانية. والتعديل اليدوي في الجدول تقرؤه النافذة وتفحصه بنفس القواعد.</li>
+      <li>الحوارات الصغيرة للتأكيد فقط، مثل «استبدال شيتات النتائج؟».</li>
+    </ul>
+  </section>
+
+  <section class="block">
+    <h2><span class="step">4</span>قالب واحد لكل الوحدات وللأداة كلها</h2>
+    <p>النافذة ليست خاصة بـ StationX. هي قالب عام في <bdi>mbi.platform</bdi> يُبنى مرة واحدة، وتستخدمه كل وحدة قادمة وأدوات Xadd-in نفسها. القالب يملك كل ما هو مشترك، والوحدة تقدّم محتواها فقط عبر نفس الخانات.</p>
+    <div class="anatomy" aria-label="Shell anatomy">
+      <div class="a-title"><b>Title bar</b>Window behaviour: modeless, owned by Excel, size and position remembered, sharp on any monitor. <span class="slot">Slot: module name and the workbook</span></div>
+      <div><b>Sidebar</b>Groups, counts, collapse to icons. <span class="slot">Slot: sections (label, generic term, icon, group)</span></div>
+      <div><b>Centre</b>Section header and action row. <span class="slot">Slots: actions, section content</span></div>
+      <div><b>Side pane</b>Tabs, open, close, resize. <span class="slot">Slot: pane tabs (drawings or any panel)</span></div>
+      <div class="a-status"><b>Status bar</b>Theme that follows Office, error and warning counts. <span class="slot">Slot: status items</span></div>
+    </div>
+    <div class="provides">
+      <table>
+        <thead><tr><th>ما يقدّمه القالب، مرة واحدة للجميع</th><th>ما تقدّمه كل وحدة أو أداة</th></tr></thead>
+        <tbody>
+          <tr><td>سلوك النافذة: مستقلة عن Excel دون أن توقفه، تتذكر حجمها ومكانها، حادة على أي شاشة</td><td>اسمها وأيقونتها، والمصنف أو المصدر الذي تعمل عليه</td></tr>
+          <tr><td>الشريط الجانبي: المجموعات والعدّادات والطيّ إلى أيقونات</td><td>أقسامها: التسمية والمصطلح العام والأيقونة والمجموعة والمحتوى</td></tr>
+          <tr><td>اللوحة الجانبية: التبويبات والفتح والإغلاق وتغيير العرض</td><td>تبويبات لوحتها: رسومات أو أي عرض آخر</td></tr>
+          <tr><td>صف الأزرار في رأس القسم، وشريط الحالة</td><td>أزرارها (مثل Calculate) وعناصر حالتها</td></tr>
+          <tr><td>الألوان والخطوط من نظام التصميم، واتباع سمة Office، ولوحة المفاتيح والوصولية</td><td>فحوصاتها: كل ملاحظة مع الزر الذي يصلحها</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p>مثال: نفس القالب لأداة Data Explorer الموجودة اليوم في Xadd-in. الأسماء والنتائج من سجل مزامنة اليوم على جهازك (12 من 14 جدولًا ظهرت في السجل).</p>
+    <div class="ui win mini" aria-label="The same shell used by Data Explorer">
+      <div class="win-title"><b>Data Explorer</b><span>· Xadd-in · local warehouse</span><span class="ctrls" aria-hidden="true"><span>&#x2013;</span><span>&#x25A1;</span><span>&#x2715;</span></span></div>
+      <div class="win-body">
+        <aside class="win-side" aria-label="Data Explorer navigation">
+          <div class="side-head"><b>Data Explorer</b></div>
+          <div class="side-project"><div class="t">Local warehouse</div><div class="s">14 entities · synced today</div></div>
+          <nav class="win-nav" aria-label="Data Explorer sections">
+            <div class="nav-group">Tables</div>
+            <span class="nav-item"><span class="txt">T_MATERIALS</span></span>
+            <span class="nav-item"><span class="txt">T_DIESEL</span><span class="count err" style="background:var(--warning-fill);color:var(--warning-ink)">1</span></span>
+            <span class="nav-item"><span class="txt">T_BITUMEN</span><span class="count err" style="background:var(--warning-fill);color:var(--warning-ink)">2</span></span>
+            <span class="nav-item"><span class="txt">T_SUPPLIER</span><span class="count err" style="background:var(--warning-fill);color:var(--warning-ink)">1</span></span>
+            <span class="nav-item"><span class="txt">T_EUROCODE_LIB</span></span>
+            <span class="nav-item"><span class="txt" style="color:var(--foreground-lighter)">7 more</span></span>
+            <div class="nav-group">Review</div>
+            <span class="nav-item" aria-current="page"><span class="txt">Validation<span class="term">10 warnings in 8 tables</span></span></span>
+          </nav>
+        </aside>
+        <div class="win-center">
+          <div class="center-head"><h3 class="view-title">Validation<span class="term">Last sync, today</span></h3><div class="btn-row"><span class="btn primary">Sync now</span><span class="btn">Export to sheet</span></div></div>
+          <div class="win-inputs">
+            <div class="tbl-wrap"><table class="t">
+              <thead><tr><th>Table</th><th>Result</th><th class="num">Warnings</th></tr></thead>
+              <tbody>
+                <tr><td>T_CHAOS</td><td><span class="badge warn">Passed with warnings</span></td><td class="num">1</td></tr>
+                <tr><td>T_MATERIALS</td><td><span class="badge pass">Passed</span></td><td class="num">0</td></tr>
+                <tr><td>mbiXaddin_COUNTRY_REFERENCE</td><td><span class="badge pass">Passed</span></td><td class="num">0</td></tr>
+                <tr><td>mbiXaddin_SHEET_LIBRARY</td><td><span class="badge pass">Passed</span></td><td class="num">0</td></tr>
+                <tr><td>T_DIESEL</td><td><span class="badge warn">Passed with warnings</span></td><td class="num">1</td></tr>
+                <tr><td>T_BITUMEN</td><td><span class="badge warn">Passed with warnings</span></td><td class="num">2</td></tr>
+                <tr><td>T_LV_WIRES</td><td><span class="badge warn">Passed with warnings</span></td><td class="num">1</td></tr>
+                <tr><td>T_EG_GARB_BOQ</td><td><span class="badge warn">Passed with warnings</span></td><td class="num">2</td></tr>
+                <tr><td>T_SUPPLIER</td><td><span class="badge warn">Passed with warnings</span></td><td class="num">1</td></tr>
+                <tr><td>T_Factory</td><td><span class="badge warn">Passed with warnings</span></td><td class="num">1</td></tr>
+                <tr><td>T_EUROCODE_LIB</td><td><span class="badge pass">Passed</span></td><td class="num">0</td></tr>
+                <tr><td>T_SA_Aramco</td><td><span class="badge warn">Passed with warnings</span></td><td class="num">1</td></tr>
+              </tbody>
+            </table></div>
+          </div>
+        </div>
+      </div>
+      <div class="win-status"><span>Warehouse: local SQLite</span><span>12 of 14 tables shown</span><span class="wrn">10 warnings</span><span>Theme follows Office</span></div>
+    </div>
+  </section>
+
+  <section class="block">
+    <h2><span class="step">5</span>بيانات المثال</h2>
+    <p>الأرقام من الكوبري الأول كمثال اختبار فقط، كما قرّرت. StationX لا يعتمد على شكل ذلك الملف في شيء.</p>
+    <div class="notes">
+      <div><h3>المحوران بدل الإحداثيات اليدوية</h3><ul id="axis-notes"></ul></div>
+      <div><h3>ما يوضّحه المثال</h3><ul>
+        <li>فرق الارتفاع عند A1 وA2 (−0.600 م تقريبًا) معلومة وليس فشلًا: الفرق بين ارتفاع المخطط والارتفاع من المناسيب الحالية، كما يحدث بعد تغيّر منسوب التأسيس. P1 وP2 يطابقان ضمن ±0.030 م.</li>
+        <li>النقطة 38 في SEC01 إلى SEC08 جهتها «يمين» بينما إشارة ΔX تقول «يسار»، فلا تُحسب نقاط هذه القطاعات حتى يتفقا، وباقي المشروع يُحسب.</li>
+        <li>الجهة يمين أو يسار المحور بالنظر في اتجاه زيادة المحطات، وليست شمال/جنوب.</li>
+      </ul></div>
+    </div>
+  </section>
+
+  <section class="block">
+    <h2><span class="step">6</span>قراراتك (1 ديسمبر 2026)</h2>
+    <div class="open-q">
+      <div><b>المدخلات</b>داخل الملف في جداول StationX، والنافذة هي المحرر. التعديل اليدوي في الجدول يُقرأ ويُفحص.</div>
+      <div><b>النتائج</b>ورقتا Report وPoints كقيم، عليهما وقت الحساب وبصمة المدخلات.</div>
+      <div><b>الأخطاء</b>يُحسب ما يمكن، والخطأ يوقف ما يعتمد عليه فقط، وكل ملاحظة عليها زر إصلاحها.</div>
+      <div><b>من الصفر</b>الملفات القديمة للدراسة فقط: لا استيراد ولا مطابقة. أرقام الكوبريين أمثلة اختبار.</div>
+      <div><b>المحور</b>محور الطريق رئيسي ويحمل المحطات والبروفيل، ومحور الجسر محور ثانوي بإزاحة.</div>
+      <div><b>المنحنيات</b>أفقيًا: مستقيم وقوس وclothoid. رأسيًا: مكافئ متماثل وغير متماثل ودائري. كلها في المرحلة الأولى.</div>
+      <div><b>القطاعات</b>نقاط في حلقات يكتبها المستخدم، وقوالب جاهزة تولّد النقاط، والقوالب قابلة للإضافة.</div>
+      <div><b>الميل العرضي</b>يتغير بالمحطة: ميل واحد أو تاج. وقراءته من Civil 3D لاحقًا.</div>
+      <div><b>جهة النقطة</b>الجهة والإزاحة بإشارتها معًا، واختلافهما يوقف حساب القطاع.</div>
+      <div><b>فرق المناسيب</b>معلومة لا فشل: ارتفاع المخطط، والمحسوب من المناسيب الحالية، والفرق بينهما.</div>
+      <div><b>Check Clearance</b>قطعة لاحقة مستقلة.</div>
+    </div>
+    <h3 class="todo-h">مطلوب منك</h3>
+    <div class="open-q">
+      <div><b>محور فيه clothoid</b>تصدير LandXML من Civil 3D مع جدول إحداثيات عند محطات، لاختبار حساب الـ clothoid.</div>
+      <div><b>Check Clearance</b>نسخة الملف التي فيها ورقته، حين تتوفر.</div>
+    </div>
+  </section>
+
+  <footer class="src">أرقام المثال من الكوبري الأول، للاختبار فقط، ومحسوبة بسكربت يقرأ الملف دون تعديله. ألوان وأحجام النافذة من نظام Supabase عند الإصدار <bdi dir="ltr">86c813ec</bdi>، والخط Segoe UI كما قرّرت. مفهوم المحور والركائز مأخوذ من الأدوات الهندسية المعروفة، والمصطلح العام يظهر في السطر الثانوي.</footer>
+</div>
+
+<script type="application/json" id="data">{
+ "title": "MAIN CARRIAGEWAY. AXIS 002 RC",
+ "profile": [
+  {
+   "seg": 1,
+   "type": "Straight",
+   "pvcSta": 1605.37,
+   "pvcZ": 732.402,
+   "pviSta": null,
+   "pviZ": null,
+   "pvtSta": 4050.829,
+   "pvtZ": 718.218,
+   "g1": -0.00580013813357741,
+   "g2": null,
+   "L": 2445.459
+  }
+ ],
+ "axis": {
+  "originX": 666948.972,
+  "originY": 2704846.429,
+  "stationAtStart": 2429.02,
+  "derivX": 184.82,
+  "derivY": -34.432,
+  "azimuthFromEastDeg": -10.553231,
+  "bearingFromNorthDeg": 100.553231,
+  "sections": [
+   {
+    "type": "Straight",
+    "length": 188.0,
+    "startRadius": null,
+    "endRadius": null
+   }
+  ],
+  "typedTheta": 79.44688192,
+  "computedTheta": 79.44676881,
+  "maxCoordDiffMm": 0.9,
+  "axesCompared": 33
+ },
+ "supports": [
+  {
+   "id": "A1",
+   "label": "A1, STATION 2+429.02",
+   "type": "Bearing axis",
+   "station": 2429.02,
+   "foundationLevel": 714.7,
+   "foundationDepth": 1.7,
+   "pierHeightIfc": 7.3,
+   "section": "SECA",
+   "alignmentZ": 727.6247,
+   "structureZ": 727.8003,
+   "pierZ": 724.3003,
+   "topFoundation": 716.4,
+   "pierHeightCalc": 7.9003,
+   "heightDiff": -0.6003,
+   "bearingHeight": 0.0,
+   "depth": 3.5
+  },
+  {
+   "id": "P1",
+   "label": "P1, STATION 2+485.02",
+   "type": "Fixed axis",
+   "station": 2485.02,
+   "foundationLevel": 684.5,
+   "foundationDepth": 3.0,
+   "pierHeightIfc": 36.477,
+   "section": "SECD",
+   "alignmentZ": 727.2999,
+   "structureZ": 727.4755,
+   "pierZ": 723.9755,
+   "topFoundation": 687.5,
+   "pierHeightCalc": 36.4755,
+   "heightDiff": 0.0015,
+   "bearingHeight": 0.0,
+   "depth": 3.5
+  },
+  {
+   "id": "P2",
+   "label": "P2, STATION 2+561.02",
+   "type": "Fixed axis",
+   "station": 2561.02,
+   "foundationLevel": 685.2,
+   "foundationDepth": 3.0,
+   "pierHeightIfc": 35.336,
+   "section": "SECD",
+   "alignmentZ": 726.8591,
+   "structureZ": 727.0347,
+   "pierZ": 723.5347,
+   "topFoundation": 688.2,
+   "pierHeightCalc": 35.3347,
+   "heightDiff": 0.0013,
+   "bearingHeight": 0.0,
+   "depth": 3.5
+  },
+  {
+   "id": "A2",
+   "label": "A2, STATION 2+617.02",
+   "type": "Bearing axis",
+   "station": 2617.02,
+   "foundationLevel": 718.4,
+   "foundationDepth": 1.5,
+   "pierHeightIfc": 2.71,
+   "section": "SECA",
+   "alignmentZ": 726.5343,
+   "structureZ": 726.7099,
+   "pierZ": 723.2099,
+   "topFoundation": 719.9,
+   "pierHeightCalc": 3.3099,
+   "heightDiff": -0.5999,
+   "bearingHeight": 0.0,
+   "depth": 3.5
+  }
+ ],
+ "runs": [
+  {
+   "label": "SEC01, STATION 2+429.52, LENGTH 11.5m",
+   "station": 2429.52
+  },
+  {
+   "label": "SEC02, STATION 2+441.02, LENGTH 4.00m",
+   "station": 2441.02
+  },
+  {
+   "label": "SEC03, STATION 2+445.02, LENGTH 10.00m",
+   "station": 2445.02
+  },
+  {
+   "label": "SEC04, STATION 2+455.02, LENGTH 4.00m",
+   "station": 2455.02
+  },
+  {
+   "label": "SEC05, STATION 2+459.02, LENGTH 4.00m",
+   "station": 2459.02
+  },
+  {
+   "label": "SEC06, STATION 2+463.02, LENGTH 4.00m",
+   "station": 2463.02
+  },
+  {
+   "label": "SEC07, STATION 2+467.02, LENGTH 8.00m",
+   "station": 2467.02
+  },
+  {
+   "label": "SEC08, STATION 2+475.02, LENGTH 8.40m",
+   "station": 2475.02
+  },
+  {
+   "label": "SECD, STATION 2+483.42, LENGTH 3.20m",
+   "station": 2483.42
+  },
+  {
+   "label": "SEC08, STATION 2+486.62, LENGTH 8.40m",
+   "station": 2486.62
+  },
+  {
+   "label": "SEC07, STATION 2+495.02, LENGTH 8.00m",
+   "station": 2495.02
+  },
+  {
+   "label": "SEC06, STATION 2+503.02, LENGTH 4.00m",
+   "station": 2503.02
+  },
+  {
+   "label": "SEC05, STATION 2+507.02, LENGTH 4.00m",
+   "station": 2507.02
+  },
+  {
+   "label": "SEC04, STATION 2+511.02, LENGTH 4.00m",
+   "station": 2511.02
+  },
+  {
+   "label": "SEC03, STATION 2+515.02, LENGTH 16.00m",
+   "station": 2515.02
+  },
+  {
+   "label": "SEC04, STATION 2+531.02, LENGTH 4.00m",
+   "station": 2531.02
+  },
+  {
+   "label": "SEC05, STATION 2+535.02, LENGTH 4.00m",
+   "station": 2535.02
+  },
+  {
+   "label": "SEC06, STATION 2+539.02, LENGTH 4.00m",
+   "station": 2539.02
+  },
+  {
+   "label": "SEC07, STATION 2+543.02, LENGTH 8.00m",
+   "station": 2543.02
+  },
+  {
+   "label": "SEC08, STATION 2+551.02, LENGTH 8.40m",
+   "station": 2551.02
+  },
+  {
+   "label": "SECD, STATION 2+559.42, LENGTH 3.20m",
+   "station": 2559.42
+  },
+  {
+   "label": "SEC08, STATION 2+562.62, LENGTH 8.40m",
+   "station": 2562.62
+  },
+  {
+   "label": "SEC07, STATION 2+571.02, LENGTH 8.00m",
+   "station": 2571.02
+  },
+  {
+   "label": "SEC06, STATION 2+579.02, LENGTH 4.00m",
+   "station": 2579.02
+  },
+  {
+   "label": "SEC05, STATION 2+583.02, LENGTH 4.00m",
+   "station": 2583.02
+  },
+  {
+   "label": "SEC04, STATION 2+587.02, LENGTH 4.00m",
+   "station": 2587.02
+  },
+  {
+   "label": "SEC03, STATION 2+591.02, LENGTH 10.00m",
+   "station": 2591.02
+  },
+  {
+   "label": "SEC02, STATION 2+601.02, LENGTH 4.00m",
+   "station": 2601.02
+  },
+  {
+   "label": "SEC01, STATION 2+605.02, LENGTH 11.5m",
+   "station": 2605.02
+  }
+ ],
+ "sections": [
+  {
+   "id": "Abutment",
+   "offset": 9.425,
+   "crossfall": 0.025,
+   "asphalt": 0.06,
+   "depth": 3.5,
+   "bearing": null
+  },
+  {
+   "id": "SECA",
+   "offset": 9.425,
+   "crossfall": 0.025,
+   "asphalt": 0.06,
+   "depth": 3.5,
+   "bearing": null
+  },
+  {
+   "id": "SEC01",
+   "offset": 9.425,
+   "crossfall": 0.025,
+   "asphalt": 0.06,
+   "depth": 3.5,
+   "bearing": null
+  },
+  {
+   "id": "SEC02",
+   "offset": 9.425,
+   "crossfall": 0.025,
+   "asphalt": 0.06,
+   "depth": 3.5,
+   "bearing": null
+  },
+  {
+   "id": "SEC03",
+   "offset": 9.425,
+   "crossfall": 0.025,
+   "asphalt": 0.06,
+   "depth": 3.5,
+   "bearing": null
+  },
+  {
+   "id": "SEC04",
+   "offset": 9.425,
+   "crossfall": 0.025,
+   "asphalt": 0.06,
+   "depth": 3.5,
+   "bearing": null
+  },
+  {
+   "id": "SEC05",
+   "offset": 9.425,
+   "crossfall": 0.025,
+   "asphalt": 0.06,
+   "depth": 3.5,
+   "bearing": null
+  },
+  {
+   "id": "SEC06",
+   "offset": 9.425,
+   "crossfall": 0.025,
+   "asphalt": 0.06,
+   "depth": 3.5,
+   "bearing": null
+  },
+  {
+   "id": "SEC07",
+   "offset": 9.425,
+   "crossfall": 0.025,
+   "asphalt": 0.06,
+   "depth": 3.5,
+   "bearing": null
+  },
+  {
+   "id": "SEC08",
+   "offset": 9.425,
+   "crossfall": 0.025,
+   "asphalt": 0.06,
+   "depth": 3.5,
+   "bearing": null
+  },
+  {
+   "id": "SECD",
+   "offset": 9.425,
+   "crossfall": 0.025,
+   "asphalt": 0.06,
+   "depth": 3.5,
+   "bearing": null
+  }
+ ],
+ "sec06": {
+  "label": "SEC06, STATION 2+463.02, LENGTH 4.00m",
+  "station": 2463.02,
+  "X": 666982.397,
+  "Y": 2704840.202,
+  "theta": 79.44688192,
+  "structureZ": 727.6031,
+  "crossfall": 0.025,
+  "points": [
+   {
+    "n": 1,
+    "dX": 12.925,
+    "dY": 0.2,
+    "ns": "N",
+    "E": 666984.764,
+    "N": 2704852.908,
+    "Z": 728.126,
+    "signedE": 666984.764,
+    "signedN": 2704852.908,
+    "flag": false
+   },
+   {
+    "n": 2,
+    "dX": 12.925,
+    "dY": -0.3,
+    "ns": "N",
+    "E": 666984.764,
+    "N": 2704852.908,
+    "Z": 727.626,
+    "signedE": 666984.764,
+    "signedN": 2704852.908,
+    "flag": false
+   },
+   {
+    "n": 3,
+    "dX": 12.15,
+    "dY": -0.3,
+    "ns": "N",
+    "E": 666984.622,
+    "N": 2704852.146,
+    "Z": 727.607,
+    "signedE": 666984.622,
+    "signedN": 2704852.146,
+    "flag": false
+   },
+   {
+    "n": 4,
+    "dX": 12.15,
+    "dY": -0.55,
+    "ns": "N",
+    "E": 666984.622,
+    "N": 2704852.146,
+    "Z": 727.357,
+    "signedE": 666984.622,
+    "signedN": 2704852.146,
+    "flag": false
+   },
+   {
+    "n": 5,
+    "dX": 5.0,
+    "dY": -3.5,
+    "ns": "N",
+    "E": 666983.313,
+    "N": 2704845.117,
+    "Z": 724.228,
+    "signedE": 666983.313,
+    "signedN": 2704845.117,
+    "flag": false
+   },
+   {
+    "n": 6,
+    "dX": 0.0,
+    "dY": -3.5,
+    "ns": "S",
+    "E": 666982.397,
+    "N": 2704840.202,
+    "Z": 724.103,
+    "signedE": 666982.397,
+    "signedN": 2704840.202,
+    "flag": false
+   },
+   {
+    "n": 7,
+    "dX": -5.0,
+    "dY": -3.5,
+    "ns": "S",
+    "E": 666981.481,
+    "N": 2704835.287,
+    "Z": 723.978,
+    "signedE": 666981.481,
+    "signedN": 2704835.287,
+    "flag": false
+   },
+   {
+    "n": 8,
+    "dX": -12.15,
+    "dY": -0.55,
+    "ns": "S",
+    "E": 666980.172,
+    "N": 2704828.258,
+    "Z": 726.749,
+    "signedE": 666980.172,
+    "signedN": 2704828.258,
+    "flag": false
+   },
+   {
+    "n": 9,
+    "dX": -12.15,
+    "dY": -0.3,
+    "ns": "S",
+    "E": 666980.172,
+    "N": 2704828.258,
+    "Z": 726.999,
+    "signedE": 666980.172,
+    "signedN": 2704828.258,
+    "flag": false
+   },
+   {
+    "n": 10,
+    "dX": -12.925,
+    "dY": -0.3,
+    "ns": "S",
+    "E": 666980.03,
+    "N": 2704827.496,
+    "Z": 726.98,
+    "signedE": 666980.03,
+    "signedN": 2704827.496,
+    "flag": false
+   },
+   {
+    "n": 11,
+    "dX": -12.925,
+    "dY": 0.2,
+    "ns": "S",
+    "E": 666980.03,
+    "N": 2704827.496,
+    "Z": 727.48,
+    "signedE": 666980.03,
+    "signedN": 2704827.496,
+    "flag": false
+   },
+   {
+    "n": 12,
+    "dX": -12.425,
+    "dY": 0.2,
+    "ns": "S",
+    "E": 666980.121,
+    "N": 2704827.987,
+    "Z": 727.493,
+    "signedE": 666980.121,
+    "signedN": 2704827.987,
+    "flag": false
+   },
+   {
+    "n": 13,
+    "dX": -12.425,
+    "dY": 0.0,
+    "ns": "S",
+    "E": 666980.121,
+    "N": 2704827.987,
+    "Z": 727.293,
+    "signedE": 666980.121,
+    "signedN": 2704827.987,
+    "flag": false
+   },
+   {
+    "n": 14,
+    "dX": 0.0,
+    "dY": 0.0,
+    "ns": "N",
+    "E": 666982.397,
+    "N": 2704840.202,
+    "Z": 727.603,
+    "signedE": 666982.397,
+    "signedN": 2704840.202,
+    "flag": false
+   },
+   {
+    "n": 15,
+    "dX": 12.425,
+    "dY": 0.0,
+    "ns": "N",
+    "E": 666984.673,
+    "N": 2704852.417,
+    "Z": 727.914,
+    "signedE": 666984.673,
+    "signedN": 2704852.417,
+    "flag": false
+   },
+   {
+    "n": 16,
+    "dX": 12.425,
+    "dY": 0.2,
+    "ns": "N",
+    "E": 666984.673,
+    "N": 2704852.417,
+    "Z": 728.114,
+    "signedE": 666984.673,
+    "signedN": 2704852.417,
+    "flag": false
+   },
+   {
+    "n": 17,
+    "dX": 10.6,
+    "dY": -0.3,
+    "ns": "N",
+    "E": 666984.338,
+    "N": 2704850.623,
+    "Z": 727.568,
+    "signedE": 666984.338,
+    "signedN": 2704850.623,
+    "flag": false
+   },
+   {
+    "n": 18,
+    "dX": 6.9,
+    "dY": -0.3,
+    "ns": "N",
+    "E": 666983.661,
+    "N": 2704846.985,
+    "Z": 727.476,
+    "signedE": 666983.661,
+    "signedN": 2704846.985,
+    "flag": false
+   },
+   {
+    "n": 19,
+    "dX": 5.0,
+    "dY": -0.6,
+    "ns": "N",
+    "E": 666983.313,
+    "N": 2704845.117,
+    "Z": 727.128,
+    "signedE": 666983.313,
+    "signedN": 2704845.117,
+    "flag": false
+   },
+   {
+    "n": 20,
+    "dX": -10.6,
+    "dY": -0.3,
+    "ns": "S",
+    "E": 666980.456,
+    "N": 2704829.781,
+    "Z": 727.038,
+    "signedE": 666980.456,
+    "signedN": 2704829.781,
+    "flag": false
+   },
+   {
+    "n": 21,
+    "dX": -6.9,
+    "dY": -0.3,
+    "ns": "S",
+    "E": 666981.133,
+    "N": 2704833.419,
+    "Z": 727.131,
+    "signedE": 666981.133,
+    "signedN": 2704833.419,
+    "flag": false
+   },
+   {
+    "n": 22,
+    "dX": -5.0,
+    "dY": -0.6,
+    "ns": "S",
+    "E": 666981.481,
+    "N": 2704835.287,
+    "Z": 726.878,
+    "signedE": 666981.481,
+    "signedN": 2704835.287,
+    "flag": false
+   },
+   {
+    "n": 23,
+    "dX": -1.0,
+    "dY": -0.3,
+    "ns": "S",
+    "E": 666982.214,
+    "N": 2704839.219,
+    "Z": 727.278,
+    "signedE": 666982.214,
+    "signedN": 2704839.219,
+    "flag": false
+   },
+   {
+    "n": 24,
+    "dX": -0.25,
+    "dY": -0.6,
+    "ns": "S",
+    "E": 666982.351,
+    "N": 2704839.956,
+    "Z": 726.997,
+    "signedE": 666982.351,
+    "signedN": 2704839.956,
+    "flag": false
+   },
+   {
+    "n": 25,
+    "dX": -0.25,
+    "dY": -3.0,
+    "ns": "S",
+    "E": 666982.351,
+    "N": 2704839.956,
+    "Z": 724.597,
+    "signedE": 666982.351,
+    "signedN": 2704839.956,
+    "flag": false
+   },
+   {
+    "n": 28,
+    "dX": -4.3,
+    "dY": -3.0,
+    "ns": "S",
+    "E": 666981.609,
+    "N": 2704835.975,
+    "Z": 724.496,
+    "signedE": 666981.609,
+    "signedN": 2704835.975,
+    "flag": false
+   },
+   {
+    "n": 29,
+    "dX": -4.3,
+    "dY": -0.6,
+    "ns": "S",
+    "E": 666981.609,
+    "N": 2704835.975,
+    "Z": 726.896,
+    "signedE": 666981.609,
+    "signedN": 2704835.975,
+    "flag": false
+   },
+   {
+    "n": 30,
+    "dX": -3.55,
+    "dY": -0.3,
+    "ns": "S",
+    "E": 666981.747,
+    "N": 2704836.712,
+    "Z": 727.214,
+    "signedE": 666981.747,
+    "signedN": 2704836.712,
+    "flag": false
+   },
+   {
+    "n": 31,
+    "dX": 0.25,
+    "dY": -0.6,
+    "ns": "N",
+    "E": 666982.443,
+    "N": 2704840.448,
+    "Z": 727.009,
+    "signedE": 666982.443,
+    "signedN": 2704840.448,
+    "flag": false
+   },
+   {
+    "n": 32,
+    "dX": 1.0,
+    "dY": -0.3,
+    "ns": "N",
+    "E": 666982.58,
+    "N": 2704841.185,
+    "Z": 727.328,
+    "signedE": 666982.58,
+    "signedN": 2704841.185,
+    "flag": false
+   },
+   {
+    "n": 33,
+    "dX": 3.55,
+    "dY": -0.3,
+    "ns": "N",
+    "E": 666983.047,
+    "N": 2704843.692,
+    "Z": 727.392,
+    "signedE": 666983.047,
+    "signedN": 2704843.692,
+    "flag": false
+   },
+   {
+    "n": 34,
+    "dX": 4.3,
+    "dY": -0.6,
+    "ns": "N",
+    "E": 666983.185,
+    "N": 2704844.429,
+    "Z": 727.111,
+    "signedE": 666983.185,
+    "signedN": 2704844.429,
+    "flag": false
+   },
+   {
+    "n": 35,
+    "dX": 4.3,
+    "dY": -3.0,
+    "ns": "N",
+    "E": 666983.185,
+    "N": 2704844.429,
+    "Z": 724.711,
+    "signedE": 666983.185,
+    "signedN": 2704844.429,
+    "flag": false
+   },
+   {
+    "n": 38,
+    "dX": 0.25,
+    "dY": -3.0,
+    "ns": "S",
+    "E": 666982.351,
+    "N": 2704839.956,
+    "Z": 724.609,
+    "signedE": 666982.443,
+    "signedN": 2704840.448,
+    "flag": true
+   }
+  ]
+ },
+ "lookup": [
+  {
+   "station": 2429.02,
+   "z": 727.625
+  },
+  {
+   "station": 2500.0,
+   "z": 727.213
+  },
+  {
+   "station": 4060.0,
+   "z": null
+  }
+ ],
+ "deckHalfWidth": 12.925
+}</script>
+<script>
+(function () {
+  "use strict";
+  var D = JSON.parse(document.getElementById("data").textContent);
+  var NS = "http://www.w3.org/2000/svg";
+  var root = document.documentElement, KEY = "stationx-concept-theme";
+  var TOL = 0.03;
+
+  // ---------- formatting ----------
+  function sta(s) { if (s === null || s === undefined) return "—"; var km = Math.floor(s / 1000); var m = s - km * 1000; return km + "+" + m.toFixed(3).padStart(7, "0"); }
+  function f3(v) { return v === null || v === undefined ? "—" : Number(v).toFixed(3); }
+  function signed(v, d) { if (v === null || v === undefined) return "—"; var s = Number(v).toFixed(d); return (v > 0 ? "+" : "") + s; }
+  function esc(s) { return String(s).replace(/[&<>"]/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]; }); }
+  function css(name) { return getComputedStyle(root).getPropertyValue(name).trim(); }
+  function $(id) { return document.getElementById(id); }
+
+  var ax = D.axis, sup = D.supports, A1 = sup[0], A2 = sup[sup.length - 1], P = D.profile, S6 = D.sec06;
+  var axisEnd = ax.stationAtStart + ax.sections[0].length;
+  var diffs = sup.filter(function (s) { return Math.abs(s.heightDiff) > TOL; }).length; // differences from the drawings: information, never failures
+  var errors = S6.points.some(function (p) { return p.flag; }) ? 1 : 0; // point 38: side and ΔX disagree (one finding covering SEC01-SEC08)
+  var OFF = D.sections[0].offset; // the bridge axis lies this far left of the road axis
+  var SAMPLE = "Sample bridge 1.xlsx";
+
+  // ---------- header chips, window title, status ----------
+  [D.title, sta(ax.stationAtStart) + " → " + sta(axisEnd), sup.length + " supports", D.runs.length + " section runs", S6.points.length + " points in SEC06"]
+    .forEach(function (t) { var c = document.createElement("span"); c.className = "chip"; c.dir = "ltr"; c.textContent = t; $("facts").appendChild(c); });
+  $("win-doc").textContent = "· " + D.title + " · " + SAMPLE;
+  $("status").innerHTML = "<span>Workbook: " + SAMPLE + "</span><span>Calculated just now</span><span class='err'>" + errors + " error</span><span>" + diffs + " supports differ from the drawings</span><span>Theme follows Office</span>";
+
+  // ---------- reusable fragments ----------
+  function title(main, term) { return "<h3 class='view-title'>" + main + "<span class='term'>" + term + "</span></h3>"; }
+  var ICONS = {
+    axis: "<path d='M2 12 L14 4' stroke='currentColor' stroke-width='1.4' fill='none'/><path d='M5 10.3v-2.6M8.5 8v-2.6M12 5.7V3.2' stroke='currentColor' stroke-width='1.2'/>",
+    profile: "<path d='M1.5 11c3-1 5-6 8-6s3.5 2 5 2' stroke='currentColor' stroke-width='1.4' fill='none'/><path d='M1.5 14h13' stroke='currentColor' stroke-width='1.2'/>",
+    supports: "<path d='M2 4h12' stroke='currentColor' stroke-width='1.4'/><path d='M5 4v9M11 4v9M3.5 13h3M9.5 13h3' stroke='currentColor' stroke-width='1.3'/>",
+    sections: "<path d='M2 5h12v1.6H9.5V12h-3V6.6H2z' fill='none' stroke='currentColor' stroke-width='1.3' stroke-linejoin='round'/>",
+    checks: "<path d='M3 8.3l3 3 7-7' fill='none' stroke='currentColor' stroke-width='1.5'/>",
+    results: "<rect x='2' y='2.5' width='12' height='11' rx='1.5' fill='none' stroke='currentColor' stroke-width='1.3'/><path d='M2 6h12M6 6v7.5' stroke='currentColor' stroke-width='1.2'/>"
+  };
+  function field(main, term, value, unit, computed) {
+    return "<div class='field'><div class='lbl'><span class='main'>" + main + "</span><span class='term'>" + term + "</span></div>" +
+      "<div class='input" + (computed ? " computed" : "") + "'><span>" + value + "</span><span class='u'>" + (unit || "") + "</span></div></div>";
+  }
+  function table(head, body, foot) { return "<div class='tbl-wrap'><table class='t'><thead><tr>" + head + "</tr></thead><tbody>" + body + "</tbody>" + (foot ? "<tfoot><tr><td colspan='12'>" + foot + "</td></tr></tfoot>" : "") + "</table></div>"; }
+  function th(main, term, num) { return "<th" + (num ? " class='num'" : "") + ">" + main + (term ? "<span class='term'>" + term + "</span>" : "") + "</th>"; }
+
+  function viewAxis() {
+    // the road axis is the main axis; the sample's typed coordinates sit on the bridge axis, OFF to its left
+    var b = ax.bearingFromNorthDeg * Math.PI / 180;
+    var roadE = ax.originX + OFF * Math.sin(b + Math.PI / 2), roadN = ax.originY + OFF * Math.cos(b + Math.PI / 2);
+    var seg = ax.sections.map(function (s) { return "<tr><td>" + s.type + "</td><td class='num'>" + f3(s.length) + "</td><td class='num'>—</td><td class='num'>—</td></tr>"; }).join("");
+    return "<div class='inputs'>" + field("Road axis start E", "Origin X", roadE.toFixed(3), "m") + field("Road axis start N", "Origin Y", roadN.toFixed(3), "m") +
+      field("First station", "Station at Start", sta(ax.stationAtStart), "") + field("Start direction", "Derivative at Start", ax.bearingFromNorthDeg.toFixed(4) + "°", "from north") +
+      field("Perpendicular at supports", "Orthogonal to Axis", ax.computedTheta.toFixed(5) + "°", "computed", true) + field("Axis end station", "Station at End", sta(axisEnd), "computed", true) + "</div>" +
+      "<div class='field'><div class='lbl'><span class='main'>Plan segments</span><span class='term'>Horizontal Alignment</span></div>" +
+      table(th("Type", "Straight · Arc · Clothoid") + th("Length (m)", "Length", 1) + th("Start radius", "Start Radius", 1) + th("End radius", "End Radius", 1), seg) +
+      "<div class='btn-row'><span class='btn'>Add segment</span></div></div>" +
+      "<div class='field'><div class='lbl'><span class='main'>Bridge axis</span><span class='term'>Secondary Axis</span></div>" +
+      table(th("Name") + th("Offset (m)", "+ left of the road axis", 1) + th("Along the axis", "Constant or by station"),
+        "<tr><td>Bridge axis</td><td class='num'>" + signed(OFF, 3) + "</td><td>Constant</td></tr>") +
+      "<div class='btn-row'><span class='btn'>Add secondary axis</span></div></div>";
+  }
+  function viewProfile() {
+    var body = P.map(function (p) { return "<tr><td>" + p.seg + "</td><td>" + p.type + "</td><td class='num'>" + sta(p.pvcSta) + "</td><td class='num'>" + f3(p.pvcZ) + "</td><td class='num'>" + sta(p.pvtSta) + "</td><td class='num'>" + f3(p.pvtZ) + "</td><td class='num'>" + (p.g1 * 100).toFixed(3) + " %</td></tr>"; }).join("");
+    var lk = D.lookup.map(function (l) {
+      return "<div class='lookup-row'><div class='input' style='width:118px'><span>" + sta(l.station) + "</span></div><span>→</span>" +
+        (l.z === null ? "<span class='lookup-err'>Station " + sta(l.station) + " is outside the profile (" + sta(P[0].pvcSta) + " to " + sta(P[P.length - 1].pvtSta) + "). Add a profile segment or check the station.</span>"
+                      : "<div class='input computed' style='width:118px'><span>" + f3(l.z) + "</span><span class='u'>m</span></div>") + "</div>";
+    }).join("");
+    return table(th("#") + th("Type", "Straight · Parabola · Unsymmetric · Circular") + th("PVC station", "", 1) + th("PVC elev.", "", 1) + th("PVT station", "", 1) + th("PVT elev.", "", 1) + th("Grade", "", 1), body) +
+      "<div class='field'><div class='lbl'><span class='main'>Station lookup</span><span class='term'>Elevation at station</span></div>" + lk + "</div>";
+  }
+  function viewSupports() {
+    var body = sup.map(function (s) { return "<tr><td><b>" + s.id + "</b></td><td class='num'>" + sta(s.station) + "</td><td>" + s.type.replace(" axis", "") + "</td><td>Perpendicular, 90°</td><td class='num'>" + f3(s.foundationLevel) + "</td><td class='num'>" + f3(s.pierHeightIfc) + "</td><td>" + s.section + "</td></tr>"; }).join("");
+    return table(th("Support", "Placement") + th("Station", "Road axis", 1) + th("Type") + th("Orientation", "Orthogonal or skew angle") + th("Foundation level", "", 1) + th("Height in drawing", "Designer", 1) + th("Section"), body) +
+      "<div class='btn-row'><span class='btn'>Add support</span></div>";
+  }
+  function viewSections() {
+    var SHAPE = { SEC06: [34, "3 (outer + 2 voids)"], SECA: [22, "1"], SECD: [22, "1"] }; // point and loop counts of the sample
+    var secs = D.sections.filter(function (s) { return SHAPE[s.id]; });
+    var body = secs.map(function (s) { return "<tr><td>" + s.id + "</td><td>Points</td><td>" + SHAPE[s.id][1] + "</td><td class='num'>" + SHAPE[s.id][0] + "</td><td class='num'>" + f3(s.depth) + "</td></tr>"; }).join("");
+    var r0 = D.sections[0];
+    return table(th("Section", "Cross Section") + th("Defined by", "Points or template") + th("Loops") + th("Points", "", 1) + th("Deck depth", "", 1), body,
+        "The sample has " + D.sections.length + " sections; three are shown. A template (box girder, slab, I-girder) generates the same points from its dimensions.") +
+      "<div class='btn-row'><span class='btn'>Add section from points</span><span class='btn'>Add section from template</span></div>" +
+      "<div class='field'><div class='lbl'><span class='main'>Road surface</span><span class='term'>Variables</span></div>" +
+      table(th("From station", "", 1) + th("To station", "", 1) + th("Crossfall", "One slope or crown") + th("Slope", "+ rising to the left", 1) + th("Asphalt (m)", "", 1),
+        "<tr><td class='num'>" + sta(ax.stationAtStart) + "</td><td class='num'>" + sta(axisEnd) + "</td><td>One slope</td><td class='num'>" + signed(r0.crossfall * 100, 2) + " %</td><td class='num'>" + f3(r0.asphalt) + "</td></tr>") +
+      "<div class='btn-row'><span class='btn'>Add row</span></div></div>";
+  }
+  var icon = {
+    destructive: "<svg class='ic' viewBox='0 0 16 16' aria-hidden='true'><circle cx='8' cy='8' r='7' fill='none' stroke='currentColor' stroke-width='1.5'/><path d='M5.5 5.5l5 5M10.5 5.5l-5 5' stroke='currentColor' stroke-width='1.5'/></svg>",
+    warning: "<svg class='ic' viewBox='0 0 16 16' aria-hidden='true'><path d='M8 1.8L15 14H1z' fill='none' stroke='currentColor' stroke-width='1.4' stroke-linejoin='round'/><path d='M8 6v4M8 11.6v.6' stroke='currentColor' stroke-width='1.5'/></svg>",
+    success: "<svg class='ic' viewBox='0 0 16 16' aria-hidden='true'><circle cx='8' cy='8' r='7' fill='none' stroke='currentColor' stroke-width='1.5'/><path d='M5 8.2l2 2 4-4.4' fill='none' stroke='currentColor' stroke-width='1.5'/></svg>",
+    info: "<svg class='ic' viewBox='0 0 16 16' aria-hidden='true'><circle cx='8' cy='8' r='7' fill='none' stroke='currentColor' stroke-width='1.5'/><path d='M8 7v4.5M8 4.6v.6' stroke='currentColor' stroke-width='1.5'/></svg>"
+  };
+  function viewChecks() {
+    var p38 = S6.points.filter(function (p) { return p.flag; })[0];
+    var list = [
+      ["destructive", "Point 38: its side and ΔX disagree", "S-01", "Side Right, ΔX " + signed(p38.dX, 3) + " (left of the axis) in SEC01 to SEC08. The points of these 8 sections are not calculated until the two agree; the rest of the project is calculated.", ["Set side to Left", "Change ΔX to " + signed(-p38.dX, 3)]],
+      ["info", "A1 and A2 differ from the drawing heights", "L-01", "From current levels " + f3(A1.pierHeightCalc) + " m against " + f3(A1.pierHeightIfc) + " m in the drawing at A1 (" + signed(A1.heightDiff, 3) + " m), and " + f3(A2.pierHeightCalc) + " against " + f3(A2.pierHeightIfc) + " at A2 (" + signed(A2.heightDiff, 3) + " m). A difference is information to act on, such as a changed foundation level. P1 and P2 match within ±0.030 m.", ["Open level comparison"]],
+      ["info", "Support coordinates are computed", "A-01", "From the road axis and the bridge axis " + f3(OFF) + " m to its left; within " + ax.maxCoordDiffMm.toFixed(1) + " mm of the sample's typed values.", []],
+      ["success", "9 checks passed", "", "Profile continuity, stations inside the profile, section loops closed, support types and more.", ["Show passed checks"]]
+    ];
+    return "<div class='checks-grid'>" + list.map(function (c) {
+      return "<div class='adm " + c[0] + "' role='" + (c[0] === "destructive" ? "alert" : "status") + "'>" + icon[c[0]] + "<h4>" + esc(c[1]) + (c[2] ? "<span class='rule-id'>" + c[2] + "</span>" : "") + "</h4><p>" + esc(c[3]) + "</p>" +
+        (c[4].length ? "<div class='btn-row'>" + c[4].map(function (b, i) { return "<span class='btn" + (i === 0 && c[0] !== "success" ? " primary" : "") + "'>" + esc(b) + "</span>"; }).join("") + "</div>" : "") + "</div>";
+    }).join("") + "</div>";
+  }
+  function viewResults() {
+    var rows = [["Station", function (s) { return sta(s.station); }], ["Type", function (s) { return s.type.replace(" axis", ""); }],
+      ["Road elevation", function (s) { return f3(s.alignmentZ); }], ["Structure elevation", function (s) { return f3(s.structureZ); }],
+      ["Pier top elevation", function (s) { return f3(s.pierZ); }], ["Top of foundation", function (s) { return f3(s.topFoundation); }],
+      ["Height from current levels", function (s) { return f3(s.pierHeightCalc); }], ["Height in drawing", function (s) { return f3(s.pierHeightIfc); }],
+      ["Difference", function (s) { var ok = Math.abs(s.heightDiff) <= TOL; return signed(s.heightDiff, 3) + " <span class='badge " + (ok ? "pass" : "info") + "'>" + (ok ? "Matches" : "Differs") + "</span>"; }]];
+    var lv = rows.map(function (r) { return "<tr><td>" + r[0] + "</td>" + sup.map(function (s) { return "<td class='num'>" + r[1](s) + "</td>"; }).join("") + "</tr>"; }).join("");
+    function side(p) { return p.ns === "N" ? "Left" : "Right"; } // in this sample +ΔX (north) is left of the axis
+    var p38 = S6.points.filter(function (p) { return p.flag; })[0];
+    var pts = S6.points.map(function (p) {
+      return "<tr" + (p.flag ? " class='conflict'" : "") + "><td class='num'>" + p.n + "</td><td class='num'>" + signed(p.dX, 3) + "</td><td class='num'>" + signed(p.dY, 3) + "</td><td>" + side(p) + "</td><td class='num'>—</td><td class='num'>—</td><td class='num'>—</td><td>" +
+        (p.flag ? "<span class='badge fail'>S-01</span>" : "") + "</td></tr>";
+    }).join("");
+    return title("Level comparison", "Matches within ±0.030 m; a difference is information, not a failure") +
+      table(th("Metric") + sup.map(function (s) { return th(s.id, "", 1); }).join(""), lv) +
+      title("Points", S6.label) +
+      "<div class='adm destructive' role='alert'>" + icon.destructive + "<h4>" + esc(S6.label.split(",")[0]) + " is not calculated<span class='rule-id'>S-01</span></h4><p>Point 38's side (Right) disagrees with its ΔX (" + signed(p38.dX, 3) + ", left). Fix it to calculate this section; every section without a conflict is calculated.</p><div class='btn-row'><span class='btn primary'>Set side to Left</span><span class='btn'>Change ΔX to " + signed(-p38.dX, 3) + "</span></div></div>" +
+      table(th("Point", "", 1) + th("ΔX", "", 1) + th("ΔY", "", 1) + th("Side", "Left or right") + th("Easting [X]", "", 1) + th("Northing [Y]", "", 1) + th("Elevation [Z]", "", 1) + th(""), pts);
+  }
+
+  var VIEWS = [
+    { id: "axis", label: "Axis", term: "Horizontal Alignment", group: "Inputs", render: viewAxis, draw: "plan" },
+    { id: "profile", label: "Profile", term: "Vertical Alignment", group: "Inputs", render: viewProfile, draw: "long" },
+    { id: "supports", label: "Supports", term: "Placements", group: "Inputs", render: viewSupports, draw: "plan" },
+    { id: "sections", label: "Sections", term: "Variables", group: "Inputs", render: viewSections, draw: "xs" },
+    { id: "checks", label: "Checks", term: errors + " error · " + diffs + " differences", group: "Review", render: viewChecks, draw: null, count: errors },
+    { id: "results", label: "Results", term: "Levels and points", group: "Review", render: viewResults, draw: null }
+  ];
+  var nav = $("nav"), body = $("body"), lastGroup = "";
+  $("proj-title").textContent = D.title;
+  $("proj-sub").textContent = SAMPLE;
+  VIEWS.forEach(function (v) {
+    if (v.group !== lastGroup) { var g = document.createElement("div"); g.className = "nav-group"; g.textContent = v.group; nav.appendChild(g); lastGroup = v.group; }
+    var b = document.createElement("button"); b.type = "button"; b.className = "nav-item"; b.id = "nav-" + v.id; b.title = v.label;
+    b.innerHTML = "<svg class='ico' viewBox='0 0 16 16' aria-hidden='true'>" + ICONS[v.id] + "</svg><span class='txt'>" + v.label + (v.term ? "<span class='term'>" + v.term + "</span>" : "") + "</span>" + (v.count ? "<span class='count err'>" + v.count + "</span>" : "");
+    b.addEventListener("click", function () { show(v.id); });
+    nav.appendChild(b);
+  });
+  function selectDraw(k) {
+    ["plan", "long", "xs"].forEach(function (x) { $("draw-" + x).hidden = (x !== k); $("tab-" + x).setAttribute("aria-selected", String(x === k)); });
+  }
+  function setPane(open) { $("pane").hidden = !open; body.classList.toggle("no-pane", !open); $("pane-open").hidden = open; }
+  ["plan", "long", "xs"].forEach(function (x) { $("tab-" + x).addEventListener("click", function () { selectDraw(x); }); });
+  $("pane-close").addEventListener("click", function () { setPane(false); });
+  $("pane-open").addEventListener("click", function () { setPane(true); });
+  $("collapse").addEventListener("click", function () { var c = body.classList.toggle("collapsed"); this.setAttribute("aria-expanded", String(!c)); this.setAttribute("aria-label", c ? "Expand sidebar" : "Collapse sidebar"); });
+  function show(id) {
+    var v = VIEWS.filter(function (x) { return x.id === id; })[0] || VIEWS[0];
+    VIEWS.forEach(function (x) { var n = $("nav-" + x.id); if (x.id === v.id) n.setAttribute("aria-current", "page"); else n.removeAttribute("aria-current"); });
+    $("view-head").innerHTML = title(v.label, v.term || " ");
+    $("inputs").innerHTML = v.render();
+    if (v.draw) { setPane(true); selectDraw(v.draw); } else { setPane(false); }
+  }
+
+  // ---------- notes outside the window ----------
+  ["المحطات والبروفيل على محور الطريق، ومحور الجسر محور ثانوي على بعد " + f3(OFF) + " م يساره. إحداثيات الركائز تُحسب من المحورين بدل كتابتها باليد (" + ax.axesCompared + " محورًا في المثال).",
+   "أكبر فرق بين المحسوب والإحداثيات المكتوبة في المثال: " + ax.maxCoordDiffMm.toFixed(1) + " مم.",
+   "الاتجاه العمودي عند الركائز يُحسب من المحور: " + ax.computedTheta.toFixed(5) + "°، والمثال كتبه " + ax.typedTheta.toFixed(5) + "°.",
+   "في الكوبري الثاني (منحنى نصف قطره 300 م تقريبًا) المسافة على محور الجسر أطول بـ 1.4% من فرق المحطات، ولهذا محور الطريق هو الرئيسي.",
+   "جدول المقاطع الأفقية يقبل المستقيم والقوس والـ clothoid. هذا المثال مستقيم، فيكفيه مقطع واحد طوله " + f3(ax.sections[0].length) + " م."]
+    .forEach(function (t) { var li = document.createElement("li"); li.textContent = t; $("axis-notes").appendChild(li); });
+
+  // ---------- drawings ----------
+  function S(tag, attrs, parent, text) { var e = document.createElementNS(NS, tag); for (var k in attrs) e.setAttribute(k, attrs[k]); if (text !== undefined) e.textContent = text; if (parent) parent.appendChild(e); return e; }
+  function clear(svg) { while (svg.firstChild) svg.removeChild(svg.firstChild); }
+
+  function drawPlan() {
+    var svg = $("plan"); clear(svg);
+    var W = 1000, H = 400, pad = 46;
+    var a = Math.atan2(ax.derivY, ax.derivX), ux = Math.cos(a), uy = Math.sin(a), nx = -uy, ny = ux;
+    var s0 = ax.stationAtStart, len = ax.sections[0].length, hw = D.deckHalfWidth, ext = 4;
+    // local origin in double precision first, as the real GDI+ renderer must (coordinates near 2.7 million exceed float precision)
+    function at(s, off) { var d = s - s0; return [d * ux + off * nx, d * uy + off * ny]; }
+    var corners = [at(s0 - 6, -hw - ext - 6), at(s0 - 6, hw + ext + 6), at(s0 + len + 6, -hw - ext - 6), at(s0 + len + 6, hw + ext + 6)];
+    var xs = corners.map(function (c) { return c[0]; }), ys = corners.map(function (c) { return c[1]; });
+    var minE = Math.min.apply(null, xs), maxE = Math.max.apply(null, xs), minN = Math.min.apply(null, ys), maxN = Math.max.apply(null, ys);
+    var k = Math.min((W - 2 * pad) / (maxE - minE), (H - 2 * pad) / (maxN - minN));
+    var offX = (W - (maxE - minE) * k) / 2, offY = (H - (maxN - minN) * k) / 2;
+    function Pt(c) { return [(offX + (c[0] - minE) * k).toFixed(2), (offY + (maxN - c[1]) * k).toFixed(2)]; }
+    svg.setAttribute("viewBox", "0 0 " + W + " " + H);
+    S("rect", { x: 0, y: 0, width: W, height: H, fill: css("--paper") }, svg);
+    // graph paper on whole metres of the national grid
+    var e0 = ax.originX, n0 = ax.originY;
+    for (var e = Math.ceil((e0 + minE) / 5) * 5; e <= e0 + maxE; e += 5) { var p1 = Pt([e - e0, minN]), p2 = Pt([e - e0, maxN]); S("line", { x1: p1[0], y1: p1[1], x2: p2[0], y2: p2[1], stroke: css(e % 25 === 0 ? "--grid-major" : "--grid-minor"), "stroke-width": 1 }, svg); }
+    for (var n = Math.ceil((n0 + minN) / 5) * 5; n <= n0 + maxN; n += 5) { var q1 = Pt([minE, n - n0]), q2 = Pt([maxE, n - n0]); S("line", { x1: q1[0], y1: q1[1], x2: q2[0], y2: q2[1], stroke: css(n % 25 === 0 ? "--grid-major" : "--grid-minor"), "stroke-width": 1 }, svg); }
+    var d1 = Pt(at(s0, -hw)), d2 = Pt(at(s0 + len, -hw)), d3 = Pt(at(s0 + len, hw)), d4 = Pt(at(s0, hw));
+    S("polygon", { points: [d1, d2, d3, d4].map(function (p) { return p.join(","); }).join(" "), fill: css("--muted"), stroke: css("--structure"), "stroke-width": 1.4 }, svg);
+    D.runs.forEach(function (r) { var r1 = Pt(at(r.station, -hw)), r2 = Pt(at(r.station, hw)); S("line", { x1: r1[0], y1: r1[1], x2: r2[0], y2: r2[1], stroke: css("--ink-muted"), "stroke-width": 0.6, "stroke-dasharray": "2 3" }, svg); });
+    // the bridge axis (secondary) at offset 0, and the road axis (main, carrying the stations) OFF to its right
+    var b0 = Pt(at(s0 - 4, 0)), b9 = Pt(at(s0 + len + 4, 0));
+    S("line", { x1: b0[0], y1: b0[1], x2: b9[0], y2: b9[1], stroke: css("--alignment"), "stroke-width": 1.2, "stroke-dasharray": "8 5" }, svg);
+    var a0 = Pt(at(s0 - 4, -OFF)), a9 = Pt(at(s0 + len + 4, -OFF));
+    S("line", { x1: a0[0], y1: a0[1], x2: a9[0], y2: a9[1], stroke: css("--alignment"), "stroke-width": 1.8 }, svg);
+    for (var s = Math.ceil(s0 / 10) * 10; s <= s0 + len; s += 10) {
+      var t1 = Pt(at(s, -OFF - 1.4)), t2 = Pt(at(s, -OFF + 1.4)); S("line", { x1: t1[0], y1: t1[1], x2: t2[0], y2: t2[1], stroke: css("--alignment"), "stroke-width": 1.2 }, svg);
+      if (s % 20 === 0) { var tl = Pt(at(s, -hw - 2.5)); S("text", { x: tl[0], y: tl[1], "font-size": 10, fill: css("--ink-muted"), "text-anchor": "middle" }, svg, sta(s).slice(0, -4)); }
+    }
+    var la = Pt(at(s0 + 2, -OFF + 1.4)), lb = Pt(at(s0 + 2, 1.4));
+    S("text", { x: la[0], y: la[1], "font-size": 10, fill: css("--alignment") }, svg, "road axis (main)");
+    S("text", { x: lb[0], y: lb[1], "font-size": 10, fill: css("--alignment") }, svg, "bridge axis (secondary)");
+    sup.forEach(function (sp) {
+      var c1 = Pt(at(sp.station, -hw - ext)), c2 = Pt(at(sp.station, hw + ext));
+      S("line", { x1: c1[0], y1: c1[1], x2: c2[0], y2: c2[1], stroke: css("--foreground"), "stroke-width": 1.6 }, svg);
+      var lab = Pt(at(sp.station, hw + ext + 3.2)), lab2 = Pt(at(sp.station, hw + ext + 0.9));
+      S("text", { x: lab[0], y: lab[1], "font-size": 12, "font-weight": 600, fill: css("--foreground"), "text-anchor": "middle" }, svg, sp.id);
+      S("text", { x: lab2[0], y: lab2[1], "font-size": 9.5, fill: css("--ink-muted"), "text-anchor": "middle" }, svg, sta(sp.station));
+    });
+    var na = S("g", { transform: "translate(" + (W - 40) + ",44)" }, svg);
+    S("path", { d: "M0,-22 L7,6 L0,1 L-7,6 Z", fill: css("--foreground") }, na); S("text", { x: 0, y: 22, "font-size": 11, "text-anchor": "middle", fill: css("--foreground") }, na, "N");
+    var sb = S("g", { transform: "translate(24," + (H - 22) + ")" }, svg), L20 = 20 * k;
+    S("rect", { x: 0, y: -4, width: L20, height: 4, fill: css("--foreground") }, sb); S("rect", { x: L20, y: -4, width: L20, height: 4, fill: "none", stroke: css("--foreground"), "stroke-width": 1 }, sb);
+    ["0", "20", "40 m"].forEach(function (t, i) { S("text", { x: i * L20, y: 12, "font-size": 10, fill: css("--ink-muted"), "text-anchor": i === 0 ? "start" : "middle" }, sb, t); });
+    $("plan-cap").textContent = "Grid 5 m · bearing " + ax.bearingFromNorthDeg.toFixed(4) + "° · deck " + (2 * hw).toFixed(2) + " m wide · bridge axis " + f3(OFF) + " m left of the road axis";
+  }
+
+  function drawLong() {
+    var svg = $("long"); clear(svg);
+    var W = 1000, padL = 56, padR = 20, padT = 24, padB = 40;
+    var s0 = ax.stationAtStart - 8, s1 = axisEnd + 8, z0 = 680, z1 = 732;
+    var kx = (W - padL - padR) / (s1 - s0), ky = 2 * kx;
+    var H = Math.round(padT + (z1 - z0) * ky + padB);
+    function X(s) { return (padL + (s - s0) * kx).toFixed(2); } function Y(z) { return (padT + (z1 - z) * ky).toFixed(2); }
+    svg.setAttribute("viewBox", "0 0 " + W + " " + H);
+    S("rect", { x: 0, y: 0, width: W, height: H, fill: css("--paper") }, svg);
+    for (var s = Math.ceil(s0 / 10) * 10; s <= s1; s += 10) {
+      S("line", { x1: X(s), y1: Y(z1), x2: X(s), y2: Y(z0), stroke: css(s % 50 === 0 ? "--grid-major" : "--grid-minor"), "stroke-width": 1 }, svg);
+      if (s % 20 === 0) S("text", { x: X(s), y: H - 16, "font-size": 10, fill: css("--ink-muted"), "text-anchor": "middle" }, svg, sta(s).slice(0, -4));
+    }
+    for (var z = z0; z <= z1; z += 2) {
+      S("line", { x1: X(s0), y1: Y(z), x2: X(s1), y2: Y(z), stroke: css(z % 10 === 0 ? "--grid-major" : "--grid-minor"), "stroke-width": 1 }, svg);
+      if (z % 10 === 0) S("text", { x: padL - 8, y: Number(Y(z)) + 3, "font-size": 10, fill: css("--ink-muted"), "text-anchor": "end" }, svg, z.toFixed(0));
+    }
+    sup.forEach(function (sp) {
+      var isAb = sp.type === "Bearing axis", fw = isAb ? 7 : 6, pw = isAb ? 2.2 : 1.8;
+      S("rect", { x: X(sp.station - fw / 2), y: Y(sp.topFoundation), width: (fw * kx).toFixed(2), height: ((sp.topFoundation - sp.foundationLevel) * ky).toFixed(2), fill: css("--footing"), stroke: css("--ink-muted"), "stroke-width": 0.8 }, svg);
+      S("rect", { x: X(sp.station - pw / 2), y: Y(sp.pierZ), width: (pw * kx).toFixed(2), height: ((sp.pierZ - sp.topFoundation) * ky).toFixed(2), fill: css("--pier"), stroke: css("--ink-muted"), "stroke-width": 0.8 }, svg);
+      var differs = Math.abs(sp.heightDiff) > TOL; // information to act on, not a failure
+      S("text", { x: X(sp.station), y: Number(Y(sp.foundationLevel)) + 14, "font-size": 11, "font-weight": 600, fill: css("--foreground"), "text-anchor": "middle" }, svg, sp.id);
+      S("text", { x: Number(X(sp.station)) + 10, y: Number(Y(sp.pierZ)) + 22, "font-size": 9.5, fill: css("--ink-muted") }, svg, "pier top " + f3(sp.pierZ));
+      S("text", { x: Number(X(sp.station)) + 10, y: Number(Y(sp.topFoundation)) - 4, "font-size": 9.5, fill: css("--ink-muted") }, svg, "footing " + f3(sp.topFoundation));
+      S("text", { x: Number(X(sp.station)) + 10, y: (Number(Y(sp.pierZ)) + Number(Y(sp.topFoundation))) / 2, "font-size": 10, "font-weight": 600, fill: css(differs ? "--info" : "--ink-muted") }, svg, "H " + f3(sp.pierHeightCalc) + (differs ? "  (drawing " + f3(sp.pierHeightIfc) + ")" : ""));
+    });
+    var sa = ax.stationAtStart, sb2 = axisEnd, dep = A1.depth;
+    function zs(s) { return A1.structureZ + (A2.structureZ - A1.structureZ) * (s - A1.station) / (A2.station - A1.station); }
+    function zg(s) { var p = P[0]; return p.pvcZ + p.g1 * (s - p.pvcSta); }
+    S("polygon", { points: [X(sa) + "," + Y(zs(sa)), X(sb2) + "," + Y(zs(sb2)), X(sb2) + "," + Y(zs(sb2) - dep), X(sa) + "," + Y(zs(sa) - dep)].join(" "), fill: css("--muted"), stroke: css("--structure"), "stroke-width": 1.4 }, svg);
+    S("line", { x1: X(s0), y1: Y(zg(s0)), x2: X(s1), y2: Y(zg(s1)), stroke: css("--alignment"), "stroke-width": 1.6, "stroke-dasharray": "6 4" }, svg);
+    S("text", { x: Number(X(s0)) + 6, y: Number(Y(zg(s0))) - 8, "font-size": 10, fill: css("--alignment") }, svg, "Profile " + (P[0].g1 * 100).toFixed(3) + " %");
+    S("text", { x: Number(X(sb2)) - 4, y: Number(Y(zs(sb2))) - 10, "font-size": 10, fill: css("--structure"), "text-anchor": "end" }, svg, "Deck top " + f3(A2.structureZ) + " at A2");
+  }
+
+  function drawXs() {
+    var svg = $("xs"); clear(svg);
+    var W = 1000, H = 300, pad = 36, minX = -14, maxX = 14, minY = -4.0, maxY = 0.8;
+    var k = Math.min((W - 2 * pad) / (maxX - minX), (H - 2 * pad) / (maxY - minY));
+    var ox = (W - (maxX - minX) * k) / 2, oy = (H - (maxY - minY) * k) / 2;
+    function X(x) { return (ox + (x - minX) * k).toFixed(2); } function Y(y) { return (oy + (maxY - y) * k).toFixed(2); }
+    svg.setAttribute("viewBox", "0 0 " + W + " " + H);
+    S("rect", { x: 0, y: 0, width: W, height: H, fill: css("--paper") }, svg);
+    for (var x = -14; x <= 14; x += 1) S("line", { x1: X(x), y1: Y(minY), x2: X(x), y2: Y(maxY), stroke: css(x % 5 === 0 ? "--grid-major" : "--grid-minor"), "stroke-width": 1 }, svg);
+    for (var y = -4; y <= 0.8 + 1e-9; y += 0.5) S("line", { x1: X(minX), y1: Y(y), x2: X(maxX), y2: Y(y), stroke: css(Math.abs(y - Math.round(y)) < 1e-9 ? "--grid-major" : "--grid-minor"), "stroke-width": 1 }, svg);
+    S("line", { x1: X(0), y1: Y(minY), x2: X(0), y2: Y(maxY), stroke: css("--alignment"), "stroke-width": 1.2, "stroke-dasharray": "5 4" }, svg);
+    S("text", { x: Number(X(0)) + 4, y: Number(Y(maxY)) + 12, "font-size": 10, fill: css("--alignment") }, svg, "bridge axis");
+    S("text", { x: X(-13.6), y: Number(Y(maxY)) + 12, "font-size": 10, fill: css("--ink-muted") }, svg, "Left");
+    S("text", { x: X(12.6), y: Number(Y(maxY)) + 12, "font-size": 10, fill: css("--ink-muted") }, svg, "Right");
+    // looking toward increasing stations, so the left side (+ΔX in this sample) is drawn on the left
+    var byN = {}; S6.points.forEach(function (p) { byN[p.n] = p; });
+    function P2(p) { return X(-p.dX) + "," + Y(p.dY); }
+    function ring(ids) { return ids.filter(function (n) { return byN[n]; }).map(function (n) { return byN[n]; }); }
+    var outer = ring([1, 2, 3, 4, 17, 18, 19, 5, 6, 7, 22, 21, 20, 8, 9, 10, 11, 12, 13, 14, 15, 16]);
+    var voidR = ring([23, 24, 25, 26, 27, 28, 29, 30]);
+    var voidL = ring([31, 32, 33, 34, 35, 36, 37, 38]); // 38 conflicts: drawn at its ΔX position, dashed
+    S("polygon", { points: outer.map(P2).join(" "), fill: css("--muted"), stroke: css("--structure"), "stroke-width": 1.4, "stroke-linejoin": "round" }, svg);
+    S("polygon", { points: voidR.map(P2).join(" "), fill: css("--paper"), stroke: css("--structure"), "stroke-width": 1.4, "stroke-linejoin": "round" }, svg);
+    S("polygon", { points: voidL.map(P2).join(" "), fill: css("--paper"), stroke: "none" }, svg);
+    var okL = voidL.filter(function (p) { return !p.flag; }), c38 = voidL.filter(function (p) { return p.flag; })[0];
+    S("polyline", { points: okL.map(P2).join(" "), fill: "none", stroke: css("--structure"), "stroke-width": 1.4, "stroke-linejoin": "round" }, svg);
+    if (c38) {
+      S("polyline", { points: [P2(okL[okL.length - 1]), P2(c38), P2(okL[0])].join(" "), fill: "none", stroke: css("--destructive"), "stroke-width": 1.4, "stroke-dasharray": "4 3" }, svg);
+      S("circle", { cx: X(-c38.dX), cy: Y(c38.dY), r: 4.5, fill: css("--destructive") }, svg);
+      S("circle", { cx: X(Math.abs(c38.dX)), cy: Y(c38.dY), r: 4.5, fill: "none", stroke: css("--destructive"), "stroke-width": 1.5, "stroke-dasharray": "2 2" }, svg);
+      S("text", { x: Number(X(-c38.dX)) - 7, y: Number(Y(c38.dY)) + 16, "font-size": 9.5, fill: css("--destructive"), "text-anchor": "end" }, svg, "38 by ΔX (left)");
+      S("text", { x: Number(X(Math.abs(c38.dX))) + 7, y: Number(Y(c38.dY)) + 16, "font-size": 9.5, fill: css("--destructive") }, svg, "38 by side (right)");
+    }
+    S6.points.forEach(function (p) {
+      if (p.flag) return;
+      S("circle", { cx: X(-p.dX), cy: Y(p.dY), r: 2.6, fill: css("--structure") }, svg);
+      S("text", { x: Number(X(-p.dX)) + 4, y: Number(Y(p.dY)) - 4, "font-size": 9, fill: css("--ink-muted") }, svg, p.n);
+    });
+    $("xs-title").textContent = S6.label.split(",")[0] + " at " + sta(S6.station);
+  }
+
+  function drawAll() { drawPlan(); drawLong(); drawXs(); }
+  function setTheme(t) {
+    if (t === "light" || t === "dark") root.setAttribute("data-theme", t); else root.removeAttribute("data-theme");
+    ["system", "light", "dark"].forEach(function (n) { $("th-" + n).setAttribute("aria-pressed", String(n === t)); });
+    try { localStorage.setItem(KEY, t); } catch (e) { /* storage blocked: the choice lasts for this view only */ }
+    drawAll();
+  }
+  ["system", "light", "dark"].forEach(function (n) { $("th-" + n).addEventListener("click", function () { setTheme(n); }); });
+  var saved = "system"; try { saved = localStorage.getItem(KEY) || "system"; } catch (e) { saved = "system"; }
+  show("axis");
+  setTheme(saved);
+  if (window.matchMedia) { var mq = window.matchMedia("(prefers-color-scheme: dark)"); if (mq.addEventListener) mq.addEventListener("change", drawAll); }
+})();
+</script>
+<script>
+(function(){
+ const g=document.getElementById('sx-guide'), a=document.getElementById('sx-focus');
+ function mode(on){document.documentElement.classList.toggle('sx-focused',on);a.setAttribute('aria-pressed',String(on));}
+ function focusAlignment(){document.getElementById('nav-axis').click();mode(true);g.scrollIntoView({block:'start'});}
+ a.addEventListener('click',focusAlignment);
+ document.getElementById('sx-all').addEventListener('click',function(){mode(false);window.scrollTo(0,0);});
+ document.getElementById('nav').addEventListener('click',function(e){const b=e.target.closest('button');if(b)mode(b.id==='nav-axis');});
+ window.addEventListener('load',focusAlignment);
+})();
+</script>
