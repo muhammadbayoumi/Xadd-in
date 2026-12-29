@@ -165,9 +165,11 @@ namespace mbi.window.web
             project == owner && page == place.PageOrTabId && owner.Pages.Content.Page(page)?.Selection.Current is PageSelection cell &&
             cell.Key != null && TableEntities.Row(cell.TableId, cell.Key).Equals(place.Entity);
 
-        internal TableGoTo Go(FrameProject project, PagePlace place, bool stay = false)
+        // Detached: the press came from a tab in a window of its own, so the main window shows its project first.
+        internal TableGoTo Go(FrameProject project, PagePlace place, bool stay = false, bool detached = false)
         {
-            if (place == null || frame.ProjectKey != project.Project.Key) return TableGoTo.NotThisTable;
+            if (place == null) return TableGoTo.NotThisTable;
+            if (frame.ProjectKey != project.Project.Key && !(detached && frame.Show(project.Project.Key))) return TableGoTo.NotThisTable;
             if (!frame.Open(project.Project.Key, place.PageOrTabId))
             {
                 if (!frame.ShowTab(place.PageOrTabId)) return TableGoTo.NotThisTable;

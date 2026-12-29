@@ -165,6 +165,25 @@ namespace RebarX.UI.Tests
             Assert.Equal(3, page.Notes.Count);
         }
 
+        /// <summary>The pile of #2975: 4 H32 in a 265 mm pile leave no room for an H32 ring, and have room for an H12.</summary>
+        internal static PileTypeSchedule RingZones(double pitch, params (double From, double To, double Bar)[] rings) =>
+            PileSchedule.Build(new PileProject(new PilePreferences(12000, 40, 60, 40, 100), new[] { new PileTypeRow(0, "P1", 265, 75, 12000, 1) },
+                new[] { new LongitudinalZoneRow(0, "P1", 0, 12000, 4, 32) }, new[] { new SpiralZoneRow(0, "P1", 0, 12000, 10, pitch) },
+                rings.Select((z, i) => new RingZoneRow(i, "P1", z.From, z.To, z.Bar, 2000)), Array.Empty<PileRow>())).Types.Single();
+
+        /// <summary>A ring zone with no room is named by its levels (#2975): zones that meet as one, and every zone as the rings.</summary>
+        [Fact]
+        public void Ring_zones_left_out()
+        {
+            string Line(double pitch, params (double, double, double)[] rings) => BarScheduleForm.LeftOut(RingZones(pitch, rings));
+            Assert.Null(Line(150, (0, 6000, 12), (6000, 12000, 12)));
+            Assert.Equal("NOT IN THIS SCHEDULE: THE RINGS FROM 6000 TO 12000. SEE THE WARNINGS.", Line(150, (0, 6000, 12), (6000, 12000, 32)));
+            Assert.Equal("NOT IN THIS SCHEDULE: THE RINGS FROM 0 TO 3000.5 AND FROM 6000 TO 12000. SEE THE WARNINGS.",
+                         Line(150, (0, 3000.5, 32), (3000.5, 6000, 12), (6000, 9000, 32), (9000.0000001, 12000, 32)));
+            Assert.Equal("NOT IN THIS SCHEDULE: RINGS. SEE THE WARNINGS.", Line(150, (0, 6000, 32), (6000, 12000, 32)));
+            Assert.Equal("NOT IN THIS SCHEDULE: SPIRAL, THE RINGS FROM 6000 TO 12000. SEE THE WARNINGS.", Line(0, (0, 6000, 12), (6000, 12000, 32)));
+        }
+
         /// <summary>A type with every bar left out has no page, and one with every bar in it no word of any left out.</summary>
         [Fact]
         public void No_bar_and_all_bars()
