@@ -61,6 +61,26 @@ namespace RebarX.Core.Tests
 
         private static Issue[] Of(PileSchedule schedule, string rule) => schedule.Issues.Where(i => i.RuleId == rule).ToArray();
 
+        /// <summary>
+        /// #1922: 40 m in cages of up to 24 m, so a bar cut from two stock bars can end at a cage's foot, in a zone above the one its line
+        /// ends in. Its notice cites the zone the foot is in, as each line that no joint parts cites the zone it ends in. Cut from the
+        /// top, the bars added at 1,000 are parted at 21,500; from the bottom, the bars that stop at 25,000 are parted at 19,000.
+        /// </summary>
+        [Theory]
+        [InlineData(FullStockBars.FromTop, new double[] { 0, 1000, 8, 25, 1000, 25000, 12, 25, 25000, 40000, 16, 25 },
+                    new[] { "41000 at 2", "20500 at 1", "20000 at 2", "15000 at 2" })]
+        [InlineData(FullStockBars.FromBottom, new double[] { 0, 19500, 16, 25, 19500, 25000, 16, 25, 25000, 40000, 8, 25 },
+                    new[] { "41000 at 2", "20000 at 0" })]
+        public void A_bar_that_ends_at_a_cage_joint_cites_the_zone_the_joint_is_in(FullStockBars full, double[] zones, string[] cited)
+        {
+            Input input = Pile(40000, zones: zones);
+            input.Preferences = new PilePreferences(12000, 60, 48, 48, 100, projection: 40, bottomCover: 75, maxLiftedCageLength: 24000,
+                                                    fullStockBars: full);
+            Issue[] notices = Of(input.Build(), PileRules.RunOverStock);
+            Assert.All(notices, i => Assert.Equal((PileTables.Longitudinal, PileTables.To), (i.Cells[0].Table, i.Cells[0].Column)));
+            Assert.Equal(cited, notices.Select(i => i.Data["run"] + " at " + i.Cells[0].Row));
+        }
+
         /// <summary>18 m: cages of 12,000 and 8,500, and each has its own spiral, the upper one a lap past 11,000, its bars' foot.</summary>
         [Fact]
         public void A_long_pile_has_a_spiral_for_each_cage()
