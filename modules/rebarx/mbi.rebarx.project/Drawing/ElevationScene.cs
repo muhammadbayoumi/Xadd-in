@@ -286,7 +286,7 @@ namespace mbi.rebarx.ui.drawing
             double under = fits ? DiameterUnderMm : DiameterUnderMm + 0.4;      // beside the pile, clear of the toe detail's leader over the figure (#2859)
             Point2? beside = fits ? (Point2?)null : Place(half + (BesideMm + wide / 2) * paperRatio, at + under * down);
             return new Dimension(pile, Place(-half, at), Place(half, at), Metres((crossed ? -under : DiameterOverMm) * down), figure,
-                                 RebarXSheet2.TextMm, SizeUnit.Paper, beside, PileRoles.Annotation, DimensionTextSide.Above, false);
+                                 RebarXSheet2.TextMm, SizeUnit.Paper, beside, PileRoles.Annotation);
         }
 
         /// <summary>
@@ -1552,11 +1552,18 @@ namespace mbi.rebarx.ui.drawing
                     ZoneChains.Mark(pile, -x / 1000, -top / 1000, r / 1000, up),
                     Text(pile, -x - 1.8 * r, top, topWords, LabelAlignment.BottomRight, true),
                     ZoneChains.Mark(pile, x / 1000, -soffit / 1000, r / 1000, up),
-                    Text(pile, x + 1.8 * r, soffit, soffitWords, LabelAlignment.BottomLeft, true),
+                    new Label(pile, Place(x + 1.8 * r, soffit), soffitWords, RebarXSheet2.TextMm, SizeUnit.Paper, LabelAlignment.BottomLeft, 0, PileRoles.Annotation, true),
                 };
                 if (soffit > 0)
-                    cap.Add(new Dimension(pile, Place(-face, 0), Place(-face, soffit), -6.5 * r / 1000, DetailParts.Length(soffit), RebarXSheet2.TextMm, SizeUnit.Paper,
-                                          Place(-face - 6.5 * r, -(1.2 * up * 1000)), PileRoles.Annotation, DimensionTextSide.Above, false));
+                {
+                    // The figure on a level line out of the dimension, and what it is under it (the owner, 2026-12-29).
+                    const string words = "PILE EMBEDMENT";
+                    double wide = SheetFont.PrintedMm(words) * r, dim = -face - 4.6 * r, foot = dim, end = dim - 1.2 * r - wide, over = -9.5 * up * 1000;
+                    cap.Add(new Dimension(pile, Place(-face, 0), Place(-face, soffit), -4.6 * r / 1000, DetailParts.Length(soffit), RebarXSheet2.TextMm, SizeUnit.Paper,
+                                          Place(foot, over), PileRoles.Annotation));
+                    cap.Add(Line(pile, end, over, foot, over, DetailParts.Leader));
+                    cap.Add(new Label(pile, Place(end, over + 0.8 * up * 1000), words, RebarXSheet2.TextMm, SizeUnit.Paper, LabelAlignment.TopLeft, 0, PileRoles.Annotation, true));
+                }
                 return cap;
             }
             if (paperRatio.HasValue)
@@ -1657,7 +1664,7 @@ namespace mbi.rebarx.ui.drawing
         {
             double room = CapRoom * across;
             // On paper as wide as the soffit's level needs beside the pile's box, and no more (the owner, 2026-12-29).
-            if (paperRatio.HasValue) room = (CapLevelMm + 1.8 + new[] { Soffit(type.Cap), CapTop(type.Cap) }.Zip(new[] { "SOFFIT ", "CAP TOP " }, (at, name) => SheetFont.PrintedMm(name + Level(type, at))).Max() + 2) * paperRatio.Value;
+            if (paperRatio.HasValue) room = (CapLevelMm + 1.8 + new[] { Soffit(type.Cap), CapTop(type.Cap) }.Zip(new[] { "SOFFIT ", "CAP TOP " }, (at, name) => SheetFont.PrintedMm(name + Level(type, at))).Concat(new[] { SheetFont.PrintedMm("PILE EMBEDMENT") }).Max() + 2) * paperRatio.Value;
             double face = type.Row.Diameter / 2, half = face + room;
             return reach.HasValue ? Math.Max(face, Math.Min(half, reach.Value - Zigzag * across)) : half;
         }
