@@ -312,15 +312,15 @@ namespace RebarX.Pages.Tests
             Edit();
             Assert.Single(Drawing.Views);
             Assert.Equal(0, ((RebarXProductPages)_pages).Sheets.Made);
-            Assert.Equal(new[] { "Sheet 2", "Sheet 3" }, Sheets.Views.Select(v => v.Title));
-            Assert.Equal("Sheet 2", Sheets.Shown.Title);
+            Assert.Equal(new[] { "Sheet 1", "Sheet 2" }, Sheets.Views.Select(v => v.Title));
+            Assert.Equal("Sheet 1", Sheets.Shown.Title);
             Assert.Equal("P1", Sheets.Choice.Chosen);
             var sheet = Sheets.Shown.Sheet;
             Assert.NotNull(sheet);
             Assert.Equal(2, ((RebarXProductPages)_pages).Sheets.Made);
             Sheets.Show("Schedule");
-            Assert.Equal("Sheet 3", Sheets.Shown.Title);
-            Sheets.Show("Sheet 2");
+            Assert.Equal("Sheet 2", Sheets.Shown.Title);
+            Sheets.Show("Elevation");
             Assert.Same(sheet, Sheets.Shown.Sheet);
             Edit();
             Assert.NotSame(sheet, Sheets.Shown.Sheet);
@@ -330,11 +330,11 @@ namespace RebarX.Pages.Tests
         public void The_sections_sheet_is_a_press_away()
         {
             Open("11-four-sections");
-            Assert.Equal(new[] { "Sheet 2", "Sheet 3", "Sheet 4" }, Sheets.Views.Select(v => v.Title));
+            Assert.Equal(new[] { "Sheet 1", "Sheet 2", "Sheet 3" }, Sheets.Views.Select(v => v.Title));
             Assert.Equal("Schedule", Sheets.Views.Last().Id);
             _events.Clear();
             Sheets.Show(Sheets.Views[1].Id);
-            Assert.Equal("Sheet 3", Sheets.Shown.Title);
+            Assert.Equal("Sheet 2", Sheets.Shown.Title);
             Assert.NotNull(Sheets.Shown.Sheet);
             Assert.Equal("drawing", Assert.Single(_events));
         }
@@ -846,7 +846,7 @@ namespace RebarX.Pages.Tests
             Assert.Equal(("pile-types", "Input", (int?)1, "rebarx.drawing"), (types.Id, types.Section, types.Count, types.OpensWithTab));
             var page = pages.Single(p => p.Id == "piles");
             Assert.Equal(("piles", "Input", (int?)4, "rebarx.plan"), (page.Id, page.Section, page.Count, page.OpensWithTab));
-            Assert.Equal(new[] { "Drawing", "Plan", "Details", "Help", "Issues" }, _pages.Content.Tabs.Select(t => t.Title));
+            Assert.Equal(new[] { "Drawing", "Plan", "Properties", "Help", "Issues" }, _pages.Content.Tabs.Select(t => t.Title));
             Assert.Single(Assert.IsType<TablesBody>(_pages.Body("piles")).Tables);
             Assert.Single(Plan.Shown.Parts);
             Assert.StartsWith("Elevation", Drawing.Shown.Parts.First().Caption);
@@ -1013,10 +1013,11 @@ namespace RebarX.Pages.Tests
             _pages.Opened("cage");
             Assert.Equal("Ring zone 1 · P1", Details.Title);
             _pages.Opened("pile-types");
-            Assert.Equal("Select a zone in Cage or a pile in Piles to see its numbers here.", Details.None);
+            Assert.Equal("Select a pile type to see its properties.", Details.None);
             Assert.StartsWith("About · ", Help.Title);
             _pages.Opened("drawing");
             Assert.Equal("Open Pile types, Cage, Piles or Pile caps to read about its columns.", Help.None);
+            Assert.Equal("Select a row in Pile types, Cage, Piles, or Pile caps to see its properties.", Details.None);
         }
 
         [Theory]

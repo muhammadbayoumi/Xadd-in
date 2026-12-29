@@ -19,13 +19,15 @@ on('theme', ({ id, dark, values }) => {
   for (const name of variables) style.removeProperty(name);
   variables = [];
   // The white sheet takes the light drawing roles. The pane inherits the window theme.
-  sheet.replaceSync('.drawing-body .sheet {}');
-  const paper = (sheet.cssRules[0] as CSSStyleRule).style;
+  // A sketch that explains keeps the standard colours, whatever the user chose for the drawing.
+  sheet.replaceSync('.drawing-body .sheet {} .guides {}');
+  const [paper, guides] = [...sheet.cssRules].map((rule) => (rule as CSSStyleRule).style);
   for (const [name, value] of Object.entries(values)) {
     if (name.startsWith('--sheet-')) {
       paper.setProperty(name.replace('--sheet-', '--drawing-'), value);
       continue;
     }
+    if (name.startsWith('--standard-')) guides.setProperty(name.replace('--standard-', '--drawing-'), value);
     style.setProperty(name, value);
     variables.push(name);
   }

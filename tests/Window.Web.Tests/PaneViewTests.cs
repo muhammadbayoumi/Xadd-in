@@ -8,6 +8,7 @@ using System.Xml.Linq;
 using mbi.platform;
 using mbi.platform.drawing;
 using mbi.platform.drawing.pdf;
+using mbi.platform.drawing.svg;
 using mbi.platform.editing;
 using mbi.platform.validation;
 using mbi.platform.window;
@@ -100,6 +101,57 @@ namespace Window.Web.Tests
             BodyChanged("drawing");
             Flush();
             Assert.Contains("stroke=\\\"var(--drawing-pipe,var(--drawing-ink))\\\" stroke-width=\\\"0.5\\\"", sent.Last());
+            // A print at its own paper takes them too.
+            var paper = new Viewport("paper", scene, new PaperTransform(new Bounds(0, 0, 178, 114), 2, 1, new Point2(0, -22)));
+            DrawingBody Print(PrintPalette palette) => new(new[] { DrawingView.Of("v", "View", new[] { new DrawingPart("Print", paper, palette) }) }, "v");
+            foreach (var (palette, width) in new[] { (PrintPalette.Default, "0.25"), (print, "0.5") })
+            {
+                drawing = Print(palette);
+                BodyChanged("drawing");
+                Flush();
+                Assert.Contains("stroke-width=\\\"" + width + "\\\"", sent.Last());
+            }
+        }
+
+        [Fact]
+        public void The_named_part_takes_the_height_and_the_print_keeps_its_paper()
+        {
+            room = 222 + 36; // The groups' buttons stand over it.
+            var source = Elevation("Tall");
+            var paper = new Viewport("paper", source.Scene, new PaperTransform(new Bounds(0, 0, 178, 114), 2, 1, new Point2(0, -22)));
+            var print = new DrawingPart("Print", paper, PrintPalette.Default, "a", "Paper");
+            var main = new DrawingPart("Tall", source.Scene, 300, PrintPalette.Default, layout: source.Layout, group: "b", groupTitle: "Elevation");
+            var words = new DrawingPart("End", "No detail", "c", "Detail", secondColumn: true);
+            var view = DrawingView.Of("v", "View", new[] { print, main, words });
+            Open(new DrawingBody(new[] { view }, "v", firstGroup: "b", mainPart: main));
+            Assert.Contains("\"firstGroup\":\"b\"", sent[0]);
+            Assert.Contains("\"groupTitle\":\"Paper\"", sent[1]);
+            Assert.Contains("\"ratio\":\"178 / 114\"", sent[1]);
+            Assert.Contains("\"height\":222,", sent[1]);
+            Assert.Contains("\"main\":true", sent[1]);
+            Assert.Contains("\"words\":\"No detail\"", sent[1]);
+            Assert.Contains("\"secondColumn\":true", sent[1]);
+            // Written with its own transform, and not fitted to the pane.
+            var parts = sent[1].Split(new[] { "\"caption\":" }, StringSplitOptions.None).Skip(1).ToArray();
+            string svg = SceneSvg.Write(paper.Scene, paper.Transform, Font, PrintPalette.Default);
+            Assert.Contains("viewBox=\"0 0 178 114\"", svg);
+            Assert.Contains(new JsonText().Add("svg", svg).ToString().Trim('{', '}'), parts[0]);
+            Assert.Equal(new[] { false, true, false }, parts.Select(p => p.Contains("\"height\":222,")));
+            Assert.Equal(new[] { false, true, false }, parts.Select(p => p.Contains("\"main\":true")));
+            Assert.Equal(new[] { false, false, true }, parts.Select(p => p.Contains("\"height\":120,") && p.Contains("\"secondColumn\":true")));
+            sent.Clear();
+            drawing = new DrawingBody(new[] { view }, "v", firstGroup: "b", mainPart: main, range: new Bounds(0, -1, 1, 0));
+            BodyChanged?.Invoke("drawing");
+            Flush();
+            string band = Assert.Single(sent);
+            Assert.Contains("\"band\":", band);
+            // The range is measured on the main part, wherever it stands.
+            sent.Clear();
+            view = DrawingView.Of("v", "View", new[] { main, words });
+            drawing = new DrawingBody(new[] { view }, "v", mainPart: main, range: new Bounds(0, -1, 1, 0));
+            BodyChanged?.Invoke("drawing");
+            Flush();
+            Assert.Equal(band, sent.Last());
         }
 
         private static DrawingPart Elevation(string name)

@@ -41,7 +41,7 @@ namespace RebarX.Pages.Tests
         public void HelpGuide_long_caption_keeps_eight_letters()
         {
             var schema = RebarXTables.LongitudinalZones;
-            var read = RebarXDetailsTests.Typed(null, null, (schema, new[] { new object[] { "WWWWWWWW", 1, 9000, 12, 25 } }));
+            var read = RebarXPropertiesTests.Typed(null, null, (schema, new[] { new object[] { "WWWWWWWW", 1, 9000, 12, 25 } }));
             var table = read.Reads[schema].Snapshot;
             var body = RebarXHelp.Of(new TablePart(schema), "Length", table, table.Rows[0]);
             Assert.Equal("Longitudinal zones down the cage · WWWWWWWW", body.Sections.Last().Sketches[0].Caption);

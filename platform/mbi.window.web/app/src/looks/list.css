@@ -14,3 +14,8 @@
   --list-on-accent-ring: -4px;               /* at -2 it melts into the ground round the row */
   --list-fade: none;
 }
+
+/* The drawing has Windows' colours there, so a patch would be of a colour that is not drawn. */
+:root[data-theme="contrast"] .colour-patch {
+  display: none;
+}

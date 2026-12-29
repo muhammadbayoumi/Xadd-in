@@ -29,10 +29,10 @@ namespace StationX.Core.Tests
             Assert.Equal(new[]
                          {
                              "SetCells", "Renumber", "ConvertToValues", "RenameTable", "RenameHeader", "RestoreTable",
-                             "UpgradeLayout", "FinishCreating", "GoToCell",
+                             "UpgradeLayout", "FinishCreating", "GoToCell", "AddColumn",
                          },
                          Enum.GetNames(typeof(SuggestionKind)));
-            Assert.Equal(new[] { 0, 1, 2, 3, 4, 5, 6, 7, 8 }, kinds.Select(kind => (int)kind).ToArray());
+            Assert.Equal(new[] { 0, 1, 2, 3, 4, 5, 6, 7, 8, 9 }, kinds.Select(kind => (int)kind).ToArray());
         }
 
         [Theory]
@@ -92,6 +92,7 @@ namespace StationX.Core.Tests
         [InlineData(SuggestionKind.UpgradeLayout)]
         [InlineData(SuggestionKind.FinishCreating)]
         [InlineData(SuggestionKind.GoToCell)]
+        [InlineData(SuggestionKind.AddColumn)]
         public void The_other_kinds_take_no_change(SuggestionKind kind)
         {
             Assert.Throws<ArgumentException>(() => new FixSuggestion(kind, new[] { Change() }, null));

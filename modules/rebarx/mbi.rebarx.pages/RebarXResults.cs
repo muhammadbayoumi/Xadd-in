@@ -174,7 +174,7 @@ namespace mbi.rebarx.ui
             });
         }
 
-        private static CellValue ChecksOf(RebarXRead read, string mark)
+        internal static CellValue ChecksOf(RebarXRead read, string mark)
         {
             // A row with no mark is no type the core can name.
             if (mark.Length == 0) return Dash;

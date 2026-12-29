@@ -24,7 +24,7 @@ test('Record draws only the open topic as text', async () => {
   equal(rows[1].nextElementSibling.textContent, literal);
   equal(rows[2].nextElementSibling.textContent, 'On');
   equal(get('.record td:last-child').textContent.endsWith('Off'), true);
-  equal(get('.record svg').parentElement.textContent, literal);
+  equal(get('.record-note svg').parentElement.textContent, literal);
   equal(!!get('.record img, [role=grid]'), false);
 });
 
@@ -123,12 +123,12 @@ test('Record refresh keeps focus and replaces a mark', async () => {
   const change = { t: 'rows', v: 1, id: form.id };
   const cell = { row: 7, at: 1, text: 'FALSE' };
   page.say({ ...change, cells: [{ ...cell, mark: 'warning', note: 'Check this value.' }] });
-  const sign = get('.record svg');
+  const sign = get('.record-note svg');
   equal(sign.parentElement.textContent, 'Check this value.');
   get('.record').style.setProperty('--color-warning', 'rgb(1, 2, 3)');
   equal(page.getComputedStyle(sign).color, 'rgb(1, 2, 3)');
   page.say({ ...change, cells: [cell] });
-  equal([held === active(), held.querySelector('td').textContent, !!get('.record svg')], [true, 'Off', false]);
+  equal([held === active(), held.querySelector('td').textContent, !!get('.record-note svg')], [true, 'Off', false]);
 });
 
 test('Topic history is silent and leaves the table open', async () => {

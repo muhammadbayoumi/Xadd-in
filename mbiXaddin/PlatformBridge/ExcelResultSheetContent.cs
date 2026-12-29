@@ -38,7 +38,7 @@ namespace mbiXaddin.PlatformBridge
 
             // Every table is there before any total row shows: showing one moves the cells under its table down a row, in that
             // table's columns alone, unless a table under it holds them. The titles and headers of the tables still to be
-            // created moved so, and the next write refused the sheet (#1765).
+            // created moved so, and the next write refused the sheet (#1765). ShowTotals puts back what moved (#1856).
             foreach (ResultTableWrite table in write.Tables)
                 EnsureTable(sheet, table);
             foreach (ResultTableWrite table in write.Tables.Where(t => t.TotalRow != 0))
@@ -157,7 +157,7 @@ namespace mbiXaddin.PlatformBridge
                 // The row a total row takes is emptied first; Excel then writes its own label and SUBTOTAL there, which the
                 // module's totals replace.
                 WorksheetRenderer.WithRange(sheet, write.TotalRow, 1, write.TotalRow, write.Range.LastColumn, r => r.ClearContents());
-                table.ShowTotals = true;
+                ExcelResultSheetSteps.TurnTotals(sheet, table, true);
                 WorksheetRenderer.WriteDataBlock(sheet, write.TotalRow, write.TotalValues);
             }
             finally { ComInterop.Release(table); }

@@ -36,6 +36,7 @@ namespace mbi.window.web
             public IProductPages Pages;
             public readonly HashSet<int> Added = new HashSet<int>();
             public TableMessages Messages;
+            public RecordMessages Record;
             // Whether the page's body has it, and whether the page has yet to get it whole.
             public bool InBody, Due;
             // The message of it that went last.
@@ -352,9 +353,11 @@ namespace mbi.window.web
             {
                 bool known = place.Tables.TryGetValue(part.Schema.TableId, out Table table);
                 if (!known) table = Create(project, place, part);
-                if (data is RecordBody body)
-                    ShowRecord(table, new RecordMessages(place.Name, place.Project, place.PageId, body, table.Session, project.Project.Edits, separators));
-                else ShowRecord(null, null);
+                // Keep the record with its session for edits still coming from a page just left.
+                table.Record = data is RecordBody body
+                    ? new RecordMessages(place.Name, place.Project, place.PageId, body, table.Session, project.Project.Edits, separators)
+                    : null;
+                ShowRecord(table.Record == null ? null : table, table.Record);
                 if (known) table.Session.Take(part, chosen, !answeringStep.HasValue);
                 if (open != place) return;
                 if (table.Due) Send(table, table.Messages.Whole());
@@ -570,7 +573,8 @@ namespace mbi.window.web
             bool cursor = message.Name == WebMessages.Select;
             bool step = message.Name == WebMessages.Undo || message.Name == WebMessages.Redo;
             bool block = TableMessages.IsBlock(message.Name);
-            if (!cursor && !step && !block && message.Name != WebMessages.Typed && message.Name != WebMessages.Draft &&
+            bool typingValue = message.Name == WebMessages.Typed || message.Name == WebMessages.Switch;
+            if (!cursor && !step && !block && !typingValue && message.Name != WebMessages.Draft &&
                 message.Name != WebMessages.Add && message.Name != WebMessages.Delete) return FrameAnswer.NotMine;
 
             string name = message.Text("page");
@@ -627,7 +631,7 @@ namespace mbi.window.web
 
             // A value is taken also while a job runs, unlike a press: it would be lost.
             late = block && (place != open || !table.InBody) ||
-                message.Name == WebMessages.Typed && place == open && !table.InBody;
+                typingValue && place == open && !table.InBody;
             if (!Take(table, message, out int added)) return FrameAnswer.Dropped;
             if (added != 0 && place == open && table.InBody)
             {
@@ -700,6 +704,14 @@ namespace mbi.window.web
             taking = table;
             try
             {
+                if (message.Name == WebMessages.Switch)
+                {
+                    added = 0;
+                    if (table.Record?.Switch(message) == true) return true;
+                    send(WebMessages.Message(WebMessages.Answer).Add("id", message.Text("table"))
+                        .Add("edit", message.Number("edit")).Add("cells", new JsonText[0]).ToString());
+                    return false;
+                }
                 return table.Messages.Take(message, out added, clipboard, late);
             }
             finally

@@ -29,7 +29,7 @@ namespace RebarX.Pages.Tests
         public void HelpGuide_large_and_wrong_inputs()
         {
             var schema = RebarXTables.PileTypes;
-            var read = RebarXDetailsTests.Typed(null, null, (schema, new[] { new object[] { "P1", 2500, "bad", 60000, 4, 100 } }));
+            var read = RebarXPropertiesTests.Typed(null, null, (schema, new[] { new object[] { "P1", 2500, "bad", 60000, 4, 100 } }));
             var table = read.Reads[schema].Snapshot;
             var texts = Texts(RebarXHelp.Of(new TablePart(schema), "Cover", table, table.Rows[0]).Sections.Last().Sketches.ToArray());
             Assert.Contains("Diameter 2500 mm", texts);

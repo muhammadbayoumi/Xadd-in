@@ -73,12 +73,12 @@ namespace mbi.rebarx.ui.drawing
         /// last where none does.
         /// </summary>
         internal static Plan PlanOf(PileTypeSchedule type, double widthMm, double heightMm)
-            => DetailParts.Ratios.Select(r => PlanAt(type, widthMm, heightMm, r)).First(p => p != null);
+            => DetailParts.OriginalRatios.Select(r => PlanAt(type, widthMm, heightMm, r)).First(p => p != null);
 
         // Try wrapping at this scale before asking for a smaller drawing of both ends.
-        internal static Plan PlanAt(PileTypeSchedule type, double widthMm, double heightMm, double ratio)
+        internal static Plan PlanAt(PileTypeSchedule type, double widthMm, double heightMm, double ratio, double keep = 0)
         {
-            Plan bare = Plans(type, ratio, heightMm, widthMm).FirstOrDefault(p => p != null && Width(type, p) <= widthMm + 1e-6);
+            Plan bare = Plans(type, ratio, heightMm, widthMm, keep).FirstOrDefault(p => p != null && Width(type, p) <= widthMm + 1e-6);
             if (bare == null && ratio == DetailParts.Ratios.Last()) bare = At(type, ratio, heightMm, true, double.PositiveInfinity, true);
             if (bare == null) return null;
             // Keep the scale and wrapping already found. A stop level takes priority over the extra turns.
@@ -86,7 +86,7 @@ namespace mbi.rebarx.ui.drawing
             {
                 Plan Within(double width)
                 {
-                    Plan plan = At(type, ratio, heightMm, bare.TwoLines, width, turns: turns, stops: stops, gaps: gaps);
+                    Plan plan = At(type, ratio, heightMm, bare.TwoLines, width, turns: turns, stops: stops, gaps: gaps, keep: keep);
                     return plan != null && Width(type, plan) <= widthMm + 1e-6 ? plan : null;
                 }
                 // A stop's level too long for the slot in one line is tried in more (#1739).
@@ -134,11 +134,11 @@ namespace mbi.rebarx.ui.drawing
         }
 
         // The ways to draw it at one scale, best first: every words on one line, the cage's level on two, and all that is too long for the width.
-        private static IEnumerable<Plan> Plans(PileTypeSchedule type, double ratio, double heightMm, double widthMm)
+        private static IEnumerable<Plan> Plans(PileTypeSchedule type, double ratio, double heightMm, double widthMm, double keep = 0)
         {
-            yield return At(type, ratio, heightMm, false, double.PositiveInfinity);
-            yield return At(type, ratio, heightMm, true, double.PositiveInfinity);
-            yield return At(type, ratio, heightMm, true, widthMm);
+            yield return At(type, ratio, heightMm, false, double.PositiveInfinity, keep: keep);
+            yield return At(type, ratio, heightMm, true, double.PositiveInfinity, keep: keep);
+            yield return At(type, ratio, heightMm, true, widthMm, keep: keep);
         }
 
         /// <summary>
@@ -148,7 +148,7 @@ namespace mbi.rebarx.ui.drawing
         /// </summary>
         internal static double WidthOf(PileTypeSchedule type, double widthMm, double heightMm, double mostWidth)
         {
-            foreach (double ratio in DetailParts.Ratios.Where(r => r <= RebarXSheet2.ElevationRatioOf(type) + 1e-9))
+            foreach (double ratio in DetailParts.OriginalRatios.Where(r => r <= RebarXSheet2.ElevationRatioOf(type) + 1e-9))
             {
                 foreach (Plan plan in Plans(type, ratio, heightMm, Math.Max(widthMm, mostWidth)))
                 {
@@ -157,6 +157,30 @@ namespace mbi.rebarx.ui.drawing
                 }
             }
             return widthMm;
+        }
+
+        // At the new scale the old stretch of cage still has to be visible, including any stopped bars.
+        internal static double Height(PileTypeSchedule type, Plan previous, double ratio)
+        {
+            double shaft = PileBottom.Broken(type) ? ShaftMm : Math.Max(0, PileBottom.Left(type)) / ratio;
+            return TopMm + previous.Foot + shaft + previous.Cage / ratio
+                   + Math.Max(0, PileBottom.SteelBelowCage(type) / ratio - shaft);
+        }
+
+        // A shorter stretch of cage is usable only when every level, dimension and callout still prints.
+        internal static bool KeepsNotes(PileTypeSchedule type, Plan previous, Plan candidate)
+        {
+            if (previous.Stops && !candidate.Stops || previous.Gaps && !candidate.Gaps || previous.Turns && !candidate.Turns)
+                return false;
+            // With the full cage extent, grouped bar marks can now print individually with their stop levels.
+            bool shorter = candidate.Cage + 1e-6 < previous.Cage;
+            IEnumerable<string> Words(Plan plan) => Notes(type, plan, Callouts(type, plan))
+                .Where(p => shorter || p is Dimension || p.Entity.Kind != PileEntities.Bar)
+                .Select(p => (p as Label)?.Text ?? (p as Dimension)?.Text)
+                .Where(text => text != null && !text.StartsWith(Name, StringComparison.Ordinal))
+                .Select(text => text.Replace("\n", "").Replace(" ", "").Replace("\u00B7", ""));
+            var left = Words(candidate).ToList();
+            return Words(previous).All(left.Remove);
         }
 
         // The width of the detail as planned, mm: its dimensions and their words, the pile, and its levels, callouts or length.
@@ -180,7 +204,8 @@ namespace mbi.rebarx.ui.drawing
 
         // The plan at one scale, or null where the height does not hold it; with always, the nearest to it. Words that a detail of
         // widthMm has no room for take two lines.
-        private static Plan At(PileTypeSchedule type, double ratio, double heightMm, bool twoLines, double widthMm, bool always = false, bool turns = false, bool stops = false, bool gaps = false)
+        private static Plan At(PileTypeSchedule type, double ratio, double heightMm, bool twoLines, double widthMm, bool always = false,
+                               bool turns = false, bool stops = false, bool gaps = false, double keep = 0)
         {
             var plan = new Plan { Ratio = ratio, TwoLines = twoLines, Turns = turns, Stops = stops, Gaps = gaps, Shaft = PileBottom.Broken(type) ? ShaftMm : Math.Max(0, PileBottom.Left(type)) / ratio };
             plan.Cage = type.Row.CageLength / 2;
@@ -190,7 +215,8 @@ namespace mbi.rebarx.ui.drawing
             plan.Foot = FootMm + DetailParts.Hangs(levels) + Math.Max(0, PileBottom.SteelBelowCage(type) / ratio - plan.Shaft);
             // The cage's lower half at most, as the rest is the elevation's, or what the callouts over the levels need.
             double room = heightMm - TopMm - plan.Foot - plan.Shaft, length = type.Row.CageLength;
-            plan.Cage = Math.Min(Math.Max(room, 1) * ratio, length / 2);
+            // Callouts can have extended the original view past halfway. Keep that stretch when enlarging.
+            plan.Cage = Math.Min(Math.Max(room, 1) * ratio, Math.Max(length / 2, keep));
             double needed = Rows(type, plan, levels) + 2 * ClearMm;
             if (plan.Cage < needed * ratio)
             {

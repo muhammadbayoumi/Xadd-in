@@ -57,7 +57,7 @@ namespace mbi.rebarx.pages
         private static DrawingBody Drawing(RebarXSheets sheets, string mark, Action<string> choose,
             Func<string, PagePlace> issues, string whyNone, PageSelection cage, bool onCage, PileDrawingBodies page, string view, Action<string> show, bool canExport)
         {
-            string first = page == null ? DrawingsView : RebarXSheets.SheetView;
+            string first = page == null ? DrawingsView : "Elevation";
             PileDrawings drawings = sheets?.Drawings;
             var notes = page == null && drawings != null
                 ? drawings.LeftOut.Select(t => NotDrawn(t, issues)).ToList() : new List<BodyNote>();
@@ -116,9 +116,9 @@ namespace mbi.rebarx.pages
             void Add(string id, string title, Sheet sheet, string reason) =>
                 views.Add(sheet == null ? DrawingView.None(id, title, reason) : DrawingView.Of(id, title, sheet));
 
-            Add(RebarXSheets.SheetView, RebarXSheets.SheetView, sheets.SheetOf(mark, out string why), why);
+            Add("Elevation", sheets.ElevationTitle(mark), sheets.SheetOf(mark, out string why), why);
             if (sheets.NeedsSectionsSheet(mark))
-                Add(RebarXSheets.SectionsSheetView, RebarXSheets.SectionsSheetView, sheets.SectionsSheetOf(mark, out why), why);
+                Add("Sections", sheets.SectionsView(mark), sheets.SectionsSheetOf(mark, out why), why);
             string schedule = sheets.ScheduleSheetView(mark);
             if (schedule != null) Add("Schedule", schedule, sheets.ScheduleSheetOf(mark, out why), why);
             string lists = sheets.ListsSheetView(mark);
