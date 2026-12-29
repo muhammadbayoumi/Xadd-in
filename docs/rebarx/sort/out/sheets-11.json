@@ -1,0 +1,228 @@
+{
+  "798": [
+    {
+      "point": "The V-01 on a mistyped On key plan cell carries no type entry, where a mistyped cut-off on the same row does",
+      "verdict": "small",
+      "why": "CheckChoice has a type parameter now, but the On key plan call still passes null, and a test pins that the issue has no type entry. The cell still names the row, so only the message's consistency is lost.",
+      "file": "modules/rebarx/mbi.rebarx.core/PileScheduleBuilder.cs",
+      "line": 3966,
+      "quote": "if (!CheckChoice(Cell(PileTables.Piles, pile.Row, PileTables.OnKeyPlan), null, pile.OnKeyPlan,"
+    },
+    {
+      "point": "A mistyped On key plan mark is refused under a setting that never reads the column, and the BBS totals then read Total written",
+      "verdict": "user",
+      "why": "The mark is a Warning now, but it is refused under every setting and carries no value used in its place, so the schedule still counts as not complete and both mass totals read Total written, though no bar is left out. The issue leaves the choice to the owner, and the code records none.",
+      "file": "modules/rebarx/mbi.rebarx.core/PileSchedule.cs",
+      "line": 94,
+      "quote": "case PileRules.ValueImpossible: return !issue.Data.ContainsKey(UsablePreferences.UsedKey);"
+    },
+    {
+      "point": "With Chosen piles and no row marked Yes, every key plan is empty and nothing tells the user why",
+      "verdict": "user",
+      "why": "The plan still takes only the rows marked Yes, no rule warns that none is, and sheet 2 draws nothing in the key plan block without piles. A user who picks Chosen piles and marks no row gets an empty block and no word; a pile without a mark draws its dot unlabelled.",
+      "file": "modules/rebarx/mbi.rebarx.project/Drawing/RebarXSheet2.cs",
+      "line": 950,
+      "quote": "if (keyPlan == null || keyPlan.Count == 0 || box.Width <= 70 || box.Height <= 30) return Array.Empty<Primitive>();"
+    },
+    {
+      "point": "The key plan test's name says the pile is left off as P-04 counts it, but it asserts the plan only",
+      "verdict": "small",
+      "why": "The test still asserts only the plan, A1* B1, and nothing on P-04's count for the same pile, so its name claims more than it checks: either the assert or the shorter name is still to be made.",
+      "file": "tests/RebarX.Core.Tests/RuleTests.cs",
+      "line": 3331,
+      "quote": "A_pile_whose_coordinate_is_no_number_is_left_off_the_key_plan_as_P04_counts_it(double x, double y)"
+    },
+    {
+      "point": "KeyPlanScale is public and tested, but no code of the product calls it",
+      "verdict": "small",
+      "why": "Only its tests name KeyPlanScale still: nothing in the core, the pages or the window calls it, and no comment says which part will. Sheet 2's key plan fits its room by its own sum and takes no scale from the series.",
+      "file": "modules/rebarx/mbi.rebarx.core/KeyPlanScale.cs",
+      "line": 13,
+      "quote": "public static class KeyPlanScale"
+    },
+    {
+      "point": "Nothing in the core says how a key plan's metres become the outline in mm that KeyPlanScale.Largest takes",
+      "verdict": "small",
+      "why": "Largest's doc still says only that the outline is in mm, with no times 1000 and no pile radius, and no core helper builds it from KeyPlan. No code calls Largest, so no user meets it.",
+      "file": "modules/rebarx/mbi.rebarx.core/KeyPlanScale.cs",
+      "line": 19,
+      "quote": "<param name=\"groundWidth\">The piles' outline east to west on the ground, mm.</param>"
+    }
+  ],
+  "1247": [
+    {
+      "point": "FontSubset.Of does not document the ArgumentException a malformed glyph raises inside TrueTypeFont, which names a parameter Of lacks",
+      "verdict": "small",
+      "why": "Of's doc lists only its own ArgumentException, for a lone surrogate. Components and GlyphData still throw one named data for a malformed font, and Of's doc says nothing of it.",
+      "file": "platform/mbi.drawing.core/Pdf/FontSubset.cs",
+      "line": 58,
+      "quote": "holds a lone surrogate.</exception>"
+    },
+    {
+      "point": "FontSubset's remarks read as if all nine tables are written, where the code writes those the font has",
+      "verdict": "small",
+      "why": "The remarks still carry the words the gate read: nine tables are named and nothing says that one the font lacks is left out, as Write does when Table gives null.",
+      "file": "platform/mbi.drawing.core/Pdf/FontSubset.cs",
+      "line": 14,
+      "quote": "Immutable once it is built. Its font holds, of the font's own tables, cvt, fpgm, glyf, head, hhea, hmtx, loca,"
+    },
+    {
+      "point": "The headAt >= 0 guard in FontSubset.Write is dead, since TrueTypeFont refuses a font without a head table",
+      "verdict": "small",
+      "why": "The guard still stands with no comment, and TrueTypeFont's constructor still needs the head table, so headAt is never negative when the sum is written. Neither of the two choices, dropping it or commenting it, was made.",
+      "file": "platform/mbi.drawing.core/Pdf/FontSubset.cs",
+      "line": 206,
+      "quote": "if (headAt >= 0) Put32(data, headOffset + 8, unchecked(0xB1B0AFBAu - Checksum(data, 0, data.Length)));"
+    },
+    {
+      "point": "The licence flags are tested one bit at a time only; no combined bits are tried",
+      "verdict": "small",
+      "why": "The test still refuses 0x0002, 0x0200 and 0x0100 each alone and passes 0x0004 and 0x0000, so a font with two flags set, restricted and no subsetting, is tried by no test.",
+      "file": "tests/Drawing.Core.Tests/Pdf/FontSubsetTests.cs",
+      "line": 242,
+      "quote": "foreach (int flags in new[] { 0x0002, 0x0200, 0x0100 })"
+    },
+    {
+      "point": "No test has a width that rounds from a half",
+      "verdict": "small",
+      "why": "Widths_are_in_thousandths_of_an_em still checks 684, 754, 539 and 217, all whole, so a change from half away from zero to to-even fails no assertion.",
+      "file": "platform/mbi.drawing.core/Pdf/FontSubset.cs",
+      "line": 138,
+      "quote": "return (int)Math.Round(advance * 1000.0 / _unitsPerEm, MidpointRounding.AwayFromZero);"
+    },
+    {
+      "point": "The indexToLocFormat write cannot be seen by a test, since Segoe UI already holds 1",
+      "verdict": "small",
+      "why": "The one test that reads the format back subsets Segoe UI, whose head already says 1, so dropping the write changes no assertion. No test subsets a font with short loca entries.",
+      "file": "platform/mbi.drawing.core/Pdf/FontSubset.cs",
+      "line": 171,
+      "quote": "table[51] = 1;"
+    }
+  ],
+  "1249": [
+    {
+      "point": "SheetFrame and SheetTable each hold the same private Segment helper",
+      "verdict": "small",
+      "why": "Both classes still hold the same two-point Polyline helper, word for word, and no shared helper exists. No user meets it.",
+      "file": "platform/mbi.drawing.core/SheetTable.cs",
+      "line": 99,
+      "quote": "private static Polyline Segment(double x1, double y1, double x2, double y2, StrokeStyle stroke)"
+    },
+    {
+      "point": "The sheet's line widths are written as literals five times, the values of PrintPalette.ThickMm and ThinMm",
+      "verdict": "small",
+      "why": "SheetFrame still writes 0.5 twice and 0.25 once, and SheetTable 0.5 and 0.25 once each, where PrintPalette.WeightMm gives the same values. No user meets it.",
+      "file": "platform/mbi.drawing.core/SheetFrame.cs",
+      "line": 52,
+      "quote": "}, true, new StrokeStyle(SheetRoles.Frame, LineKind.Solid, 0.5, SizeUnit.Paper));"
+    },
+    {
+      "point": "SheetTable.Build checks only the top-left corner, so a table past the coordinate limit is refused later under points",
+      "verdict": "small",
+      "why": "Build still checks topLeft alone. The border's far corner is checked by the Polyline constructor, whose parameter is named points, so the refusal does not come from the table or name its corner. No user meets it.",
+      "file": "platform/mbi.drawing.core/SheetTable.cs",
+      "line": 39,
+      "quote": "Require.Point(topLeft, nameof(topLeft));"
+    },
+    {
+      "point": "A sheet too tall for the 24 grid letters is refused only after its row boundaries are built",
+      "verdict": "small",
+      "why": "GridOf still builds the height's boundaries before it counts the rows, about 2e7 entries for a sheet 1e9 mm tall. Only a sheet that large meets it, and no user gives one.",
+      "file": "platform/mbi.drawing.core/SheetFrame.cs",
+      "line": 133,
+      "quote": "double[] ys = Boundaries(size.Height, marginMm);"
+    },
+    {
+      "point": "The row-width check is tested with one narrower row only",
+      "verdict": "small",
+      "why": "The test still refuses a third row 1 mm narrower than the first and passes one wider by 1e-10. A row clearly wider, or a wrong second row, is tried by no test.",
+      "file": "tests/Drawing.Core.Tests/SheetTableTests.cs",
+      "line": 126,
+      "quote": "var error = Assert.Throws<ArgumentException>(() => Table(Rows(99)));"
+    },
+    {
+      "point": "The grid field count's midpoint rounding is not pinned by a test",
+      "verdict": "small",
+      "why": "Boundaries still rounds half away from zero, and every size the grid tests use, the A sizes and a 1300 mm square, lies far from a half, so rounding to even would pass.",
+      "file": "platform/mbi.drawing.core/SheetFrame.cs",
+      "line": 143,
+      "quote": "int n = 2 * (int)Math.Round((side - 2 * margin) / (2 * GridFieldMm), MidpointRounding.AwayFromZero);"
+    }
+  ],
+  "1405": [
+    {
+      "point": "An exported dimension's block parts are put on the scene's layer, where CAD's convention for a dimension block is layer 0",
+      "verdict": "user",
+      "why": "Picture still sets each part's layer to the scene's. A user who moves an exported dimension to another CAD layer and freezes its old one loses the dimension's picture, as its parts stay on the old layer. On the sheet as exported nothing is wrong.",
+      "file": "platform/mbi.cad/SheetCad.cs",
+      "line": 538,
+      "quote": "entity.Layer = layer;"
+    },
+    {
+      "point": "The arc dimension's text escaping is not checked by a test",
+      "verdict": "small",
+      "why": "The arc dimension tests still use Lap's text, which has no backslash, brace or line break. The escaping is checked for a label only, so MTextValue on an arc dimension's text is held by no test.",
+      "file": "platform/mbi.cad/SheetCad.cs",
+      "line": 488,
+      "quote": "Text = MTextValue(arcDimension.Text),"
+    },
+    {
+      "point": "The layer of a dimension block's parts is not checked by a test",
+      "verdict": "small",
+      "why": "The block tests still assert each part's weight and ByBlock colour and never its layer, so dropping the layer line, or setting another, fails no assertion.",
+      "file": "platform/mbi.cad/SheetCad.cs",
+      "line": 538,
+      "quote": "entity.Layer = layer;"
+    },
+    {
+      "point": "Curve's negative-sweep branch is guarded only through the arc dimension tests",
+      "verdict": "small",
+      "why": "No test still writes a native ARC from a clockwise Arc: the arcs tried are a forward half circle and whole circles. If ArcMeasure stopped calling Counterclockwise, Curve's own use would have no guard left.",
+      "file": "platform/mbi.cad/SheetCad.cs",
+      "line": 320,
+      "quote": "(double start, double end) = Counterclockwise(arc.StartAngle, arc.SweepAngle);"
+    }
+  ],
+  "1427": [
+    {
+      "point": "The Height test's measure differs from answer 2's words on #1373, and the owner should hear why",
+      "verdict": "done",
+      "why": "The test's comment now records it: Height comes from the formulas Draw uses, Holding measures without the texts, and Height ends 3.2 mm and 1.5 mm under the last lines. The record stands in the code; the page of #1373 cannot be read here.",
+      "file": "tests/RebarX.UI.Tests/Drawing/DetailsSceneTests.cs",
+      "line": 330,
+      "quote": "The answer 2 on #1373: Height gives the details"
+    },
+    {
+      "point": "The innermost-ring rule lives in two places, DetailsScene and SectionScene",
+      "verdict": "done",
+      "why": "DetailsScene's copy is gone. Since #1744 a ring detail takes every ring mark of its bar size whatever the cut and draws the widest, so the ring at a cut is decided by SectionScene.InnermostRing alone.",
+      "file": "modules/rebarx/mbi.rebarx.project/Drawing/DetailsScene.cs",
+      "line": 385,
+      "quote": "List<ScheduleBar> rings = type.Bars.Where(b => b.Role == BarRole.Ring && b.Bar == zone.Bar && b.A.HasValue && b.B.HasValue).ToList();"
+    },
+    {
+      "point": "The ring tie rule at a zone boundary, the smaller A, is not tested",
+      "verdict": "done",
+      "why": "That rule is gone with the choice by the cut: a detail now draws the widest of its bar size's ring marks, whichever cut it stands beside, and a test pins the widest where it is neither the first nor the last mark.",
+      "file": "modules/rebarx/mbi.rebarx.project/Drawing/DetailsScene.cs",
+      "line": 394,
+      "quote": "private static ScheduleBar Widest(List<ScheduleBar> rings) => rings.OrderByDescending(b => b.A.Value).First();"
+    },
+    {
+      "point": "DetailItem's check that the zone matches the detail's kind is not tested",
+      "verdict": "small",
+      "why": "The constructor still throws ArgumentException when a spiral detail is given a ring zone or the other way round, and no test asserts it in either direction.",
+      "file": "modules/rebarx/mbi.rebarx.project/Drawing/DetailsScene.cs",
+      "line": 38,
+      "quote": "if (kind == DetailKind.Spiral ? !(zone is SpiralZoneRow) : !(zone is RingZoneRow))"
+    },
+    {
+      "point": "The release notes do not say that a type can get sheet 2 without its spiral and ring details",
+      "verdict": "done",
+      "why": "Later lines under Unreleased say it for users: where a detail does not fit, the sheet is still drawn and the warnings page names what is left out and why. The export warnings line names the types without details too. The #1373 line itself is unchanged.",
+      "file": "RELEASE_NOTES.md",
+      "line": 77,
+      "quote": "Where a detail does not fit, the sheet is still drawn and the warnings page names what is left out and why."
+    }
+  ]
+}
