@@ -11,7 +11,7 @@ import { Edge } from './Edge';
 import { hearKeyboard, openPage } from './keyboard';
 import type { FrameToPage, Widths } from './messages';
 import { Banners, changesBody, InPlaceOfBody, tellRoom } from './PageRoom';
-import { pressButton } from './press';
+import { pressButton, rememberPane } from './press';
 import { Settings } from './Settings';
 import { hearShortcuts } from './shortcuts';
 import { showSidebar, Sidebar, tellSidebar } from './Sidebar';
@@ -101,6 +101,14 @@ const inSidebar = (target: EventTarget | null) => target instanceof Element && t
 const openTab = () => document.querySelector<HTMLElement>('.pane [role=tab][aria-selected=true]');
 const toggle = () => document.querySelector<HTMLElement>('.top-side > button');
 
+function noteWork({ target }: Event) {
+  if (!(target instanceof Element) || target.closest('.edge')) return;
+  if (target.closest('.pane')) rememberPane(frame?.sidebar);
+  else if (target.closest('.page')) rememberPane();
+}
+document.addEventListener('focusin', noteWork, true);
+document.addEventListener('pointerdown', noteWork, true);
+
 let drags = false;
 on('caption', (caption) => {
   showCaption({ caption });
@@ -111,6 +119,7 @@ on('caption', (caption) => {
 
 on('widths', ({ sidebar, pane }) => {
   const widths = { sidebar, pane }, had = inSidebar(document.activeElement);
+  if (!pane.width) rememberPane();
   over = sidebar.over && sidebar.width > 0;
   asked = false;
   const active = document.activeElement;
@@ -137,6 +146,10 @@ let covered = false;
 on('frame', (next) => {
   rowFrame(next, changesBody(next));
   const opening = frame === null;
+  // The user may be in the pane still, and no new focus says so.
+  if (frame?.open?.project !== next.open?.project || frame?.open?.page !== next.open?.page) {
+    rememberPane(document.activeElement?.closest('.pane') ? next.sidebar : undefined);
+  }
   frame = next;
   tellSidebar(next);
   const inPane = document.activeElement?.closest('.pane-content');

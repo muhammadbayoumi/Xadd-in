@@ -146,7 +146,8 @@ namespace mbi.rebarx.ui
                 LapRow(PileTables.LapRing, BarRole.Ring, LapRingSource),
                 // The engineer's wording in place of v26's "decided, #310" (#1022, the coordinator's ruling B1).
                 Row(PileTables.Cover, "The engineer; a pile type may give its own"),
-                Row(PileTables.BottomCover, "The engineer; a pile type may give its own; blank = 75 mm"),
+                Row(PileTables.BottomCover, "The engineer; a pile type may give its own; blank = "
+                    + PilePreferences.DefaultBottomCover.ToString(CultureInfo.InvariantCulture) + " mm"),
                 Row(PileTables.MinClearSpacing, "At 100 mm, laps allow 80 mm with aggregate up to 20 mm. Other limits apply everywhere."),
                 Row(PileTables.LapClearSpacing),
                 Row(PileTables.SpiralEndTurns),

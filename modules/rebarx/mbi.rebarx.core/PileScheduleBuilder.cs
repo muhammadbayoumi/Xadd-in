@@ -3563,6 +3563,7 @@ namespace mbi.rebarx.core
             return laps;
         }
 
+        // These joints are in the cages' order, and nothing sorts them: each is looked at, where Holds needs them sorted.
         private static bool AtJoint(List<double> joints, double level) => joints.Any(j => Math.Abs(j - level) <= Tol);
 
         /// <summary>

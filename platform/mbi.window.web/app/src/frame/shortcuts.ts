@@ -42,6 +42,8 @@ export function hearShortcuts(page: Document, last: () => FrameToPage['frame'] |
     const enter = button.key === 'Ctrl+Enter';
     if (enter) event.stopPropagation();
     if (event.repeat || event.isComposing || page.querySelector('.menu:popover-open, dialog[open]')) return;
+    // These move the page under an open list, which would stay behind.
+    if ([frame.sidebar, frame.sidePane, ...(frame.move ?? [])].includes(button) && page.querySelector('.list:popover-open')) return;
     // The value can enable the action. The window checks the button again after answering the edit.
     if (button.on || enter) pressButton(button, event);
   }, { capture: true });

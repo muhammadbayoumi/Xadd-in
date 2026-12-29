@@ -211,7 +211,8 @@ namespace Gallery.Tests
                         Until(() => Script(window, menus) == "0" && At(Middle(".top-drag")).Hit == HTCAPTION);
 
                         // The sidebar over the page: the same.
-                        Wide(860);
+                        // The overlay threshold is in CSS pixels. The Win32 window size is in device pixels.
+                        Wide((int)Math.Round(680 * ratio));
                         const string sides = "document.querySelectorAll('.over-press').length";
                         Until(() => Script(window, sides) == "0");
                         Click(Middle(".top-side button"));
