@@ -66,10 +66,10 @@ namespace mbi.excelrun
         }
 
         // The hidden rows of a table, each asked for itself.
-        private static string HiddenOf(object of)
+        private static string HiddenOf(object of, int first = int.MaxValue)
         {
             dynamic table = of;
-            return string.Join(", ", Enumerable.Range(1, (int)table.ListRows.Count).Where(r => (bool)table.DataBodyRange.Rows[r].EntireRow.Hidden));
+            return string.Join(", ", Enumerable.Range(1, Math.Min(first, (int)table.ListRows.Count)).Where(r => (bool)table.DataBodyRange.Rows[r].EntireRow.Hidden));
         }
 
         // What has to be for the step to say anything: six rows, of which these are hidden.
@@ -78,6 +78,24 @@ namespace mbi.excelrun
             int rows = (int)((dynamic)of).ListRows.Count;
             string hidden = HiddenOf(of);
             return rows == 6 && hidden == string.Join(", ", due ?? SecondAndFourth) ? null : rows + " rows, and hidden are: " + (hidden.Length == 0 ? "none" : hidden);
+        }
+
+        // A table as it stands: its place, its cells, and whether its own filter is on. Compared before and after what must not change it.
+        private static string Standing(object of)
+        {
+            dynamic table = of;
+            return (string)table.Range.Address + (((bool)table.ShowAutoFilter && (bool)table.AutoFilter.FilterMode) ? " filtered " : " ") + string.Join("|", Cells(of).Select(r => string.Join(",", r)));
+        }
+
+        // The cells of the number columns that hold a text, which reads the same and is not the same.
+        private static string TextsIn(object of, params string[] headers)
+        {
+            dynamic table = of;
+            var texts = new List<string>();
+            foreach (string header in headers)
+                for (int r = 1; r <= (int)table.ListRows.Count; r++)
+                    if ((object)table.ListColumns[header].DataBodyRange.Cells[r, 1].Value2 is string text && text.Length > 0) texts.Add(header + " " + r);
+            return texts.Count == 0 ? null : "texts in place of numbers: " + string.Join(", ", texts);
         }
 
         // One case on a copy of its own. Where the step's own calls fail, that is told, and the cases after it are tried all the same.
@@ -97,7 +115,7 @@ namespace mbi.excelrun
             finally
             {
                 try { if (book != null) ((dynamic)book).Close(false); }
-                catch (Exception e) when (!(e is StopException)) { }
+                catch (Exception e) when (!(e is StopException)) { Seen(name, "whether its copy closes after it", "NOT CLOSED, " + e.GetType().Name + " 0x" + e.HResult.ToString("X8")); }
             }
         }
 
@@ -169,7 +187,8 @@ namespace mbi.excelrun
                     ShowAll((object)table);
                     before(table);
                     Cover cover = Hide((object)table, by, rows);
-                    List<string[]> was = Cells((object)table), want = Cells((object)table), sideWas = cover.Beside == null ? null : Cells(cover.Beside);
+                    List<string[]> was = Cells((object)table), want = Cells((object)table);
+                    string sideWas = cover.Beside == null ? null : Standing(cover.Beside), textsWas = TextsIn((object)table, "Easting", "Northing");
                     expected(want);
                     TableSnapshot read = Read(schema);
                     string not = FilterIsWrong((object)table, rows) ?? (read.Rows.Count == 6 && read.BodyRowCount == 6 ? null : "the add-in reads " + read.Rows.Count + " rows of " + read.BodyRowCount);
@@ -181,14 +200,19 @@ namespace mbi.excelrun
                     bool wasOn = sheet.FilterMode;
                     WriteResult result = write(_addin.CellsOfActive(), read);
 
-                    // Before anything is shown again: the user's filter is as it was, and where no row came or went the same rows are hidden.
-                    bool isOn = sheet.FilterMode;
-                    string kept = isOn != wasOn ? "the filter is " + (isOn ? "on" : "off") + " now" : (int)table.ListRows.Count == 6 ? FilterIsWrong((object)table, rows) : null;
-                    string side = cover.Beside == null ? null : Differ(sideWas, Cells(cover.Beside));
-                    if (side != null) kept = (kept == null ? "" : kept + "; ") + "the table beside changed: " + side;
-                    cover.Show();
-                    string still = HiddenOf((object)table);
-                    if (still.Length > 0) throw new InvalidOperationException("Rows stay hidden.");
+                    // Before anything is shown again: the user's filter is as it was, and of the first six the same rows are hidden, but where one of them went or another came between.
+                    bool isOn = sheet.FilterMode, isSix = (int)table.ListRows.Count == 6, isAppended = (int)table.ListRows.Count > 6 && Cells((object)table).Take(7).Select(r => r[0]).SequenceEqual(was.Select(r => r[0]));
+                    string hidden = HiddenOf((object)table, 6);
+                    string kept = isOn != wasOn ? "the filter is " + (isOn ? "on" : "off") + " now" : (isSix || isAppended) && hidden != string.Join(", ", rows) ? "hidden now are: " + (hidden.Length == 0 ? "none" : hidden) : null;
+                    if (cover.Beside != null && Standing(cover.Beside) != sideWas) kept = (kept == null ? "" : kept + "; ") + "THE TABLE BESIDE CHANGED";
+                    string texts = TextsIn((object)table, "Easting", "Northing");
+                    if (texts != null && texts != textsWas) kept = (kept == null ? "" : kept + "; ") + texts;
+                    string shows = Answer(() => { cover.Show(); return HiddenOf((object)table); });
+                    if (shows != "String ")
+                    {
+                        Check(name, "the rows show again after the case", Of(result) + "; " + (Differ(want, Cells((object)table)) ?? "every row as it should be") + "; " + (kept ?? "the filter as it was") + "; showing them again: " + shows, false);
+                        return;
+                    }
 
                     string keeps = "; " + (kept ?? "the filter and the hidden rows as they were");
                     if (goes != Goes.Refused)
@@ -200,7 +224,7 @@ namespace mbi.excelrun
                     }
                     string sentence = HiddenWords((object)table), changed = Differ(was, Cells((object)table));
                     WriteResult again = write(_addin.CellsOfActive(), Read(schema));
-                    string after = Differ(want, Cells((object)table));
+                    string after = Differ(want, Cells((object)table)) ?? (textsWas == null ? TextsIn((object)table, "Easting", "Northing") : null);
                     Check(name, "refused: \"" + sentence + "\", with nothing changed; and once the rows show, the same goes in right",
                           Of(result) + "; " + (changed ?? "nothing changed") + keeps + "; once they show: " + Of(again) + (after == null ? "; every row as it should be" : "; " + after),
                           result.Outcome == WriteOutcome.RowsHidden && result.Detail == sentence && changed == null && kept == null && again.Outcome == WriteOutcome.Written && after == null);
@@ -246,6 +270,9 @@ namespace mbi.excelrun
             Case("two blocks: a cell of row 1, which could go in, and then rows 3 to 5 of another column", By.Filter, Goes.Refused, Nothing,
                  (store, read) => store.Write(schema, new[] { Cell(read, 0, "Easting", 301) }.Concat(new[] { 2, 3, 4 }.Select(r => Cell(read, r, "Northing", 400 + r))).ToList()),
                  want => { want[1][At(want, "Easting")] = "301"; foreach (int r in new[] { 2, 3, 4 }) want[r + 1][At(want, "Northing")] = Plain(400d + r); });
+            Case("two blocks of several rows: rows 1 and 2, which could go in, and then rows 3 to 5 of another column", By.Filter, Goes.Refused, Nothing,
+                 (store, read) => store.Write(schema, new[] { 0, 1 }.Select(r => Cell(read, r, "Easting", 301 + r)).Concat(new[] { 2, 3, 4 }.Select(r => Cell(read, r, "Northing", 400 + r))).ToList()),
+                 want => { foreach (int r in new[] { 0, 1 }) want[r + 1][At(want, "Easting")] = Plain(301d + r); foreach (int r in new[] { 2, 3, 4 }) want[r + 1][At(want, "Northing")] = Plain(400d + r); }, new[] { 4 });
             foreach (By by in new[] { By.Filter, By.FilterBeside })
                 Case("one hidden row, two cells", by, Goes.In, Nothing, (store, read) => store.Write(schema, new[] { Cell(read, 1, "Easting", 777), Cell(read, 1, "Northing", 778) }),
                      want => { want[2][At(want, "Easting")] = "777"; want[2][At(want, "Northing")] = "778"; });
@@ -280,14 +307,18 @@ namespace mbi.excelrun
                 ShowAll((object)table);
                 object beside = Beside((object)table);
                 string words = WriteOutcome.RowsHidden + ": " + HiddenWords((object)table), taken = WriteOutcome.Written.ToString();
-                string All() => string.Join("|", Cells((object)table).Concat(Cells(beside)).Select(r => string.Join(",", r))) + HiddenOf((object)table);
+                string All() => Standing((object)table) + Standing(beside) + HiddenOf((object)table);
                 bool isSame = true;
                 string Answers()
                 {
-                    string was = All();
-                    string answers = _addin.CellsOfActive() is IRowGate gate ? "anywhere " + Of(gate.CanChangeRows(schema, false)) + " | at the end " + Of(gate.CanChangeRows(schema, true)) : "it cannot be asked";
-                    isSame = isSame && All() == was;
-                    return answers;
+                    if (!(_addin.CellsOfActive() is IRowGate gate)) return "it cannot be asked";
+                    string One(bool isAtEnd)
+                    {
+                        string was = All(), answer = Of(gate.CanChangeRows(schema, isAtEnd));
+                        isSame = isSame && All() == was;
+                        return answer;
+                    }
+                    return "anywhere " + One(false) + " | at the end " + One(true);
                 }
                 Filter((object)table);
                 string filtered = Answers();
@@ -408,8 +439,12 @@ namespace mbi.excelrun
             }
 
             // Excel's own answer to rows while only another table's filter is on: the add-in's calls of step 1 may be refused before they reach it.
-            foreach (var call in new (string What, Action<dynamic> Do)[] { ("a row added at 3", t => t.ListRows.Add(3)), ("a row added at the end", t => t.ListRows.Add()), ("row 2 deleted, a hidden one", t => t.ListRows[2].Delete()),
-                                                                          ("row 3 deleted, one that shows", t => t.ListRows[3].Delete()) })
+            // The places are those of step 1: two rows before the fourth, and the second and third deleted, the lower first.
+            foreach (var call in new (string What, Action<dynamic> Do)[]
+            {
+                ("a row added at 4", t => t.ListRows.Add(4)), ("rows added at 4 and then at 5", t => { t.ListRows.Add(4); t.ListRows.Add(5); }), ("a row added at the end", t => t.ListRows.Add()),
+                ("row 2 deleted, a hidden one", t => t.ListRows[2].Delete()), ("row 3 deleted, one that shows", t => t.ListRows[3].Delete()), ("row 3 and then row 2 deleted", t => { t.ListRows[3].Delete(); t.ListRows[2].Delete(); }),
+            })
             {
                 string name = "Excel itself, with another table's filter on: " + call.What;
                 Alone(name, "F", "hidden", book =>
@@ -459,13 +494,13 @@ namespace mbi.excelrun
         private void FirstRowOfAll()
         {
             TableSchema own = With(LegalOwner);
-            void Ask(string name, params (string What, Action<dynamic> Do)[] calls)
+            dynamic added = null;
+            void Ask(string name, params (string What, Action<dynamic> Do)[] calls) => Alone(name, "C", "rows", book =>
             {
-                dynamic book = Open(Copy("C", "rows"));
+                added = null;
                 dynamic table = Table((object)book, own);
                 if (Cells((object)table)[0].Contains(LegalOwner)) table.ListColumns[LegalOwner].Delete();
                 while ((int)table.ListRows.Count > 0) table.ListRows[1].Delete();
-                // The number of rows first and alone; an error in reading one of the three is told as one, apart from the others and from the answer of the call itself.
                 string Told(Func<string> ask) { try { return ask(); } catch (Exception e) when (!(e is StopException)) { return "NOT READ, " + e.GetType().Name + " 0x" + e.HResult.ToString("X8"); } }
                 string Place(string of, object range) => range == null ? "no " + of : of + " " + (string)((dynamic)range).Address;
                 string Now() => Told(() => ((int)table.ListRows.Count).ToString(CultureInfo.InvariantCulture)) + " row(s), " + Told(() => Place("body", (object)table.DataBodyRange)) + ", "
@@ -480,10 +515,8 @@ namespace mbi.excelrun
                     told.Add(call.What + answer + ": " + Now());
                 }
                 Seen(name, "how many rows Excel counts after each call", string.Join("; ", told));
-                book.Close(false);
-            }
+            });
             // The row that Add itself gives, as the add-in takes it: not the first of the table, which may be another one.
-            dynamic added = null;
             (string, Action<dynamic>) add = ("the column added", t => t.ListColumns.Add()), row = ("a row added at the end", t => added = t.ListRows.Add());
             // The run of 2026-12-29: the plain calls gave one row, and the add-in's own way two. What they did not do is set the three switches around a write, and write a value.
             CellValue owner = CellValue.FromText(own.Columns.First(c => c.Header == LegalOwner).Choices.First());
@@ -494,7 +527,11 @@ namespace mbi.excelrun
             });
             Ask("the add-in's own row, with a column that is not there", Own(_ => LegalOwner, owner));
             Ask("the add-in's own row, with no new column", Own(t => Cells(t)[0][0], CellValue.FromText("first")));
-            (string, Action<dynamic>) value27 = ("a value in its last cell", t => added.Range.Cells[1, (int)t.ListColumns.Count].Value2 = "'x");
+            (string, Action<dynamic>) value27 = ("a value in its last cell", t =>
+            {
+                if (added == null) throw new InvalidOperationException("no row came to write into");
+                added.Range.Cells[1, (int)t.ListColumns.Count].Value2 = "'x";
+            });
             Ask("a row and its value, no switch", row, value27);
             Ask("a column, a row and its value, no switch", add, row, value27);
             // The add-in turns these three off around its write, and back to what they were.
@@ -505,9 +542,22 @@ namespace mbi.excelrun
             };
             foreach (var off in switches.Select(one => new[] { one }).Concat(new[] { switches }))
             {
-                bool[] were = off.Select(one => one.Get()).ToArray();
-                string name = string.Join(" and ", off.Select(one => one.Name)) + " off";
-                void Back() { for (int i = 0; i < off.Length; i++) off[i].Set(were[i]); }
+                bool[] were = off.Select(_ => true).ToArray();
+                string name = string.Join(" and ", off.Select(one => one.Name)) + " off", read = Answer(() => { for (int i = 0; i < off.Length; i++) were[i] = off[i].Get(); return "read"; });
+                if (read != "String read")
+                {
+                    Seen("a column, a row and its value, with " + name, "whether the switches can be read", read);
+                    continue;
+                }
+                void Back()
+                {
+                    for (int i = 0; i < off.Length; i++)
+                    {
+                        int at = i;
+                        string back = Answer(() => { off[at].Set(were[at]); return "back"; });
+                        if (back != "String back") Seen(off[at].Name, "whether it goes back to what it was", back);
+                    }
+                }
                 try { Ask("a column, a row and its value, with " + name, (name, t => { foreach (var one in off) one.Set(false); }), add, row, value27, ("back as they were", t => Back())); }
                 finally { Back(); }
             }
