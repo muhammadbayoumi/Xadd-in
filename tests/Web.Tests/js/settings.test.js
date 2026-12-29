@@ -60,12 +60,8 @@ test('It opens on its first section, over the window', async () => {
   equal([active().textContent, get('.settings h3').textContent], ['Appearance', 'Appearance']);
   // Written last, for Tab, and drawn first.
   equal([box('.settings > header'), box('.settings-sections'), box('.settings-rows')], [[38, 33, 1024, 45], [38, 78, 212, 529], [250, 78, 812, 529]]);
-  equal(rows(), [['Look', 'The colours of the window.', 'Clay'], ['Theme', 'The same as Office, until you choose.'], ['Main bars in the drawing', 'On the screen. The PDF and CAD files keep theirs.', 'Standard'],
+  equal(rows(), [['Look', 'The colours of the window.', 'Clay'], ['Theme', 'The same as Office, until you choose.', 'Same as Office'], ['Main bars in the drawing', 'On the screen. The PDF and CAD files keep theirs.', 'Standard'],
     ['Spiral in the drawing', 'Standard'], ['Rings in the drawing', 'Standard'], ['Selected zone in the drawing', 'Theme colour']]);
-  const group = get('.settings [role=radiogroup]');
-  equal(page.document.getElementById(group.getAttribute('aria-labelledby')).textContent, 'Theme');
-  equal([...group.children].map(item => [item.ariaLabel, item.ariaChecked, item.tabIndex, !!item.querySelector('svg > *')]),
-    [['Same as Office', 'true', 0, true], ['Light', 'false', -1, true], ['Dark', 'false', -1, true]]);
 });
 
 test('A section shows its rows and keeps the focus', async () => {
@@ -101,7 +97,7 @@ test('A colour stands as a patch before its name', async () => {
   const { page, get, all, theme, say, find, sent } = await openSettings();
   const values = { '--standard-ring': 'rgb(1, 2, 3)', '--choice-ochre': 'rgb(2, 3, 4)', '--choice-teal': 'rgb(3, 4, 5)', '--choice-magenta': 'rgb(4, 5, 6)' };
   theme('clay.light', values);
-  const ring = all('.settings .dropdown')[3], patch = (each) => { const one = each.querySelector('.colour-patch'); return one && page.getComputedStyle(one).backgroundColor; };
+  const ring = all('.settings .dropdown')[4], patch = (each) => { const one = each.querySelector('.colour-patch'); return one && page.getComputedStyle(one).backgroundColor; };
   const open = () => all('.settings [role=option]').filter((each) => each.checkVisibility());
   equal([patch(ring), patch(find('Clay'))], ['rgb(1, 2, 3)', null]);
   await click(ring);
@@ -415,76 +411,4 @@ test('Long words take more lines and stay in their row', async () => {
   await click(find('Window'));
   const button = find(long), row = button.parentElement.getBoundingClientRect(), at = button.getBoundingClientRect(), words = button.firstElementChild.getBoundingClientRect();
   equal([at.left >= row.left, at.right <= row.right, words.right <= at.right, words.bottom <= at.bottom, at.height > 40, get('.settings-rows').scrollWidth <= get('.settings-rows').clientWidth], [true, true, true, true, true, true]);
-});
-
-test('Theme buttons follow the saved selection', async () => {
-  const { get, all, find, sent, say, active } = await openSettings();
-  const selected = () => get('.settings [role=radio][aria-checked=true]').value;
-  await click(find('Same as Office'));
-  equal(sent(), []);
-  await click(find('Dark'));
-  equal([sent(), selected(), active().value], [[setting('theme', 'dark')], 'system', 'dark']);
-  say(false, { theme: { value: 'dark' } });
-  equal([selected(), active().value, get('.settings .list:popover-open')], ['dark', 'dark', null]);
-  await press(' ');
-  equal(sent(), []);
-  for (const [key, value] of [['ArrowRight', 'system'], ['ArrowDown', 'light'], ['End', 'dark'], ['ArrowLeft', 'light'], ['Home', 'system']]) {
-    await press(key);
-    equal([sent(), active().value], [[setting('theme', value)], value]);
-    say(false, { theme: { value } });
-    equal([selected(), active().tabIndex], [value, 0]);
-  }
-  await press('Tab');
-  equal(active() === all('.settings .dropdown')[1], true);
-});
-
-test('A way back to the saved theme is sent', async () => {
-  const { find, sent, active } = await openSettings();
-  await click(find('Dark'));
-  await click(find('Same as Office'));
-  equal([sent(), active().value], [[setting('theme', 'dark'), setting('theme', 'system')], 'system']);
-  await press('ArrowRight');
-  await press('ArrowLeft');
-  equal(sent(), [setting('theme', 'light'), setting('theme', 'system')]);
-  await press(' ');
-  equal(sent(), []);
-});
-
-test('Missing icons fall back to the text list', async () => {
-  const { page, get, find, sent } = await openSettings();
-  const next = copy(settings);
-  next.sections[0].rows[1].choices[0].glyph = 'unknown';
-  page.say({ ...next, open: false });
-  equal(get('.settings [role=radiogroup]'), null);
-  await click(find('Same as Office'));
-  await press('ArrowDown');
-  await press('Enter');
-  equal(sent(), [setting('theme', 'light')]);
-});
-
-test('A choice is one track with a plate as high', async () => {
-  const { page, get, all, theme, box } = await openSettings();
-  const values = { '--color-tertiary': 'rgb(1, 1, 1)', '--color-secondary': 'rgb(2, 2, 2)', '--color-muted': 'rgb(3, 3, 3)', '--color-border': 'rgb(4, 4, 4)' };
-  const [x, y, width, height] = box('.choice'), buttons = all('.choice > button');
-  equal([width, height, buttons.map(box)], [96, 32, [0, 1, 2].map((at) => [x + at * 32, y, 32, 32])]);
-  equal(all('.choice svg').map((each) => box(each).slice(2)), [[20, 20], [20, 20], [20, 20]]);
-  const look = (each) => { const { backgroundColor, borderColor, boxShadow } = page.getComputedStyle(each); return [backgroundColor, borderColor, boxShadow]; };
-  const clear = 'rgba(0, 0, 0, 0)', chosen = get('.choice > [aria-checked="true"]'), other = get('.choice > [aria-checked="false"]');
-  for (const [id, track, plate] of [['clay.light', 1, 2], ['supabase.light', 1, 2], ['clay.dark', 3, 1], ['supabase.dark', 3, 1]]) {
-    theme(id, values);
-    await until(() => look(chosen)[0] === `rgb(${plate}, ${plate}, ${plate})`);
-    equal([look(get('.choice'))[0], look(chosen).slice(1), look(other)], [`rgb(${track}, ${track}, ${track})`, ['rgb(4, 4, 4)', 'none'], [clear, clear, 'none']]);
-  }
-  // The pointer changes the others, and not the chosen one.
-  theme('clay.light', { ...values, '--color-accent': 'rgb(5, 5, 5)' });
-  const over = (each) => { const r = each.getBoundingClientRect(); return mouse('mouseMoved', r.x + 9, r.y + 9); };
-  await over(other);
-  await until(() => look(other)[0] === 'rgb(5, 5, 5)');
-  await over(chosen);
-  await until(() => look(other)[0] === clear);
-  equal(look(chosen)[0], 'rgb(2, 2, 2)');
-  // Windows' own pair marks the choice there, and the track has an edge.
-  theme('contrast', { ...values, '--color-foreground': 'CanvasText' });
-  await until(() => look(chosen)[0] === 'rgb(1, 1, 1)');
-  equal([look(get('.choice'))[0], page.getComputedStyle(get('.choice')).outlineColor, look(other)[0]], ['rgb(3, 3, 3)', 'rgb(4, 4, 4)', clear]);
 });

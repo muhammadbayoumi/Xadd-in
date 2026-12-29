@@ -579,7 +579,6 @@ namespace Window.WebView.Tests
         void IWindowHost.Minimize() => Window.WindowState = FormWindowState.Minimized;
         void IWindowHost.ComeInSight() => Window.ComeInSight();
         public string Name => "Sheets";
-        public string Glyph => null;
         public IOpenBook Find(string path) { found.Add(path); return null; }
         public IReadOnlyList<IOpenBook> All(out bool isWhole) { isWhole = true; return Array.Empty<IOpenBook>(); }
         public IOpenBook Front() { fronts++; return null; }

@@ -24,7 +24,6 @@ namespace Window.Pages.Tests
         internal string Refusal;
 
         public string Name => "Excel";
-        public string Glyph => "excel";
 
         public event Action<IOpenBook> Saved, Closed;
 

@@ -188,16 +188,3 @@ test('Undo of a choice goes to its line', async () => {
   page.say({ ...go, edit: sent()[0].edit - 1 });
   equal(active(), 'Air flow');
 });
-
-test('Rows named choice are no button track', async () => {
-  const { page, get } = await start();
-  const theme = id => page.say({ t: 'theme', v: 1, id, dark: false, contrast: id === 'contrast',
-    values: { '--color-tertiary': 'rgb(1, 1, 1)', '--color-ring': 'rgb(9, 9, 9)' } });
-  const row = get('tr.choice'), style = page.getComputedStyle(row);
-  theme('clay.light');
-  equal([style.display, style.backgroundColor, style.borderRadius], ['grid', 'rgba(0, 0, 0, 0)', '0px']);
-  theme('contrast');
-  await press('Tab');
-  row.focus();
-  equal([row.matches(':focus-visible'), style.outlineWidth, style.outlineColor], [true, '2px', 'rgb(9, 9, 9)']);
-});

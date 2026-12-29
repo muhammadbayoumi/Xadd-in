@@ -90,9 +90,8 @@ export interface SettingsRow {
   help: string | null;
   kind: 'list' | 'switch' | 'button' | 'words';
   value: string;
-  // A list with icons for all choices can show them side by side.
   // colour is the name of a variable of the theme: a patch of it stands before the words.
-  choices: { value: string; text: string; glyph?: string; colour?: string }[];
+  choices: { value: string; text: string; colour?: string }[];
 }
 
 // The note is shown only while a Windows contrast theme is on.

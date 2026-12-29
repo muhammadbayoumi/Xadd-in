@@ -2,7 +2,6 @@ import { useLayoutEffect, useRef, useState } from 'react';
 import type { FocusEvent } from 'react';
 import { flushSync } from 'react-dom';
 import { Icon } from '../Icon';
-import { shapes } from '../lucide';
 import { place } from '../place';
 import { WithMenu } from './MenuRows';
 import { OpenMenu } from './OpenMenu';
@@ -136,10 +135,7 @@ function Row({ frame, widths, drags }: Shown) {
         {page?.projects && (page.projects.open.menu === undefined
           ? <RowButton key={page.projects.open.press} button={page.projects.open} kind="plain" />
           : <OpenMenu key={page.projects.open.press} button={page.projects.open} lines={frame.openLines} kind="plain" />)}
-        {own.map((button) => <span key={button.press} data-gives={button.press} hidden={!inRow(button)}>
-          {/* An icon alone where the window has it. An unknown one leaves the words. */}
-          <RowButton button={button} kind={button.glyph && Object.hasOwn(shapes, button.glyph) ? 'icon' : 'plain'} />
-        </span>)}
+        {own.map((button) => <span key={button.press} data-gives={button.press} hidden={!inRow(button)}><RowButton button={button} kind="plain" /></span>)}
         {/* By its number: another project's is another button, and a press that began on this one never ends on that. */}
         {page?.main && <span key={page.main.press} className="top-main" data-gives={page.main.press} hidden={away(page.main)}><RowButton button={page.main} kind="main" /></span>}
         {page?.export && <span key={page.export.press} data-gives={page.export.press} hidden={away(page.export)}>{page.export.others.length === 0 ? <RowButton button={page.export} />

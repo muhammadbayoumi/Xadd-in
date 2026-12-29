@@ -15,9 +15,6 @@ namespace mbi.platform.projects
         /// <summary>The program's name, for a sentence: "Excel".</summary>
         string Name { get; }
 
-        /// <summary>Its icon, as <see cref="ISpreadsheet.Glyph"/>.</summary>
-        string Glyph { get; }
-
         /// <summary>The open workbooks; null while the program takes no call, as while a cell is edited.</summary>
         IReadOnlyList<TBook> All();
 
@@ -86,9 +83,6 @@ namespace mbi.platform.projects
 
         /// <inheritdoc/>
         public string Name => _source.Name;
-
-        /// <inheritdoc/>
-        public string Glyph => _source.Glyph;
 
         /// <inheritdoc/>
         public event Action<IOpenBook> Saved;

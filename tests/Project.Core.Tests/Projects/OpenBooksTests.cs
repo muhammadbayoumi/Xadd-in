@@ -45,7 +45,6 @@ namespace Platform.Tests.ProjectList
             internal Action Saving = () => { }, Asked = () => { };
 
             public string Name => "Excel";
-            public string Glyph => "excel";
 
             public IReadOnlyList<Book> All() => IsBusy ? null : Open.ToList();
 

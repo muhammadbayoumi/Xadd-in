@@ -55,7 +55,6 @@ namespace mbiXaddin.PlatformBridge
         }
 
         public string Name => "Excel";
-        public string Glyph => "excel";
         public IOpenBook Find(string path) => null;
         public IReadOnlyList<IOpenBook> All(out bool isWhole) { isWhole = true; return new IOpenBook[0]; }
         public IOpenBook Front() => Services.Front == null ? null : this;

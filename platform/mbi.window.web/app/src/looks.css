@@ -38,16 +38,9 @@
   --button-main-hover-edge: var(--color-brand-default);
 }
 
-/* In the dark a plate of the card's own colour would be darker than the track. It lies over the track, one fill lighter. */
-:root[data-theme$=".dark"] {
-  --choice-track: var(--color-muted);
-  --choice-plate: var(--color-tertiary);
-}
-
 /* Windows promises only these pairs, and keeps GrayText for what is off (issue 2015). A plate is the ground itself there, so an
    edge is what shows a button. */
 :root[data-theme="contrast"] {
-  --choice-track: var(--color-muted);
   --button-on-accent: HighlightText;
   --button-on-accent-ring: -4px;             /* at -2 it melts into the ground around the fill */
   --button-off-words: GrayText;
