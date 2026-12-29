@@ -109,6 +109,16 @@ namespace RebarX.UI.Tests.Drawing
             }
         }
 
+        /// <summary>Where the details have no room above the elevation's scale, they take the elevation's and are no smaller.</summary>
+        [Fact]
+        public void Sheet2_2575_EqualWhereNoLargerFits()
+        {
+            var type = HardPiles(75, 0).Last();
+            double elevation = RebarXSheet2.ElevationRatioOf(type);
+            Assert.True(RebarXSheet2.Layout.BeforeEnlargement(type, SheetFont.Read(out _)).HeadPlan.Ratio > elevation);
+            CheckPair(SheetOf(type), elevation);
+        }
+
         /// <summary>Check both sheets with and without caps and lap sections.</summary>
         [Fact]
         public void Sheet2_2575_Grid()
