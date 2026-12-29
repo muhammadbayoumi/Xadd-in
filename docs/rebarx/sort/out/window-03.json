@@ -1,0 +1,303 @@
+{
+  "834": [
+    {
+      "point": "Zooming in on a scene fitted past the zoom cap zooms out",
+      "verdict": "done",
+      "why": "Zoom no longer turns a zoom in into a zoom out: past the cap the factor is at least 1, so + and a wheel notch change nothing; a test holds a scene that opens at the cap.",
+      "file": "platform/mbi.platform/Drawing/DrawingCanvas.cs",
+      "line": 658,
+      "quote": "if (factor > 1 && at.Scale * factor > most) factor = Math.Max(1, most / at.Scale);"
+    },
+    {
+      "point": "OnPaint's catch lets a GDI+ out-of-memory error escape and fails the whole scene on an overlay error",
+      "verdict": "native",
+      "why": "The filter is as the reviewer saw it: GDI+'s out-of-memory error still escapes OnPaint, and the try still wraps the blit, the overlays and the focus ring, so a hover error fails the scene version for good. Only the reporting changed: the tab logs DrawFailed.",
+      "file": "platform/mbi.platform/Drawing/DrawingCanvas.cs",
+      "line": 361,
+      "quote": "catch (Exception ex) when (!(ex is OutOfMemoryException))",
+      "web": {
+        "file": "platform/mbi.window.web/app/src/DrawingPane.tsx",
+        "line": 34,
+        "quote": "reportError(error);"
+      }
+    },
+    {
+      "point": "The label's device box is worked out in a third place, in the canvas",
+      "verdict": "small",
+      "why": "The canvas keeps no copy now: it asks LabelledFit.Drawn, and Label.BoxCorner is the one place for the box's corner. The turn by ToDeviceAngle is still written three times: the fit here, the pick (HitTesting.cs:192) and the renderer (SceneRenderer.cs:474).",
+      "file": "platform/mbi.drawing.core/LabelledFit.cs",
+      "line": 122,
+      "quote": "double turn = view.ToDeviceAngle(label.Angle);"
+    },
+    {
+      "point": "The focus ring's values cite a window member that does not exist",
+      "verdict": "done",
+      "why": "WindowRenderer.DrawFocus exists now, the window's 2 DIP ring drawn from this one place; the canvas's comment no longer names a member that is missing, and cites the owner's answer on #149 for the same 2 DIP ring and halo.",
+      "file": "platform/mbi.platform/Window/WindowRenderer.cs",
+      "line": 184,
+      "quote": "internal static void DrawFocus(ToolStripItemRenderEventArgs e, WindowTheme theme, int dpi)"
+    },
+    {
+      "point": "The scale bar's comment is left above LabelDrawn instead of ScaleBarText",
+      "verdict": "native",
+      "why": "SceneRenderer still has the scale bar's comment heading LabelDrawn's doc (lines 547-551), with ScaleBarText under it at 553, as the reviewer saw it. The fix was to move LabelDrawn above the comment.",
+      "file": "platform/mbi.platform/Drawing/SceneRenderer.cs",
+      "line": 546,
+      "quote": "long says: its length in metres, to the millimetre.",
+      "web": "none"
+    },
+    {
+      "point": "The label's turned-box geometry is written three times",
+      "verdict": "small",
+      "why": "The alignment's share of the box is in Label.BoxCorner, shared by all, and the canvas's own copy is gone. The turn is still written in the pick, the fit (LabelledFit.cs:122) and the renderer (SceneRenderer.cs:474); no helper gives a label's device corners.",
+      "file": "platform/mbi.drawing.core/HitTesting.cs",
+      "line": 192,
+      "quote": "double turn = view.ToDeviceAngle(label.Angle), down = -v;"
+    },
+    {
+      "point": "ApplyDpi's handling of 0 and negative values is not documented",
+      "verdict": "done",
+      "why": "ApplyDpi's doc now says that a DPI of zero or less is taken as 96, as WidthRoot.ApplyDpi takes it, and the code does so on its first line.",
+      "file": "platform/mbi.platform/Drawing/DrawingCanvas.cs",
+      "line": 254,
+      "quote": "as 96, as <c>WidthRoot.ApplyDpi</c> takes it."
+    },
+    {
+      "point": "The symbol texts still use the old SmallestEm floor, with no comment saying why",
+      "verdict": "native",
+      "why": "The north arrow's N and the scale bar's text are still drawn down to SmallestEm while labels stop at LeastLabelDip, and nothing says that a symbol is not a label and keeps that floor on purpose.",
+      "file": "platform/mbi.platform/Drawing/SceneRenderer.cs",
+      "line": 517,
+      "quote": "if (em >= SmallestEm)",
+      "web": {
+        "file": "platform/mbi.drawing.core/Pdf/SheetPdf.cs",
+        "line": 427,
+        "quote": "new Point2(x, y + SymbolLayout.NorthArrowHead[0].Up * s), s * SymbolLayout.NorthEm, 0, LabelAlignment.BottomCentre, 0, 0, false, role);"
+      }
+    },
+    {
+      "point": "OptimizedDoubleBuffer adds a second full-size buffer, made and freed on every paint",
+      "verdict": "native",
+      "why": "Neither way was taken: the canvas still paints through WinForms' double buffer and still invalidates the whole control on hover, and the design (STATIONX-DESIGN 3.2.5) still says one back buffer, with no word on the transient one.",
+      "file": "platform/mbi.platform/Drawing/DrawingCanvas.cs",
+      "line": 114,
+      "quote": "SetStyle(ControlStyles.OptimizedDoubleBuffer | ControlStyles.AllPaintingInWmPaint | ControlStyles.UserPaint",
+      "web": {
+        "file": "platform/mbi.window.web/app/src/drawing/drawing-view.ts",
+        "line": 381,
+        "quote": "this.marks = [mark(svg, selected, 'halo', gaps), mark(svg, selected, 'ink', gaps)];"
+      }
+    },
+    {
+      "point": "Home or Fit on a view that is already fitted draws the whole scene again",
+      "verdict": "native",
+      "why": "FitToExtents still sets the view to null, the next paint makes an equal ViewTransform, and the buffer key compares views by reference, so an unchanged fitted scene is drawn again. Home is a rare key.",
+      "file": "platform/mbi.platform/Drawing/DrawingCanvas.cs",
+      "line": 703,
+      "quote": "object[] key = { scene, scene.Version, at, palette, dpi, size };",
+      "web": {
+        "file": "platform/mbi.window.web/app/src/drawing/drawing-view.ts",
+        "line": 429,
+        "quote": "if (this.svg.getAttribute('viewBox') !== view) this.svg.setAttribute('viewBox', view);"
+      }
+    },
+    {
+      "point": "The fit is not held to the zoom cap, so + or the wheel can zoom out",
+      "verdict": "done",
+      "why": "The fit now takes the cap: LabelledFit.Of fits a scene smaller than the cap at the cap itself, in the middle, and Zoom keeps a zoom in from turning out (line 658); DrawingCanvasTests.cs:767 holds both.",
+      "file": "platform/mbi.platform/Drawing/DrawingCanvas.cs",
+      "line": 835,
+      "quote": "? LabelledFit.Of(scene, size, dpi, MostScale(), renderer.Measure)"
+    },
+    {
+      "point": "The contrast palette ships as final, though the owner was never shown it",
+      "verdict": "unclear",
+      "why": "The palette still maps every role to WindowText and fills no concrete area, and its doc says so. Whether the owner was shown that choice is told only by the comments on #149, which cannot be read here.",
+      "file": "platform/mbi.platform/Drawing/DrawingPalettes.cs",
+      "line": 113,
+      "quote": "for a contrast theme: every role in WindowText on Window, the selection in Highlight, the"
+    },
+    {
+      "point": "Test-only members are public although the tests already see the assembly's internals",
+      "verdict": "small",
+      "why": "Names is still public, and tests are its only callers. The canvas's HasBuffer and ShowsLink (DrawingCanvas.cs:247, 241) are public too, called by tests and the gallery alone; LinkBounds is read by the accessible child now.",
+      "file": "platform/mbi.drawing.core/DrawingPalette.cs",
+      "line": 66,
+      "quote": "public bool Names(string role) => role != null && roles.ContainsKey(role);"
+    },
+    {
+      "point": "No test for a new scene with another vertical exaggeration after a zoom",
+      "verdict": "done",
+      "why": "This test zooms, sets a scene with exaggeration 2 and asserts that the view's exaggeration is 2 and that its scale is the fit's.",
+      "file": "tests/Platform.Tests/Drawing/DrawingCanvasTests.cs",
+      "line": 955,
+      "quote": "Assert.Equal(2, canvas.View.VerticalExaggeration);"
+    },
+    {
+      "point": "Release of the buffer at zero size is untested",
+      "verdict": "done",
+      "why": "This test paints, sizes the canvas to nothing and asserts that the buffer is gone, as HasBuffer's doc claims.",
+      "file": "tests/Platform.Tests/Drawing/DrawingCanvasTests.cs",
+      "line": 940,
+      "quote": "canvas.Size = new Size(0, 0);"
+    },
+    {
+      "point": "The selection's widening and halo are not proven: only a pixel on the stroke is sampled",
+      "verdict": "native",
+      "why": "The canvas test still samples the entity's centre only (DrawingCanvasTests.cs:539). The constants are pinned to 2 and 2 and the renderer's band has its own test, but nothing holds that this call passes them: no widening and no halo here still pass.",
+      "file": "platform/mbi.platform/Drawing/DrawingCanvas.cs",
+      "line": 770,
+      "quote": "renderer.Highlight(g, at, entities.ShapesOf(selected), palette.Selection, SelectionWidenDip, palette.Background, SelectionHaloDip);",
+      "web": {
+        "file": "tests/Web.Tests/js/pick.test.js",
+        "line": 152,
+        "quote": "for (const [layer, extra] of [['ink', 2], ['halo', 6]]) {"
+      }
+    },
+    {
+      "point": "Light role values other than concrete are not pinned by a test",
+      "verdict": "done",
+      "why": "Light_roles_keep_457_with_grey_steel_from_2899 pins each light line role to its value and the steel's greys one by one, as the dark test does.",
+      "file": "tests/Platform.Tests/Drawing/DrawingPalettesTests.cs",
+      "line": 88,
+      "quote": "public void Light_roles_keep_457_with_grey_steel_from_2899()"
+    },
+    {
+      "point": "Missing canvas tests: the dark and contrast palettes painted, and a hidden parent",
+      "verdict": "native",
+      "why": "A hidden parent is tested now (DrawingCanvasTests.cs:463). The dark palette is only set to count paints (:434) and the contrast palette is never painted: no test asserts a ring or selection pixel in either's colours.",
+      "file": "platform/mbi.platform/Drawing/DrawingCanvas.cs",
+      "line": 812,
+      "quote": "using (var brush = new SolidBrush(palette.Ring))",
+      "web": {
+        "file": "tests/Web.Tests/js/drawing.test.js",
+        "line": 131,
+        "quote": "equal(ring.borderTop, '2px solid rgb(1, 2, 3)');"
+      }
+    },
+    {
+      "point": "The hover's halo width is still not asserted",
+      "verdict": "native",
+      "why": "The hover test (DrawingCanvasTests.cs:869-876) still counts the entity's own-colour pixels and checks the other piles; no pixel of the halo band is sampled, so a wrong halo width at this call passes.",
+      "file": "platform/mbi.platform/Drawing/DrawingCanvas.cs",
+      "line": 766,
+      "quote": "renderer.Highlight(g, at, group, group.Key, HoverWidenDip, palette.Background, HoverHaloDip);",
+      "web": {
+        "file": "tests/Web.Tests/js/pick.test.js",
+        "line": 131,
+        "quote": "equal(paths(page, 'halo', paper, 0.5 + 6 / 2), lines);"
+      }
+    },
+    {
+      "point": "A test inserted between a doc comment and its method moves the comment",
+      "verdict": "small",
+      "why": "The summary still stands above Every_role_the_drawings_use_is_named_by_the_canvas_palettes (line 223), and Schedule (line 266), the method it describes, has none.",
+      "file": "tests/RebarX.UI.Tests/PileDrawingsTests.cs",
+      "line": 221,
+      "quote": "The core's schedule of these types, with one pile of each type."
+    }
+  ],
+  "870": [
+    {
+      "point": "The host's IValidationScheduler: a UI-thread debounce, stage 2 through IBackgroundRunner, tested with a bounded wait",
+      "verdict": "elsewhere",
+      "issue": 1390,
+      "why": "Filed as part 1, merged by PR #1418. The code has the scheduler: After runs once on a WinForms timer on Excel's thread, tested within a bound. Stage 2 is Task.Run (ValidationScheduler.cs:49), not an IBackgroundRunner, which is in no code file and waits on #136.",
+      "file": "mbiXaddin/PlatformBridge/ValidationScheduler.cs",
+      "line": 33,
+      "quote": "public IDisposable After(TimeSpan delay, Action action)"
+    },
+    {
+      "point": "The debounce's value, chosen by the host, with its source named in the record",
+      "verdict": "done",
+      "why": "ShellContextValidation.Debounce is 300 ms, and its doc names the source: the owner's answer on #870 (Q3), two of the store's 150 ms change bursts. A test pins the value (ShellHostTests.cs:509).",
+      "file": "platform/mbi.platform/Hosting/ShellContracts.cs",
+      "line": 315,
+      "quote": "The debounce between a change of the tables and the run of their checks. The owner kept 300 ms on 2026-12-21"
+    },
+    {
+      "point": "IShellContext.Findings (IFindingsView), the Validator made beside the EditService and started after the first read",
+      "verdict": "elsewhere",
+      "issue": 1390,
+      "why": "The context seam was filed as part 1 (#1390) and the Validator as part 3 (#1436). The code has both: each open project makes its Validator beside its EditService (OpenProject.cs:138), starts it after the read (Projects.cs:231) and gives Findings (:277).",
+      "file": "platform/mbi.project.core/Projects/OpenProject.cs",
+      "line": 138,
+      "quote": "_checks = new Validator(Edits, (snapshot, cancellation) => _work.ValidateAsync(snapshot, cancellation), product.SectionOf, host.Scheduler, _log, host.Debounce);"
+    },
+    {
+      "point": "The two fix seams: IFixActions with its confirmation, and IFixNavigation to a cell, row or field",
+      "verdict": "done",
+      "why": "The owner's answer puts fixes out: an Error shows on its cell and in the list, and an Issues row goes to its cell by this GoTo. IFixActions and IFixNavigation stay in the core (Fixes.cs) with nothing behind them in production.",
+      "file": "modules/rebarx/mbi.rebarx.ui/RebarXContent.cs",
+      "line": 291,
+      "quote": "internal TableGoTo GoTo(EntityRef entity) => GoToRow(entity, null);"
+    },
+    {
+      "point": "TableView marks the cells of a finding's subjects, through TableEditor.SetFinding",
+      "verdict": "elsewhere",
+      "issue": 1437,
+      "why": "Filed as part 4. The code has it: a table view follows the findings and shows them on its cells (TableView.cs:353), and RebarX's views follow the validator's (RebarXContent.cs:1094).",
+      "file": "platform/mbi.platform/Window/TableView.cs",
+      "line": 353,
+      "quote": "public void Follow(IFindingsView findings)"
+    },
+    {
+      "point": "An Issues tab in the side pane carries the count, and the status line's count opens it",
+      "verdict": "elsewhere",
+      "issue": 1438,
+      "why": "Filed as part 5. The code has it: RebarX's Issues tab is a side tab whose status item opens it, and its list goes to the cell (RebarXIssuesTab.cs:58, 76).",
+      "file": "modules/rebarx/mbi.rebarx.ui/RebarXIssuesTab.cs",
+      "line": 58,
+      "quote": "Item = new StatusItem(TabId, RebarXIssues.CheckingText, StatusTone.Neutral, opensTab: TabId);"
+    },
+    {
+      "point": "The drawing's Not drawn line opens the Issues tab",
+      "verdict": "elsewhere",
+      "issue": 1439,
+      "why": "Filed as part 6. The code has it: the line is a link that calls ShowWhatStops (RebarXDrawingTab.cs:406), which opens the Issues tab (RebarXIssuesTab.cs:91).",
+      "file": "modules/rebarx/mbi.rebarx.ui/RebarXDrawingTab.cs",
+      "line": 406,
+      "quote": "if (e.Button == MouseButtons.Left) ShowWhatStops(mark);"
+    }
+  ],
+  "1298": [
+    {
+      "point": "The millimetre cap is unwired, and the world unit lives with the caller, not the scene",
+      "verdict": "native",
+      "why": "The cap is wired now: RebarX's tab sets the millimetre cap on its sheet canvas (RebarXDrawingTab.cs:500). The unit is still the caller's: the Scene setter leaves the cap as it was, so a canvas reused for another kind of scene keeps the old cap.",
+      "file": "platform/mbi.platform/Drawing/DrawingCanvas.cs",
+      "line": 150,
+      "quote": "if (viewIsFit || (view != null && value != null && view.VerticalExaggeration != value.VerticalExaggeration))",
+      "web": {
+        "file": "platform/mbi.window.web/app/src/drawing/drawing-view.ts",
+        "line": 277,
+        "quote": "most = Number(svg.dataset.most ?? maximum);"
+      }
+    },
+    {
+      "point": "The clamp to the cap about its centre is written twice",
+      "verdict": "small",
+      "why": "The canvas's fit no longer clamps by itself: that clamp is here now. The canvas's setter keeps its own for a view zoomed past a new cap (DrawingCanvas.cs:213), and no helper holds the rule once.",
+      "file": "platform/mbi.drawing.core/LabelledFit.cs",
+      "line": 56,
+      "quote": "fit = new ViewTransform(mostScale, fit.VerticalExaggeration, fit.WorldCentre, device, dpi);"
+    },
+    {
+      "point": "Shows() ignores an intermediate container's client offset",
+      "verdict": "native",
+      "why": "Shows still carries a child's bounds up by each parent's Location, so a parent's border or caption and its scroll offset are not counted; RebarX nests nothing, and the error is a few pixels near the edge.",
+      "file": "platform/mbi.platform/Drawing/PlaceKeepingPanel.cs",
+      "line": 37,
+      "quote": "for (Control above = control.Parent; above != null && above != this; above = above.Parent) bounds.Offset(above.Location);",
+      "web": "none"
+    },
+    {
+      "point": "A test asserts a constant against its own definition, and sets Bounds twice",
+      "verdict": "done",
+      "why": "The_paper_cap_is_20_DIP_a_millimetre pins the literal 20 now, and no test in the file sets a canvas's Bounds in its initializer and again after Add.",
+      "file": "tests/Platform.Tests/Drawing/DrawingCanvasPaneTests.cs",
+      "line": 228,
+      "quote": "Assert.Equal(20, DrawingCanvas.MostScaleDipPerMillimetre);"
+    }
+  ]
+}
