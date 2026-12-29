@@ -93,6 +93,8 @@ namespace mbi.rebarx.pages
                 case "Bottom cover": return "Clear distance between the cage and the pile toe.";
                 case "Legal owner": return "Whose name to print on the drawing. Leave blank for the contractor.";
                 case "Project": return "Project name in the title block.";
+                case "Zone lengths": return "Where to show zone lengths on the drawing.";
+                case "Levels where cut-offs differ": return "How to label levels when piles of the same type have different cut-offs.";
                 case "Project notes": return "Each line adds one note below the drawing’s own notes.";
                 case "Spiral at a cage joint": return "How to join the spiral between cages.";
                 case "Bar sizes": return "Bar sizes in millimetres, separated by commas.";

@@ -114,6 +114,14 @@ namespace Platform.Tests.Drawing.Svg
         }
 
         [Fact]
+        public void An_opaque_area_has_its_role_s_full_colour()
+        {
+            var area = new Polygon(default(EntityRef), new[] { new Point2(0, 0), new Point2(1, 0), new Point2(1, 1) }, null, "drawing.rail.1", null, FillPattern.Opaque);
+            Assert.Equal((1.0, 0.35), (area.Opacity, new Polygon(default(EntityRef), area.Outer, null, "drawing.rail.1", null).Opacity));
+            Assert.Contains("<path fill=\"var(--drawing-rail-1,var(--drawing-ink))\" fill-rule=\"evenodd\" d=\"M70 140L90 140L90 120Z\"/>", Svg(ModelSheet(area)));
+        }
+
+        [Fact]
         public void Two_viewports_have_a_clip_each_and_two_drawings_share_no_id()
         {
             Scene SceneOf(Primitive primitive)

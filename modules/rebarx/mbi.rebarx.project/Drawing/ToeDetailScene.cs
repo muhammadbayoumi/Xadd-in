@@ -28,7 +28,7 @@ namespace mbi.rebarx.ui.drawing
         private const double LineMm = 4, WordsMm = 2, CalloutOutMm = 7, LeastLeftMm = 12;
 
         // The session's own, mm: clearance from the shaft dimension line and extra room for CAGE BOTTOM on its own line.
-        private const double LineClearMm = 1.5, NameOverMm = 3.5;
+        private const double NameOverMm = 3.5;
 
         // A pitch drawn shorter than this has no dimension, mm: its two ticks would meet. The session's own.
         private const double LeastPitchMm = 2;
@@ -115,7 +115,7 @@ namespace mbi.rebarx.ui.drawing
             return new[] { named, named.Turns ? Named(named.Stops, false) : null }.FirstOrDefault(p => p != null && Holds(p));
         }
 
-        // Use the same anchors and alignments as the printer, including the title and right-aligned levels.
+        // Use the same anchors and alignments as the printer, including the title and the levels.
         private static bool Fits(PileTypeSchedule type, Plan plan, List<DetailCallout> callouts)
         {
             double origin = plan.Left + type.Row.Diameter / (2 * plan.Ratio);
@@ -188,19 +188,19 @@ namespace mbi.rebarx.ui.drawing
         {
             IReadOnlyList<LevelText> levels = Levels(type, plan);
             double right = Callouts(type, plan).Select(c => CalloutOutMm + c.Width).Concat(new[] { 0.0 }).Max();
-            if (levels.Count > 0) right = Math.Max(right, DetailParts.LevelsWidth(levels, Past(type, plan, levels)));
+            if (levels.Count > 0) right = Math.Max(right, LevelsWidth(type, plan, levels));
             if (PileBottom.Broken(type)) right = Math.Max(right, LineMm + WordsMm + DetailParts.Width(Unreinforced(type, plan)) + PileBottom.CapitalsMm);
             return plan.Left + type.Row.Diameter / plan.Ratio + right;
         }
 
-        // How far past the pile's face the levels' longest text starts, mm: clear of the shaft's length, whose line stands there, under
-        // which the toe's text would else begin; and CAGE BOTTOM on a line of its own, all capitals, runs over Width's estimate.
-        private static double Past(PileTypeSchedule type, Plan plan, IReadOnlyList<LevelText> levels)
-        {
-            double past = DetailParts.Past + (plan.TwoLines && type.CutOff.HasValue ? NameOverMm : 0);
-            if (!PileBottom.Broken(type) || type.Toe == null) return past;
-            return Math.Max(past, LineMm + LineClearMm + DetailParts.Width(levels[levels.Count - 1].Text) - levels.Max(l => DetailParts.Width(l.Text)));
-        }
+        // How far past the pile's face the levels' marks stand, mm. Where the shaft's length is dimensioned on that side, its line
+        // comes down on the toe's between the mark and the text: 0.7 mm after the one and before the other.
+        private const double SideLineMm = 4.3;
+        private static double Past(PileTypeSchedule type) => PileBottom.Broken(type) && type.Toe != null ? 0.4 : DetailParts.Past;
+
+        // How far past the face the levels reach, mm. CAGE BOTTOM on a line of its own, all capitals, runs over Width's estimate.
+        private static double LevelsWidth(PileTypeSchedule type, Plan plan, IReadOnlyList<LevelText> levels)
+            => DetailParts.LevelsWidth(levels, plan.TwoLines && type.CutOff.HasValue ? NameOverMm : 0);
 
         // The plan at one scale, or null where the height does not hold it; with always, the nearest to it. Words that a detail of
         // widthMm has no room for take two lines.
@@ -308,7 +308,7 @@ namespace mbi.rebarx.ui.drawing
             double face = type.Row.Diameter / 2 / sc, top = -from / sc, cage = -length / sc, toe = cage - plan.Shaft;
             IReadOnlyList<LevelText> levels = Levels(type, plan);
             var notes = new List<Primitive>();
-            if (levels.Count > 0) notes.AddRange(DetailParts.Levels(pile, paper, face, levels, Past(type, plan, levels)));
+            if (levels.Count > 0) notes.AddRange(DetailParts.Levels(pile, paper, face, levels, Past(type), LevelsWidth(type, plan, levels)));
             // Draw BAR BOTTOM separately so neither the cage nor the toe moves. Leave it to the elevation if its words would overlap.
             double lowest = ElevationScene.MainBarBottom(type);
             if (type.CutOff.HasValue && lowest > length + BarCutting.Tolerance)
@@ -316,10 +316,8 @@ namespace mbi.rebarx.ui.drawing
                 string words = "BAR BOTTOM" + (plan.TwoLines ? "\n" : " ") + ElevationScene.Level(type, lowest);
                 var bottom = new[] { new LevelText(words, -lowest / sc) };
                 if (DetailParts.LevelsTop(bottom) <= levels.Min(l => l.Y) - DetailParts.Hangs(levels))
-                {
-                    double past = Past(type, plan, levels) + levels.Max(l => DetailParts.Width(l.Text)) - DetailParts.Width(words);
-                    notes.AddRange(DetailParts.Levels(pile, paper, face, bottom, past));
-                }
+                    notes.AddRange(DetailParts.Levels(pile, paper, face, bottom, Past(type),
+                                                      Math.Max(LevelsWidth(type, plan, levels), DetailParts.LevelsWidth(bottom))));
             }
             // A ring drawn level with the upper callouts is called out over them, and one over the spiral's row before the spiral, so
             // that no leader crosses another.
@@ -338,7 +336,7 @@ namespace mbi.rebarx.ui.drawing
             // A dimension down the pile's side, its words level beside its line, a first line over them: left of the pile, or right with side 1.
             void Down(double high, double low, string words, int side = -1)
             {
-                double line = side * (face + LineMm), start = line + side * WordsMm, end = start + side * DetailParts.Width(words), middle = (high + low) / 2;
+                double off = side > 0 ? SideLineMm : LineMm, line = side * (face + off), start = side * (face + LineMm + WordsMm), end = start + side * DetailParts.Width(words), middle = (high + low) / 2;
                 string[] lines = words.Split('\n');
                 double centre = (start + end) / 2;
                 if (plan.Measure != null)
@@ -349,7 +347,7 @@ namespace mbi.rebarx.ui.drawing
                 }
                 if (lines.Length > 1)
                     notes.Add(new Label(pile, paper.P(centre, middle + DetailParts.RowMm), lines[0], RebarXSheet2.TextMm, SizeUnit.Paper, LabelAlignment.BottomCentre, 0, PileRoles.Annotation));
-                notes.Add(new Dimension(pile, paper.P(side * face, high), paper.P(side * face, low), side * LineMm * paper.Mm, lines[lines.Length - 1], RebarXSheet2.TextMm, SizeUnit.Paper,
+                notes.Add(new Dimension(pile, paper.P(side * face, high), paper.P(side * face, low), side * off * paper.Mm, lines[lines.Length - 1], RebarXSheet2.TextMm, SizeUnit.Paper,
                                         paper.P(centre, middle), PileRoles.Annotation, DimensionTextSide.Above, false));
                 notes.Add(new Polyline(pile, new[] { paper.P(centre, middle), paper.P(end, middle) }, false, DetailParts.Leader));
             }
@@ -402,10 +400,8 @@ namespace mbi.rebarx.ui.drawing
             Point2 P(double across, double over) => new Point2(across * mm, over * up);
             double Y(double depth) => -depth * exaggeration / ratio;                           // the model's mm down, on paper
             double face = type.Row.Diameter / 2 / ratio, pixel = 2 * face / 110, length = type.Row.CageLength;
-            // Nearer the pile than the head's 6 mm: inside the levels' marks, which start 2.9 mm out, and the length's line (PileBottom).
-            double side = face + Math.Min(2.4, 15 * pixel);
-            // On the left, inside the cut marks, which start 2 mm out, as the head's box is.
-            double left = face + 1.5;
+            // Centred on the pile, as the head's box is.
+            double side = face + DetailParts.BoxOutMm, left = side;
             double high = Y(length - plan.Cage), toe = Y(length + PileBottom.Depth(type, RebarXSheet2.CageHeight(type)));
             double low = Math.Min(toe, Y(length + PileBottom.SteelBelowCage(type))) - 2.2;
             // The name stands right of every text under the toe: the elevation's own name and, on a narrow pile, its diameter. The

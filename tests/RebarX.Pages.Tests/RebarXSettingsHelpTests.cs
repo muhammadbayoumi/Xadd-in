@@ -101,12 +101,15 @@ namespace RebarX.Pages.Tests
             Assert.Contains(Value(typed, "If blank"), Value(typed, header + " (d)"));
         }
 
-        // The owner approved these words on 29 December 2026 (#2765), so the test holds its own copy of them.
+        // The owner approved these words on 29 December 2026 (#2765, #2767), so the test holds its own copy of them.
         [Theory]
         [InlineData("Cover", "Cover (mm)", "Clear distance from the pile face to the outside of the cage.")]
         [InlineData("Bottom cover", "Bottom cover (mm)", "Clear distance between the cage and the pile toe.")]
         [InlineData("Legal owner", "Legal owner", "Whose name to print on the drawing. Leave blank for the contractor.")]
         [InlineData("Project", "Project", "Project name in the title block.")]
+        [InlineData("Zone lengths", "Zone lengths", "Where to show zone lengths on the drawing.")]
+        [InlineData("Levels where cut-offs differ", "Levels where cut-offs differ",
+            "How to label levels when piles of the same type have different cut-offs.")]
         [InlineData("Project notes", "Project notes", "Each line adds one note below the drawing’s own notes.")]
         [InlineData("Spiral at a cage joint", "Spiral at a cage joint", "How to join the spiral between cages.")]
         [InlineData("Bar sizes", "Bar sizes (mm)", "Bar sizes in millimetres, separated by commas.")]
@@ -121,6 +124,16 @@ namespace RebarX.Pages.Tests
             Assert.Equal((name, words), (body.Sections[0].Facts[0].Name, body.Sections[0].Facts[0].Value));
             string source = RebarXSettings.Sections.SelectMany(s => s.Rows).FirstOrDefault(r => r.Header == header)?.Source;
             Assert.Equal(source, body.Sections.Skip(1).SelectMany(s => s.Facts).FirstOrDefault(f => f.Name == "Source")?.Value);
+        }
+
+        [Theory]
+        [InlineData("Zone lengths", "Beside the line")]
+        [InlineData("Levels where cut-offs differ", "From highest to lowest")]
+        public void Drawing_label_settings_show_their_choices_and_blank(string header, string blank)
+        {
+            var body = Help(header);
+            Assert.Equal(string.Join(" · ", RebarXTables.Settings.FindColumn(header).Choices), Value(body, "Choices"));
+            Assert.Equal(blank, Value(body, "If blank"));
         }
 
         [Fact]

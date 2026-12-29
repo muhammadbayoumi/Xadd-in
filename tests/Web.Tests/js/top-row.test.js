@@ -143,7 +143,10 @@ test('The two parts stand over the sidebar and the page', async () => {
   const first = () => { const at = box('.top-side'); return [at.x, at.y, at.right, at.height]; };
   equal([first(), box('.side').right, box('.side').y, box('.page').y], [[0, 0, 320, 45], 320, 45, 45]);
   const style = (name) => { const { borderRightWidth, borderBottomWidth, backgroundColor } = page.getComputedStyle(get(name)); return [borderRightWidth, borderBottomWidth, backgroundColor]; };
-  equal([style('.top-side'), style('.top-page')], [['1px', '1px', 'rgb(9, 9, 9)'].with(1, '0px'), ['0px', '1px', 'rgba(0, 0, 0, 0)']]);
+  equal([style('.top-side'), style('.top-page')], [['1px', '0px', 'rgb(9, 9, 9)'], ['0px', '0px', 'rgba(0, 0, 0, 0)']]);
+  // Where the lines stood is a pixel of room, so nothing moved with them.
+  const middle = (part) => { const at = part.getBoundingClientRect(); return at.top + at.height / 2; };
+  equal([middle(get('.top-side button')), middle(get('.top-page').firstElementChild)], [23, 22]);
   equal(get('.frame').firstElementChild.className, 'top');
   equal([find(read), find('Save'), find('Collapse navigation'), get('.button-split')].map((each) => box(each).height), [26, 28, 28, 28]);
   const [side, back, forward] = ['Collapse navigation', 'Back', 'Forward'].map((each) => box(find(each)));
@@ -152,7 +155,7 @@ test('The two parts stand over the sidebar and the page', async () => {
     ['Control+B', 'Alt+ArrowLeft', 'Alt+ArrowRight', 'Control+\\']);
   equal(['Back', 'Forward'].map((label) => find(label).dataset.key), ['Alt+←', 'Alt+→']);
   widths(0);
-  equal([box('.page').x, box('.top-side').x, box('.top-side').right < 110, box('.top-page').x, style('.top-side')], [0, 0, true, box('.top-side').right, ['0px', '1px', 'rgba(0, 0, 0, 0)']]);
+  equal([box('.page').x, box('.top-side').x, box('.top-side').right < 110, box('.top-page').x, style('.top-side')], [0, 0, true, box('.top-side').right, ['0px', '0px', 'rgba(0, 0, 0, 0)']]);
   // Over the page the sidebar has no part of the row.
   widths(320, 0, true);
   equal([box('.page').x, box('.top-side').right < 110, box('.side').y], [0, true, 45]);
