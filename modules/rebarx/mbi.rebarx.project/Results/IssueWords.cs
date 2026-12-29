@@ -142,7 +142,7 @@ namespace mbi.rebarx.ui.results
                 }
                 default:
                     drawn = drawn ?? (type => true);
-                    if (!FindingWords.TryWord(issue, data, reference, drawn, scheduled ?? (type => null), out title, out detail)
+                    if (!FindingWords.TryWord(issue, data, reference, scheduled ?? (type => null), out title, out detail)
                         && !PileWords.TryWord(issue, data, project, drawn, out title, out detail)) return false;
                     break;
             }
