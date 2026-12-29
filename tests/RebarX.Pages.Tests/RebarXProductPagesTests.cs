@@ -841,7 +841,7 @@ namespace RebarX.Pages.Tests
             var pages = Assert.Single(group.Elements).Pages;
             var work = (RebarXProject)_project.Work;
             var offered = new ProductPage[] { new PileTypesPage(work), new CagePage(work, this, _ => { }), new PilesPage(work), new PileCapsPage() };
-            Assert.Equal(offered.Where(p => p.Offered).Select(p => p.Id).Concat(new[] { "schedule", "drawing" }), pages.Select(p => p.Id));
+            Assert.Equal(offered.Where(p => p.Offered).Select(p => p.Id).Concat(new[] { "schedule", "drawing", "settings" }), pages.Select(p => p.Id));
             var types = pages.First();
             Assert.Equal(("pile-types", "Input", (int?)1, "rebarx.drawing"), (types.Id, types.Section, types.Count, types.OpensWithTab));
             var page = pages.Single(p => p.Id == "piles");
@@ -973,7 +973,7 @@ namespace RebarX.Pages.Tests
             {
                 _pages.Opened(page.Id);
                 Assert.True(Details.None != null || Details.Sections.Count > 0, page.Id);
-                bool table = new[] { "pile-types", "cage", "piles", "pile-caps" }.Contains(page.Id);
+                bool table = new[] { "pile-types", "cage", "piles", "pile-caps", "settings" }.Contains(page.Id);
                 Assert.Equal(table ? null : "Open Pile types, Cage, Piles or Pile caps to read about its columns.", Help.None);
             }
         }
@@ -1057,7 +1057,10 @@ namespace RebarX.Pages.Tests
             Open("12-three-types");
             var body = Issues;
             Finding At(EntityRef cell) => new Finding("Z-09", Severity.Warning, "Title", null, null, new[] { cell }, null, null);
-            Assert.False(body.Options.CanGoTo(At(TableEntities.Table(mbi.rebarx.ui.RebarXTables.Settings.TableId))));
+            var settings = mbi.rebarx.ui.RebarXTables.Settings.TableId;
+            Assert.True(body.Options.CanGoTo(At(TableEntities.Table(settings))));
+            Assert.True(body.GoTo(At(TableEntities.Column(settings, "Missing column"))).Entity.IsEmpty);
+            Assert.Equal(TableEntities.Column(settings, "Cover"), body.GoTo(At(TableEntities.Cell(settings, "", "Cover"))).Entity);
             var cell = TableEntities.Cell("RingZones", "p3\u001F1", "Spacing");
             var issue = At(cell);
             Assert.True(body.Options.CanGoTo(issue));

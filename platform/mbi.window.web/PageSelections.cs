@@ -146,7 +146,7 @@ namespace mbi.window.web
         {
             PageSelection selected = null;
             if (row != 0 && !string.IsNullOrWhiteSpace(column) && followed != null
-                && followed.Headers.Contains(column) && followed.Rows.Contains(row)
+                && (followed.Headers.Contains(column) || IsFixedSetting()) && followed.Rows.Contains(row)
                 && owner.Project.Edits.Current.Tables.TryGetValue(table, out var snapshot))
             {
                 int sheet = followed.SheetRowOf(row);
@@ -155,6 +155,10 @@ namespace mbi.window.web
             }
             owner.Pages.Content.Page(page)?.Selection.Select(selected, source);
         }
+
+        // A fixed record row has no table column. Only an id offered on this record can stand in for one in Help.
+        private bool IsFixedSetting() => frame.PageBody is RecordBody record && record.Table.Schema.TableId == table &&
+            record.Topics.Any(t => t.Settings.Any(s => s.Row.IsFixed && s.Id == column));
 
         private void Going(FrameProject project, PagePlace place) => Go(project, place);
 

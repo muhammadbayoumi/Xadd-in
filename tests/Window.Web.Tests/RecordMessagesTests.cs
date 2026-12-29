@@ -218,6 +218,22 @@ namespace Window.Web.Tests
         }
 
         [Fact]
+        public void A_fixed_setting_reaches_Help_by_its_own_id_only()
+        {
+            using var selection = new PageSelections(frame, view.SessionOf, sent.Add);
+            var owner = Open();
+            Run();
+            var channel = owner.Pages.Content.Page("settings").Selection;
+            void Select(string column) => selection.Select(PageMessage.Read(WebMessages.Message("select")
+                .Add("page", WindowFrame.PlaceOf(owner.Project.Key, "settings")).Add("table", "settings")
+                .Add("row", view.SessionOf("settings").Rows.First()).Add("column", column).Add("here", true).ToString()));
+            Select("Fixed");
+            Assert.Equal("Fixed", channel.Current?.Column);
+            Select("Unknown");
+            Assert.Null(channel.Current);
+        }
+
+        [Fact]
         public void Spreadsheet_target_uses_the_settings_or_results_table_on_the_page()
         {
             using var selection = new PageSelections(frame, view.SessionOf, sent.Add);

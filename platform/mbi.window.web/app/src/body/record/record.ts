@@ -39,7 +39,8 @@ function show(next: State | null) {
 
 function tell(row: Row, here: boolean, column = row.column) {
   const { record, data } = current!;
-  post('select', { page: record.page, table: record.id, row: data!.row, column: column ?? '', here });
+  const field = column ?? (row.control === 'choice' ? '' : row.id);
+  post('select', { page: record.page, table: record.id, row: data!.row, column: field, here });
 }
 
 /** Another page is open: its next record opens the topic that the window names. */
