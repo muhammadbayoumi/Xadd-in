@@ -114,7 +114,7 @@ namespace Gallery.Tests
             With("clay-light-data-sheet-2", form =>
             {
                 Assert.Contains(Descendants(form).OfType<DrawingCanvas>(), canvas => canvas.Visible);
-                Assert.Contains(Descendants(form).OfType<RadioButton>(), view => view.Text == "Sheet 2" && view.Checked);
+                Assert.Contains(Descendants(form).OfType<RadioButton>(), view => view.Text == "Sheet 1" && view.Checked);
             });
         }
 

@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
 using mbi.platform.drawing;
@@ -33,13 +34,15 @@ namespace RebarX.Pages.Tests
         private static string[] Texts(params GuideSketch[] guides) => guides.SelectMany(g => g.Scene.Layers)
             .SelectMany(l => l.Primitives).OfType<Label>().Select(l => l.Text).ToArray();
 
+        // Help keeps the pile's sketches, with a row and without. Properties, once Details, holds them no more (#2959).
         [Fact]
-        public void HelpGuide_piles_match_details()
+        public void HelpGuide_piles_keep_their_sketches_with_a_row_and_without()
         {
             Open("12-three-types");
             var guides = Guides(RebarXTables.Piles, 4);
             Assert.Equal(new[] { "Plan · P-05", "Section · P-05" }, guides.Select(g => g.Caption));
-            Assert.Equal(Details.Sections[0].Sketches.Select(g => g.Says), guides.Select(g => g.Says));
+            Assert.Equal(new[] { "Plan", "Section" }, Guides(RebarXTables.Piles, -1).Select(g => g.Caption));
+            Assert.Empty(Details.Sections.SelectMany(s => s.Sketches));
         }
 
         [Theory]
@@ -119,28 +122,196 @@ namespace RebarX.Pages.Tests
             }
         }
 
+        // The column under the cursor is Help's to follow. Properties shows the same values wherever the cursor stands.
         [Fact]
-        public void Pile_details_follow_the_same_column_as_help()
+        public void Properties_shows_the_same_values_whatever_the_column_and_help_follows_it()
         {
             Open();
             _pages.Opened("piles");
             var cursor = _pages.Content.Page("piles").Selection;
             var cell = PileCell("P-01");
-            string[] At(PageSelection selection)
+            (string Title, string[] Facts) At(PageSelection selection)
             {
                 _events.Clear();
                 cursor.Select(selection, SelectionSource.Page);
                 Assert.Contains("rebarx.details", _events);
+                Assert.Contains("rebarx.help", _events);
                 var body = Details;
-                var words = body.Sections.Last();
-                Assert.Equal(FactsLook.Words, words.Look);
-                Assert.Equal("Every column", words.Title);
-                Assert.Equal(Help.Sections.Last().Facts.Select(f => (f.Name, f.Value, f.Current)),
-                    words.Facts.Select(f => (f.Name, f.Value, f.Current)));
-                Assert.StartsWith(selection.Column, words.Facts.Single(f => f.Current).Name);
-                return PileGuideTests.Labels(body).Select(l => l.Text).ToArray();
+                Assert.Equal(FactsLook.Values, body.Look);
+                return (body.Title, body.Sections.SelectMany(s => s.Facts).Select(f => f.Name + "=" + f.Value).ToArray());
             }
-            Assert.Equal(At(cell), At(new PageSelection(cell.TableId, cell.Key, cell.SheetRow, "Toe")));
+            var easting = At(cell);
+            var toe = At(new PageSelection(cell.TableId, cell.Key, cell.SheetRow, "Toe"));
+            Assert.Equal(easting.Title, toe.Title);
+            Assert.Equal(easting.Facts, toe.Facts);
+            Assert.StartsWith("Toe", Help.Sections.Last().Facts.Single(f => f.Current).Name);
+        }
+
+        // #2959: Properties shows the values of the row and nothing else. On every page, with a row and without,
+        // every tab of the window is asked for its body: the guide sketches and the words of the columns are Help's alone.
+        [Fact]
+        public void Only_Help_holds_the_sketches_and_the_words()
+        {
+            Open("12-three-types");
+            var work = (RebarXProject)_project.Work;
+            var numbers = NumberFormatInfo.InvariantInfo;
+            var parts = new RebarXParts(work.ReadOf, new RebarXResults(work.Core), new CageZones(work.ReadOf));
+            // Every word Help can say of a column.
+            var words = new HashSet<string>();
+            foreach (var part in RebarXTables.All.Select(schema => parts.Of(schema, () => numbers)).Where(part => part != null))
+                foreach (var header in part.Schema.Columns.Select(c => c.Header).Concat(part.Derived.Select(d => d.Header)))
+                    foreach (var fact in RebarXHelp.Of(part, header).Sections.SelectMany(s => s.Facts)) words.Add(fact.Value);
+            Assert.NotEmpty(words);
+            foreach (var page in _pages.Content.Groups.SelectMany(g => g.Elements).SelectMany(e => e.Pages))
+            {
+                _pages.Opened(page.Id);
+                var tables = (_pages.Body(page.Id) as TablesBody)?.Tables.ToArray() ?? new TablePart[0];
+                // With a row: the first one each table of the page shows. Then without one.
+                var places = tables.Length == 0 ? new PageSelection[] { null }
+                    : tables.Select(Shown).Concat(new PageSelection[] { null }).ToArray();
+                foreach (var place in places)
+                {
+                    _pages.Content.Page(page.Id).Selection.Select(place, SelectionSource.Page);
+                    foreach (var tab in RebarXTabs.All)
+                    {
+                        if (!(_pages.Body(tab.Id) is FactsBody body)) continue;
+                        string where = tab.Title + " on " + page.Title + (place == null ? " with no row" : " with a row");
+                        bool sketch = body.Sections.SelectMany(s => s.Sketches).Any();
+                        bool word = body.Sections.SelectMany(s => s.Facts).Any(f => words.Contains(f.Value));
+                        if (tab.Id == RebarXTabs.HelpId)
+                        {
+                            // Help holds them where the page has a table.
+                            Assert.Equal(tables.Length > 0, sketch && word);
+                        }
+                        else
+                        {
+                            Assert.False(sketch, where + " holds a sketch.");
+                            Assert.False(word, where + " holds a word of Help.");
+                            Assert.Equal(FactsLook.Values, body.Look);
+                            // With a row chosen on a page of tables, Properties shows it; with none, it says so.
+                            Assert.True((place == null) == (body.None != null), where);
+                        }
+                    }
+                }
+            }
+        }
+
+        // The first row a table of the page shows, as a window's own table shows it; null where it shows none.
+        private PageSelection Shown(TablePart part)
+        {
+            using var session = new TableSession(_project.Edits, part, new EditNumbers(), NumberFormatInfo.InvariantInfo);
+            int sheet = session.SheetRowOf(session.Rows.FirstOrDefault());
+            var row = _project.Edits.Current.Tables[part.Schema.TableId].Rows.FirstOrDefault(r => r.SheetRow == sheet);
+            return row == null ? null : new PageSelection(part.Schema.TableId, row.Key, row.SheetRow, part.Schema.Columns[0].Header);
+        }
+
+        // Another page, and back: the row's values of the page in front. A row that was just removed is no row.
+        [Fact]
+        public void Properties_shows_the_row_of_the_page_in_front()
+        {
+            Open("12-three-types");
+            const string elsewhere = "Select a row in Pile types, Cage, Piles, or Pile caps to see its properties.";
+            void Is(string title, string none) => Assert.Equal((title, none), (Details.Title, Details.None));
+            string First() => Details.Sections.Single().Facts[0].Value;
+            _pages.Opened("pile-types");
+            Is("Properties", "Select a pile type to see its properties.");
+            SelectType("P2");
+            Is("Pile type P2", null);
+            Assert.Equal("900 mm", First());
+            _pages.Opened("pile-caps");
+            Is("Properties", "Select a pile cap to see its properties.");
+            var cap = Caps.Rows[0];
+            _pages.Content.Page("pile-caps").Selection.Select(new PageSelection("PileCaps", cap.Key, cap.SheetRow, "Thickness"), SelectionSource.Page);
+            Is("Pile cap PC1", null);
+            Assert.Equal(("Thickness", "1500 mm"), (Details.Sections.Single().Facts[0].Name, First()));
+            _pages.Opened("cage");
+            Is("Properties", "Select a zone to see its properties.");
+            _pages.Content.Page("cage").Selection.Select(ZoneCell("SpiralZones", 0), SelectionSource.Page);
+            Assert.StartsWith("Spiral zone 1", Details.Title);
+            _pages.Opened("piles");
+            Is("Properties", "Select a pile to see its properties.");
+            _pages.Content.Page("piles").Selection.Select(PileCell("P-01"), SelectionSource.Page);
+            Is("Pile P-01", null);
+            _pages.Opened("schedule");
+            Is("Properties", elsewhere);
+            _pages.Opened("drawing");
+            Is("Properties", elsewhere);
+            // And back: each page's own row is still the one in front.
+            _pages.Opened("pile-types");
+            Is("Pile type P2", null);
+            _pages.Opened("cage");
+            Assert.StartsWith("Spiral zone 1", Details.Title);
+            _pages.Opened("pile-caps");
+            Is("Pile cap PC1", null);
+            _pages.Opened("piles");
+            Is("Pile P-01", null);
+            // The row the user is on is removed.
+            Write(new EditBatch("Delete").DeleteRow("Piles", Ref(Piles.Rows.Single(r => r.Key == "P-01"))));
+            Is("Properties", "Select a pile to see its properties.");
+        }
+
+        // What a type's table shows of one of its rows: each cell's text, with its column's unit after it as
+        // Properties writes a value.
+        private static Dictionary<string, string> ShownCells(TableSession session, int row)
+        {
+            var part = session.Part;
+            string Unit(string header) => part.Derived.FirstOrDefault(d => d.Header == header)?.Unit ?? part.Schema.FindColumn(header)?.Unit;
+            return session.CellsOf(row).Where(c => c.Header != "Type" && c.Text.Length > 0).ToDictionary(c => c.Header, c =>
+                c.Text == "–" || Unit(c.Header) == null ? c.Text : c.Text + " " + Unit(c.Header));
+        }
+
+        // A type with an error: every value Properties shows of every type is its cell's text, so its Mass per pile
+        // is as the table shows it, and its Checks carries its count.
+        [Fact]
+        public void A_type_with_an_error_shows_its_results_as_its_table_does()
+        {
+            Open("12-three-types");
+            _pages.Opened("pile-types");
+            using var session = Session();
+            var types = _project.Edits.Current.Tables["PileTypes"];
+            // P2's bars run into each other.
+            Write(new EditBatch("Type").Set("PileTypes", Ref(types.Rows.Single(r => r.Key == "P2")), "Cover", CellValue.FromNumber(450)));
+            bool errored = false;
+            foreach (int row in session.Rows)
+            {
+                var type = types.Rows.Single(r => r.SheetRow == session.SheetRowOf(row));
+                SelectType(type.Key, SelectionSource.Opened);
+                var facts = Details.Sections.Single().Facts.ToDictionary(f => f.Name, f => f.Value);
+                Assert.Equal(ShownCells(session, row).OrderBy(p => p.Key), facts.OrderBy(p => p.Key));
+                if (type.Key != "P2") continue;
+                // Its Checks carries the count, and its masses are the cells' own: a dash where the sheet leaves it out.
+                string checks = Cell(session, "Checks", row).Text;
+                Assert.Matches(@"\d+ errors?", checks);
+                Assert.Equal(checks, facts["Checks"]);
+                string mass = Cell(session, "Mass per pile", row).Text;
+                Assert.Equal(mass == "–" ? mass : mass + " kg", facts["Mass per pile"]);
+                errored = true;
+            }
+            Assert.True(errored, "P2 is not a row of the table.");
+        }
+
+        [Fact]
+        public void A_type_without_zones_says_what_its_checks_cell_says()
+        {
+            Open("12-three-types");
+            _pages.Opened("pile-types");
+            using var session = Session();
+            var types = _project.Edits.Current.Tables["PileTypes"];
+            Write(new EditBatch("Add").InsertRow("PileTypes", types.BodyRowCount, new Dictionary<string, CellValue>
+            {
+                ["Type"] = CellValue.FromText("P4"), ["Diameter"] = CellValue.FromNumber(800),
+                ["Cover"] = CellValue.FromNumber(75), ["Cage length"] = CellValue.FromNumber(9000)
+            }));
+            Change("Piles", "Type", CellValue.FromText("P4"));
+            SelectType("P4", SelectionSource.Opened);
+            string Checks() => Details.Sections.Single().Facts.Single(f => f.Name == "Checks").Value;
+            Assert.Equal("Cage not entered yet", Checks());
+            Assert.Equal(Cell(session, "Checks", session.Rows.Last()).Text, Checks());
+            // The end of the typing counts what was left blank: the tab is told, though no table changed.
+            var told = new List<string>();
+            _pages.BodyChanged += told.Add;
+            _pages.Typing(null);
+            Assert.Contains("rebarx.details", told);
         }
 
         private RebarXParts HelpParts()

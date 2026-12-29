@@ -97,8 +97,9 @@ export function putListOn(owner, popup, { pick, at = owner, closed }) {
   }, { signal });
 
   return {
-    /** Writes the rows, and closes an open list. @param {string[]} texts @param {number} [chosen] the row that has the check */
-    fill(texts, chosen = -1) {
+    /** Writes the rows, and closes an open list. @param {string[]} texts @param {number} [chosen] the row that has the check
+     *  @param {(string | undefined)[]} [colours] the variable of each row's patch of colour */
+    fill(texts, chosen = -1, colours = []) {
       close();
       rows.replaceChildren(...texts.map((text, index) => {
         const each = page.createElement('div'), words = page.createElement('span');
@@ -107,6 +108,13 @@ export function putListOn(owner, popup, { pick, at = owner, closed }) {
         each.setAttribute('aria-selected', String(index === chosen));
         words.dir = 'auto';
         words.textContent = text;
+        const colour = colours[index];
+        if (colour) {
+          const patch = page.createElement('i');
+          patch.className = 'colour-patch';
+          patch.style.background = `var(${colour})`;
+          each.append(patch);
+        }
         each.append(words);
         return each;
       }));

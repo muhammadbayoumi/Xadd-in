@@ -37,6 +37,9 @@ namespace mbi.platform.window
             // B1a's top block (W-S6 part 2b, #807): New, Search, Projects, Artifacts and Plugins.
             { "plus", new[] { "path M5 12h14", "path M12 5v14" } },
             { "search", new[] { "circle 11 11 8", "path m21 21-4.3-4.3" } },
+            { "list-filter", new[] { "path M3 6h18", "path M7 12h10", "path M10 18h4" } },
+            { "undo-2", new[] { "path M9 14 4 9l5-5", "path M4 9h10.5a5.5 5.5 0 0 1 5.5 5.5a5.5 5.5 0 0 1-5.5 5.5H11" } },
+            { "redo-2", new[] { "path m15 14 5-5-5-5", "path M20 9H9.5A5.5 5.5 0 0 0 4 14.5A5.5 5.5 0 0 0 9.5 20H13" } },
             { "archive", new[] { "rect 2 3 20 5 1", "path M4 8v11a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8", "path M10 12h4" } },
             { "layers-2", new[] { "path m16.02 12 5.48 3.13a1 1 0 0 1 0 1.74L13 21.74a2 2 0 0 1-2 0l-8.5-4.87a1 1 0 0 1 0-1.74L7.98 12", "path M13 13.74a2 2 0 0 1-2 0L2.5 8.87a1 1 0 0 1 0-1.74L11 2.26a2 2 0 0 1 2 0l8.5 4.87a1 1 0 0 1 0 1.74Z" } },
             // D, D5 and the menus G5 and G6 (W-S6 part 4, #900), as lucide-static@0.436.0 writes them.
