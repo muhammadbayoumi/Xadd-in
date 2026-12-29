@@ -30,6 +30,7 @@ namespace mbi.window.webview
         private const int WM_SETICON = 0x0080;
         private const int WM_SYSCOMMAND = 0x0112;
         private const int WM_DPICHANGED = 0x02E0;
+        private const int WS_EX_NOACTIVATE = 0x08000000;
         private const int SC_CLOSE = 0xF060, SC_MINIMIZE = 0xF020, SC_MAXIMIZE = 0xF030, SC_RESTORE = 0xF120;
 
         private readonly IShellWindowApi _api;
@@ -52,6 +53,8 @@ namespace mbi.window.webview
         private int _size;
         // It waits to come in front.
         private bool _comes;
+        // Windows does not make it the active one by itself.
+        private bool _staysBehind;
         // Whether its page draws the title bar once it is there.
         private bool _willDraw;
         private bool _active;
@@ -102,7 +105,29 @@ namespace mbi.window.webview
             else if (_size == SC_MINIMIZE) _size = 0;
             // In front, it gives the keyboard to the browser, and that waits for it too.
             _comes = BrowserSilent?.Invoke() == true;
+            StayBehind(_comes);
             if (!_comes) Activate();
+        }
+
+        // Where the program is minimized while the window waits, Windows makes the window the active one by itself, and that holds
+        // Excel's thread until the browser answers. The style stops it. It goes only once the browser has answered: taken off while
+        // the user sends the window away, it holds the thread too.
+        private void StayBehind(bool stays)
+        {
+            if (_staysBehind == stays) return;
+            _staysBehind = stays;
+            UpdateStyles();
+        }
+
+        /// <inheritdoc/>
+        protected override CreateParams CreateParams
+        {
+            get
+            {
+                var parameters = base.CreateParams;
+                if (_staysBehind) parameters.ExStyle |= WS_EX_NOACTIVATE;
+                return parameters;
+            }
         }
 
         /// <summary>Continues the user's close once the projects have been dealt with.</summary>
@@ -142,7 +167,8 @@ namespace mbi.window.webview
         /// <summary>The browser was asked again, or has gone: the last new size that waited for it is taken, unless it is silent still.</summary>
         internal void BrowserAsked()
         {
-            if (!WaitsForBrowser || IsDisposed || BrowserSilent?.Invoke() == true) return;
+            if (!WaitsForBrowser && !_staysBehind || IsDisposed || BrowserSilent?.Invoke() == true) return;
+            StayBehind(false);
             if (_size != 0) Take(_size);
             if (!_comes) return;
             _comes = false;

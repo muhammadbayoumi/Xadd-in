@@ -572,6 +572,50 @@ namespace Window.WebView.Tests
             });
         }
 
+        // Another window goes while this one waits to come in front, and Windows gives the front to the next one by itself. The thread was
+        // held until the browser answered or was ended (#2924).
+        [RealBrowserFact]
+        public void A_window_that_waits_to_come_in_front_holds_nobody_as_the_program_is_minimized() => GoesWhileItWaits(true);
+
+        [RealBrowserFact]
+        public void A_window_that_waits_to_come_in_front_holds_nobody_as_it_is_minimized_itself() => GoesWhileItWaits(false);
+
+        private void GoesWhileItWaits(bool program)
+        {
+            Run(() =>
+            {
+                using (var other = new Form { Text = "Program", StartPosition = FormStartPosition.Manual, Location = new Point(900, 40) })
+                using (WebWindow window = Waiting(out int[] ready, out _, 30000))
+                {
+                    Until(() => ready[0] == 1);
+                    WebView2 view = window.Controls.OfType<WebView2>().Single();
+                    window.ComeInSight();
+                    view.Focus();
+                    Until(() => Script(view.CoreWebView2, "document.hasFocus()") == "true");
+                    other.Show();
+                    other.Activate();
+                    Held(() => false, 1500);
+                    using (Process browser = BrowserOf(window))
+                    using (Rescue(browser, out Func<bool> rescued))
+                    {
+                        Assert.Equal(0, NtSuspendProcess(browser.Handle));
+                        Assert.InRange(Held(() => false, 3200), 0, 500);
+                        window.ComeInSight();
+                        var clock = Stopwatch.StartNew();
+                        if (program) other.WindowState = FormWindowState.Minimized;
+                        else SendMessage(window.Handle, 0x0112, new IntPtr(0xF020), IntPtr.Zero);
+                        long most = Math.Max(clock.ElapsedMilliseconds, Held(() => ready[0] == 2, 30000));
+                        Assert.Equal(2, ready[0]);
+                        Assert.False(rescued());
+                        Assert.False(window.WaitsForBrowser);
+                        Assert.Equal(program ? FormWindowState.Normal : FormWindowState.Minimized, window.WindowState);
+                        Assert.Equal(0, GetWindowLong(window.Handle, -20) & 0x08000000);
+                        Assert.InRange(most, 0, 1000);
+                    }
+                }
+            });
+        }
+
         /// <summary>The host's watch, and what it was told last.</summary>
         private sealed class Told : IHoldWatch, IThreadTurns
         {
@@ -881,6 +925,7 @@ namespace Window.WebView.Tests
 
         [DllImport("user32.dll")] private static extern IntPtr SendMessage(IntPtr window, int message, IntPtr wParam, IntPtr lParam);
         [DllImport("user32.dll")] private static extern IntPtr GetActiveWindow();
+        [DllImport("user32.dll")] private static extern int GetWindowLong(IntPtr window, int index);
         [DllImport("user32.dll")] private static extern IntPtr SetActiveWindow(IntPtr window);
         [DllImport("user32.dll")] private static extern bool ShowWindow(IntPtr window, int how);
         [DllImport("ntdll.dll")] private static extern int NtSuspendProcess(IntPtr process);

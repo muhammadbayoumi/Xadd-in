@@ -400,13 +400,20 @@ namespace Window.WebView.Tests
         [Fact]
         public void Coming_in_sight_waits_for_a_silent_browser_until_the_user_sends_the_window_away()
         {
+            // Off too early, the style holds the thread that it is there to free.
+            bool StaysBehind() => (GetWindowLong(_window.Handle, -20) & 0x08000000) != 0;
             bool silent = true;
             _window.BrowserSilent = () => silent;
+            Assert.False(StaysBehind());
             _window.ComeInSight();
             Assert.True(_window.WaitsForBrowser);
+            Assert.True(StaysBehind());
             Send(0x0112, 0xF020);
+            _window.BrowserAsked();
+            Assert.True(StaysBehind());
             silent = false;
             _window.BrowserAsked();
+            Assert.False(StaysBehind());
             Assert.False(_window.WaitsForBrowser);
             Assert.Equal(FormWindowState.Minimized, _window.WindowState);
 
@@ -434,6 +441,11 @@ namespace Window.WebView.Tests
             _window.PutOffClosing = () => true;
             Send(0x0112, 0xF060);
             Assert.False(_window.WaitsForBrowser);
+            Assert.True(StaysBehind());
+            // Nothing waits for the browser now, and the window may stay after all.
+            silent = false;
+            _window.BrowserAsked();
+            Assert.False(StaysBehind());
             _window.PutOffClosing = null;
         }
 
