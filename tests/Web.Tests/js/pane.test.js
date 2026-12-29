@@ -528,7 +528,7 @@ test('A new last label stands over the range', async () => {
   draw(page, part('One', 0, at('New')));
   equal(drawings(page)[0] === svg, true);
   const label = svg.querySelector('text');
-  equal(label.textContent, 'New');
+  equal([label.textContent, svg.querySelectorAll('.band').length], ['New', 1]);
   equal(svg.lastElementChild === label.parentElement, true);
 });
 

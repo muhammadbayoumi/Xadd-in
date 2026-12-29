@@ -82,6 +82,25 @@ namespace RebarX.Pages.Tests
             Assert.Equal(-8.5, Drawing.Range.Value.MinY);
         }
 
+        [Fact]
+        public void CageDrawing_a_blank_press_brings_back_the_band()
+        {
+            using var talk = CageDrawing();
+            Show(talk, "cage");
+            // The last zone has no bar yet, so the band is all it shows.
+            var zones = _project.Edits.Current.Tables["SpiralZones"];
+            Write(new EditBatch("Zone").Set("SpiralZones", Ref(zones.Rows.Last()), "Length", CellValue.FromNumber(3000))
+                .InsertRow("SpiralZones", zones.BodyRowCount, new Dictionary<string, CellValue>
+                {
+                    ["Type"] = CellValue.FromText("P1"), ["No."] = CellValue.FromNumber(3), ["Length"] = CellValue.FromNumber(3000)
+                }));
+            while (_later.Count > 0) _later.Dequeue()();
+            Cell(talk, "SpiralZones", 3);
+            Assert.Empty(Drawing.Marked);
+            Pick(talk, "");
+            Assert.Contains("\"band\"", Marks());
+        }
+
         private string Marks() => Assert.Single(_sent, m => m.StartsWith("{\"t\":\"marked\""));
 
         [Fact]
