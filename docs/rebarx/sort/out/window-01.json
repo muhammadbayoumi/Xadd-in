@@ -1,0 +1,333 @@
+{
+  "339": [
+    {
+      "point": "A column the table lacks is a warning naming it, required or optional",
+      "verdict": "done",
+      "why": "The reader now adds a warning with the rule id table.missing-optional-header for an optional column it does not find, naming the column; the one exception is a column the schema marks quiet when missing (#2644).",
+      "file": "platform/mbi.project.core/Editing/TableReading.cs",
+      "line": 137,
+      "quote": "tableProblems.Add(new TableProblem(TableProblemKind.MissingOptionalHeader, TableRuleIds.MissingOptionalHeader,"
+    },
+    {
+      "point": "Replace the test that pinned a missing optional header as no finding",
+      "verdict": "done",
+      "why": "The test of the old name is in no code file; this one reads a table without a required and two optional columns and expects an error and two warnings, each under its rule id.",
+      "file": "tests/Project.Core.Tests/Editing/TableReadingTests.cs",
+      "line": 55,
+      "quote": "public void A_missing_column_is_an_error_when_required_and_a_warning_when_optional()"
+    },
+    {
+      "point": "Platform design 3.6.3 says a missing column is a finding, required or optional",
+      "verdict": "done",
+      "why": "The platform design's 3.6.3 (docs/stationx/STATIONX-DESIGN.md, line 1376) now says so; the reader's own summary, written for design 3.6.3, states the same rule and is the proof line.",
+      "file": "platform/mbi.project.core/Editing/TableReading.cs",
+      "line": 12,
+      "quote": "Headers are matched trimmed and ignoring case; a missing header is a finding, never a guess"
+    },
+    {
+      "point": "The platform's change merges before R5 makes RebarX's press reachable",
+      "verdict": "done",
+      "why": "The rule id merged as d3b635a on 2026-12-14; RebarX's open command in the catalogue came with R5 on 2026-12-19 (c4c0808eb), five days later.",
+      "file": "platform/mbi.project.core/Editing/TableProblem.cs",
+      "line": 55,
+      "quote": "public const string MissingOptionalHeader = \"table.missing-optional-header\";"
+    },
+    {
+      "point": "RebarX's test that a renamed option column and a renamed Cut-off column are reported",
+      "verdict": "small",
+      "why": "RebarX's InputReadingTests read a Settings table without 38 optional columns, choice columns among them, and take each as a warning; no test reads Piles without its Cut-off header to see that report.",
+      "file": "modules/rebarx/mbi.rebarx.project/RebarXTables.cs",
+      "line": 407,
+      "quote": "Number(PileTables.CutOff, required: false, format: Level),"
+    }
+  ],
+  "364": [
+    {
+      "point": "One walk from a scene to drawn pieces, not a second one written in the canvas",
+      "verdict": "small",
+      "why": "The test renderer still calls itself a stand-in and keeps its own walk; the native canvas and the page walk the PDF and the web pane's SVG share each walk a scene again.",
+      "file": "tests/Drawing.Core.Tests/ViewPicture.cs",
+      "line": 14,
+      "quote": "renderer for the tests only, so the pictures in the pull request show"
+    },
+    {
+      "point": "A clipped piece carries its closedness only by its points",
+      "verdict": "small",
+      "why": "Clipping.Polyline still returns point lists alone: a closed line held whole is one piece with its first point repeated, so an open line whose ends meet is drawn like a closed one.",
+      "file": "platform/mbi.drawing.core/Clipping.cs",
+      "line": 21,
+      "quote": "repeated at the end, to be drawn closed so its first corner is joined like the others. Fewer than two points"
+    },
+    {
+      "point": "The canvas flattens arcs to GDI+'s 0.25 px, not to SmallestTolerance's 0.01 px",
+      "verdict": "done",
+      "why": "The native renderer flattens arcs with a constant tolerance of 0.25 device pixels; SmallestTolerance stays only as the floor the flattening API takes.",
+      "file": "platform/mbi.platform/Drawing/SceneRenderer.cs",
+      "line": 55,
+      "quote": "private const double Tolerance = 0.25;                 // device pixels a chord may stray from its arc"
+    },
+    {
+      "point": "A window larger than the device costs points, and a full circle's list is longer than needed",
+      "verdict": "small",
+      "why": "Arcs are still halved inside whatever window the caller passes, and the doc of that parameter says a window far larger than the device costs points; every caller passes the view's own window, grown by a margin.",
+      "file": "platform/mbi.drawing.core/Flattening.cs",
+      "line": 28,
+      "quote": "device costs points the device never shows."
+    },
+    {
+      "point": "Reuse flattening buffers across passes once scenes hold lists of over 5,000 points",
+      "verdict": "small",
+      "why": "Every call still allocates its own list of points and returns it read-only; no buffer is reused, and no scene of that size asked for it yet.",
+      "file": "platform/mbi.drawing.core/Flattening.cs",
+      "line": 98,
+      "quote": "var points = new List<Point2> { drawing.Arc.PointAt(centre, radius, startAngle) };"
+    },
+    {
+      "point": "Record WithDevice and decision 6's numbers on #141, not only in the pull request's body",
+      "verdict": "unclear",
+      "why": "What would tell is the comments on #141, which cannot be read here; the shell design's 8.2 names none of these members, while the code's docs call the three numbers this session's own choice or floor.",
+      "file": "platform/mbi.drawing.core/ViewTransform.cs",
+      "line": 158,
+      "quote": "public ViewTransform WithDevice(Size device, double dpi) =>"
+    },
+    {
+      "point": "Publish the scale up instead of writing the pixels-to-metres conversion twice",
+      "verdict": "done",
+      "why": "The private ScaleY became the public ScaleUp, and culling and the pick tolerance divide by it instead of repeating the conversion (#408).",
+      "file": "platform/mbi.drawing.core/ViewTransform.cs",
+      "line": 195,
+      "quote": "public double ScaleUp => Scale * VerticalExaggeration;"
+    },
+    {
+      "point": "The exaggeration lives in both the scene and the view, with no WithExaggeration",
+      "verdict": "done",
+      "why": "Both properties remain and WithExaggeration was not added, but the renderer, the pick and the SVG now refuse a view whose exaggeration differs from its scene's, so the two cannot part.",
+      "file": "platform/mbi.drawing.core/Require.cs",
+      "line": 17,
+      "quote": "if (view.VerticalExaggeration != scene.VerticalExaggeration)"
+    },
+    {
+      "point": "Say that the scale limits hold only to within rounding",
+      "verdict": "small",
+      "why": "The class doc still says the scale across and the scale up each stay from LeastScale to MostScale, though the most scale up is worked out as a division and a multiplication, which round.",
+      "file": "platform/mbi.drawing.core/ViewTransform.cs",
+      "line": 11,
+      "quote": "across and the scale up each stay from"
+    },
+    {
+      "point": "Fit's doc makes two claims that fail: FitSpan on the shorter side, and nothing drawn",
+      "verdict": "small",
+      "why": "Fit's doc still says a single point shows FitSpan across the shorter side, which fails under an exaggeration when that side is the height; FitSpan's doc still says nothing is drawn then.",
+      "file": "platform/mbi.drawing.core/ViewTransform.cs",
+      "line": 162,
+      "quote": "A single point, or no extents at all, shows <see cref=\"FitSpan\"/> metres"
+    },
+    {
+      "point": "Culling counts a world size twice: Bounds holds it and DeviceReach adds it again",
+      "verdict": "done",
+      "why": "DeviceReach's doc says a size in world units counts in the reach too, and why: below an exaggeration of 1 the shape reaches further up than its world bounds, so the count is on purpose.",
+      "file": "platform/mbi.drawing.core/Primitive.cs",
+      "line": 31,
+      "quote": "counts too: it keeps its shape under a vertical exaggeration, drawn at the scale across, so below an"
+    },
+    {
+      "point": "The two test picture writers keep two sets of rules",
+      "verdict": "small",
+      "why": "SvgPicture still has its own Frame, its own ArcPoints and its own turn of a label's angle by Atan2, the rule ViewTransform.ToDeviceAngle holds.",
+      "file": "tests/Drawing.Core.Tests/SvgPicture.cs",
+      "line": 179,
+      "quote": "-Math.Atan2(Math.Sin(label.Angle) * f.Ve, Math.Cos(label.Angle)) * 180 / Math.PI,"
+    },
+    {
+      "point": "KindSamples writes a marker's outline as Dpi / 96 / 2 instead of Marker.OutlineWidth",
+      "verdict": "small",
+      "why": "The test samples still add half a device-independent pixel written by hand to a marker's reach, not Marker.OutlineWidth, so the two can part.",
+      "file": "tests/Drawing.Core.Tests/KindSamples.cs",
+      "line": 67,
+      "quote": "return Pixels(marker.Size, marker.Unit, view) / 2 + view.Dpi / 96 / 2;"
+    },
+    {
+      "point": "The kept-shape culling property moves shapes by 0.5 px at 96 and 144 DPI only",
+      "verdict": "small",
+      "why": "The property in CullingTests still places each shape 0.5 px into the device and runs at 96 and 144 DPI alone, so the line that keeps a shape is pinned at one distance and two scales.",
+      "file": "platform/mbi.drawing.core/Culling.cs",
+      "line": 24,
+      "quote": "return layer.Primitives.Where(primitive => Grown(primitive, view).Intersects(shown)).ToList();"
+    },
+    {
+      "point": "The skipped-shape culling property leaves about 400 px of room",
+      "verdict": "small",
+      "why": "The property in CullingTests still moves each shape 400 px from the device and then shows it kept with a margin of 401, so a cull that drops a shape well inside the margin passes.",
+      "file": "platform/mbi.drawing.core/Culling.cs",
+      "line": 24,
+      "quote": "return layer.Primitives.Where(primitive => Grown(primitive, view).Intersects(shown)).ToList();"
+    },
+    {
+      "point": "An arc's end is checked only near grid coordinates",
+      "verdict": "small",
+      "why": "The property asserts an arc's first and last points only for centres within 20 m of one grid point; one fact checks them at (1, 2) and the origin, and the tests are as the review saw them.",
+      "file": "platform/mbi.drawing.core/Flattening.cs",
+      "line": 123,
+      "quote": "points.Add(drawing.Arc.PointAt(centre, radius, to));"
+    },
+    {
+      "point": "A few clipping refusals have no test row: a closing pair and a length at its limit",
+      "verdict": "small",
+      "why": "The refusal test still has no row for a closing pair too far apart or for a length at its limit: its two lists are refused on their first pair, before any other is reached.",
+      "file": "platform/mbi.drawing.core/Clipping.cs",
+      "line": 110,
+      "quote": "throw new ArgumentOutOfRangeException(name,"
+    },
+    {
+      "point": "Put the owner's question: when do hatching, the halo and dimensions arrive?",
+      "verdict": "done",
+      "why": "All three are in the drawing core now (Hatching, Label's halo, Dimension and ArcDimension), so the question of when they arrive no longer stands.",
+      "file": "platform/mbi.drawing.core/Hatching.cs",
+      "line": 13,
+      "quote": "public static class Hatching"
+    },
+    {
+      "point": "The culling oracle writes a label's line height by hand, apart from Label's own figures",
+      "verdict": "small",
+      "why": "KindSamples still writes 1.33 em a line by hand while Label.cs gives the box's ascent and descent and 1.455 em for GDI+'s first line; the oracle has no single source.",
+      "file": "tests/Drawing.Core.Tests/KindSamples.cs",
+      "line": 73,
+      "quote": "double width = lines.Max(line => line.Length) * 1.36 * em, height = lines.Length * 1.33 * em;"
+    },
+    {
+      "point": "Flattening tests the window for every piece it halves",
+      "verdict": "small",
+      "why": "Halve still asks whether each piece's rectangle meets the window at every level, even where the arc's own rectangle already lies inside it; nothing passes contained down.",
+      "file": "platform/mbi.drawing.core/Flattening.cs",
+      "line": 121,
+      "quote": "|| !drawing.Arc.BoundsOf(centre, radius, from, sweep).Intersects(window))"
+    },
+    {
+      "point": "Clipping.Loop allocates in proportion to the whole loop for a sliver of it",
+      "verdict": "small",
+      "why": "Each of the four cuts still sizes its list by its input's count, so cutting a sliver of a long loop first allocates a list as long as the whole loop.",
+      "file": "platform/mbi.drawing.core/Clipping.cs",
+      "line": 171,
+      "quote": "var result = new List<Point2>(loop.Count + 4);"
+    },
+    {
+      "point": "A full circle cut by the window is drawn as two open pieces that meet with flat ends",
+      "verdict": "native",
+      "why": "The native canvas still clips a full turn's chords as an open line, so a circle the window cuts meets at its start in two flat-ended pieces; the SVG the web pane draws drops the last point and clips it closed.",
+      "file": "platform/mbi.platform/Drawing/SceneRenderer.cs",
+      "line": 252,
+      "quote": "foreach (IReadOnlyList<Point2> piece in Clipping.Polyline(chords, false, reach))",
+      "web": {
+        "file": "platform/mbi.drawing.core/Pdf/SheetPdf.cs",
+        "line": 301,
+        "quote": "if (full && chords.Count > 3) chords = chords.Take(chords.Count - 1).ToList();"
+      }
+    },
+    {
+      "point": "Clipping.Loop returns the same list for any read-only collection, even a view of a list",
+      "verdict": "small",
+      "why": "Loop still hands back any read-only collection it is given when the window holds it, a view of a list included, and its doc only says the same list comes back; it does not tell the caller not to change the list.",
+      "file": "platform/mbi.drawing.core/Clipping.cs",
+      "line": 77,
+      "quote": "if (loop is ReadOnlyCollection<Point2>) return loop;"
+    },
+    {
+      "point": "The slanted-loop test's triangles cross each edge at its midpoint",
+      "verdict": "small",
+      "why": "The two triangles of the slanted-loop theory in ClippingTests still cross each edge at its midpoint, where a fraction taken from the wrong end lands on the same point; AtX and AtY are the lines they hold.",
+      "file": "platform/mbi.drawing.core/Clipping.cs",
+      "line": 188,
+      "quote": "private static Point2 AtX(Point2 a, Point2 b, double x) => new Point2(x, a.Y + (b.Y - a.Y) * ((x - a.X) / (b.X - a.X)));"
+    },
+    {
+      "point": "Label's cached reach: a field named reach, and Reach worked out twice",
+      "verdict": "small",
+      "why": "The field is still reach, and a label sized in metres still works out Reach once in WorldBounds and again for the field in its constructor.",
+      "file": "platform/mbi.drawing.core/Label.cs",
+      "line": 166,
+      "quote": "reach = Reach(text, size) + Far(offsetAcross, offsetUp);"
+    },
+    {
+      "point": "No test pins a round's chord count across exaggerations",
+      "verdict": "small",
+      "why": "The theory at ve 0.3, 1, 2 and 10 bounds each chord's stray from above only, so judging a round at the larger scale, which adds chords, still passes every test.",
+      "file": "platform/mbi.drawing.core/Flattening.cs",
+      "line": 82,
+      "quote": "List<Point2> points = Turn(centre, radius, 0, drawing.Arc.FullTurn, stretched, tolerancePixels / view.Scale);"
+    },
+    {
+      "point": "Round loses vertical precision far from the origin under an exaggeration below 1",
+      "verdict": "small",
+      "why": "The mapping back still takes each point's y from the centre's y and divides by the exaggeration, so the loss lands at the scale across; the issue itself says no real view reaches it.",
+      "file": "platform/mbi.drawing.core/Flattening.cs",
+      "line": 86,
+      "quote": "points[i] = new Point2(points[i].X, centre.Y + (points[i].Y - centre.Y) / exaggeration);"
+    },
+    {
+      "point": "Round throws for finite windows that Arc takes",
+      "verdict": "small",
+      "why": "The stretched window is still built from the centre without a clamp, so a far centre times a large exaggeration gives an edge that Bounds refuses; the issue says no view inside a scene reaches it.",
+      "file": "platform/mbi.drawing.core/Flattening.cs",
+      "line": 80,
+      "quote": ": new Bounds(window.MinX, centre.Y + (window.MinY - centre.Y) * exaggeration,"
+    },
+    {
+      "point": "Symbol's doc reads as a distance, where a symbol is drawn within a square",
+      "verdict": "done",
+      "why": "The doc now reads that the renderer draws a symbol no further than Size from the anchor on each axis, and that the hit test measures from the same square.",
+      "file": "platform/mbi.drawing.core/Symbol.cs",
+      "line": 15,
+      "quote": "draws it no further than <see cref=\"Size\"/> from the anchor on each axis, so its bounds in the scene are the"
+    },
+    {
+      "point": "The shell design's 8.2 does not state that a size in metres keeps its shape",
+      "verdict": "small",
+      "why": "design-shell.md 8.2 still gives only DIPs, millimetres and the exaggeration, while Flattening.Round's summary and DeviceLength cite it for a rule it does not state.",
+      "file": "platform/mbi.drawing.core/Flattening.cs",
+      "line": 49,
+      "quote": "The points round a circle sized in metres that keeps its shape under a vertical exaggeration (design-shell.md"
+    },
+    {
+      "point": "A world-sized cross's upright arm, r / ve, is decided in two renderers",
+      "verdict": "small",
+      "why": "The canvas and the test renderer each build the cross's lines with r / ve themselves; no shared helper is in the core, and Marker's doc names the arms' reach on the device without r / ve.",
+      "file": "tests/Drawing.Core.Tests/ViewPicture.cs",
+      "line": 181,
+      "quote": "new Point2(marker.Point.X, marker.Point.Y - r / ve), new Point2(marker.Point.X, marker.Point.Y + r / ve)"
+    }
+  ],
+  "935": [
+    {
+      "point": "StationX's suite alone does not hold the project reader to its own module's folder",
+      "verdict": "small",
+      "why": "StationX's planted project still has no reference into another module's folder, so a reader that takes any module's folder passes its tests; only RebarX's planted line kills it.",
+      "file": "tests/Shared/ModuleProjectMentions.cs",
+      "line": 24,
+      "quote": "string folder = @\"..\\modules\\\" + moduleId + @\"\\\";"
+    },
+    {
+      "point": "The command id open is pinned twice, with nothing tying the catalogue to the module",
+      "verdict": "small",
+      "why": "The catalogue's descriptor and RebarXModule.OpenCommand are each pinned to the literal open, and no test presses a descriptor's command against its module; the line to tie is this one.",
+      "file": "mbiXaddin/Core/Modules/ModuleCatalog.cs",
+      "line": 202,
+      "quote": "commands: new[] { new EntryCommandDescriptor("
+    },
+    {
+      "point": "RebarX's ValidateAsync is not exercised by any test",
+      "verdict": "done",
+      "why": "The module's empty stub is gone; this test runs the content's ValidateAsync on a workbook and takes the same findings as RebarXFindings.Of, not an empty set.",
+      "file": "tests/RebarX.UI.Tests/RebarXFindingsTests.cs",
+      "line": 259,
+      "quote": "FindingSet set = await content.ValidateAsync(workbook, CancellationToken.None);"
+    },
+    {
+      "point": "mbi.rebarx.ui.csproj's header comment still describes the time before R5",
+      "verdict": "small",
+      "why": "The comment still says later parts add the drawing, the BBS sheet and the window, and names R5 as the part that adds the button, though both landed long ago.",
+      "file": "modules/rebarx/mbi.rebarx.ui/mbi.rebarx.ui.csproj",
+      "line": 6,
+      "quote": "the drawing, the BBS sheet and the window."
+    }
+  ]
+}
