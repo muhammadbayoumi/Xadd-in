@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
 using System.Linq;
+using mbi.platform.drawing;
 using mbi.platform.editing;
 using mbi.platform.projects;
 using mbi.platform.window;
@@ -10,12 +11,14 @@ using mbi.project.file;
 using mbi.rebarx.pages;
 using mbi.rebarx.project;
 using mbi.rebarx.ui;
+using mbi.rebarx.ui.drawing;
 using mbi.window.core;
 using mbi.window.pages;
 using RebarX.Tests;
 using RebarX.UI.Tests;
 using Xunit;
 using static mbi.rebarx.ui.RebarXTables;
+using Sheet = RebarX.UI.Tests.Sheet;
 
 namespace RebarX.Pages.Tests
 {
@@ -47,20 +50,86 @@ namespace RebarX.Pages.Tests
         private static string Page(TableSchema schema) =>
             schema == Piles ? "piles" : schema == PileTypes ? "pile-types" : schema == PileCaps ? "pile-caps" : "cage";
 
-        // A row's Properties, as the page in front asks for them: one section of values, with no sketch of Help in it.
+        // Values and their note always come first. Only the selected spiral can add a drawing section.
         private static FactsBody Show(RebarXRead read, TableSchema schema, int index = 0, NumberFormatInfo numbers = null)
         {
             var row = read.Reads[schema].Snapshot.Rows[index];
             var body = RebarXProperties.Of(read, Page(schema), new PageSelection(schema.TableId, row.Key, row.SheetRow), numbers ?? Numbers);
             Assert.Equal(FactsLook.Values, body.Look);
-            var section = Assert.Single(body.Sections);
-            Assert.Empty(section.Sketches);
+            Assert.Empty(body.Sections[0].Sketches);
+            if (schema == SpiralZones && body.Sections.Count == 2)
+            {
+                Assert.NotEmpty(body.Sections[1].Sketches);
+                Assert.Empty(body.Sections[1].Facts);
+            }
+            else Assert.Single(body.Sections);
             return body;
         }
 
-        private static IReadOnlyList<Fact> NumbersOf(FactsBody body) => body.Sections.Single().Facts;
+        private static IReadOnlyList<Fact> NumbersOf(FactsBody body) => body.Sections[0].Facts;
 
         private static string Values(FactsBody body) => string.Join("|", NumbersOf(body).Select(f => f.Value));
+
+        [Theory]
+        [InlineData(0, "H16", "03", 800, 116.71, "Head", "01", 75, 99)]
+        [InlineData(1, "H12", "06", 600, 87.65, "Toe", "03", 24882, 24900)]
+        public void TP1_properties_draw_the_scheduled_bar_its_lap_and_only_the_closed_end(int index, string size,
+            string mark, int lap, double degrees, string end, string cage, int from, int to)
+        {
+            var sketches = Show(Case(16).Current, SpiralZones, index).Sections[1].Sketches;
+            Assert.Equal(new[] { $"Elevation · {size} · Bar {mark}", $"Internal lap in plan · Bar {mark}",
+                $"{end} · Closing turns · Cage {cage}" }, sketches.Select(s => s.Caption));
+            var steel = sketches[0].Scene.Layers.Single().Primitives.OfType<Polyline>().ToArray();
+            Assert.Contains(steel, p => p.Stroke.Kind == LineKind.Dashed && p.Stroke.Role == PileRoles.Spiral);
+            Assert.Contains(steel, p => p.Stroke.Kind == LineKind.Solid && p.Stroke.Role == PileRoles.Spiral);
+            Assert.Contains(steel, p => p.Stroke.Role == PileRoles.Lap);
+            var arc = sketches[1].Scene.Layers.Single().Primitives.OfType<Arc>().Single(a => a.Stroke.Role == PileRoles.Lap);
+            Assert.Equal(degrees, arc.SweepAngle * 180 / Math.PI, 2);
+            Assert.Contains(lap + " mm lap", sketches[1].Says);
+            var closing = sketches[2];
+            Assert.Contains("+1.5 turns", closing.Says);
+            Assert.Contains($"{to - from} mm axial", closing.Says);
+            Assert.Contains($"{from}–{to} mm", closing.Says);
+            var turns = closing.Scene.Layers.Single().Primitives.OfType<Polyline>().ToList();
+            Assert.Equal(5, turns.Count); // Three closing halves and one adjacent pitched turn.
+            for (int i = 1; i < turns.Count; i++)
+            {
+                Assert.Equal(turns[i - 1].Points.Last().X, turns[i].Points[0].X, 6);
+                Assert.Equal(turns[i - 1].Points.Last().Y, turns[i].Points[0].Y, 6);
+            }
+        }
+
+        [Fact]
+        public void The_two_ends_of_a_single_cage_are_drawn_and_use_the_windows_number_format()
+        {
+            var sketches = Show(Case(1).Current, SpiralZones, numbers: CultureInfo.GetCultureInfo("de-DE").NumberFormat)
+                .Sections[1].Sketches;
+            Assert.Contains(sketches, s => s.Caption.StartsWith("Head") && s.Says.Contains("+1,5 turns"));
+            Assert.Contains(sketches, s => s.Caption.StartsWith("Toe") && s.Says.Contains("+1,5 turns"));
+        }
+
+        [Fact]
+        public void Turning_off_the_end_turns_keeps_the_stock_piece_and_lap_only()
+        {
+            var sketches = Show(Typed("Spiral end turns", "None"), SpiralZones).Sections[1].Sketches;
+            Assert.Equal(2, sketches.Count);
+            Assert.StartsWith("Elevation", sketches[0].Caption);
+            Assert.StartsWith("Internal lap", sketches[1].Caption);
+        }
+
+        [Fact]
+        public void Joint_turns_are_distinct_from_head_and_toe()
+        {
+            var read = Typed("Spiral at a cage joint", "Closing turns",
+                (PileTypes, new[] { Sheet.Row("P1", 1200, 75, 18000, 1) }),
+                (LongitudinalZones, new[] { Sheet.Row("P1", 1, 18000, 12, 25) }),
+                (SpiralZones, new[] { Sheet.Row("P1", 1, 18000, 12, 150) }),
+                (RingZones, new[] { Sheet.Row("P1", 1, 18000, 20, 2000) }));
+            var sketches = Show(read, SpiralZones).Sections[1].Sketches;
+            Assert.Equal(new[] { "Head · Closing turns · Cage 01", "Lower joint · Closing turns · Cage 01",
+                "Upper joint · Closing turns · Cage 02", "Toe · Closing turns · Cage 02" },
+                sketches.Where(s => s.Caption.Contains("Closing turns")).Select(s => s.Caption));
+        }
 
         [Fact]
         public void Simple_pile_and_its_three_zones()
@@ -69,9 +138,9 @@ namespace RebarX.Pages.Tests
             var spiral = Show(read, SpiralZones);
             Assert.Equal("Spiral zone 1 · P1", spiral.Title);
             Assert.Equal("From–to|Shape code|A, outer diameter|B, pitch|Bar on one turn|Turns|Spiral length|Lap|Bars|C of a full bar|Bar marks",
-                string.Join("|", spiral.Sections.Single().Facts.Select(f => f.Name)));
+                string.Join("|", NumbersOf(spiral).Select(f => f.Name)));
             Assert.Equal("0–9000 mm|77, helix|1000 mm|150 mm|3107.5 mm|62.5|194220 mm|576 mm (48d)|16 × 12000 + 1 × 11450 mm|3.862 turns|P1-02, P1-03", Values(spiral));
-            Assert.Equal("One turn is measured along the helix: √((π(A − d))² + B²).", spiral.Sections.Single().Note);
+            Assert.Equal("One turn is measured along the helix: √((π(A − d))² + B²).", spiral.Sections[0].Note);
             Assert.Contains("3107,5 mm", Values(Show(read, SpiralZones, numbers: CultureInfo.GetCultureInfo("de-DE").NumberFormat)));
             var bars = Show(read, LongitudinalZones);
             Assert.Equal("Longitudinal zone 1 · P1", bars.Title);
@@ -154,6 +223,7 @@ namespace RebarX.Pages.Tests
             var crossing = Show(read, SpiralZones, 1);
             Assert.Equal("1 × 7250 + 1 × 7700 mm", Of(crossing, "Bars"));
             Assert.Null(Of(crossing, "C of a full bar"));
+            Assert.DoesNotContain(crossing.Sections[1].Sketches, s => s.Caption.Contains("Internal lap"));
             Assert.Equal("8.592 turns", Of(Show(read, SpiralZones), "C of a full bar"));
         }
 
@@ -266,6 +336,7 @@ namespace RebarX.Pages.Tests
             var read = Typed(null, null, (SpiralZones, new[] { new object[] { "P1", 1, 50, 12, 150 }, new object[] { "P1", 2, 8950, 12, 150 } }));
             Assert.True(read.TryZone(SpiralZones.TableId, 0, out _, out var zone));
             Assert.Empty(zone.Placements);
+            Assert.Single(Show(read, SpiralZones).Sections);
             Assert.Equal("0", Of(Show(read, SpiralZones), "Bars"));
         }
 
@@ -452,7 +523,7 @@ namespace RebarX.Pages.Tests
                 Assert.Equal(core.Current.Reads[schema].Snapshot.Rows.Count, session.Rows.Count);
                 for (int i = 0; i < session.Rows.Count; i++)
                 {
-                    var details = Show(core.Current, schema, i).Sections.Single().Facts.ToDictionary(f => f.Name, f => f.Value);
+                    var details = NumbersOf(Show(core.Current, schema, i)).ToDictionary(f => f.Name, f => f.Value);
                     var cells = session.CellsOf(session.Rows[i]).ToDictionary(c => c.Header, c => c.Text);
                     foreach (var column in part.Derived)
                     {

@@ -147,10 +147,10 @@ namespace RebarX.Pages.Tests
             Assert.StartsWith("Toe", Help.Sections.Last().Facts.Single(f => f.Current).Name);
         }
 
-        // #2959: Properties shows the values of the row and nothing else. On every page, with a row and without,
-        // every tab of the window is asked for its body: the guide sketches and the words of the columns are Help's alone.
+        // #2959: input guides and column descriptions stay in Help. Properties can show the actual
+        // scheduled spiral after its values and formula, only when a spiral row is selected.
         [Fact]
-        public void Only_Help_holds_the_sketches_and_the_words()
+        public void Only_Help_holds_the_input_guides_and_the_words()
         {
             Open("12-three-types");
             var work = (RebarXProject)_project.Work;
@@ -185,7 +185,15 @@ namespace RebarX.Pages.Tests
                         }
                         else
                         {
-                            Assert.False(sketch, where + " holds a sketch.");
+                            if (tab.Id == RebarXTabs.DetailsId && place?.TableId == PileTables.Spiral)
+                            {
+                                Assert.Equal(2, body.Sections.Count);
+                                Assert.Empty(body.Sections[0].Sketches);
+                                Assert.Contains("helix", body.Sections[0].Note);
+                                Assert.StartsWith("Elevation", body.Sections[1].Sketches.First().Caption);
+                                Assert.DoesNotContain(body.Sections[1].Sketches, g => g.Caption.StartsWith("Spiral zones down the cage"));
+                            }
+                            else Assert.False(sketch, where + " holds a sketch.");
                             Assert.False(word, where + " holds a word of Help.");
                             Assert.Equal(FactsLook.Values, body.Look);
                             // With a row chosen on a page of tables, Properties shows it; with none, it says so.

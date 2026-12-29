@@ -141,6 +141,24 @@ namespace RebarX.Pages.Tests
         }
 
         [Fact]
+        public void CageDrawing_Properties_tracks_the_selected_spiral_and_clears_it_for_a_ring()
+        {
+            string Facts() => Assert.Single(_sent, m => m.StartsWith("{\"t\":\"facts\""));
+            using var talk = CageDrawing("16-bundled-bars");
+            Show(talk, "cage");
+            Cell(talk, "SpiralZones", 1);
+            Send(talk, "open", $",\"project\":\"{_project.Key}\",\"page\":\"\",\"tab\":\"rebarx.details\"");
+            Assert.Contains("Head · Closing turns · Cage 01", Facts());
+            Assert.Contains("--drawing-spiral", Facts());
+            Assert.Contains("--drawing-lap", Facts());
+            Cell(talk, "SpiralZones", 2);
+            Assert.Contains("Toe · Closing turns · Cage 03", Facts());
+            Assert.DoesNotContain("Closing turns · Cage 01", Facts());
+            Cell(talk, "RingZones", 1);
+            Assert.DoesNotContain("--drawing-spiral", Facts());
+        }
+
+        [Fact]
         public void CageDrawing_the_sketch_in_Help_follows_an_edit_and_the_type()
         {
             string Facts() => Assert.Single(_sent, m => m.StartsWith("{\"t\":\"facts\""));

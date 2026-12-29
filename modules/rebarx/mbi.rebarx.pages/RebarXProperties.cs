@@ -15,8 +15,8 @@ using static mbi.rebarx.ui.RebarXResults;
 namespace mbi.rebarx.ui
 {
     /// <summary>
-    /// The values of the row the user is on, in the tables' units. The guide sketches and the words of the columns are
-    /// Help's alone (#2959).
+    /// The selected row's values in the tables' units, followed by its spiral details where applicable.
+    /// Column descriptions and input guides belong to Help.
     /// </summary>
     internal static class RebarXProperties
     {
@@ -161,7 +161,13 @@ namespace mbi.rebarx.ui
                 // By the same question as the sheet's note COVER TO THE MAIN BARS (#1839).
                 : type?.IsBlocked(BarRole.Spiral) == true ? "Cover is to the main bars; the rings sit inside them."
                 : "Cover is to the spiral; the bars sit inside it and the rings inside the bars.";
-            return new FactsBody(title, new[] { new FactSection(null, facts, note: note) });
+            var sections = new List<FactSection> { new FactSection(null, facts, note: note) };
+            if (spiral && bars?.Count > 0)
+            {
+                var sketches = SpiralGuide.Of(type, zone, new GuideRow(table, row, numbers, null), numbers).ToList();
+                if (sketches.Count != 0) sections.Add(new FactSection(null, sketches: sketches));
+            }
+            return new FactsBody(title, sections);
         }
 
         // A pile's values, as Details showed them (#2659). Its sketch and the words of its columns are Help's (#2959).
