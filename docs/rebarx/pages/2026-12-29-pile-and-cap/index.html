@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Pile and Cap in the RebarX window</title>
-<meta name="claude:search" content="A design proposal in Arabic: pictures of the RebarX web window with Pile and Cap as two separate elements, each with its own tables, drawing and bar schedule, and an optional link between them. Six screens in light and dark, and four points to decide.">
+<meta name="claude:search" content="A design proposal in Arabic: pictures of the RebarX web window with Pile and Cap as two separate elements, each with its own tables, drawing and bar schedule, and an optional link between them. Three shapes of the side list to choose from, six screens in light and dark, and the points to decide.">
 <style>
 :root { color-scheme: light dark; --paper: #faf9f5; --ink: #141413; --soft: #5e5d59; --line: #dedcd1; --mark: #ae5630; }
 @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --paper: #262624; --ink: #faf9f5; --soft: #bfbdb4; --line: #45443f; --mark: #d97757; } }
@@ -28,12 +28,41 @@ bdi { font-weight: 600; }
 table { border-collapse: collapse; margin-top: 12px; }
 th, td { border-bottom: 1px solid var(--line); padding: 8px 14px; text-align: start; }
 a { color: var(--mark); }
+h3 { font-size: 18px; margin: 36px 0 4px; }
+.gap { margin-top: 48px; }
+.lists { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 24px 16px; }
+.crop { overflow: hidden; direction: ltr; border: 1px solid var(--line); border-radius: 8px; aspect-ratio: 289 / 750; max-width: 290px; }
+.crop img { width: 510.4%; max-width: none; border: 0; border-radius: 0; }
+figcaption { margin-top: 8px; font-size: 15px; line-height: 1.6; }
 </style>
 </head>
 <body>
 <main>
 <h1>الخازوق والـ Cap عنصرين تحت RebarX</h1>
 <p class="soft">اقتراح للمراجعة، 29 ديسمبر 2026. الصور من صفحة نافذة الويب نفسها ببيانات مثال. صفحات الـ Cap لسه ما اتبنتش.</p>
+<p class="soft"><a href="rev-1.html">النسخة السابقة: قبل أشكال القايمة</a></p>
+<h2>شكل القايمة: اختار واحد</h2>
+<p>القايمة بتعرض العناصر اللي في المشروع بس. مشروع خوازيق مفيهوش <bdi>Cap</bdi> أصلًا، والعكس. لما تحتاج عنصر، تضيفه من <bdi>Add element</bdi>. وشلت عنواني <bdi>Input</bdi> و <bdi>Output</bdi>، وبقت <bdi>Settings</bdi> سطر لوحدها.</p>
+<p class="soft">Beam و Slab و Wall أمثلة، عشان نشوف القايمة لما تكبر.</p>
+<!-- lists -->
+<h3>أ · العناصر كلها، والمفتوح واحد بس (الموصى به)</h3>
+<p>كل عنصر سطر واحد، وصفحات اللي شغال عليه بس هي المفتوحة. تدوس على عنصر تاني، يتفتح ويتقفل اللي قبله. كل عنصر زيادة بيزود سطر واحد.</p>
+<div class="lists"><figure><div class="crop"><img class="light" src="sheets/list-a-one-clay-light.png" alt="أ · العناصر كلها، والمفتوح واحد بس (الموصى به)، خوازيق بس"><img class="dark" src="sheets/list-a-one-clay-dark.png" alt="أ · العناصر كلها، والمفتوح واحد بس (الموصى به)، خوازيق بس"></div><figcaption>خوازيق بس</figcaption></figure><figure><div class="crop"><img class="light" src="sheets/list-a-two-clay-light.png" alt="أ · العناصر كلها، والمفتوح واحد بس (الموصى به)، خوازيق و Cap"><img class="dark" src="sheets/list-a-two-clay-dark.png" alt="أ · العناصر كلها، والمفتوح واحد بس (الموصى به)، خوازيق و Cap"></div><figcaption>خوازيق و Cap</figcaption></figure><figure><div class="crop"><img class="light" src="sheets/list-a-many-clay-light.png" alt="أ · العناصر كلها، والمفتوح واحد بس (الموصى به)، 6 عناصر"><img class="dark" src="sheets/list-a-many-clay-dark.png" alt="أ · العناصر كلها، والمفتوح واحد بس (الموصى به)، 6 عناصر"></div><figcaption>6 عناصر</figcaption></figure></div>
+<h3>ب · العنصر من قايمة منسدلة</h3>
+<p>القايمة بطول ثابت مهما زادت العناصر. بس العناصر التانية مستخبية، ولازم تفتح القايمة المنسدلة عشان تنقل.</p>
+<div class="lists"><figure><div class="crop"><img class="light" src="sheets/list-b-one-clay-light.png" alt="ب · العنصر من قايمة منسدلة، خوازيق بس"><img class="dark" src="sheets/list-b-one-clay-dark.png" alt="ب · العنصر من قايمة منسدلة، خوازيق بس"></div><figcaption>خوازيق بس</figcaption></figure><figure><div class="crop"><img class="light" src="sheets/list-b-two-clay-light.png" alt="ب · العنصر من قايمة منسدلة، خوازيق و Cap"><img class="dark" src="sheets/list-b-two-clay-dark.png" alt="ب · العنصر من قايمة منسدلة، خوازيق و Cap"></div><figcaption>خوازيق و Cap</figcaption></figure><figure><div class="crop"><img class="light" src="sheets/list-b-many-clay-light.png" alt="ب · العنصر من قايمة منسدلة، 6 عناصر"><img class="dark" src="sheets/list-b-many-clay-dark.png" alt="ب · العنصر من قايمة منسدلة، 6 عناصر"></div><figcaption>6 عناصر</figcaption></figure></div>
+<h3>ج · العناصر بس، وصفحاتها فوق الجدول</h3>
+<p>أقصر من أ بأربع سطور. بس فوق الجدول بيبقى فيه صفين اختيارات: الصفحات، وتحتها الجداول.</p>
+<div class="lists"><figure><div class="crop"><img class="light" src="sheets/list-c-one-clay-light.png" alt="ج · العناصر بس، وصفحاتها فوق الجدول، خوازيق بس"><img class="dark" src="sheets/list-c-one-clay-dark.png" alt="ج · العناصر بس، وصفحاتها فوق الجدول، خوازيق بس"></div><figcaption>خوازيق بس</figcaption></figure><figure><div class="crop"><img class="light" src="sheets/list-c-two-clay-light.png" alt="ج · العناصر بس، وصفحاتها فوق الجدول، خوازيق و Cap"><img class="dark" src="sheets/list-c-two-clay-dark.png" alt="ج · العناصر بس، وصفحاتها فوق الجدول، خوازيق و Cap"></div><figcaption>خوازيق و Cap</figcaption></figure><figure><div class="crop"><img class="light" src="sheets/list-c-many-clay-light.png" alt="ج · العناصر بس، وصفحاتها فوق الجدول، 6 عناصر"><img class="dark" src="sheets/list-c-many-clay-dark.png" alt="ج · العناصر بس، وصفحاتها فوق الجدول، 6 عناصر"></div><figcaption>6 عناصر</figcaption></figure></div>
+<h2>الأشكال التلاتة على النافذة كلها</h2>
+<h3>أ · العناصر كلها، والمفتوح واحد بس (الموصى به)</h3>
+<figure><img class="light" src="sheets/list-a-many-clay-light.png" alt="أ · العناصر كلها، والمفتوح واحد بس (الموصى به)"><img class="dark" src="sheets/list-a-many-clay-dark.png" alt="أ · العناصر كلها، والمفتوح واحد بس (الموصى به)"></figure>
+<h3>ب · العنصر من قايمة منسدلة</h3>
+<figure><img class="light" src="sheets/list-b-many-clay-light.png" alt="ب · العنصر من قايمة منسدلة"><img class="dark" src="sheets/list-b-many-clay-dark.png" alt="ب · العنصر من قايمة منسدلة"></figure>
+<h3>ج · العناصر بس، وصفحاتها فوق الجدول</h3>
+<figure><img class="light" src="sheets/list-c-many-clay-light.png" alt="ج · العناصر بس، وصفحاتها فوق الجدول"><img class="dark" src="sheets/list-c-many-clay-dark.png" alt="ج · العناصر بس، وصفحاتها فوق الجدول"></figure>
+<!-- end lists -->
+<p class="soft gap">باقي الصور تحت لسه بالقايمة القديمة، لحد ما تختار.</p>
 <div class="wide"><table>
 <tr><th>العنصر</th><th>Geometry</th><th>Reinforcement</th></tr>
 <tr><td><bdi>Pile</bdi></td><td>Pile types، Piles</td><td>Cage</td></tr>
@@ -63,7 +92,7 @@ a { color: var(--mark); }
 <ul>
 <li>اسم العنصر الأول: مكتوب <bdi>Piles</bdi> في النافذة دلوقتي، وفي الصور <bdi>Pile</bdi> زي ما كتبت.</li>
 <li>جدول <bdi>Pile caps</bdi> اتنقل من صفحات الخازوق لصفحات الـ Cap.</li>
-<li>الإعدادات واحدة للعنصرين، فحطيتها لوحدها تحت <bdi>Project</bdi> في آخر القايمة.</li>
+<li>شكل القايمة: أ، ولا ب، ولا ج؟</li>
 <li>السطر اللي فوق بيقول اسم العنصر كمان: <bdi dir="ltr">Tower A / Cap / Geometry</bdi>. من غيره صفحتين Geometry هيبانوا زي بعض.</li>
 </ul>
 <p class="soft">رسمة الـ Cap هنا توضيحية. الكراسي مكتوبة في الجدول ومش مرسومة في القطاع.</p>
