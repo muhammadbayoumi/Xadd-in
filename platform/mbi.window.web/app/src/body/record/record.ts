@@ -1,13 +1,17 @@
 import { post, protocol, type ToPage } from '../../host';
 import type { Column, More, RecordRow } from '../messages';
 import { fits, nextEdit, received, Unanswered } from '../table/edits';
+import { filtering, rowsOf } from './filter';
 
 type Draft = { column: string; before: string; text: string };
 type Data = {
   row: number; columns: Column[]; cells: Map<string, More & { text: string }>;
-  pending: Unanswered; draft?: Draft;
+  pending: Unanswered; clearedUnits: Map<string, number>; draft?: Draft;
 };
-type State = { record: ToPage['record']; topic: string; data?: Data; chosen?: string; focus: number };
+type State = {
+  record: ToPage['record']; topic: string; data?: Data; chosen?: string; focus: number; column?: string;
+  query: string; changed: boolean; held?: Set<string>;
+};
 let current: State | null = null;
 const listeners = new Set<() => void>();
 
@@ -19,7 +23,8 @@ export function onRecord(listener: () => void) {
 }
 
 function show(next: State | null) {
-  const rows = next?.data && next.record.topics.find(t => t.id === next.topic)?.rows;
+  const topic = next?.data && !filtering(next) && next.record.topics.find(t => t.id === next.topic);
+  const rows = topic ? rowsOf(topic) : undefined;
   // A topic opens on its first row, and Help follows the marked row.
   const first = rows?.some(row => row.id === next!.chosen) ? undefined : rows?.[0];
   current = next && first ? { ...next, chosen: first.id } : next;
@@ -42,15 +47,23 @@ export function takeRecord(record: ToPage['record']) {
   const same = current?.record.page === record.page && current.record.id === record.id ? current : null;
   const previous = same?.topic ?? null;
   const topic = previous !== null && record.topics.some(t => t.id === previous) ? previous : record.opening;
-  show({ record, topic, data: same?.data, chosen: topic === previous ? same?.chosen : undefined, focus: same?.focus ?? 0 });
+  show({ query: '', changed: false, focus: 0, ...same, record, topic, chosen: topic === previous ? same?.chosen : undefined });
+}
+
+export function filter(query = '', changed = false) {
+  if (current) show({ ...current, query, changed, held: undefined });
+}
+
+export function release(id: string) {
+  if (current?.held?.delete(id)) show({ ...current });
 }
 
 function change(topic: string, chosen?: string, asked = false) {
-  if (!current || current.topic === topic || !current.record.topics.some(t => t.id === topic)) return;
+  if (!current || (current.topic === topic && !filtering(current)) || !current.record.topics.some(t => t.id === topic)) return;
   confirmRecord();
   const { record } = current;
-  if (asked) post('topic', { page: record.page, table: record.id, topic });
-  show({ ...current, topic, chosen });
+  if (asked && current.topic !== topic) post('topic', { page: record.page, table: record.id, topic });
+  show({ ...current, topic, chosen, query: '', changed: false, held: undefined });
 }
 
 export function open(id: string, chosen?: string) { change(id, chosen, true); }
@@ -71,7 +84,9 @@ export function recordTable(table: ToPage['table']) {
   const previous = current.data?.row === row.id ? current.data : undefined;
   const pending = previous?.pending ?? new Unanswered();
   pending.held(table.last);
-  const data: Data = { row: row.id, columns, cells, pending, draft: previous?.draft };
+  const clearedUnits = new Map(previous?.clearedUnits);
+  for (const [unit, edit] of clearedUnits) if (edit <= table.last) clearedUnits.delete(unit);
+  const data: Data = { row: row.id, columns, cells, pending, clearedUnits, draft: previous?.draft };
   if (!previous && table.draft?.row === row.id) {
     const column = columns[table.draft.at]?.name, cell = cells.get(column);
     if (cell) data.draft = { column, before: cell.open ?? cell.text, text: table.draft.text };
@@ -87,6 +102,9 @@ export function recordCells(message: ToPage['rows' | 'answer']) {
   if (!current?.data || current.record.id !== message.id) return false;
   const { data } = current, cells = new Map(data.cells);
   const done = 'edit' in message && data.pending.answered(message.edit);
+  if ('edit' in message) {
+    for (const [unit, edit] of data.clearedUnits) if (edit === message.edit) data.clearedUnits.delete(unit);
+  }
   for (const cell of message.cells) if (cell.row === data.row) cells.set(data.columns[cell.at].name, cell);
   // A refusal can come on the answer alone, without a changed cell.
   if (done && 'edit' in message && message.state === 'refused' && message.reason) {
@@ -101,14 +119,24 @@ export function recordCells(message: ToPage['rows' | 'answer']) {
   return true;
 }
 
+// A move already tells Help. Focusing the destination synchronously calls the field's onFocus too.
+let moving = false;
+export function focusControl(element: HTMLElement) {
+  moving = true;
+  try { element.focus({ preventScroll: true }); }
+  finally { moving = false; }
+}
+
 export function choose(row: RecordRow, focus = true, column = row.column) {
-  if (!current?.data) return;
-  show({ ...current, chosen: row.id, focus: current.focus + Number(focus) });
+  if (!current?.data || moving) return;
+  show({ ...current, chosen: row.id, column, focus: current.focus + Number(focus),
+    held: current.changed ? new Set(current.held).add(row.id) : undefined });
   tell(row, true, column);
 }
 
 export function recordCell(column: string) {
   const data = current!.data!;
+  if (data.clearedUnits.has(column)) return { text: '' };
   const text = data.pending.text(data.row, column);
   return text === undefined ? data.cells.get(column) : { text };
 }
@@ -130,13 +158,17 @@ export function writeDraft(column: string, before: string, text: string) {
   show({ ...current!, data: { ...data, draft } });
 }
 
-export function take(column: string, text: string, back = false) {
+export function take(column: string, text: string, back = false, unit?: string) {
   const data = current!.data!, row = data.row;
   const typed = { ...address(), row, column, text: back ? '' : text, back };
-  const clear = { ...address(), rows: String(row), columns: column.length + ':' + column };
+  const clear = { ...address(), rows: String(row), columns: column.length + ':' + column + (unit ? unit.length + ':' + unit : '') };
   const empty = !text && !back;
   if (!fits(empty ? 'clear' : 'typed', protocol, empty ? clear : typed)) return;
   const edit = nextEdit();
+  // A single clear has one answer for both columns. Keep the unit blank until it
+  // arrives, unless the user has already picked another unit.
+  data.clearedUnits.delete(column);
+  if (unit && empty) data.clearedUnits.set(unit, edit);
   data.pending.sent(row, column, edit, text);
   if (empty) post('clear', { ...clear, edit });
   else post('typed', { ...typed, edit });

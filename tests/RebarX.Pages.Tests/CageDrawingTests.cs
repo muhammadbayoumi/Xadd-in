@@ -187,7 +187,7 @@ namespace RebarX.Pages.Tests
             Assert.DoesNotContain("Spacing 1500 mm", _sent.Last(m => m.StartsWith("{\"t\":\"facts\"")));
         }
 
-        // Each page that opens sends the pane's Details or Help once, and only the tab that is shown.
+        // Each page that opens sends the pane's Properties or Help once, and only the tab that is shown.
         [Theory]
         [InlineData("rebarx.details", "Ring zone 1", "Pile P-01")]
         [InlineData("rebarx.help", "About", "About")]
@@ -207,6 +207,34 @@ namespace RebarX.Pages.Tests
             Assert.Contains(ofCage, Assert.Single(_sent, IsFacts));
             Show(talk, "cage");
             Assert.DoesNotContain(_sent, IsFacts);
+        }
+
+        // The tab was called Details. A window that chose it by its id still shows it, as Properties, once the pages are
+        // made anew (#2959).
+        [Fact]
+        public void The_tab_chosen_as_details_is_shown_as_properties_after_the_pages_change()
+        {
+            const string named = "\"id\":\"rebarx.details\",\"title\":\"Properties\"";
+            const string shown = "\"page\":\"piles\",\"tab\":\"rebarx.details\"";
+            using var talk = CageDrawing("12-three-types");
+            Show(talk, "piles");
+            Send(talk, "select", $",\"page\":\"{_project.Key.Length}:{_project.Key}piles\",\"table\":\"Piles\",\"here\":true,\"went\":false,\"row\":1,\"column\":\"Pile\"");
+            Send(talk, "open", $",\"project\":\"{_project.Key}\",\"page\":\"\",\"tab\":\"rebarx.details\"");
+            string frame = Assert.Single(_sent, m => m.StartsWith("{\"t\":\"frame\""));
+            Assert.True(frame.Contains(named), frame);
+            Assert.True(frame.Contains(shown), frame);
+            string pile = "\"tab\":\"rebarx.details\",\"title\":\"Pile " + Piles.Rows[0].Key + "\"";
+            string facts = Assert.Single(_sent, m => m.StartsWith("{\"t\":\"facts\""));
+            Assert.True(facts.Contains(pile), facts);
+            // The pages are made anew, as the status line of a saved file makes them: the tab chosen is still the one
+            // shown, by its old id.
+            _ = Sheets;
+            _sent.Clear();
+            Assert.True(Pdf().Press());
+            while (_later.Count > 0) _later.Dequeue()();
+            frame = Assert.Single(_sent, m => m.StartsWith("{\"t\":\"frame\""));
+            Assert.True(frame.Contains(named), frame);
+            Assert.True(frame.Contains(shown), frame);
         }
 
         [Fact]
