@@ -38,13 +38,15 @@ namespace mbi.platform.editing
 
             public List<TableStep> Tables { get; }
 
+            public string PrimaryTable { get; set; }
+
             /// <summary>
             /// The batch that takes the step back, addressed as the tables stand after it: each set cell back to its value
             /// before, each inserted row deleted, and each deleted row inserted again where it was, with every value it had.
             /// </summary>
             public EditBatch Inverse()
             {
-                var batch = new EditBatch(Description);
+                var batch = new EditBatch(Description) { PrimaryTable = PrimaryTable };
                 foreach (TableStep table in Tables)
                 {
                     foreach (StepSet set in table.Sets) batch.Set(table.TableId, set.Row.Row, set.Header, set.Before);
