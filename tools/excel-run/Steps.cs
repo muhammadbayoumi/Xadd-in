@@ -75,6 +75,9 @@ namespace mbi.excelrun
                         string stranger = excel.CloseBooks(copies, Prepare.Starter);
                         if (stranger != null) throw new StopException("A workbook that is not of this run was open in the hidden Excel. All of it is kept in " + stranger + ".");
                         steps.Settle();
+                        // The first look was at one moment. What came later counts as well, for the step that just ran.
+                        string late = SafeMode.Wrong(excel.Id, out _);
+                        if (late != null) throw new StopException("After step " + one.Name + ": " + late);
                     }
                 }
             }
@@ -199,7 +202,7 @@ namespace mbi.excelrun
             foreach (dynamic sheet in book.Worksheets)
                 foreach (dynamic table in sheet.ListObjects)
                     if (string.Equals((string)table.Name, schema.DefaultName, StringComparison.OrdinalIgnoreCase)) return table;
-            throw new StopException("There is no table " + schema.DefaultName + " in " + (string)book.Name + ".");
+            throw new InvalidOperationException("There is no table " + schema.DefaultName + " in " + (string)book.Name + ".");
         }
 
         private static string Plain(object value) => value == null ? "" : value is double number ? number.ToString("R", CultureInfo.InvariantCulture) : Convert.ToString(value, CultureInfo.InvariantCulture);
@@ -240,7 +243,7 @@ namespace mbi.excelrun
         private TableSnapshot Read(TableSchema schema)
         {
             ReadResult read = _addin.CellsOfActive().Read(schema);
-            if (read.Snapshot == null) throw new StopException("The add-in could not read " + schema.DefaultName + ": " + read.Outcome + " " + read.Detail);
+            if (read.Snapshot == null) throw new InvalidOperationException("The add-in could not read " + schema.DefaultName + ": " + read.Outcome + " " + read.Detail);
             return read.Snapshot;
         }
 

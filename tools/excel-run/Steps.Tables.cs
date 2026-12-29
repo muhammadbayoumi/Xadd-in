@@ -264,7 +264,7 @@ namespace mbi.excelrun
             Case("C7 filtered, with its row hidden", LegalOwner, owner, Comes.Last, (_, table) =>
             {
                 table.Range.AutoFilter(1, "nothing is called this");
-                if (!(bool)table.DataBodyRange.Rows[1].EntireRow.Hidden) throw new StopException("C7's filter hides nothing, so the case would say nothing.");
+                if (!(bool)table.DataBodyRange.Rows[1].EntireRow.Hidden) throw new InvalidOperationException("C7's filter hides nothing, so the case would say nothing.");
             });
             Case("C8 protected sheet", LegalOwner, owner, Comes.Locked, (sheet, _) => sheet.Protect());
             Case("C9 a unit chosen where its column lacks", UnitColumn, CellValue.FromText(Choice(UnitColumn, true)), Comes.Last, (_, __) => { });

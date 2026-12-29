@@ -18,17 +18,22 @@ namespace mbi.excelrun
         // .NET itself, and what loads an Office add-in of it. mscoree.dll is not among them: it is only the door to .NET, and stands in programs that never use it.
         private static readonly string[] Runtime = { "clr.dll", "coreclr.dll", "mscorwks.dll", "vstoee.dll", "vstoloader.dll" };
 
+        // The libraries of the add-ins of Windows that this computer has registered (2026-12-29): looked for by name too, whatever the registry shows this program.
+        private static readonly string[] Native = { "PowerPivotExcelClientAddIn.dll", "VSTOExcelAdaptor.dll", "EXCELPLUGINSHELL.DLL" };
+
         /// <summary>Why an add-in runs in it, or null for none. <paramref name="seen"/>: what was looked at, for the result.</summary>
         internal static string Wrong(int process, out string seen)
         {
             List<string> loaded = Loaded(process);
             var names = new HashSet<string>(loaded.Select(Path.GetFileName), StringComparer.OrdinalIgnoreCase);
-            var wrong = Runtime.Where(names.Contains).Concat(names.Where(n => n.StartsWith("mbi", StringComparison.OrdinalIgnoreCase) || n.EndsWith(".xll", StringComparison.OrdinalIgnoreCase))).ToList();
+            var wrong = Runtime.Concat(Native).Where(names.Contains).Concat(names.Where(n => n.StartsWith("mbi", StringComparison.OrdinalIgnoreCase) || n.EndsWith(".xll", StringComparison.OrdinalIgnoreCase))).ToList();
             var registered = new List<string>();
             foreach (var addin in Registered())
             {
                 bool isIn = addin.Library != null && names.Contains(Path.GetFileName(addin.Library));
-                if (isIn) wrong.Add(addin.Name + " (" + Path.GetFileName(addin.Library) + ")");
+                if (isIn && !wrong.Contains(Path.GetFileName(addin.Library), StringComparer.OrdinalIgnoreCase)) wrong.Add(Path.GetFileName(addin.Library));
+                // One that nobody can look for proves nothing.
+                if (addin.Library == null && !addin.IsManaged) wrong.Add(addin.Name + ", whose library is not known");
                 registered.Add(addin.Name + ": " + (addin.IsManaged ? "of .NET" : addin.Library == null ? "its library is not known" : Path.GetFileName(addin.Library) + (isIn ? " IS LOADED" : " is not loaded")));
             }
             string windows = Environment.GetFolderPath(Environment.SpecialFolder.Windows);

@@ -255,7 +255,10 @@ namespace mbi.excelrun
         }
 
         // All of a sheet that a user sees or prints: formulas, widths, heights, each cell's look, lines and merge, the page, and the names that are of the sheet.
-        private static string Whole(object of)
+        private static string Whole(object of) => Whole(of, true);
+
+        // withNames: the names that are of the sheet too, and its print area. They hold the sheet's own name, so a copy's are others.
+        private static string Whole(object of, bool withNames)
         {
             dynamic sheet = of, used = sheet.UsedRange;
             object all = used.Formula;
@@ -276,10 +279,10 @@ namespace mbi.excelrun
                 }
             }
             dynamic page = sheet.PageSetup;
-            text.Append(";p").Append((string)page.PrintArea).Append('/').Append(Plain((object)page.LeftMargin)).Append('/').Append(Plain((object)page.TopMargin)).Append('/').Append(Plain((object)page.Zoom)).Append('/').Append(Plain((object)page.Orientation))
+            text.Append(";p").Append(withNames ? (string)page.PrintArea : "").Append('/').Append(Plain((object)page.LeftMargin)).Append('/').Append(Plain((object)page.TopMargin)).Append('/').Append(Plain((object)page.Zoom)).Append('/').Append(Plain((object)page.Orientation))
                 .Append('/').Append(Plain((object)page.PaperSize)).Append('/').Append(Plain((object)page.RightMargin)).Append('/').Append(Plain((object)page.BottomMargin)).Append('/').Append(Plain((object)page.HeaderMargin)).Append('/').Append(Plain((object)page.FooterMargin))
                 .Append('/').Append(Plain((object)page.CenterHorizontally)).Append('/').Append(Plain((object)page.CenterVertically)).Append('/').Append(Plain((object)page.PrintTitleRows)).Append('/').Append(Plain((object)page.FitToPagesWide)).Append('/').Append(Plain((object)page.FitToPagesTall));
-            foreach (dynamic name in sheet.Names) text.Append(";n").Append((string)name.Name).Append((string)name.RefersTo);
+            if (withNames) foreach (dynamic name in sheet.Names) text.Append(";n").Append((string)name.Name).Append((string)name.RefersTo);
             return Hash(text.ToString());
         }
 

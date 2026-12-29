@@ -24,11 +24,12 @@ namespace mbi.excelrun
                 try
                 {
                     string answer = ask();
-                    _report.Seen(_step, name, "", answer + " (" + clock.Elapsed.TotalSeconds.ToString("0.0", CultureInfo.InvariantCulture) + " s)");
+                    Seen(name, "", answer + " (" + clock.Elapsed.TotalSeconds.ToString("0.0", CultureInfo.InvariantCulture) + " s)");
                 }
-                catch (Exception e) when (!(e is StopException) || _excel.Ended == null)
+                // A stop is a stop here too: Excel ended, or a file changed that it should not.
+                catch (Exception e) when (!(e is StopException))
                 {
-                    _excel.MustLive();
+                    MustBeUntouched();
                     string at = string.Join(" < ", (e.StackTrace ?? "").Split('\n').Where(l => l.Contains("mbi.excelrun")).Take(3).Select(l => l.Trim().Split(new[] { " in " }, StringSplitOptions.None)[0].Replace("at mbi.excelrun.", "")));
                     _report.Case(_step, name, "an answer", e.GetType().Name + " 0x" + e.HResult.ToString("X8") + ": " + e.Message + " at " + at, false);
                 }
@@ -73,8 +74,8 @@ namespace mbi.excelrun
             {
                 dynamic one = Table((object)book, settings);
                 string last = Cells((object)one)[0].Last();
-                string wrong = Looks((object)one, TableSheetDraft.For(settings).Columns.First(c => c.Header == last), out string seen);
-                return last + ": " + seen + (wrong == null ? "" : "; " + wrong);
+                Looks((object)one, TableSheetDraft.For(settings).Columns.First(c => c.Header == last), out string seen);
+                return last + ": " + seen;
             });
             Try("every row of a table deleted", () => { dynamic one = Table((object)book, settings); while ((int)one.ListRows.Count > 0) one.ListRows[1].Delete(); TableSnapshot read = Read(settings); return (int)one.ListRows.Count + " rows; its range has " + (int)one.Range.Rows.Count + "; the add-in reads " + read.Rows.Count + " of " + read.BodyRowCount; });
             Try("the workbook closed unsaved", () => { book.Close(false); return (int)App.Workbooks.Count + " open"; });
@@ -85,7 +86,7 @@ namespace mbi.excelrun
             Try("a schedule of two pages", () => { book = Open(Copy(Path.Combine(_copies, Prepare.Made, Prepare.LongSheet), "p")); return string.Join(", ", Sheets((object)book).Where(IsForm).Select(s => NameOf(s) + " new pages at " + BreaksOf(s))); });
             Try("a sheet as a PDF", () => { string pdf = Own("p-form.pdf"); ((dynamic)Sheets((object)book).First(IsForm)).ExportAsFixedFormat(XlPdf, pdf); return Prepare.PagesOf(pdf) + " pages, " + new FileInfo(pdf).Length + " bytes"; });
             Try("all of a form's look", () => Whole(Sheets((object)book).First(IsForm)));
-            Try("a copy of a form", () => { dynamic form = Sheets((object)book).First(IsForm); form.Copy(Type.Missing, form); return (string)book.ActiveSheet.Name + "; the same look: " + (Whole((object)book.ActiveSheet) == Whole((object)form)); });
+            Try("a copy of a form", () => { dynamic form = Sheets((object)book).First(IsForm); form.Copy(Type.Missing, form); return (string)book.ActiveSheet.Name + "; the same look: " + (Whole((object)book.ActiveSheet, false) == Whole((object)form, false)); });
             Try("a filter on a form", () => { dynamic form = Sheets((object)book).First(IsForm); form.UsedRange.AutoFilter(1); return "AutoFilterMode " + (bool)form.AutoFilterMode; });
 
             Try("a read-only file", () => { string path = Copy("H", "p"); File.SetAttributes(path, FileAttributes.ReadOnly); book = Open(path); bool saved = book.Saved; book.Saved = true; return "ReadOnly " + (bool)book.ReadOnly + ", Saved " + saved + " as it was opened, then " + (bool)book.Saved; });
