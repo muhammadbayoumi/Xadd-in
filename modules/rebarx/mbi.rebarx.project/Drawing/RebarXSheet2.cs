@@ -355,8 +355,8 @@ namespace mbi.rebarx.ui.drawing
             if (!own && DetailsLeftOut(type) != null)
                 return sheet + " omits the spiral and ring details because they do not fit beside the other drawings on this sheet.";
 
-            List<PileZoneRow> assigned = Assign(PileSections.CutsOf(type)).SelectMany(items => items).Select(i => i.Zone).ToList();
-            var drawn = own ? new HashSet<PileZoneRow>(RebarXSheet3.Layout(type).Units.SelectMany(u => u.Details).Select(i => i.Zone)) : new HashSet<PileZoneRow>(assigned);
+            List<PileZoneRow> assigned = Assign(PileSections.CutsOf(type), type).SelectMany(items => items).Select(i => i.Zone).Distinct().ToList();
+            var drawn = own ? new HashSet<PileZoneRow>(RebarXSheet3.Layout(type).Units.SelectMany(u => u.Details).SelectMany(i => i.Parts).Select(i => i.Zone)) : new HashSet<PileZoneRow>(assigned);
             string Name(PileZoneRow zone) => zone is RingZoneRow ? "the " + BarLabels.Bar(zone.Bar, type.ShapeReference) + " rings"
                 : string.Format(CultureInfo.InvariantCulture, "the spiral from {0:0.##} to {1:0.##} mm", zone.From, zone.To);
             string All(IEnumerable<PileZoneRow> zones) => string.Join(", ", zones.Select(Name));
@@ -596,79 +596,132 @@ namespace mbi.rebarx.ui.drawing
 
         private static StrokeStyle Light(StrokeStyle stroke) => new StrokeStyle(stroke.Role, stroke.Kind, HelixMm, SizeUnit.Paper);
 
-        /// <summary>The details with every spiral's helix drawn in so many half turns (<see cref="DetailItem.HalfTurnSteps"/>).</summary>
+        /// <summary>The details at the given spiral layout step (<see cref="DetailItem.HalfTurnSteps"/>).</summary>
         internal static IReadOnlyList<IReadOnlyList<DetailItem>> With(IReadOnlyList<IReadOnlyList<DetailItem>> details, int halves)
             => details.Select(items => (IReadOnlyList<DetailItem>)items.Select(i => i.With(halves)).ToList()).ToList();
 
-        /// <summary>
-        /// Which details stand beside which section (s2:791-811, assign()): each spiral zone beside the first cut it shows in,
-        /// then one ring detail for each ring bar size, in the cuts' order, beside the first cut that holds no detail yet, or
-        /// the last cut when every cut has one. A spiral zone is told by its start and end. A ring's detail carries the first
-        /// zone of its size a cut shows, and names every ring mark of that size (#1744), whichever zone holds it.
-        /// </summary>
-        /// <param name="cuts">The type's cuts, in order down the cage (<see cref="PileSections.CutsOf"/>).</param>
-        /// <param name="row">Keep each ring with the first section that shows its size.</param>
-        /// <returns>One list a cut, in the cuts' order: its details, top first; empty for a cut with none.</returns>
-        /// <exception cref="ArgumentNullException"><paramref name="cuts"/> is null.</exception>
-        internal static IReadOnlyList<IReadOnlyList<DetailItem>> Assign(IReadOnlyList<SectionCut> cuts, bool row = false)
+        /// <summary>Keep the cut's own details together. A cage with no cut uses the nearest cut of its zone.</summary>
+        internal static IReadOnlyList<IReadOnlyList<DetailItem>> Assign(IReadOnlyList<SectionCut> cuts, PileTypeSchedule type = null)
         {
             if (cuts == null) throw new ArgumentNullException(nameof(cuts));
-            var rows = cuts.Select(_ => new List<DetailItem>()).ToList();
-            var spirals = new HashSet<(double, double)>();
-            for (int i = 0; i < cuts.Count; i++)
+            NoNullItem(cuts, nameof(cuts));
+            var rows = cuts.Select(cut =>
             {
-                SpiralZoneRow zone = cuts[i].Spiral;
-                if (zone != null && spirals.Add((zone.From, zone.To))) rows[i].Add(new DetailItem(DetailKind.Spiral, zone, cuts[i].At));
-            }
-
-            var seen = new HashSet<double>();
-            for (int first = 0; first < cuts.Count; first++)
+                var items = new List<DetailItem>();
+                if (cut.Spiral != null) items.Add(new DetailItem(DetailKind.Spiral, cut.Spiral, cut.At));
+                if (cut.Ring != null) items.Add(new DetailItem(DetailKind.Ring, cut.Ring, cut.At));
+                return items;
+            }).ToList();
+            if (type != null && type.Cages.Count > 1)
             {
-                RingZoneRow zone = cuts[first].Ring;
-                if (zone == null || !seen.Add(zone.Bar)) continue;
-                int free = row ? first : rows.FindIndex(r => r.Count == 0);
-                if (free < 0) free = cuts.Count - 1;
-                RingZoneRow there = cuts[free].Ring;
-                double at = there != null && there.From == zone.From && there.To == zone.To ? cuts[free].At : cuts[first].At;
-                rows[free].Add(new DetailItem(DetailKind.Ring, zone, at));
+                foreach (var item in rows.SelectMany(r => r).ToArray())
+                {
+                    IEnumerable<double> levels = item.Kind == DetailKind.Spiral
+                        ? PileSections.SpiralBars(type, (SpiralZoneRow)item.Zone).Where(p => !p.InCap).Select(p => p.To)
+                        : type.Rings.Where(r => !r.Placement.InCap && r.Placement.Bar.Bar == item.Zone.Bar).Select(r => r.At);
+                    bool Same(DetailItem other) => other.Kind == item.Kind && (item.Kind == DetailKind.Spiral
+                        ? item.Zone.Row == other.Zone.Row : item.Zone.Bar == other.Zone.Bar);
+                    foreach (double at in levels.Distinct())
+                    {
+                        int cage = DetailItem.CageAt(type, at);
+                        if (rows.SelectMany(r => r).Any(i => Same(i) && i.Cage(type) == cage)) continue;
+                        var nearest = rows.Where(r => r.Any(Same)).OrderBy(r => Math.Abs(r[0].At - at)).First();
+                        nearest.Add(new DetailItem(item.Kind, item.Zone, at));
+                    }
+                }
             }
-            return rows.Select(r => (IReadOnlyList<DetailItem>)r.AsReadOnly()).ToList().AsReadOnly();
+            return rows.Select(r => (IReadOnlyList<DetailItem>)r.OrderBy(i => i.Kind).ToArray()).ToArray();
         }
 
-        /// <summary>
-        /// The details with each ring detail beside the cut whose unit it makes grow least, the first of equals: for a column too
-        /// short for them as <see cref="Assign"/> places them.
-        /// </summary>
-        internal static IReadOnlyList<IReadOnlyList<DetailItem>> RingsWithMostRoom(PileTypeSchedule type, IReadOnlyList<IReadOnlyList<DetailItem>> details, double ratio)
+        // Only after trying the breaks, keep one occurrence per cage and zone, then
+        // combine matching drawings across cages. Each part retains its own schedule lines.
+        internal static IEnumerable<IReadOnlyList<IReadOnlyList<DetailItem>>> Arrangements(
+            PileTypeSchedule type, IReadOnlyList<IReadOnlyList<DetailItem>> details)
         {
-            List<List<DetailItem>> rows = details.Select(items => items.Where(i => i.Kind == DetailKind.Spiral).ToList()).ToList();
-            foreach (DetailItem ring in details.SelectMany(items => items).Where(i => i.Kind == DetailKind.Ring))
-                rows.OrderBy(row => SectionUnits.HeightWith(type, row.Concat(new[] { ring }).ToList(), ratio) - SectionUnits.HeightWith(type, row, ratio)).First().Add(ring);
-            return rows.Select(r => (IReadOnlyList<DetailItem>)r.AsReadOnly()).ToList().AsReadOnly();
+            yield return details;
+            if (details.SelectMany(row => row).Any(i => i.Shared != null)) yield break;
+            var compact = details.Select(_ => new List<DetailItem>()).ToArray();
+            var placements = details.SelectMany((row, index) => row.Select(item => (item, index)));
+            foreach (var group in placements.GroupBy(p => (p.item.Kind, Cage: p.item.Cage(type),
+                Zone: p.item.Kind == DetailKind.Spiral ? p.item.Zone.Row : p.item.Zone.Bar)).OrderBy(g => g.Key.Kind))
+            {
+                // A repeated ring can stay beside any of its cuts. Prefer a cut with no spiral.
+                var choice = group.First();
+                if (choice.item.Kind == DetailKind.Ring)
+                    choice = group.Where(p => compact[p.index].Count == 0).DefaultIfEmpty(group.Last()).First();
+                compact[choice.index].Add(choice.item);
+            }
+            var unique = compact.Cast<IReadOnlyList<DetailItem>>().ToArray();
+            if (unique.Sum(r => r.Count) < details.Sum(r => r.Count)) yield return unique;
+            if (type.Cages.Count < 2) yield break;
+            foreach (var kind in new[] { DetailKind.Spiral, DetailKind.Ring })
+            {
+                if (kind == DetailKind.Ring)
+                    unique = unique.Select(row => (IReadOnlyList<DetailItem>)row.SelectMany(i => DetailsScene.ByDiameter(type, i)).ToList()).ToArray();
+                var rows = unique.Select(r => r.ToList()).ToList();
+                bool changed = false;
+                foreach (var group in unique.SelectMany(r => r).Where(i => i.Kind == kind).GroupBy(i => DetailsScene.Geometry(type, i)))
+                {
+                    var parts = group.OrderBy(i => i.Cage(type)).ToArray();
+                    if (parts.Length < 2 || parts.Select(i => i.Cage(type)).Distinct().Count() != parts.Length) continue;
+                    // Prefer a cut that would otherwise be left empty, especially when
+                    // the spirals of these cages already share the preceding row.
+                    var first = group.OrderBy(i => rows.First(r => r.Contains(i)).Count).First();
+                    foreach (var row in rows)
+                    {
+                        int index = row.IndexOf(first);
+                        if (index >= 0) row[index] = new DetailItem(kind, first.Zone, first.At, shared: parts);
+                        row.RemoveAll(i => parts.Contains(i));
+                    }
+                    changed = true;
+                }
+                if (!changed) continue;
+                unique = rows.Cast<IReadOnlyList<DetailItem>>().ToArray();
+                yield return unique;
+            }
+            if (unique.SelectMany(r => r).Any(i => i.Shared != null))
+                yield return unique.Select(row => (IReadOnlyList<DetailItem>)row.Select(i => i.Across()).ToArray()).ToArray();
         }
 
         /// <summary>The details with every ring's in the column right of its section's spirals (<see cref="DetailItem.Beside"/>).</summary>
         internal static IReadOnlyList<IReadOnlyList<DetailItem>> RingsToTheRight(IReadOnlyList<IReadOnlyList<DetailItem>> details)
             => details.Select(items => (IReadOnlyList<DetailItem>)items.Select(i => i.Kind == DetailKind.Ring ? i.ToTheRight() : i).ToList()).ToList();
 
+        // Both sheets try every break step with rings beside the spirals before reducing the scale.
+        internal static IEnumerable<IReadOnlyList<IReadOnlyList<DetailItem>>> BesideSteps(
+            IReadOnlyList<IReadOnlyList<DetailItem>> details)
+        {
+            if (details.SelectMany(row => row).Any(i => i.Columns) || !details.Any(row => row.Any(i => i.Kind == DetailKind.Ring))) yield break;
+            var beside = RingsToTheRight(details);
+            foreach (int halves in DetailItem.HalfTurnSteps)
+                yield return With(beside, halves);
+        }
+
         // Try full turns first, never fewer than the ladder kept. The sections sheet may have omitted
         // individual zones. The elevation sheet either has room for all the details or omits them all.
-        internal static IEnumerable<IReadOnlyList<IReadOnlyList<DetailItem>>> Rows(SectionsLayout step, IReadOnlyList<SectionCut> cuts)
+        internal static IEnumerable<IReadOnlyList<IReadOnlyList<DetailItem>>> Rows(SectionsLayout step, PileTypeSchedule type)
         {
             var kept = step.Units.SelectMany(u => u.Details).ToList();
-            var rows = RingsToTheRight(Assign(cuts, row: true));
-            if (step.Sheet == RebarXSheet3.Number)
-            {
-                var zones = new HashSet<PileZoneRow>(kept.Select(i => i.Zone));
-                rows = rows.Select(items => (IReadOnlyList<DetailItem>)items.Where(i => zones.Contains(i.Zone)).ToList()).ToList();
-            }
-            if (rows.All(items => items.Count == 0)) yield break;
+            if (kept.Count == 0 || kept.Any(i => i.Columns)) yield break;
+            var assigned = step.Units.Select(u => u.Details).ToArray();
             int least = kept.Where(i => i.Kind == DetailKind.Spiral).Select(i => i.HalfTurns).DefaultIfEmpty(0).Max();
-            foreach (int halves in DetailItem.HalfTurnSteps)
+            // A compact layout can put a repeated ring under the last cut. In a row
+            // put it alongside the first matching spiral, leaving later rows their full height.
+            if (type.Cages.Count <= 1 && kept.Count(i => i.Kind == DetailKind.Ring) == 1)
             {
-                if (halves < least) yield break;
-                yield return With(rows, halves);
+                var ring = kept.First(i => i.Kind == DetailKind.Ring);
+                var first = Array.FindIndex(assigned, r => r.Any(i => i.Kind == DetailKind.Spiral));
+                if (first >= 0 && step.Units[first].Cut.Ring?.Bar == ring.Zone.Bar && !assigned[first].Contains(ring))
+                {
+                    var paired = assigned.Select(r => r.Where(i => i != ring).ToList()).ToList();
+                    paired[first].Add(ring.ToTheRight());
+                    foreach (int halves in DetailItem.HalfTurnSteps.Where(h => h >= least))
+                        yield return With(paired, halves);
+                }
             }
+            var rows = RingsToTheRight(assigned);
+            foreach (int halves in DetailItem.HalfTurnSteps.Where(h => h >= least))
+                yield return With(rows, halves);
         }
 
         // Refuses a list of the blocks that holds a null item, naming the list, as the platform's own checks name theirs.
@@ -1014,7 +1067,27 @@ namespace mbi.rebarx.ui.drawing
             {
                 var font = SheetFont.Read(out _);
                 var step = BeforeEnlargement(type, font, first);
-                return font == null ? step : step.LargerPair(type);
+                if (font == null) return step;
+                Layout best = step.LargerPair(type);
+                // A long spiral can leave too little height for the head and toe even when
+                // the sections fit. Try the ring alongside at the same scale before accepting that loss.
+                if (best.HeadPlan == null || best.HeadPlan.Ratio <= ElevationRatioOf(type)
+                    || step.Sections.Units.Count == 0 || step.DetailsLeftOut != null) return best;
+                var cuts = step.Sections.Units.Select(u => u.Cut).ToArray();
+                foreach (var items in BesideSteps(step.Sections.Units.Select(u => u.Details).ToArray()))
+                {
+                    Layout At((double Width, double Height) head, double aside)
+                        => Place(type, cuts, items, step.Sections.Ratio, Inside, heading: step.Heading, aside: aside, head: head);
+                    Layout candidate = OffTheMark(type, Inside, aside => At((HeadWidth, HeadHeight), aside));
+                    if (candidate.Refusal(Inside) != null) continue;
+                    candidate = Roomier(candidate, type, Inside, At);
+                    candidate = NamesOut(type, RowAt(type, candidate) ?? candidate).LargerPair(type);
+                    if (candidate.HeadPlan.Ratio < best.HeadPlan.Ratio
+                        || candidate.HeadPlan.Ratio == best.HeadPlan.Ratio && candidate.HeadPlan.Turns && !best.HeadPlan.Turns)
+                        best = candidate;
+                    if (best.HeadPlan.Ratio <= ElevationRatioOf(type)) break;
+                }
+                return best;
             }
 
             internal Viewport[] DetailViews(PileTypeSchedule type, string version)
@@ -1186,7 +1259,7 @@ namespace mbi.rebarx.ui.drawing
             private static Layout RowAt(PileTypeSchedule type, Layout step)
             {
                 var cuts = step.Sections.Units.Select(u => u.Cut).ToArray();
-                foreach (var items in Rows(step.Sections, cuts))
+                foreach (var items in Rows(step.Sections, type))
                 {
                     Layout row = OffTheMark(type, Inside, aside => Place(type, cuts, items, step.Sections.Ratio, Inside, heading: step.Heading,
                         aside: aside, head: (step.HeadDetail.Width, step.HeadDetail.Height), row: true));
@@ -1255,65 +1328,57 @@ namespace mbi.rebarx.ui.drawing
                     throw NoFit(conflict);
                 }
 
-                IReadOnlyList<IReadOnlyList<DetailItem>> details = Assign(cuts);
+                IReadOnlyList<IReadOnlyList<DetailItem>> assigned = Assign(cuts, type);
                 IReadOnlyList<IReadOnlyList<DetailItem>> none = cuts.Select(_ => (IReadOnlyList<DetailItem>)Array.Empty<DetailItem>()).ToList();
                 string refusal = null;
                 foreach (double ratio in SectionUnits.Ratios)
                 {
-                    // Every detail in one column beside the sections, which keep their height (#1670); null where they do not fit it.
-                    Layout Stacked()
+                    Layout with = null;
+                    foreach (var details in Arrangements(type, assigned))
                     {
+                        // Every detail in one column beside the sections, which keep their height (#1670); null where they do not fit it.
+                        Layout Stacked()
+                        {
+                            foreach (int halves in DetailItem.HalfTurnSteps)
+                            {
+                                var stacked = With(details, halves);
+                                Layout one = OffTheMark(type, inside, aside => Place(type, cuts, stacked, ratio, inside, heading: heading, aside: aside, oneColumn: true));
+                                if (one.Refusal(inside) == null)
+                                    return Roomier(one, type, inside, (head, aside) => Place(type, cuts, stacked, ratio, inside, heading: heading, aside: aside, head: head, oneColumn: true));
+                            }
+                            return null;
+                        }
+
+                        // First at 1:25, which no sheet had before: it keeps the last detail's words above the frame's centring mark.
+                        bool coarsest = ratio == CoarsestSectionRatio && details.Any(items => items.Count > 0);
+                        Layout column = coarsest ? Stacked() : null;
+                        if (column != null) return column;
+
+                        // The whole bar, then each break at this scale: before any detail is left out.
                         foreach (int halves in DetailItem.HalfTurnSteps)
                         {
-                            var stacked = With(details, halves);
-                            Layout one = OffTheMark(type, inside, aside => Place(type, cuts, stacked, ratio, inside, heading: heading, aside: aside, oneColumn: true));
-                            if (one.Refusal(inside) == null)
-                                return Roomier(one, type, inside, (head, aside) => Place(type, cuts, stacked, ratio, inside, heading: heading, aside: aside, head: head, oneColumn: true));
+                            var reduced = With(details, halves);
+                            with = OffTheMark(type, inside, aside => Place(type, cuts, reduced, ratio, inside, heading: heading, aside: aside));
+                            if ((refusal = with.Refusal(inside)) == null)
+                                return Roomier(with, type, inside, (head, aside) => Place(type, cuts, reduced, ratio, inside, heading: heading, aside: aside, head: head));
                         }
-                        return null;
+                        if (details.All(items => items.Count == 0)) continue;
+
+                        // The rings right of their spirals, up to the blocks column, before any detail is left out (#2081).
+                        foreach (var right in BesideSteps(details))
+                        {
+                            Layout wide = OffTheMark(type, inside, aside => Place(type, cuts, right, ratio, inside, heading: heading, aside: aside));
+                            if (wide.Refusal(inside) == null)
+                                return Roomier(wide, type, inside, (head, aside) => Place(type, cuts, right, ratio, inside, heading: heading, aside: aside, head: head));
+                        }
+
+                        // One column at the finer scales, before any detail is left out (#1670).
+                        column = coarsest ? null : Stacked();
+                        if (column != null) return column;
                     }
-
-                    // First at 1:25, which no sheet had before: it keeps the last detail's words above the frame's centring mark.
-                    bool coarsest = ratio == CoarsestSectionRatio && details.Any(items => items.Count > 0);
-                    Layout column = coarsest ? Stacked() : null;
-                    if (column != null) return column;
-
-                    Layout with = null;
-                    // The spirals' three turns, or fewer where the column is short of room for them (#1374): before any detail is left out.
-                    foreach (int halves in DetailItem.HalfTurnSteps)
-                    {
-                        var reduced = With(details, halves);
-                        with = OffTheMark(type, inside, aside => Place(type, cuts, reduced, ratio, inside, heading: heading, aside: aside));
-                        if ((refusal = with.Refusal(inside)) == null)
-                            return Roomier(with, type, inside, (head, aside) => Place(type, cuts, reduced, ratio, inside, heading: heading, aside: aside, head: head));
-                    }
-                    if (details.All(items => items.Count == 0)) continue;
-
-                    // A ring beside the last cut can stand under its tallest spiral: the rings beside the cuts with the most room
-                    // for them, before any detail is left out (#1976).
-                    foreach (int halves in DetailItem.HalfTurnSteps)
-                    {
-                        var moved = RingsWithMostRoom(type, With(details, halves), ratio);
-                        Layout spread = OffTheMark(type, inside, aside => Place(type, cuts, moved, ratio, inside, heading: heading, aside: aside));
-                        if (spread.Refusal(inside) == null)
-                            return Roomier(spread, type, inside, (head, aside) => Place(type, cuts, moved, ratio, inside, heading: heading, aside: aside, head: head));
-                    }
-
-                    // The rings right of their spirals, up to the blocks column, before any detail is left out (#2081).
-                    foreach (int halves in DetailItem.HalfTurnSteps)
-                    {
-                        var right = RingsWithMostRoom(type, RingsToTheRight(With(details, halves)), ratio);
-                        Layout wide = OffTheMark(type, inside, aside => Place(type, cuts, right, ratio, inside, heading: heading, aside: aside));
-                        if (wide.Refusal(inside) == null)
-                            return Roomier(wide, type, inside, (head, aside) => Place(type, cuts, right, ratio, inside, heading: heading, aside: aside, head: head));
-                    }
-
-                    // One column at the finer scales, before any detail is left out (#1670).
-                    column = coarsest ? null : Stacked();
-                    if (column != null) return column;
-
                     // The details make the column overflow: the sections at this scale with each details box reserved and
                     // empty, and the reason kept: their height one under another, as there is no room to the right either.
+                    if (type.Cages.Count > 1 && assigned.Any(r => r.Count > 0)) continue;
                     Layout without = OffTheMark(type, inside, aside => Place(type, cuts, none, ratio, inside, heading: heading, aside: aside));
                     if ((refusal = without.Refusal(inside)) != null) continue;
                     string left = string.Format(CultureInfo.InvariantCulture,

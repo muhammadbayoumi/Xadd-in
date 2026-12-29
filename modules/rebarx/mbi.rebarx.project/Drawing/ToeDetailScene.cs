@@ -380,7 +380,7 @@ namespace mbi.rebarx.ui.drawing
             }
             // Keep the anchor inside both CAD clipping edges after conversion to model coordinates.
             const double inset = 0.2;
-            notes.Add(new Label(pile, paper.P(-face - plan.Left + inset, toe - plan.Foot + inset), Name + "   " + SectionUnits.Scale(sc), RebarXSheet2.TitleMm, SizeUnit.Paper,
+            notes.Add(new Label(pile, paper.P(-face - plan.Left + inset, toe - plan.Foot + inset), Name + "   SCALE " + SectionUnits.Scale(sc), RebarXSheet2.TitleMm, SizeUnit.Paper,
                                 LabelAlignment.BottomLeft, 0, PileRoles.Annotation));
             return notes;
         }

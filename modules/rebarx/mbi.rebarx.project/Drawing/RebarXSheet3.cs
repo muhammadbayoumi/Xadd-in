@@ -154,7 +154,7 @@ namespace mbi.rebarx.ui.drawing
         {
             SectionsLayout step = Chosen(type);
             var cuts = step.Units.Select(u => u.Cut).ToArray();
-            foreach (var items in RebarXSheet2.Rows(step, cuts))
+            foreach (var items in RebarXSheet2.Rows(step, type))
             {
                 var sections = Place(type, cuts, items, step.Ratio, out _, row: true)
                             ?? Place(type, cuts, items, step.Ratio, out _, narrow: true, row: true);
@@ -166,26 +166,28 @@ namespace mbi.rebarx.ui.drawing
         private static SectionsLayout Chosen(PileTypeSchedule type)
         {
             IReadOnlyList<SectionCut> cuts = PileSections.CutsOf(type);
-            IReadOnlyList<IReadOnlyList<DetailItem>> details = RebarXSheet2.Assign(cuts);
+            IReadOnlyList<IReadOnlyList<DetailItem>> details = RebarXSheet2.Assign(cuts, type);
             List<PileZoneRow> droppable = new[] { DetailKind.Ring, DetailKind.Spiral }
-                .SelectMany(kind => details.SelectMany(items => items).Where(i => i.Kind == kind).Select(i => i.Zone).Reverse()).ToList();
+                .SelectMany(kind => details.SelectMany(items => items).Where(i => i.Kind == kind).Select(i => i.Zone).Reverse()).Distinct().ToList();
+            if (type.Cages.Count > 1) droppable.Clear();
             string refusal = null;
             for (int left = 0; left <= droppable.Count; left++)
             {
                 List<IReadOnlyList<DetailItem>> kept = Kept(left);
                 foreach (double ratio in SectionUnits.Ratios)
+                foreach (var variant in RebarXSheet2.Arrangements(type, kept))
                 {
-                    // The spirals' three turns, or fewer where the sheet is short of room for them, as on the elevation sheet (#1374).
+                    // Try the complete bar and both break steps before reducing the section scale.
                     foreach (int halves in DetailItem.HalfTurnSteps)
                     {
-                        SectionsLayout sections = Place(type, cuts, RebarXSheet2.With(kept, halves), ratio, out refusal);
+                        SectionsLayout sections = Place(type, cuts, RebarXSheet2.With(variant, halves), ratio, out refusal);
                         if (refusal == null) return sections;
                     }
 
-                    // Then the rings beside the cuts with the most room, as on the elevation sheet (#1976).
-                    foreach (int halves in DetailItem.HalfTurnSteps)
+                    // A ring too tall under even the shortest broken view can still fit alongside it.
+                    foreach (var right in RebarXSheet2.BesideSteps(variant))
                     {
-                        SectionsLayout sections = Place(type, cuts, RebarXSheet2.RingsWithMostRoom(type, RebarXSheet2.With(kept, halves), ratio), ratio, out refusal);
+                        SectionsLayout sections = Place(type, cuts, right, ratio, out refusal);
                         if (refusal == null) return sections;
                     }
                 }
@@ -209,11 +211,10 @@ namespace mbi.rebarx.ui.drawing
             // No width kept beside a column without details: the spirals' turns, then the rings beside the cuts with the most room.
             SectionsLayout Narrow(IReadOnlyList<IReadOnlyList<DetailItem>> kept, double ratio)
             {
-                foreach (bool most in new[] { false, true })
+                foreach (var variant in RebarXSheet2.Arrangements(type, kept))
                     foreach (int halves in DetailItem.HalfTurnSteps)
                     {
-                        IReadOnlyList<IReadOnlyList<DetailItem>> items = RebarXSheet2.With(kept, halves);
-                        if (most) items = RebarXSheet2.RingsWithMostRoom(type, items, ratio);
+                        IReadOnlyList<IReadOnlyList<DetailItem>> items = RebarXSheet2.With(variant, halves);
                         SectionsLayout sections = Place(type, cuts, items, ratio, out string why, true);
                         if (why == null) return sections;
                         if (ratio > RebarXSheet2.CoarsestSectionRatio) refusal = why;

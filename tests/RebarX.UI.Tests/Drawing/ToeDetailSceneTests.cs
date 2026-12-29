@@ -80,7 +80,7 @@ namespace RebarX.UI.Tests.Drawing
                 Enumerable.Range(0, 4).Select(i => new PileRow(i, "P-" + i, "P1", 8.4 * i, 0, -2, -11.1)).ToArray(), null);
             Viewport view = Toe(PileSchedule.Build(project).Types.Single());
             string words = string.Join(" ", Labels(view));
-            Assert.Contains("DETAIL: PILE TOE   1:25", words);
+            Assert.Contains("DETAIL: PILE TOE   SCALE 1:25", words);
             Assert.Contains("BOTTOM \u221210.300", words);
             Assert.Contains("+1.5 TURNS", words);
             Assert.DoesNotContain("LAST", words);
@@ -454,8 +454,8 @@ namespace RebarX.UI.Tests.Drawing
             var toe = sheet.Find(RebarXSheet2.ToeDetailSlot);
             Assert.Equal(25, toe.Transform.Ratio, 6);
             var texts = mbi.cad.SheetCad.Build(sheet).Entities.OfType<ACadSharp.Entities.MText>().Select(t => t.Value);
-            Assert.Contains("DETAIL: PILE HEAD   1:25", texts);
-            Assert.Contains("DETAIL: PILE TOE   1:25", texts);
+            Assert.Contains("DETAIL: PILE HEAD   SCALE 1:25", texts);
+            Assert.Contains("DETAIL: PILE TOE   SCALE 1:25", texts);
         }
 
         private static string[] Lengths(Viewport view) => All(view).OfType<Dimension>().Select(d => d.Text).OrderBy(t => t, StringComparer.Ordinal).ToArray();
@@ -485,7 +485,7 @@ namespace RebarX.UI.Tests.Drawing
             Point2[] pile = Assert.Single(Concrete(view));
             Assert.Equal(80, pile.Max(p => p.X) - pile.Min(p => p.X), 6);
             Assert.Equal(100 / 15.0, PaperY(view, 9000) - pile.Min(p => p.Y), 6);
-            Assert.Contains("DETAIL: PILE TOE   1:15", Labels(view));
+            Assert.Contains("DETAIL: PILE TOE   SCALE 1:15", Labels(view));
             Assert.Contains("CAGE BOTTOM \u221211.000", Labels(view));
             Assert.Contains("TOE \u221211.100", Labels(view));
             // The bottom cover, one pitch, and the side cover, from the pile's face to the spiral.
@@ -664,7 +664,7 @@ namespace RebarX.UI.Tests.Drawing
                 if (runs != null && diameter > 2200) continue;      // sheet 2 has no room for the three sections of so wide a pile
                 PileTypeSchedule type = PileBottomTests.Type(below, diameter, cutOffs: cutOffs, runs: runs);
                 Viewport view = Toe(type);
-                Assert.Contains("DETAIL: PILE TOE   1:" + view.Transform.Ratio, Labels(view));
+                Assert.Contains("DETAIL: PILE TOE   SCALE 1:" + view.Transform.Ratio, Labels(view));
                 Assert.True(view.Transform.Ratio <= RebarXSheet2.ElevationRatioOf(type) + 1e-9, "1:" + view.Transform.Ratio + " is smaller than the elevation, 1:" + RebarXSheet2.ElevationRatioOf(type));
                 (string Text, double X0, double X1, double Y0, double Y1)[] texts = All(view).Select(p =>
                 {

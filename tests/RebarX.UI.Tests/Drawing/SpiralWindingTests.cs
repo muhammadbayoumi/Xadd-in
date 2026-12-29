@@ -185,13 +185,14 @@ namespace RebarX.UI.Tests.Drawing
             bool outside = ends != SpiralEndTurns.None;
             Assert.Contains(words, l => l.Entity.Key == bars[0].Mark && l.Text.EndsWith(outside ? "AT TOP & JOINT" : "AT JOINT", StringComparison.Ordinal));
             Assert.Contains(words, l => l.Entity.Key == bars[1].Mark && l.Text.EndsWith(outside ? "AT JOINT & TOE" : "AT JOINT", StringComparison.Ordinal));
-            Assert.EndsWith(outside ? "+1.5 TURNS AT JOINT & TOE" : "+1.5 TURNS AT JOINT", DetailText(type, 0));
+            Assert.EndsWith(outside ? "+1.5 TURNS AT JOINT & TOE" : "+1.5 TURNS AT JOINT", DetailText(type, 0, bars[1].To));
             if (outside) Assert.Contains("+1.5 TURNS AT TOP & JOINT", DetailText(type, 0));
         }
 
         // Read through a wrapped line break, keeping the printed count with its location.
-        private static string DetailText(PileTypeSchedule type, int zone)
-            => string.Join(" ", Details(type, zone, "details.texts").Cast<Label>().Where(l => l.Alignment == LabelAlignment.BottomLeft).Select(l => l.Text));
+        private static string DetailText(PileTypeSchedule type, int zone, double at = 1000)
+            => string.Join(" ", DetailsScene.Draw(type, new[] { new DetailItem(DetailKind.Spiral, type.SpiralZones[zone], at) }, 10, "v1")
+                .Layers.Single(l => l.Id == "details.texts").Primitives.Cast<Label>().Where(l => l.Alignment == LabelAlignment.BottomLeft).Select(l => l.Text));
 
         [Theory]
         [InlineData(SpiralAtCageJoint.ClosingTurns)]
@@ -222,7 +223,9 @@ namespace RebarX.UI.Tests.Drawing
             var middle = SpiralWinding.Of(type, bars[2]);
             Assert.All(middle.Take(3).Concat(middle.Skip(middle.Count - 3)), h => Assert.Equal(24, h.To - h.From, 6));
             Assert.Null(SpiralWinding.Within(type, bars[2], bars[2].From + 500, bars[2].To - 500));
-            Assert.EndsWith("(05, 06, 08) \u00B7 +1.5 TURNS AT JOINT (05, 07) \u00B7 +1.5 TURNS AT BOTH JOINTS", DetailText(type, 1));
+            Assert.EndsWith("+1.5 TURNS AT JOINT", DetailText(type, 1, bars[1].To));
+            Assert.EndsWith("+1.5 TURNS AT BOTH JOINTS", DetailText(type, 1, bars[2].To));
+            Assert.EndsWith("+1.5 TURNS AT JOINT", DetailText(type, 1, bars[3].To));
         }
 
         [Theory]
@@ -325,7 +328,7 @@ namespace RebarX.UI.Tests.Drawing
             Polyline[] lines = Details(type, 0, "details").Cast<Polyline>().ToArray();
             Polyline splice = lines.Last();
             Assert.Equal(2 * radius * Math.Sin(Math.PI * lap / length) / 1000, splice.Bounds.Width, 6);
-            Assert.Equal((LineKind.Solid, 0.66), (splice.Stroke.Kind, Math.Round(splice.Stroke.Width, 9)));
+            Assert.Equal((LineKind.Solid, 1.2), (splice.Stroke.Kind, Math.Round(splice.Stroke.Width, 9)));
             Assert.Equal(lines[lines.Length - 2].Points.Last().X, splice.Points.Last().X, 9);
             Assert.Equal(lap / length * 0.15, splice.Bounds.Height, 9);
             Label words = Details(type, 0, "details.texts").Cast<Label>().Single(l => l.Text.StartsWith("LAP", StringComparison.Ordinal));
@@ -466,7 +469,8 @@ namespace RebarX.UI.Tests.Drawing
             var bar = Bar(zone).Bar;
             double turn = Math.Sqrt(Math.Pow(Math.PI * (bar.A.Value - bar.Bar), 2) + 150 * 150);
             Assert.True(zone.SpiralLap > turn);
-            var lap = Details(type, 0, "details").Cast<Polyline>().Where(l => l.Stroke.Width < 0.8).ToArray();
+            var lines = Details(type, 0, "details").Cast<Polyline>().ToArray();
+            var lap = lines.SkipWhile((l, i) => i == 0 || l.Points.First().Equals(lines[i - 1].Points.Last())).ToArray();
             Assert.Contains(lap, l => l.Stroke.Kind == LineKind.Dashed);
             Assert.Equal(zone.SpiralLap.Value / turn * 0.15, lap.First().Points.First().Y - lap.Last().Points.Last().Y, 9);
         }

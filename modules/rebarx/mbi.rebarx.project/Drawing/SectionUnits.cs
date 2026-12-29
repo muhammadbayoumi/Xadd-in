@@ -120,7 +120,7 @@ namespace mbi.rebarx.ui.drawing
             Label Line(string text, double down, double size)
                 => new Label(pile, new Point2(baseline.X, baseline.Y - (down + Label.DescentPerEm * size / Label.CapHeightPerEm) * ratio / 1000),
                              text, size, SizeUnit.Paper, LabelAlignment.BottomCentre, 0, PileRoles.Annotation);
-            return new[] { Line(title, 0, RebarXSheet2.TitleMm), Line(Scale(ratio), ScaleUnder, RebarXSheet2.TextMm) };
+            return new[] { Line(title, 0, RebarXSheet2.TitleMm), Line("SCALE " + Scale(ratio), ScaleUnder, RebarXSheet2.TextMm) };
         }
 
         /// <summary>Where the section's axis stands in its unit's box, at 1:<paramref name="ratio"/>.</summary>
@@ -144,8 +144,14 @@ namespace mbi.rebarx.ui.drawing
         internal static double DetailsWidth(PileTypeSchedule type, double ratio, IReadOnlyList<DetailItem> details)
             => DetailsWidth(DetailsWidth(type, ratio), details);
 
+        // Two long spiral lines or three ring count/mark pairs across.
+        internal const double CountWidth = 180;
+
         internal static double DetailsWidth(double one, IReadOnlyList<DetailItem> details)
-            => DetailsScene.Columns(details).Count > 1 ? 2 * one + DetailsGapMm : one;
+        {
+            if (details.Any(i => i.Columns)) one = Math.Max(one, CountWidth);
+            return DetailsScene.Columns(details).Count > 1 ? 2 * one + DetailsGapMm : one;
+        }
 
         /// <summary>
         /// A unit's height with its details beside it, at 1:<paramref name="ratio"/>: the section's own, or its details' with

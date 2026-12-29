@@ -308,7 +308,7 @@ namespace RebarX.UI.Tests.Drawing
                     Assert.False(Math.Min(words[i].Box.MaxX, words[j].Box.MaxX) - Math.Max(words[i].Box.MinX, words[j].Box.MinX) > 1e-6
                                  && Math.Min(words[i].Box.MaxY, words[j].Box.MaxY) - Math.Max(words[i].Box.MinY, words[j].Box.MinY) > 0.35,
                                  words[i].Text + " meets " + words[j].Text);
-            Assert.Contains("DETAIL: PILE HEAD   1:" + detail.Transform.Ratio.ToString("0"), Texts(detail));
+            Assert.Contains("DETAIL: PILE HEAD   SCALE 1:" + detail.Transform.Ratio.ToString("0"), Texts(detail));
         }
 
         // Every head detail that prints is no smaller than its elevation (#1893, the owner: «scale pile head details لا ينبغى ان يكون اقل من scale elevation»).
@@ -339,7 +339,7 @@ namespace RebarX.UI.Tests.Drawing
             Viewport head = sheet.Find(RebarXSheet2.HeadDetailSlot);
             Viewport toe = sheet.Find(RebarXSheet2.ToeDetailSlot);
             Assert.Equal(head.Transform.Ratio, toe.Transform.Ratio, 6);
-            string scale = "   1:" + head.Transform.Ratio.ToString("0");
+            string scale = "   SCALE 1:" + head.Transform.Ratio.ToString("0");
             Assert.Contains("DETAIL: PILE HEAD" + scale, Texts(head));
             Assert.Contains("DETAIL: PILE TOE" + scale, Drawn<Label>(toe, "toe.texts").Select(l => l.Text));
             AssertStandsInside(head);
