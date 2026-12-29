@@ -52,6 +52,14 @@ namespace RebarX.UI.Tests.Drawing
                 .Where(t => t != null && new[] { "TOE ", "TO ", "CAGE BOTTOM", "BOTTOM COVER", "UNREINFORCED" }.Any(w => t.StartsWith(w, StringComparison.Ordinal))).OrderBy(t => t, StringComparer.Ordinal).ToArray();
         }
 
+        [Fact]
+        public void Bottom_cover_is_distinct_from_the_last_tie_distance()
+        {
+            var sheet = Sheet(Type(new double?[] { null }, bottomCover: 50));
+            Assert.Contains(All(sheet.Find(RebarXSheet2.ToeDetailSlot)).OfType<Dimension>(), d => d.From.X == d.To.X && d.Text == "75");
+            Assert.Contains("BOTTOM COVER 50", Words(sheet.Find("elevation")));
+        }
+
         private static double Lowest(IEnumerable<Point2> points) => points.Min(p => p.Y);
 
         [Theory]
@@ -70,6 +78,7 @@ namespace RebarX.UI.Tests.Drawing
             Polygon pile = Assert.Single(Concrete(view));
             Assert.Equal(toe, Lowest(pile.Outer), 9);
             Assert.Equal(words, string.Join("|", Words(view)));
+            if (below == null) Assert.Contains("CAGE BOTTOM −11.000", Words(Sheet(Type(new[] { below })).Find(RebarXSheet2.ToeDetailSlot)));
             AssertNoBarUnderTheCage(view, 9000);
             // The toe stands where the cage's foot stood, whatever is under the cage: 554 mm under the frame's top.
             Assert.Equal(RebarXSheet2.Inside.MaxY - 554, view.Transform.ToPaper(new Point2(0, toe)).Y, 6);

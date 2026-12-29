@@ -435,7 +435,7 @@ namespace RebarX.UI.Tests
         {
             var type = Dotted(11500, 150, 2000);
             var calls = Callouts(ElevationScene.Draw(type, "v1", RebarXSheet2.ElevationExaggeration(type), null, 200));
-            Assert.Equal(new[] { "(03, 05) \u00B7 H12 @150", "TOP \u221213.000" },
+            Assert.Equal(new[] { "(03, 05) \u00B7 H12 @150", "TOP \u221213.000", "+1.5 TURNS AT TOE" },
                          calls.Single(c => c.Dot.Entity.Key == "P1-03" && c.Dot.Point.Y < -11).Lines.Select(l => l.Text));
         }
 
@@ -1184,8 +1184,8 @@ namespace RebarX.UI.Tests
             double beside = 0.6 + 30 * across;
             AssertLabel(Assert.IsType<Label>(annotation[14]), beside, -5.5, "20 H25", LabelAlignment.MiddleLeft);
             AssertLabel(Assert.IsType<Label>(annotation[15]), beside, -14.5, "10 H25", LabelAlignment.MiddleLeft);
-            AssertLabel(Assert.IsType<Label>(annotation[16]), beside, -1.5375 - 14 * down, "H12@100", LabelAlignment.MiddleLeft);
-            AssertLabel(Assert.IsType<Label>(annotation[17]), beside, -10.5 - 14 * down, "H12@150", LabelAlignment.MiddleLeft);
+            AssertLabel(Assert.IsType<Label>(annotation[16]), beside, -1.5375 - 14 * down, "(03, 04) · H12@100", LabelAlignment.MiddleLeft);
+            AssertLabel(Assert.IsType<Label>(annotation[17]), beside, -10.5 - 14 * down, "(05, 06) · H12@150", LabelAlignment.MiddleLeft);
 
             // 18 and 19: the title, 18 px under the cage, and the note on the cage's proportion and the scene's exaggeration,
             // 34 px under it.
@@ -1250,7 +1250,7 @@ namespace RebarX.UI.Tests
             try
             {
                 Thread.CurrentThread.CurrentCulture = new CultureInfo("de-DE");
-                Assert.Equal(new[] { "0.00", "1.61", "12.00", "A", "A", "B", "B", "16 H20", "H10@128.8", "H10@150",
+                Assert.Equal(new[] { "0.00", "1.61", "12.00", "A", "A", "B", "B", "16 H20", "(02, 03) · H10@128.8", "(04, 05) · H10@150",
                                      "P1 \u00B7 rings H16 @ 2.50 m", "drawn 4\u00D7 as tall as wide \u00B7 vertical 0.33" },
                     Labels(ElevationScene.Draw(type, "v1"), "annotation").Select(text => text.Text));
             }
@@ -1379,7 +1379,7 @@ namespace RebarX.UI.Tests
             Assert.Equal(new[] { -18.0, -0.075, 0, 1.425 }, named.OfType<Polyline>().Where(p => p.Closed).Select(p => Math.Round(p.Points[0].Y, 6)).OrderBy(y => y));
             Assert.Contains(named.OfType<Label>(), l => l.Text == "SOFFIT −2.575");
             Assert.All(named.OfType<Label>(), l => Assert.Equal(SizeUnit.Paper, l.Unit));
-            Assert.Equal(new[] { "20 H25", "10 H25", "H12@100", "H12@150" }, shown.Skip(14).Take(4).Cast<Label>().Select(l => l.Text));
+            Assert.Equal(new[] { "20 H25", "10 H25", "(04, 05) · H12@100", "(06, 07) · H12@150" }, shown.Skip(14).Take(4).Cast<Label>().Select(l => l.Text));
             Assert.Equal(8, named.OfType<Marker>().Count());
             Assert.Equal(6, named.OfType<Dimension>().Count(d => d.From.X == d.To.X));
             foreach (Label cap in shown.Skip(20).OfType<Label>())
@@ -1474,7 +1474,7 @@ namespace RebarX.UI.Tests
             // On the screen the zones' short texts stay, and no callout is drawn.
             IReadOnlyList<Primitive> shown = Layer(ElevationScene.Draw(type, "v1", exaggeration), "annotation").Primitives;
             Assert.Empty(shown.OfType<Marker>());
-            Assert.Equal(new[] { "20 H25", "10 H25", "H12@100", "H12@150" },
+            Assert.Equal(new[] { "20 H25", "10 H25", "(03, 04) · H12@100", "(05, 06) · H12@150" },
                          shown.OfType<Label>().Where(l => l.Anchor.X > 0 && l.Text.Contains("H")).Select(l => l.Text));
         }
 

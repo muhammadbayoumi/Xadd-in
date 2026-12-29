@@ -524,7 +524,15 @@ namespace mbi.rebarx.ui.drawing
             double reach = Math.Min(layout.CutOff.X - layout.Elevation.MinX, layout.Elevation.MaxX - layout.CutOff.X) * ratio;
             // Printed at the type's scale across, so the elevation names itself as the elevation sheet writes it (#1361).
             bool refit = layout.Refit;
-            Scene elevation = ElevationScene.Build(type, version, exaggeration, reach, ratio, refit, layout.HeadPlan != null);
+            Viewport[] DrawEnds(out EndNotes notesDrawn)
+            {
+                notesDrawn = new EndNotes(layout.Elevation.MaxX - layout.CutOff.X);
+                if (layout.HeadPlan == null) return Array.Empty<Viewport>();
+                layout.HeadPlan.Ordered = layout.ToePlan.Ordered = refit;
+                return layout.DetailViews(type, version, notesDrawn);
+            }
+            var ends = DrawEnds(out var shown);
+            Scene elevation = ElevationScene.Build(type, version, exaggeration, reach, ratio, refit, shown);
             // Try the ordinary column first. A late bundle name or cover can put a leader
             // below the frame. Use the same tolerance as Holding, preserving sheets that fit.
             double floor = (layout.Elevation.MinY - layout.CutOff.Y - 1e-6) * ratio / exaggeration / 1000;
@@ -532,7 +540,8 @@ namespace mbi.rebarx.ui.drawing
                                    .OfType<Polyline>().Any(p => p.Bounds.MinY < floor))
             {
                 refit = true;
-                elevation = ElevationScene.Build(type, version, exaggeration, reach, ratio, refit, layout.HeadPlan != null);
+                ends = DrawEnds(out shown);
+                elevation = ElevationScene.Build(type, version, exaggeration, reach, ratio, refit, shown);
             }
             // Its helix prints light, at HelixMm on paper, front and back alike (#1518).
             elevation = LightHelix(elevation);
@@ -541,7 +550,6 @@ namespace mbi.rebarx.ui.drawing
             HeadDetailScene.Plan head = layout.HeadPlan;
             if (head != null)
             {
-                head.Ordered = toe.Ordered = refit;
                 var boxes = new[] { HeadDetailScene.OnElevation(type, head, elevation, ratio, exaggeration, reach, layout.Elevation.MaxY - layout.CutOff.Y),
                                     ToeDetailScene.OnElevation(type, toe, elevation, ratio, exaggeration, reach) };
                 elevation = new Scene(elevation.LocalOrigin, elevation.Layers.Concat(boxes).ToList(), elevation.VerticalExaggeration, elevation.Version);
@@ -554,7 +562,7 @@ namespace mbi.rebarx.ui.drawing
             viewports.Add(Holding(new Viewport(MainBarsSlot, MainBarsScene.Draw(type, version, exaggeration, layout.Heading),
                                               Placed(slot, ratio, exaggeration, new Point2(MainBarsLeft, layout.CutOff.Y)))));
 
-            if (head != null) viewports.AddRange(layout.DetailViews(type, version));
+            viewports.AddRange(ends);
 
             // Each section at the column's scale, and its details beside it at the same scale (#1521), as the sections sheet
             // draws them.
@@ -1017,12 +1025,12 @@ namespace mbi.rebarx.ui.drawing
                 return font == null ? step : step.LargerPair(type);
             }
 
-            internal Viewport[] DetailViews(PileTypeSchedule type, string version)
+            internal Viewport[] DetailViews(PileTypeSchedule type, string version, EndNotes shown = null)
                 => new[]
                 {
-                    Holding(new Viewport(HeadDetailSlot, HeadDetailScene.Draw(type, HeadPlan, version),
+                    Holding(new Viewport(HeadDetailSlot, HeadDetailScene.Draw(type, HeadPlan, version, shown),
                         Placed(HeadDetail, HeadPlan.Ratio, 1, HeadDetailScene.Origin(HeadDetail, HeadPlan)))),
-                    Holding(new Viewport(ToeDetailSlot, ToeDetailScene.Draw(type, ToePlan, version),
+                    Holding(new Viewport(ToeDetailSlot, ToeDetailScene.Draw(type, ToePlan, version, shown),
                         Placed(ToeDetail, ToePlan.Ratio, 1, ToeDetailScene.Origin(type, ToeDetail, ToePlan))))
                 };
 

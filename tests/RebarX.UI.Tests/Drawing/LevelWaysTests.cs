@@ -34,6 +34,8 @@ namespace RebarX.UI.Tests.Drawing
             Assert.DoesNotContain(soffit, head);
             Assert.DoesNotContain(cutOff, elevation);
             Assert.Contains(toe, elevation);
+            Assert.Contains(way == VaryingLevels.HighestToLowest ? "CAGE BOTTOM −11.000 TO −11.400"
+                : way == VaryingLevels.FromCutOff ? "CAGE BOTTOM −9.000" : "CAGE BOTTOM 9.000 BELOW CUT-OFF", elevation);
             Assert.Contains(toe, Words(sheet.Find("detail-pile-toe")));
         }
 
@@ -78,6 +80,8 @@ namespace RebarX.UI.Tests.Drawing
             string words = Words(PileBottomTests.Sheet(Type(below: new double?[] { 100, null }).WithLevels(way)).Find("elevation"));
             Assert.Contains(cutOff, Words(PileBottomTests.Sheet(Type(below: new double?[] { 100, null }).WithLevels(way)).Find("detail-pile-head")));
             Assert.Contains(soffit, words);
+            Assert.Contains(way == VaryingLevels.HighestToLowest ? "CAGE BOTTOM −11.000 TO −11.400"
+                : way == VaryingLevels.FromCutOff ? "CAGE BOTTOM −9.000" : "CAGE BOTTOM 9.000 BELOW CUT-OFF", words);
             Assert.DoesNotContain("TOE \u2212", words);
         }
 
@@ -94,6 +98,8 @@ namespace RebarX.UI.Tests.Drawing
             Assert.Contains("TOE \u221211.100", Words(one.Find("detail-pile-toe")));
             Assert.Contains("CAP TOP −0.575", shared);
             Assert.Contains("CUT-OFF −2.000", Words(one.Find("detail-pile-head")));
+            var noToe = Type(double.NaN, new double?[] { null, null }).WithLevels(way);
+            Assert.Contains("CAGE BOTTOM 9.000", Words(PileBottomTests.Sheet(noToe).Find("elevation")));
             var noLevel = PileBottomTests.Sheet(Type(double.NaN).WithLevels(way));
             string missing = Words(noLevel.Find("elevation"));
             Assert.Contains("CUT-OFF 0.000", Words(noLevel.Find("detail-pile-head")));

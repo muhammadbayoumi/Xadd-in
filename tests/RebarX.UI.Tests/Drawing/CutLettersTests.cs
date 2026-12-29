@@ -96,6 +96,8 @@ namespace RebarX.UI.Tests.Drawing
                     Assert.Equal(-other.Anchor.X, letter.Anchor.X, 9);
                     Assert.Equal(other.Anchor.Y, letter.Anchor.Y, 9);
                     Assert.Equal(5.4, (-letter.Anchor.X * 1000 - 450) / view.Transform.Ratio, 6);
+                    var box = RebarXSheet2Tests.OnPaper(view, letter, Font);
+                    Assert.DoesNotContain(lines, y => y > box.MinY + 1.25 && y < box.MaxY);
                     if (aside) moved++;
                     written++;
                 }

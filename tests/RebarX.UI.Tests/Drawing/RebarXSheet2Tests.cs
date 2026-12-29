@@ -814,10 +814,10 @@ namespace RebarX.UI.Tests.Drawing
             Assert.True(standard > 0);
         }
 
-        private static PileTypeSchedule Crowded(int diameter, double? cap, int[] ends, int[] counts, int[] sizes, int[] bundles, double spacing = 2000)
+        private static PileTypeSchedule Crowded(int diameter, double? cap, int[] ends, int[] counts, int[] sizes, int[] bundles, double spacing = 2000, double below = 100)
             => Type(diameter, ends.Last(), ends.Select((end, i) =>
                 new LongitudinalZoneRow(i, "P1", i == 0 ? 0 : ends[i - 1], end, counts[i], sizes[i], bundles[i] == 2 ? 2 : double.NaN)).ToArray(),
-                new[] { new SpiralZoneRow(0, "P1", 0, ends.Last(), 12, 150) }, cap, new[] { new RingZoneRow(0, "P1", 0, ends.Last(), 20, spacing) }, below: 100);
+                new[] { new SpiralZoneRow(0, "P1", 0, ends.Last(), 12, 150) }, cap, new[] { new RingZoneRow(0, "P1", 0, ends.Last(), 20, spacing) }, below: below);
 
         private static PileTypeSchedule Issue2875() => Crowded(2500, null,
             new[] { 1000, 4000, 5500, 8000, 11500, 13500, 16500, 20000, 20500, 22000, 23500, 24500, 26000, 26500 },
@@ -837,7 +837,7 @@ namespace RebarX.UI.Tests.Drawing
 
         // Pile numbers are one-based. Replay the same inputs without building schedules
         // for the skipped piles when pinning one failure from the random run.
-        private static IEnumerable<PileTypeSchedule> HardPiles(int count, int skip = 0, double spacing = 2000)
+        private static IEnumerable<PileTypeSchedule> HardPiles(int count, int skip = 0, double spacing = 2000, double below = 100)
         {
             var random = new Random(2875);
             int[] bars = { 12, 16, 20, 25, 32 };
@@ -857,7 +857,7 @@ namespace RebarX.UI.Tests.Drawing
                 }
                 int diameter = new[] { 1200, 1500, 1800, 2200, 2500, 3000 }[random.Next(6)];
                 double? cap = random.Next(2) == 0 ? null : 800;
-                if (pile >= skip) yield return Crowded(diameter, cap, ends, counts, sizes, bundles, spacing);
+                if (pile >= skip) yield return Crowded(diameter, cap, ends, counts, sizes, bundles, spacing, below);
             }
         }
 
@@ -881,6 +881,11 @@ namespace RebarX.UI.Tests.Drawing
             Assert.Contains("+1.5 TURNS", kept);
             Assert.Contains("AT TOP AND TOE", kept);
             Assert.Contains("(27) · 2 H20 @1925", kept);
+
+            var broken = RebarXSheet2.Of(HardPiles(237, 236, below: 4000).Single(), Title, Notes, 4, "v1");
+            Assert.Null(broken.Find(RebarXSheet2.ToeDetailSlot));
+            Assert.Contains(broken.Find("elevation").Scene.Layers.SelectMany(l => l.Primitives).OfType<Label>(),
+                l => l.Text == "CAGE BOTTOM −46.500");
 
             var alternate = RebarXSheet2.Of(HardPiles(237, 236, 1500).Single(), Title, Notes, 4, "v1");
             Assert.Null(alternate.Find(RebarXSheet2.HeadDetailSlot));
@@ -1497,11 +1502,12 @@ namespace RebarX.UI.Tests.Drawing
         public void Dense_ring_callouts_keep_every_last_gap_clear_of_the_toe(int zones, int spacing, int capThickness)
         {
             var type = DenseRings(zones, spacing, capThickness);
-            var view = RebarXSheet2.Of(type, Title, Notes, 3, "v1").Find(RebarXSheet2.ElevationId);
+            var sheet = RebarXSheet2.Of(type, Title, Notes, 3, "v1");
+            var view = sheet.Find(RebarXSheet2.ElevationId);
             AssertDenseCallouts(view, zones, spacing, true);
-            var paper = new DetailParts.Paper(view.Transform.Ratio);
-            var gaps = DetailParts.Rings(type, paper, 0, type.Row.CageLength, true).Callouts
-                .SelectMany(c => c.Words.Split('\n')).Where(s => s.StartsWith("LAST ")).ToList();
+            var gaps = new[] { view, sheet.Find(RebarXSheet2.HeadDetailSlot), sheet.Find(RebarXSheet2.ToeDetailSlot) }
+                .SelectMany(v => v.Scene.Layers).SelectMany(l => l.Primitives).OfType<Label>()
+                .SelectMany(l => l.Text.Split('\n')).Where(s => s.StartsWith("LAST ")).ToList();
             int height = 9000 / zones;
             Assert.Equal(zones - 1, gaps.Count(s => s == "LAST " + (height - 2 * spacing)));
             Assert.Single(gaps, s => s == "LAST " + (height - 75 - spacing));
@@ -1601,8 +1607,12 @@ namespace RebarX.UI.Tests.Drawing
             Assert.Equal(details ? 0 : 1, labels.Count(l => l.Text == "COVER 100"));
             Assert.Equal(details ? 0 : 1, labels.Count(l => l.Text == "BOTTOM COVER 100"));
             Assert.Equal(zones, labels.Count(l => l.Text.Contains(" H20 @" + spacing)));
-            Assert.Equal(details ? 0 : zones - 1, labels.Count(l => l.Text.EndsWith("LAST " + (height - 2 * spacing), StringComparison.Ordinal)));
-            Assert.Equal(details ? 0 : 1, labels.Count(l => l.Text.EndsWith("LAST " + (height - 75 - spacing), StringComparison.Ordinal)));
+            if (details) Assert.Contains(labels, l => l.Text.EndsWith("LAST " + (height - 2 * spacing), StringComparison.Ordinal));
+            else
+            {
+                Assert.Equal(zones - 1, labels.Count(l => l.Text.EndsWith("LAST " + (height - 2 * spacing), StringComparison.Ordinal)));
+                Assert.Equal(1, labels.Count(l => l.Text.EndsWith("LAST " + (height - 75 - spacing), StringComparison.Ordinal)));
+            }
             var centres = labels.Select(l => view.Transform.ToPaper(l.Anchor).Y).OrderBy(y => y).ToArray();
             Assert.All(centres.Zip(centres.Skip(1), (a, b) => b - a), gap => Assert.True(gap > RebarXSheet2.TextMm));
             var font = new TrueTypeFont(File.ReadAllBytes(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Fonts), "segoeui.ttf")));

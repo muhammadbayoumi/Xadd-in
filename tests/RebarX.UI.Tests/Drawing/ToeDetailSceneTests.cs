@@ -84,6 +84,7 @@ namespace RebarX.UI.Tests.Drawing
             Assert.Contains("BOTTOM \u221210.300", words);
             Assert.Contains("+1.5 TURNS", words);
             Assert.DoesNotContain("LAST", words);
+            Assert.Contains("LAST 925", Labels(PileBottomTests.Sheet(PileSchedule.Build(project).Types.Single()).Find("elevation")));
         }
 
         private static Viewport Toe(PileTypeSchedule type) => PileBottomTests.Sheet(type).Find(RebarXSheet2.ToeDetailSlot);

@@ -247,7 +247,8 @@ namespace mbi.rebarx.ui.drawing
         /// <param name="type">The pile type's schedule, whose drawing does not stop.</param>
         /// <param name="plan">The scale and the extents.</param>
         /// <param name="version">The fingerprint of the inputs, kept as the scene's version.</param>
-        internal static Scene Draw(PileTypeSchedule type, Plan plan, string version)
+        /// <param name="shown">Records the notes drawn for the elevation.</param>
+        internal static Scene Draw(PileTypeSchedule type, Plan plan, string version, EndNotes shown = null)
         {
             if (type == null) throw new ArgumentNullException(nameof(type));
             if (plan == null) throw new ArgumentNullException(nameof(plan));
@@ -296,11 +297,11 @@ namespace mbi.rebarx.ui.drawing
                                             new StrokeStyle(role, LineKind.Solid, b.Bar.Bar / sc, SizeUnit.Paper))).ToList(), 2));
             }
 
-            layers.Add(new Layer("toe.texts", PileRoles.Annotation, Notes(type, plan, Callouts(type, plan)), 1));
+            layers.Add(new Layer("toe.texts", PileRoles.Annotation, Notes(type, plan, Callouts(type, plan, shown), shown), 1));
             return new Scene(new Point2(0, 0), layers, 1, version);
         }
 
-        private static List<Primitive> Notes(PileTypeSchedule type, Plan plan, List<DetailCallout> callouts)
+        private static List<Primitive> Notes(PileTypeSchedule type, Plan plan, List<DetailCallout> callouts, EndNotes shown = null)
         {
             var paper = new DetailParts.Paper(plan.Ratio);
             var pile = new EntityRef(PileEntities.Type, type.Mark);
@@ -308,6 +309,7 @@ namespace mbi.rebarx.ui.drawing
             double face = type.Row.Diameter / 2 / sc, top = -from / sc, cage = -length / sc, toe = cage - plan.Shaft;
             IReadOnlyList<LevelText> levels = Levels(type, plan);
             var notes = new List<Primitive>();
+            shown?.Record(levels);
             if (levels.Count > 0) notes.AddRange(DetailParts.Levels(pile, paper, face, levels, Past(type), LevelsWidth(type, plan, levels)));
             // Draw BAR BOTTOM separately so neither the cage nor the toe moves. Leave it to the elevation if its words would overlap.
             double lowest = ElevationScene.MainBarBottom(type);
@@ -362,7 +364,11 @@ namespace mbi.rebarx.ui.drawing
             else
             {
                 string shaft = Shaft(type, !double.IsInfinity(plan.Room));
-                if (plan.Shaft > 0 && shaft != null) Down(cage, toe, shaft);
+                if (plan.Shaft > 0 && shaft != null)
+                {
+                    Down(cage, toe, shaft);
+                    if (shown != null) shown.BottomCover = shaft;
+                }
             }
             if (PileBottom.Broken(type)) Down(cage, toe, Unreinforced(type, plan), 1);
             (double High, double Low, string Words)? pitch = Pitch(type, plan);
@@ -371,6 +377,7 @@ namespace mbi.rebarx.ui.drawing
             if (type.Cover > 0)
             {
                 // The side cover, from the pile's face to the spiral, under the break (s2:444-446).
+                if (shown != null) shown.SideCover = DetailParts.Length(type.Cover);
                 notes.AddRange(DetailParts.SideCover(pile, paper, face, top - 2 * TopMm, type.Cover));
             }
             // Keep the anchor inside both CAD clipping edges after conversion to model coordinates.
@@ -454,7 +461,7 @@ namespace mbi.rebarx.ui.drawing
         }
 
         // The callouts, top first: the main bars' over the spiral's and the rings' (s2:450-453).
-        private static List<DetailCallout> Callouts(PileTypeSchedule type, Plan plan)
+        private static List<DetailCallout> Callouts(PileTypeSchedule type, Plan plan, EndNotes shown = null)
         {
             var paper = new DetailParts.Paper(plan.Ratio);
             double length = type.Row.CageLength, from = length - plan.Cage;
@@ -463,7 +470,7 @@ namespace mbi.rebarx.ui.drawing
                 => bars.Count == 0 ? Enumerable.Empty<DetailCallout>()
                                    : DetailParts.BarCallouts(type, paper, bars, -bars.Min(b => b.Bar.To) / plan.Ratio, -bars.Max(b => Math.Max(b.Bar.From, from)) / plan.Ratio);
             double steelEnd = length + PileBottom.SteelBelowCage(type);
-            var spiral = DetailParts.Spiral(type, paper, from, steelEnd, plan.Turns).Callouts;
+            var spiral = DetailParts.Spiral(type, paper, from, steelEnd, plan.Turns, shown).Callouts;
             var turns = spiral.SelectMany(c => c.Places).Select(p => p.Low).OrderBy(y => y).ToArray();
             var stopped = plan.Stops
                 ? above.GroupBy(b => Math.Round(b.Bar.To)).OrderBy(g => g.Key).SelectMany(g => Named(g.ToList())
@@ -486,7 +493,7 @@ namespace mbi.rebarx.ui.drawing
                 goingOn = goingOn.Select(c => new DetailCallout(c.Entity, c.Words,
                     near.Ending.Where(b => b.Bar.Mark == c.Entity.Key).Select(b => b.X / plan.Ratio).DefaultIfEmpty(c.X).Max(), c.Places));
             }
-            return stopped.Concat(goingOn).Select(c => ClearOfTurns(c, turns)).Concat(spiral).Concat(DetailParts.Rings(type, paper, from, steelEnd, plan.Gaps).Callouts)
+            return stopped.Concat(goingOn).Select(c => ClearOfTurns(c, turns)).Concat(spiral).Concat(DetailParts.Rings(type, paper, from, steelEnd, plan.Gaps, shown).Callouts)
                           .Select(c => Wrap(c.Fit(plan.Room - CalloutOutMm), plan, type.Row.Diameter)).ToList();
         }
 

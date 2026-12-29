@@ -263,7 +263,7 @@ namespace mbi.rebarx.ui.drawing
         /// dashed; and each stretch's callout, its dots where a front half ends. With <paramref name="turns"/>, a callout also names
         /// the extra turns drawn in its stretch.
         /// </summary>
-        internal static (List<Primitive> Lines, List<DetailCallout> Callouts) Spiral(PileTypeSchedule type, Paper paper, double from, double to, bool turns = false)
+        internal static (List<Primitive> Lines, List<DetailCallout> Callouts) Spiral(PileTypeSchedule type, Paper paper, double from, double to, bool turns = false, EndNotes shown = null)
         {
             var lines = new List<Primitive>();
             var callouts = new List<DetailCallout>();
@@ -288,7 +288,7 @@ namespace mbi.rebarx.ui.drawing
                 if (places.Count > 0)
                 {
                     // The bar at the end shown, the first at the head and the last at the toe, and its extra turns on the same line (the owner, 2026-12-29, #3126).
-                    string extra = turns ? SpiralWinding.Within(type, bar, from, to) : null;
+                    string extra = turns ? SpiralWinding.Within(type, bar, from, to, shown) : null;
                     callouts.Add(new DetailCallout(entity, BarLabels.Of(new[] { from > 0 && to >= type.Row.CageLength - BarCutting.Tolerance ? marks.Last() : marks.First() }, null, bar.Bar.Bar, type.ShapeReference, pitch, null) + (extra == null ? "" : " " + extra),
                                                    dot / paper.Ratio, places));
                 }
@@ -355,7 +355,7 @@ namespace mbi.rebarx.ui.drawing
         /// full count and first gap of each cage run in view. With gaps, a short last gap too, on a line of its own, if both its
         /// rings are drawn.
         /// </summary>
-        internal static (List<Primitive> Lines, List<DetailCallout> Callouts) Rings(PileTypeSchedule type, Paper paper, double from, double to, bool gaps = false)
+        internal static (List<Primitive> Lines, List<DetailCallout> Callouts) Rings(PileTypeSchedule type, Paper paper, double from, double to, bool gaps = false, EndNotes shown = null)
         {
             var lines = new List<Primitive>();
             var callouts = new List<DetailCallout>();
@@ -371,7 +371,10 @@ namespace mbi.rebarx.ui.drawing
                 if (placed.First != null) words += " @" + placed.First;
                 if (gaps && placed.Last != null && (rings.Last().At == placed.Rings.Last().At ||
                     zone.To < type.Row.CageLength && rings.First().At == placed.Rings.First().At))
+                {
                     words += "\nLAST " + placed.Last;
+                    shown?.Gaps.Add((placed.Rings.Last(), placed.Last));
+                }
                 callouts.Add(new DetailCallout(new EntityRef(PileEntities.Bar, placed.Mark), words,
                                                rings[0].Diameter / 2 / paper.Ratio, new[] { (-rings[0].At / paper.Ratio, -rings[0].At / paper.Ratio) }));
             }

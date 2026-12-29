@@ -432,6 +432,13 @@ namespace RebarX.UI.Tests.Drawing
             PlatformSheet sheet = CheckEnlargement(type, 25, 25);
             Assert.Equal(25, sheet.Find(RebarXSheet2.ToeDetailSlot).Transform.Ratio, 6);
             Assert.Equal(25, sheet.Find(RebarXSheet2.HeadDetailSlot).Transform.Ratio, 6);
+            Assert.Null(RebarXSheet2.ScaleWarning(type, sheet));
+            // The enlarged pair now fits at 1:25. A wider pile with a second
+            // line of levels still needs a smaller pair than the elevation.
+            var wider = PileBottomTests.Type(new double?[] { 75, 300 }, 3519, 3000, cutOffs: new[] { -2.0, -2.4 }, runs: runs);
+            var crowded = Sheet(wider);
+            Assert.Equal(40, crowded.Find(RebarXSheet2.ToeDetailSlot).Transform.Ratio, 6);
+            Assert.Contains("head detail at 1:40 and the toe detail at 1:40", RebarXSheet2.ScaleWarning(wider, crowded));
         }
 
         private static PileTypeSchedule Wide(double diameter = 3000)
@@ -469,6 +476,20 @@ namespace RebarX.UI.Tests.Drawing
             Assert.True(Mm(Drawn<Label>(detail, "head.texts").Single(l => l.Text == "PILE CAP").Anchor.Y - cap[1].MinY) > 1.75, "The break stands clear of the cap's words.");
             Assert.True(cap[1].MaxY < 4 - 0.075, "The cap is drawn shorter than it is.");
             Assert.Equal(cap[1].MaxY, Drawn<Dimension>(detail, "head.texts").Single(d => d.Text == "4000").From.Y, 9);
+        }
+
+        [Theory]
+        [InlineData(200)]
+        [InlineData(325)]
+        [InlineData(600)]
+        public void Embedment_clears_the_cap_name(int thickness)
+        {
+            var view = Detail(Pile(600, thickness));
+            var cap = Drawn<Label>(view, "head.texts").Single(l => l.Text.StartsWith("PILE"));
+            var figure = Drawn<Dimension>(view, "head.texts").Single(d => d.From.X > 0 && d.From.X == d.To.X && d.Text == "75")
+                .Parts(view.Transform.View).OfType<Label>().Single();
+            Bounds Box(Label label) => RebarXSheet2Tests.OnPaper(view, label, ZoneChainsTests.Font);
+            Assert.False(Box(cap).Intersects(Box(figure)));
         }
 
         [Fact]

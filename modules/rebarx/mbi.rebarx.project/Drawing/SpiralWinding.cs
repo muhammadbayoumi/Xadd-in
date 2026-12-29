@@ -104,10 +104,14 @@ namespace mbi.rebarx.ui.drawing
         internal static string Words(CageZone zone) => Words(zone.TopTurns, zone.ToeTurns);
 
         /// <summary>Name only the ends on this stretch. A zone may continue through several cages.</summary>
-        internal static string Words(PileTypeSchedule type, BarPlacement bar)
+        internal static string Words(PileTypeSchedule type, BarPlacement bar, EndNotes shown = null)
         {
             (CageZone zone, SpiralStretch part) = Stretch(type, bar);
             SpiralExtraTurns upper = part.UpperTurns, lower = part.LowerTurns;
+            // A combined note also names the joint. Keep it whole unless
+            // both locations have been accounted for.
+            if (shown != null && (upper == null || shown.Turns.Contains(upper))
+                && (lower == null || shown.Turns.Contains(lower))) return null;
             if (bar.InCap && upper != null && lower != null) return At(upper.Turns, "BOTH ENDS");
             bool top = upper != null && upper == zone.TopTurns, toe = lower != null && lower == zone.ToeTurns;
             if ((upper == null || top) && (lower == null || toe)) return Words(upper, lower);
@@ -153,11 +157,12 @@ namespace mbi.rebarx.ui.drawing
         /// The words of a detail that shows the stretch between two depths, mm, and one of its ends with extra turns: «+1.5 TURNS»,
         /// under the spiral's callout, as rev 7's toe has them (s2:454); the detail itself says which end. Null where it shows none.
         /// </summary>
-        internal static string Within(PileTypeSchedule type, BarPlacement bar, double from, double to)
+        internal static string Within(PileTypeSchedule type, BarPlacement bar, double from, double to, EndNotes shown = null)
         {
             SpiralStretch part = Stretch(type, bar).Part;
             SpiralExtraTurns turns = part.UpperTurns != null && part.From >= from - BarCutting.Tolerance ? part.UpperTurns
                 : part.To <= to + BarCutting.Tolerance ? part.LowerTurns : null;
+            if (turns != null) shown?.Turns.Add(turns);
             return turns == null ? null : Count(turns.Turns);
         }
 
