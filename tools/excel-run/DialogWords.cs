@@ -37,8 +37,14 @@ namespace mbi.excelrun
             asks.SetApartmentState(ApartmentState.MTA);
             asks.Start();
             bool isAnswered = asks.Join(6000);
-            try { if (folder != null) picture = Picture(window, folder); }
-            catch (Exception e) when (e is ExternalException || e is ArgumentException || e is IOException) { }
+            // The picture is drawn by the program that is asked for it, so it has an end of its own too.
+            var draws = new Thread(() =>
+            {
+                try { if (folder != null) picture = Picture(window, folder); }
+                catch (Exception e) when (e is ExternalException || e is ArgumentException || e is IOException) { }
+            }) { IsBackground = true };
+            draws.Start();
+            draws.Join(4000);
             return " It says: " + (isAnswered ? (string.IsNullOrEmpty(words) ? "nothing that can be read" : words) : "no answer within 6 seconds") + (picture == null ? "" : ". Its picture: " + picture);
         }
 
