@@ -37,7 +37,7 @@ namespace Platform.Tests.Cad
         private static readonly string Minus = char.ConvertFromUtf32(0x2212), Diameter = char.ConvertFromUtf32(0x00D8);
         private static readonly string DimensionText = Minus + "1.250", LabelText = Diameter + "16";
 
-        private const string Bars = "drawing.bar", Concrete = "drawing.concrete", Dimensions = "drawing.dimension";
+        private const string Bars = "drawing.rail", Concrete = "drawing.concrete", Dimensions = "drawing.dimension";
 
         // The model viewport: 300 by 300 mm at (100, 100) on the A1, 1:50, the scene's (0, 0) at its centre. It shows the
         // scene from -7.5 m to 7.5 m on both axes, and every shape of the scene lies whole inside it.
@@ -140,7 +140,7 @@ namespace Platform.Tests.Cad
         private static Sheet TheSheet()
         {
             SheetSize size = SheetSize.A1;
-            return new Sheet(size, new[] { PaperOf(size, SheetFrame.Build(size, SheetFrame.DefaultMarginMm), GridOf(size), Table(), Note()), Model() });
+            return new Sheet(size, new[] { PaperOf(size, SheetFrame.Build(size, SheetFrame.DefaultMarginMm), GridOf(size), Table(), Note()), Model() }, SamplePrint.Palette);
         }
 
         // Every scene layer of every viewport, in the sheet's drawing order.
@@ -148,7 +148,7 @@ namespace Platform.Tests.Cad
 
         // The CAD layer of each of them, in that order.
         private static List<string> CadLayers(Sheet sheet)
-            => SceneLayers(sheet).Select(layer => SheetCad.LayerName(layer.Role, layer.Id)).ToList();
+            => SceneLayers(sheet).Select(layer => SheetCad.LayerName(SamplePrint.Palette, layer.Role, layer.Id)).ToList();
 
         // The sheet written as `format` and read back by ACadSharp's own reader, as SheetCadTests reads a file.
         private static CadDocument RoundTrip(string format, Sheet sheet)
@@ -219,7 +219,7 @@ namespace Platform.Tests.Cad
                 Assert.True(read.Layers.TryGetValue(name, out ACadSharp.Tables.Layer cad), "The " + format + " file has no layer " + name + ".");
 
             // They are every layer of the writer's the file holds.
-            IEnumerable<string> written = read.Layers.Select(layer => layer.Name).Where(name => name.StartsWith(SheetCad.LayerPrefix, StringComparison.Ordinal))
+            IEnumerable<string> written = read.Layers.Select(layer => layer.Name).Where(name => name.StartsWith("T-", StringComparison.Ordinal))
                                                 .OrderBy(name => name, StringComparer.Ordinal);
             Assert.Equal(names.OrderBy(name => name, StringComparer.Ordinal), written);
         }
@@ -234,7 +234,7 @@ namespace Platform.Tests.Cad
 
             // The rows name each of the sheet's CAD layers, and no other.
             ILookup<string, (string Role, string Id, Type Type, int Count, string At)> emitted =
-                Emitted.ToLookup(row => SheetCad.LayerName(row.Role, row.Id));
+                Emitted.ToLookup(row => SheetCad.LayerName(SamplePrint.Palette, row.Role, row.Id));
             List<string> names = CadLayers(sheet);
             Assert.Equal(names.Distinct(StringComparer.Ordinal).Count(), emitted.Count);
 

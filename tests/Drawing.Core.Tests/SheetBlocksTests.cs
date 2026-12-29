@@ -669,7 +669,7 @@ namespace Platform.Tests.Drawing
             Assert.True(print.Names(SheetRoles.BlockLabel));
             Assert.Equal(Color.FromArgb(255, 0x77, 0x77, 0x77).ToArgb(), print.Of(SheetRoles.BlockLabel).ToArgb());
             Assert.Equal(Color.Black.ToArgb(), print.Of(SheetRoles.Text).ToArgb());
-            Assert.Equal(PrintPalette.ThinMm, PrintPalette.WeightMm(SheetRoles.BlockLabel));
+            Assert.Equal(PrintPalette.ThinMm, PrintPalette.Default.WeightMm(SheetRoles.BlockLabel));
         }
 
         // ---- the gate's gaps (#1269 tests verdict) --------------------------------------------------------------

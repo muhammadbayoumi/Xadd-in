@@ -15,7 +15,10 @@ namespace mbi.rebarx.ui.drawing
     internal static class DetailParts
     {
         // Both ends use the same paper scale. Keep the intermediate steps for wide piles.
-        internal static IReadOnlyList<double> Ratios { get; } = new double[] { 20, 25, 30, 40, 50, 100, 200 };
+        internal static IReadOnlyList<double> Ratios { get; } = new double[] { 10, 15, 20, 25, 30, 40, 50, 100, 200 };
+
+        // Plan the existing sheet first. Only the final pair can take the two finer scales.
+        internal static IEnumerable<double> OriginalRatios => Ratios.Where(r => r >= 20);
 
         private const double TextMm = RebarXSheet2.TextMm;
 

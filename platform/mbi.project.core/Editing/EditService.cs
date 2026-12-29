@@ -834,7 +834,9 @@ namespace mbi.platform.editing
             Dictionary<PlannedSet, RowSnapshot> was = sets.ToDictionary(s => s, s => RowAt(table, s.Row.SheetRow));
             // Asked before the first write: a table that takes no row now, as one that is filtered in Excel, is not left with the other half of the edit (#2697).
             List<PlannedInsert> inserts = work.Inserts.Where(i => i.Source.TableId == tableId).ToList();
-            if ((deletes.Count > 0 || inserts.Count > 0) && _store is IRowGate gate)
+            // An edit of one call needs no question: the store refuses that call whole.
+            int calls = (sets.Count > 0 ? 1 : 0) + (deletes.Count > 0 ? 1 : 0) + inserts.Select(i => i.Position - i.OwnDeletesAbove).Distinct().Count();
+            if (calls > 1 && (deletes.Count > 0 || inserts.Count > 0) && _store is IRowGate gate)
             {
                 // A redo puts its rows in first, and takes them out again where the cells are refused: so it needs a table that lets a row out too.
                 bool mayComeOut = work.AtOnce && inserts.Count > 0 && sets.Count > 0;

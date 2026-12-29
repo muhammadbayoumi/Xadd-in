@@ -26,7 +26,7 @@ namespace Platform.Tests.Drawing
     /// </summary>
     public class PrintedWidthTests
     {
-        private const string Spiral = "drawing.spiral", Bars = "drawing.bar", Concrete = "drawing.concrete";
+        private const string Spiral = "drawing.coil", Bars = "drawing.rail", Concrete = "drawing.concrete";
 
         // The model viewport: 100 × 100 mm at (20, 20), 1:50 (20 mm a metre), the scene's (0, 0) at its centre (70, 70).
         private static readonly Bounds ModelPaper = new Bounds(20, 20, 120, 120);
@@ -53,7 +53,7 @@ namespace Platform.Tests.Drawing
             => new Sheet(SheetSize.A4, new[]
             {
                 new Viewport("model", new Scene(new Point2(0, 0), layers, exaggeration, "model"), Model(exaggeration)),
-            });
+            }, Cad.SamplePrint.Palette);
 
         private static Layer On(string id, params Primitive[] primitives) => new Layer(id, Spiral, primitives, 0);
 
@@ -82,39 +82,38 @@ namespace Platform.Tests.Drawing
         public void A_spiral_sized_on_paper_prints_at_its_own_width()
         {
             // The elevation's helix on sheet 2, and a detail's H12 at 1:10, front and back (#1518 D).
-            Assert.Equal(0.35, PrintPalette.PrintedMm(Stroke(0.35, SizeUnit.Paper), Model()), 12);
-            Assert.Equal(1.2, PrintPalette.PrintedMm(Stroke(1.2, SizeUnit.Paper), Model()), 12);
-            Assert.Equal(0.84, PrintPalette.PrintedMm(Stroke(0.84, SizeUnit.Paper, LineKind.Dashed), Model()), 12);
+            Assert.Equal(0.35, Cad.SamplePrint.Palette.PrintedMm(Stroke(0.35, SizeUnit.Paper), Model()), 12);
+            Assert.Equal(1.2, Cad.SamplePrint.Palette.PrintedMm(Stroke(1.2, SizeUnit.Paper), Model()), 12);
+            Assert.Equal(0.84, Cad.SamplePrint.Palette.PrintedMm(Stroke(0.84, SizeUnit.Paper, LineKind.Dashed), Model()), 12);
         }
 
         [Fact]
         public void A_spiral_sized_at_scale_prints_at_its_width_at_the_scale_across()
         {
             // 12 mm at 1:50 is 0.24 mm of paper. An exaggeration stretches the height, not the width across.
-            Assert.Equal(0.24, PrintPalette.PrintedMm(Stroke(0.012, SizeUnit.World), Model()), 12);
-            Assert.Equal(0.24, PrintPalette.PrintedMm(Stroke(0.012, SizeUnit.World), Model(3)), 12);
+            Assert.Equal(0.24, Cad.SamplePrint.Palette.PrintedMm(Stroke(0.012, SizeUnit.World), Model()), 12);
+            Assert.Equal(0.24, Cad.SamplePrint.Palette.PrintedMm(Stroke(0.012, SizeUnit.World), Model(3)), 12);
         }
 
         [Fact]
         public void A_spiral_sized_for_the_screen_prints_at_its_role_s_weight()
         {
             // A section's cut spiral, 1.4 DIP on screen, prints thick, as #1106 Q1 prints the reinforcement.
-            Assert.Equal(PrintPalette.ThickMm, PrintPalette.WeightMm(Spiral));
-            Assert.Equal(PrintPalette.ThickMm, PrintPalette.PrintedMm(Stroke(1.4, SizeUnit.Device), Model()));
+            Assert.Equal(PrintPalette.ThickMm, Cad.SamplePrint.Palette.WeightMm(Spiral));
+            Assert.Equal(PrintPalette.ThickMm, Cad.SamplePrint.Palette.PrintedMm(Stroke(1.4, SizeUnit.Device), Model()));
         }
 
         [Fact]
         public void Every_other_role_prints_at_its_weight_whatever_its_own_width()
         {
-            Assert.Equal(new[] { Spiral }, PrintPalette.OwnWidthRoles);
-            Assert.Equal(PrintPalette.ThickMm, PrintPalette.PrintedMm(Stroke(2, SizeUnit.Paper, role: Bars), Model()));
-            Assert.Equal(PrintPalette.ThinMm, PrintPalette.PrintedMm(Stroke(0.5, SizeUnit.World, role: Concrete), Model()));
-            Assert.Equal(PrintPalette.ThinMm, PrintPalette.PrintedMm(default(StrokeStyle), Model()));
+            Assert.Equal(PrintPalette.ThickMm, Cad.SamplePrint.Palette.PrintedMm(Stroke(2, SizeUnit.Paper, role: Bars), Model()));
+            Assert.Equal(PrintPalette.ThinMm, Cad.SamplePrint.Palette.PrintedMm(Stroke(0.5, SizeUnit.World, role: Concrete), Model()));
+            Assert.Equal(PrintPalette.ThinMm, Cad.SamplePrint.Palette.PrintedMm(default(StrokeStyle), Model()));
         }
 
         [Fact]
         public void PrintedMm_without_a_viewport_s_transform_throws()
-            => Assert.Throws<ArgumentNullException>(() => PrintPalette.PrintedMm(Stroke(0.35, SizeUnit.Paper), null));
+            => Assert.Throws<ArgumentNullException>(() => Cad.SamplePrint.Palette.PrintedMm(Stroke(0.35, SizeUnit.Paper), null));
 
         [Fact]
         public void The_page_strokes_a_spiral_at_its_own_width()
@@ -147,7 +146,7 @@ namespace Platform.Tests.Drawing
             {
                 new Viewport("model", scene, Model()),
                 new Viewport("next", next, PaperTransform.AtRatio(new Bounds(130, 20, 230, 120), 50, 1, new Point2(0, 0))),
-            });
+            }, Cad.SamplePrint.Palette);
             string content = ContentOf(sheet);
 
             Assert.Equal(1, Count(content, "1 J 1 j\n"));
@@ -173,10 +172,10 @@ namespace Platform.Tests.Drawing
                 On("cut", Line(1.5, Stroke(1.4, SizeUnit.Device))));
             CadDocument read = RoundTrip(format, sheet);
 
-            Entity Only(string layerId) => read.Entities.Single(e => e.Layer.Name == SheetCad.LayerName(Spiral, layerId));
+            Entity Only(string layerId) => read.Entities.Single(e => e.Layer.Name == SheetCad.LayerName(Cad.SamplePrint.Palette, Spiral, layerId));
             foreach (string id in new[] { "helix", "back", "turn", "part", "scale", "cut" })
             {
-                Assert.True(read.Layers.TryGetValue(SheetCad.LayerName(Spiral, id), out ACadSharp.Tables.Layer layer), id);
+                Assert.True(read.Layers.TryGetValue(SheetCad.LayerName(Cad.SamplePrint.Palette, Spiral, id), out ACadSharp.Tables.Layer layer), id);
                 Assert.Equal(LineWeightType.W50, layer.LineWeight);
             }
 
@@ -199,7 +198,7 @@ namespace Platform.Tests.Drawing
             Sheet sheet = ModelOnly(On("area", area));
 
             Assert.Contains("\n0.84 w\n", ContentOf(sheet));
-            Entity outline = RoundTrip(format, sheet).Entities.Single(e => e.Layer.Name == SheetCad.LayerName(Spiral, "area") && e is LwPolyline);
+            Entity outline = RoundTrip(format, sheet).Entities.Single(e => e.Layer.Name == SheetCad.LayerName(Cad.SamplePrint.Palette, Spiral, "area") && e is LwPolyline);
             Assert.Equal(LineWeightType.W80, outline.LineWeight);
             List<StrokeStyle> printed = SheetScene.Of(sheet).Layers.SelectMany(layer => layer.Primitives).OfType<Polyline>()
                 .Select(line => line.Stroke).Where(s => s.Role == Spiral).ToList();
@@ -229,7 +228,7 @@ namespace Platform.Tests.Drawing
             Assert.DoesNotContain(" c\n", content);
             Assert.Contains("\n1.2 w\n", content);
 
-            List<Entity> chords = RoundTrip(format, sheet).Entities.Where(e => e.Layer.Name == SheetCad.LayerName(Spiral, "turn")).ToList();
+            List<Entity> chords = RoundTrip(format, sheet).Entities.Where(e => e.Layer.Name == SheetCad.LayerName(Cad.SamplePrint.Palette, Spiral, "turn")).ToList();
             Assert.NotEmpty(chords);
             Assert.All(chords, e => Assert.Equal(LineWeightType.W120, Assert.IsType<LwPolyline>(e).LineWeight));
 

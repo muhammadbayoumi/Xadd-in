@@ -554,13 +554,7 @@ namespace mbi.rebarx.ui.drawing
             viewports.Add(Holding(new Viewport(MainBarsSlot, MainBarsScene.Draw(type, version, exaggeration, layout.Heading),
                                               Placed(slot, ratio, exaggeration, new Point2(MainBarsLeft, layout.CutOff.Y)))));
 
-            if (head != null)
-            {
-                viewports.Add(Holding(new Viewport(HeadDetailSlot, HeadDetailScene.Draw(type, head, version),
-                                                  Placed(layout.HeadDetail, head.Ratio, 1, HeadDetailScene.Origin(layout.HeadDetail, head)))));
-                viewports.Add(Holding(new Viewport(ToeDetailSlot, ToeDetailScene.Draw(type, toe, version),
-                                                  Placed(layout.ToeDetail, toe.Ratio, 1, ToeDetailScene.Origin(type, layout.ToeDetail, toe)))));
-            }
+            if (head != null) viewports.AddRange(layout.DetailViews(type, version));
 
             // Each section at the column's scale, and its details beside it at the same scale (#1521), as the sections sheet
             // draws them.
@@ -571,7 +565,7 @@ namespace mbi.rebarx.ui.drawing
                 paper = new Scene(paper.LocalOrigin, paper.Layers.Concat(new[] { new Layer(SeeSectionsId, SheetRoles.Text, new Primitive[] { layout.SeeSections }, 0) }).ToList(),
                                   paper.VerticalExaggeration, paper.Version);
             viewports.Insert(0, Viewport.PaperSpace(PaperId, paper, size));
-            return new Sheet(size, viewports);
+            return RebarXPrint.Sheet(size, viewports);
         }
 
         // The elevation as ElevationScene draws it, but every spiral line at HelixMm on paper, its kind kept: the front solid
@@ -1015,14 +1009,28 @@ namespace mbi.rebarx.ui.drawing
             // a step can fit the column's height and still pass a box, and then the next step is tried. So Slots and
             // DetailsLeftOut refuse a type no step fits, as Of does. A type of more than MostSections cuts has every section on
             // its sections sheet (the answers (c) and (d)): its middle column holds the head and toe row alone.
-            /// <summary>Prefer the row at the scale chosen by the ladder.</summary>
+            /// <summary>Choose the sections first, then use the remaining room for the head and toe.</summary>
             public static Layout Of(PileTypeSchedule type, int first = 1)
             {
-                // The existing ladder fixes all scales, including the head and toe. Prefer the
-                // row at that step only, even when its shorter stack could fit a finer scale.
+                var font = SheetFont.Read(out _);
+                var step = BeforeEnlargement(type, font, first);
+                return font == null ? step : step.LargerPair(type);
+            }
+
+            internal Viewport[] DetailViews(PileTypeSchedule type, string version)
+                => new[]
+                {
+                    Holding(new Viewport(HeadDetailSlot, HeadDetailScene.Draw(type, HeadPlan, version),
+                        Placed(HeadDetail, HeadPlan.Ratio, 1, HeadDetailScene.Origin(HeadDetail, HeadPlan)))),
+                    Holding(new Viewport(ToeDetailSlot, ToeDetailScene.Draw(type, ToePlan, version),
+                        Placed(ToeDetail, ToePlan.Ratio, 1, ToeDetailScene.Origin(type, ToeDetail, ToePlan))))
+                };
+
+            internal static Layout BeforeEnlargement(PileTypeSchedule type, TrueTypeFont font, int first = 1)
+            {
+                // Preserve the existing choice of row and section scale.
                 Layout step = Chosen(type, first);
                 // Without the sheet's font nothing can be measured to fit: the step stays, or is refused, as it is.
-                var font = SheetFont.Read(out _);
                 if (font != null && step.Under && (step.HeadPlan.Ratio > 50 || step.HeadDetail.MaxX > BlocksColumn.MinX + 1e-9))
                 {
                     step.Refit = true;
@@ -1030,6 +1038,89 @@ namespace mbi.rebarx.ui.drawing
                     return step;
                 }
                 return NamesOut(type, RowAt(type, step) ?? step);
+            }
+
+            // Work from the finished sheet so that changing the pair cannot change which sections or bars print.
+            private Layout LargerPair(PileTypeSchedule type)
+            {
+                double elevation = ElevationRatioOf(type);
+                if (HeadPlan == null || HeadPlan.Ratio < elevation - 1e-9) return this;
+                double larger = DetailParts.Ratios.Last(r => r < elevation - 1e-9);
+                foreach (double ratio in new[] { larger, elevation })
+                {
+                    if (ratio >= HeadPlan.Ratio - 1e-9) break;
+                    Layout next = PairAt(type, ratio, false) ?? PairAt(type, ratio, true);
+                    if (next != null) return next;
+                }
+                return this;
+            }
+
+            private Layout PairAt(PileTypeSchedule type, double ratio, bool under)
+            {
+                double x = HeadDetail.MinX, right = BlocksColumn.MinX - MiddleGap / 2;
+                double oldHeight = HeadDetail.MaxY - ToeDetail.MinY;
+                double room = Inside.Height - 2 * SheetFrame.CentringMarkReachMm - (Stack - oldHeight);
+                double toeHeight = Math.Max(ToeHeight, ToeDetailScene.Height(type, ToePlan, ratio));
+                double available = room - (under ? ToeHeight + DetailsClearMm : 0);
+                if (available <= 0 || ToeHeight > room) return null;
+
+                double least = HeadDetailScene.MinimumWidth(type, ratio);
+                double width = right - x;
+                // Give the head its normal width if possible, then let the toe use the spare millimetres.
+                var widths = under ? new[] { Math.Min(width, HeadWidth), width } : new[] { Math.Max(HeadWidth, least), least };
+                foreach (double across in widths.Distinct())
+                {
+                    double toeLeft = under ? x : x + across + ToeGap;
+                    if (!under && toeLeft + ToeWidth > right && x + across + ToeWidth < right)
+                        toeLeft = right - ToeWidth;
+                    if (toeLeft >= right) continue;
+                    var head = HeadDetailScene.Enlarged(type, HeadPlan, ratio, across, available);
+                    if (head == null) continue;
+                    double height = Math.Max(Math.Min(HeadDetail.Height, available), HeadDetailScene.Height(type, head));
+                    double limit = under ? room - height - DetailsClearMm : room;
+                    foreach (double tall in new[] { Math.Min(toeHeight, limit), limit }.Distinct())
+                    {
+                        var toe = ToeDetailScene.PlanAt(type, right - toeLeft, tall, ratio, ToePlan.Cage);
+                        if (toe == null || !ToeDetailScene.KeepsNotes(type, ToePlan, toe)) continue;
+                        double total = under ? height + DetailsClearMm + tall : Math.Max(height, tall);
+                        double down = (total - oldHeight) / 2;
+                        double bottom = ToeDetail.MinY - down, foot = under ? bottom + tall + DetailsClearMm : bottom;
+                        var h = new Bounds(x, foot, x + across, foot + height);
+                        var t = new Bounds(toeLeft, bottom, right, bottom + tall);
+                        head.Ordered = toe.Ordered = Refit;
+                        bool Fits(string id, Scene scene, Bounds box, Point2 origin)
+                        {
+                            var view = new Viewport(id, scene, Placed(box, ratio, 1, origin));
+                            return CentringMarks.Words(view).All(word => box.Contains(word));
+                        }
+                        if (!Fits(HeadDetailSlot, HeadDetailScene.Draw(type, head, "place"), h, HeadDetailScene.Origin(h, head))
+                            || !Fits(ToeDetailSlot, ToeDetailScene.Draw(type, toe, "place"), t, ToeDetailScene.Origin(type, t, toe))) continue;
+                        var next = (Layout)MemberwiseClone();
+                        next.HeadPlan = head;
+                        next.ToePlan = toe;
+                        next.HeadDetail = h;
+                        next.ToeDetail = t;
+                        next.Under = under;
+                        next.Stack += 2 * down;
+                        next.MoveBelow(down);
+                        if (next.Refusal(Inside) == null) return next;
+                    }
+                }
+                return null;
+            }
+
+            private void MoveBelow(double down)
+            {
+                Bounds Move(Bounds b) => new Bounds(b.MinX, b.MinY - down, b.MaxX, b.MaxY - down);
+                var moved = new SectionsLayout(Sections.Ratio, 1, Sections.Row);
+                foreach (var unit in Sections.Units)
+                    moved.Add(unit.Cut, Move(unit.Section), unit.Details, unit.DetailsBox is Bounds b ? Move(b) : (Bounds?)null);
+                Sections = moved;
+                Slots = moved.Slots().ToList();
+                if (SeeSections == null) return;
+                SeeSectionsBox = Move(SeeSectionsBox);
+                SeeSections = new Label(default(EntityRef), new Point2(SeeSectionsBox.MinX, SeeSectionsBox.MaxY),
+                                        SeeSections.Text, TitleMm, SizeUnit.Paper, LabelAlignment.TopLeft, 0, SheetRoles.Text);
             }
 
             // With the sections on a separate sheet the stack has the full height between the marks.
@@ -1064,6 +1155,7 @@ namespace mbi.rebarx.ui.drawing
                 double tall = lines.Count == 1 ? TitleMm : lines.Count * TitleMm / Label.CapHeightPerEm;
                 double bottom = Inside.MinY + SheetFrame.CentringMarkReachMm;
                 double top = Inside.MaxY - SheetFrame.CentringMarkReachMm;
+                Stack = top - bottom;
                 double height = (top - bottom - tall - SectionUnits.GapMm - DetailsClearMm) / 2;
                 CutOff = new Point2(axis, CutOff.Y);
                 Elevation = new Bounds(Elevation.MinX, Elevation.MinY, x, Elevation.MaxY);

@@ -149,7 +149,7 @@ namespace mbi.window.web
                         : height < part.Height ? ShortFit.Of(part.Scene, across, ref height, part.Height, measure, font, part.Layout)
                         : SceneSvg.Fit(part.Scene, across, height == 0 ? left : height, measure, part.Layout);
                     if (main) mainPaper = paper;
-                    svg = SceneSvg.Write(scene, paper, font);
+                    svg = SceneSvg.Write(scene, paper, font, part.Print);
                     Remember(scene, next);
                 }
                 var item = WebMessages.Part(part.Caption, svg, height, part.Hidden);
@@ -190,7 +190,7 @@ namespace mbi.window.web
         }
 
         private static bool Same(DrawingPart a, DrawingPart b)
-            => a.Scene == b.Scene && a.Layout == b.Layout && a.Caption == b.Caption && a.Height == b.Height && a.Hidden == b.Hidden
+            => a.Scene == b.Scene && a.Print == b.Print && a.Layout == b.Layout && a.Caption == b.Caption && a.Height == b.Height && a.Hidden == b.Hidden
                 && a.Viewport == b.Viewport && a.Words == b.Words && a.Group == b.Group && a.GroupTitle == b.GroupTitle && a.SecondColumn == b.SecondColumn;
 
         private static void Remember(Scene scene, Dictionary<string, EntityRef> next)

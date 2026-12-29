@@ -57,7 +57,7 @@ namespace mbi.window.web
             var paper = new PaperTransform(new Bounds(0, 0, guide.Width * pixel, guide.Height * pixel), pixel, 1,
                 new Point2(guide.Width / 2.0, guide.Height / 2.0));
             return new JsonText().Add("caption", guide.Caption).Add("says", guide.Says)
-                .Add("width", guide.Width).Add("height", guide.Height).Add("svg", SceneSvg.Write(guide.Scene, paper, font));
+                .Add("width", guide.Width).Add("height", guide.Height).Add("svg", SceneSvg.Write(guide.Scene, paper, font, guide.Print));
         }
 
         private JsonText Section(FactSection section, FactsLook look)
