@@ -111,7 +111,7 @@ export function showTips(root) {
     place(box, control, { gap: 6, line: 'centre', beside });
     const stopWatching = watchToClose(box, control, () => putAway(control));
     changes.observe(control, { subtree: true, childList: true, characterData: true, attributes: true,
-      attributeFilter: ['aria-label', 'aria-disabled', 'aria-description', 'aria-expanded', 'aria-pressed', 'aria-checked', 'aria-selected', 'data-tip', 'data-key'] });
+      attributeFilter: ['aria-label', 'aria-disabled', 'aria-description', 'aria-expanded', 'aria-pressed', 'aria-checked', 'aria-selected', 'aria-valuenow', 'data-tip', 'data-key'] });
     shown = { control, box, hide };
   };
 

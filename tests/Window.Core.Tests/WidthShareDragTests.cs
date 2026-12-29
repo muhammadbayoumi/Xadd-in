@@ -132,6 +132,14 @@ namespace Window.Core.Tests
             share.ToggleSidebar(shareWithPane: true);
             Assert.Equal(430, share.SidePaneWidth);
             Assert.Equal(430, share.KeptSidePaneWidth);
+
+            // Also dragged back to where it opens, and after a restart.
+            share.DragSidePane(332);
+            share = Open(1100, "pane", pane: share.KeptSidePaneWidth);
+            share.ToggleSidebar(shareWithPane: true);
+            Assert.Equal(332, share.SidePaneWidth);
+            share.RestoreSidePaneWidth();
+            Assert.Null(share.KeptSidePaneWidth);
         }
 
         [Fact]
@@ -321,10 +329,10 @@ namespace Window.Core.Tests
         // ---------- what is kept ----------
 
         [Theory]
-        [InlineData(100, 280, 216, null)]
+        [InlineData(100, 280, 216, 332)]
         [InlineData(420, 500, 420, 500)]
-        [InlineData(int.MaxValue, int.MinValue, 420, null)]
-        [InlineData(320, 332, null, null)]
+        [InlineData(int.MaxValue, int.MinValue, 420, 332)]
+        [InlineData(320, 332, null, 332)]
         [InlineData(null, null, null, null)]
         public void Kept_widths_from_a_file_take_the_nearest_the_edges_go_to(int? sidebar, int? pane, int? keptSidebar, int? keptPane)
         {

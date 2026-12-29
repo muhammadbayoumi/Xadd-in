@@ -51,8 +51,11 @@ test('Resize tips explain the keys and stay clear', async () => {
     await until(() => get('.tip')?.textContent === handle.getAttribute('aria-description'));
     const tip = get('.tip').getBoundingClientRect();
     equal(tip.height > 0 && (tip.right <= bounds.left || tip.left >= bounds.right), true);
-    await press('Escape');
+    // The edge moves away from it.
+    await press('ArrowRight');
+    say(...(name === 'sidebar' ? [{ width: 336 }] : [{}, { width: 316 }]));
     await until(() => !get('.tip'));
+    say();
   }
 });
 
@@ -142,6 +145,27 @@ test('Ctrl+B and the toggle recall the last work area', async () => {
   await click(toggle);
   equal(page.sent.filter(m => m.t === 'press').map(m => [m.button, m.paneActive ?? false]),
     [false, true, true, false].map(active => [frame.sidebar.press, active]));
+});
+
+test('Another page keeps the pane only where the user is', async () => {
+  const { page, get, say } = await openRegions();
+  say();
+  page.say(frame);
+  page.say(ducts);
+  page.say(pane);
+  draw(page, 'Plan', SHEET);
+  const asked = async () => {
+    page.sent.length = 0;
+    await press('Ctrl+B');
+    return page.sent.filter(m => m.t === 'press').map(m => m.paneActive ?? false);
+  };
+  const turn = to => page.say({ ...frame, open: { ...frame.open, page: to } });
+  get('.pane .drawing').focus();
+  turn('another');
+  equal([!!page.document.activeElement.closest('.pane'), await asked()], [true, [true]]);
+  get('.top-side > button').focus();
+  turn('a third');
+  equal(await asked(), [false]);
 });
 
 test('A dragged edge asks, and does not move by itself', async () => {
