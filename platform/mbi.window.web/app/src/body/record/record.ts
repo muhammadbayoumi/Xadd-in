@@ -1,16 +1,17 @@
 import { post, protocol, type ToPage } from '../../host';
 import type { Column, More, RecordRow } from '../messages';
 import { fits, nextEdit, received, Unanswered } from '../table/edits';
-import { filtering, rowsOf } from './filter';
+import { filtering, rowsOf, type Row, type Choice } from './filter';
 
 type Draft = { column: string; before: string; text: string };
 type Data = {
+  switches: Map<string, { edit: number; option: number; reason?: string }>;
   row: number; columns: Column[]; cells: Map<string, More & { text: string }>;
   pending: Unanswered; clearedUnits: Map<string, number>; draft?: Draft;
 };
 type State = {
   record: ToPage['record']; topic: string; data?: Data; chosen?: string; focus: number; column?: string;
-  query: string; changed: boolean; held?: string;
+  group?: string; query: string; changed: boolean; held?: string;
 };
 let current: State | null = null;
 const listeners = new Set<() => void>();
@@ -24,7 +25,7 @@ export function onRecord(listener: () => void) {
 
 function show(next: State | null) {
   const topic = next?.data && !filtering(next) && next.record.topics.find(t => t.id === next.topic);
-  const rows = topic ? rowsOf(topic) : undefined;
+  const rows = topic ? rowsOf(topic, next!.group) : undefined;
   // A topic opens on its first row, and Help follows the marked row.
   const first = rows?.some(row => row.id === next!.chosen) ? undefined : rows?.[0];
   current = next && first ? { ...next, chosen: first.id } : next;
@@ -32,7 +33,7 @@ function show(next: State | null) {
   for (const listener of listeners) listener();
 }
 
-function tell(row: RecordRow, here: boolean, column = row.column) {
+function tell(row: Row, here: boolean, column = row.column) {
   const { record, data } = current!;
   post('select', { page: record.page, table: record.id, row: data!.row, column: column ?? '', here });
 }
@@ -63,7 +64,7 @@ function change(topic: string, chosen?: string, asked = false) {
   confirmRecord();
   const { record } = current;
   if (asked && current.topic !== topic) post('topic', { page: record.page, table: record.id, topic });
-  show({ ...current, topic, chosen, query: '', changed: false, held: undefined });
+  show({ ...current, topic, group: undefined, chosen, query: '', changed: false, held: undefined });
 }
 
 export function open(id: string, chosen?: string) { change(id, chosen, true); }
@@ -86,7 +87,9 @@ export function recordTable(table: ToPage['table']) {
   pending.held(table.last);
   const clearedUnits = new Map(previous?.clearedUnits);
   for (const [unit, edit] of clearedUnits) if (edit <= table.last) clearedUnits.delete(unit);
-  const data: Data = { row: row.id, columns, cells, pending, clearedUnits, draft: previous?.draft };
+  const switches = new Map(previous?.switches);
+  for (const [key, change] of switches) if (change.edit <= table.last) switches.delete(key);
+  const data: Data = { switches, row: row.id, columns, cells, pending, clearedUnits, draft: previous?.draft };
   if (!previous && table.draft?.row === row.id) {
     const column = columns[table.draft.at]?.name, cell = cells.get(column);
     if (cell) data.draft = { column, before: cell.open ?? cell.text, text: table.draft.text };
@@ -101,6 +104,26 @@ export function recordTable(table: ToPage['table']) {
 export function recordCells(message: ToPage['rows' | 'answer']) {
   if (!current?.data || current.record.id !== message.id) return false;
   const { data } = current, cells = new Map(data.cells);
+  if ('edit' in message) {
+    const entry = [...data.switches].find(([, change]) => change.edit === message.edit);
+    if (entry) {
+      const [key, change] = entry;
+      const fault = message.cells.find(cell => cell.row === data.row && cell.state === 'refused');
+      if (fault || message.state === 'refused') {
+        data.switches.set(key, { ...change, reason: message.reason ?? fault?.reason ?? '' });
+      } else {
+        data.switches.delete(key);
+        // The answer precedes the refreshed record. Keep the accepted option until then.
+        const topics = current.record.topics.map(topic => {
+          const choices = topic.choices;
+          if (!choices) return topic;
+          const items = choices.items.map(item => choiceKey(topic.id, item.id) === key ? { ...item, chosen: change.option } : item);
+          return { ...topic, choices: { ...choices, items } };
+        });
+        current = { ...current, record: { ...current.record, topics } };
+      }
+    }
+  }
   const done = 'edit' in message && data.pending.answered(message.edit);
   if ('edit' in message) {
     for (const [unit, edit] of data.clearedUnits) if (edit === message.edit) data.clearedUnits.delete(unit);
@@ -127,11 +150,29 @@ export function focusControl(element: HTMLElement) {
   finally { moving = false; }
 }
 
-export function choose(row: RecordRow, focus = true, column = row.column) {
+export function choose(row: Row, focus = true, column = row.column) {
   if (!current?.data || moving) return;
   show({ ...current, chosen: row.id, column, focus: current.focus + Number(focus),
     held: current.changed && (row.own || current.held === row.id) ? row.id : undefined });
   tell(row, true, column);
+}
+
+export function selectGroup(group?: string) {
+  if (current) show({ ...current, group, chosen: undefined });
+}
+
+const choiceKey = (topic: string, line: string) => JSON.stringify([topic, line]);
+
+export function choiceEdit(row: Choice) {
+  return current?.data?.switches.get(choiceKey(row.topic, row.id));
+}
+
+export function switchChoice(row: Choice, option: number) {
+  if (!current?.data || row.item.always !== undefined) return;
+  const edit = nextEdit();
+  current.data.switches.set(choiceKey(row.topic, row.id), { edit, option });
+  post('switch', { ...address(), topic: row.topic, line: row.id, option, edit });
+  show({ ...current });
 }
 
 export function recordCell(column: string) {
