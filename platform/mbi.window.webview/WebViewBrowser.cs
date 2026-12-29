@@ -25,7 +25,8 @@ namespace mbi.window.webview
         private static readonly TimeSpan LongestEnd = TimeSpan.FromSeconds(5);
 
         // How long the window's thread may have no turn before the browser is asked from another one. Its turns come each second (WebPage), and
-        // the browser has five more to answer: our own numbers, for a hold that ends within ten.
+        // the browser has five more to answer: our own numbers, for a hold that ends within ten. One that has missed turns before the hold has
+        // what is left of the five (#2924).
         private static readonly TimeSpan LongestTurn = TimeSpan.FromSeconds(2);
 
         // "The requested resource is in use": the data folder is still held by a browser that has ended.
@@ -88,7 +89,6 @@ namespace mbi.window.webview
         public void Ask()
         {
             if (_process == null) return;
-            _turns.Turn(_view.Handle);
             if (_question != null && _question.IsCompleted)
             {
                 // An answer that is an error is an answer too; reading it keeps it from being an unobserved one.
@@ -98,6 +98,7 @@ namespace mbi.window.webview
             }
 
             _silent++;
+            TellWatch();
             if (_question == null) Question();
         }
 
@@ -106,12 +107,24 @@ namespace mbi.window.webview
             if (_process == null) return;
             // It answered, and nobody has looked yet: the turns it had missed are not this question's.
             if (Answered) _silent = 0;
+            TellWatch();
             // Nobody waits for the older one any more; its error is read all the same, as in Ask.
             _question?.ContinueWith(old => _ = old.Exception, TaskContinuationOptions.ExecuteSynchronously);
             Question();
         }
 
-        private void Question() => _question = _view.CoreWebView2.CallDevToolsProtocolMethodAsync("Browser.getVersion", "{}");
+        // The turns come a second apart, and the one that asks is owed nothing yet.
+        private void TellWatch() => _turns.Turn(_view.Handle, TimeSpan.FromSeconds(Math.Max(0, _silent - 1)));
+
+        private void Question()
+        {
+            Task asked = _question = _view.CoreWebView2.CallDevToolsProtocolMethodAsync("Browser.getVersion", "{}");
+            // Said as it comes, on the window's thread: until the next turn the watch would hold the older silence against the browser.
+            asked.ContinueWith(_ =>
+            {
+                if (_process != null && ReferenceEquals(asked, _question)) _turns.Turn(_view.Handle, TimeSpan.Zero);
+            }, TaskContinuationOptions.ExecuteSynchronously);
+        }
 
         public bool Answered => _question?.IsCompleted ?? true;
 
@@ -245,7 +258,7 @@ namespace mbi.window.webview
                     Kill(process);
                 });
                 // The first one now: the browser can hang before the page's next turn.
-                _turns.Turn(_view.Handle);
+                _turns.Turn(_view.Handle, TimeSpan.Zero);
             }
             catch (Exception ended) when (ended is ArgumentException || ended is InvalidOperationException || ended is Win32Exception)
             {
