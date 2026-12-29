@@ -1,0 +1,310 @@
+{
+  "1142": [
+    {
+      "point": "WindowTheme gets three properties: Open, RowRadius and RowGap, with their sources, for Clay, Mint and contrast",
+      "verdict": "small",
+      "why": "WindowTheme, which stays, has no Open, RowRadius or RowGap yet. Only the native page tree would read them, and the web sidebar has its own values, so no user meets the missing properties; the look is under the next points.",
+      "file": "platform/mbi.platform/Window/WindowTheme.cs",
+      "line": 302,
+      "quote": "public Color Hover { get; }"
+    },
+    {
+      "point": "PageTree.RowFill gives the open row its own fill and Hover only to a row under the pointer",
+      "verdict": "native",
+      "why": "RowFill still gives the open page's row and the row under the pointer the same Hover. The web sidebar fills the open page's row with the pack's tertiary and a hovered row with accent.",
+      "file": "platform/mbi.platform/Window/PageTree.cs",
+      "line": 262,
+      "quote": "internal Color? RowFill(bool open, bool hot) => open || hot ? _theme.Hover : (Color?)null;",
+      "web": {
+        "file": "platform/mbi.window.web/app/src/controls/navigation.css",
+        "line": 92,
+        "quote": "{ background: var(--color-tertiary); }"
+      }
+    },
+    {
+      "point": "PageTree.FillBox leaves a gap of RowGap between the fills of two neighbouring rows",
+      "verdict": "native",
+      "why": "FillBox still spans the whole row from its top to its bottom, so two neighbouring fills touch. The web sidebar keeps 2 px between its rows.",
+      "file": "platform/mbi.platform/Window/PageTree.cs",
+      "line": 220,
+      "quote": "Rectangle.FromLTRB(row.Left + Scale(Inset), row.Top, Math.Max(row.Left + Scale(Inset), row.Right - Scale(Inset)), row.Bottom);",
+      "web": {
+        "file": "platform/mbi.window.web/app/src/controls/navigation.css",
+        "line": 26,
+        "quote": "margin-bottom: 2px;"
+      }
+    },
+    {
+      "point": "PageTree.DrawRow paints a rounded fill and draws the focus ring round that rounded path",
+      "verdict": "native",
+      "why": "DrawRow still fills a square rectangle and draws the ring with DrawRectangle; no fill follows a rounded path. The web sidebar rounds each row: 8 px in Clay, 6 px in Mint.",
+      "file": "platform/mbi.platform/Window/PageTree.cs",
+      "line": 505,
+      "quote": "using (var brush = new SolidBrush(fill.Value)) graphics.FillRectangle(brush, box);",
+      "web": {
+        "file": "platform/mbi.window.web/app/src/controls/navigation.css",
+        "line": 28,
+        "quote": "border-radius: var(--button-corner);"
+      }
+    },
+    {
+      "point": "Words and icon over a fill keep HoverForeground and IconHover on the open and the hovered row",
+      "verdict": "done",
+      "why": "Already so, and unchanged: a row that has a fill draws its words in HoverForeground (line 493 gives its icon IconHover), whether it is the open page's or under the pointer.",
+      "file": "platform/mbi.platform/Window/PageTree.cs",
+      "line": 492,
+      "quote": "Color fore = fill.HasValue ? _theme.HoverForeground : _theme.Foreground;"
+    },
+    {
+      "point": "Test A_row_is_filled_only_when_it_is_the_open_page_s_or_under_the_pointer expects Open, in five themes",
+      "verdict": "native",
+      "why": "The test still expects Hover for the open row, in three themes (SidebarTests.cs:800). It tests RowFill, which goes with the native page tree; the web test holds the open row's own fill.",
+      "file": "platform/mbi.platform/Window/PageTree.cs",
+      "line": 262,
+      "quote": "internal Color? RowFill(bool open, bool hot)",
+      "web": {
+        "file": "tests/Web.Tests/js/navigation.test.js",
+        "line": 36,
+        "quote": "equal(style('current').backgroundColor, tertiary);"
+      }
+    },
+    {
+      "point": "Test In_Clay_the_open_row_is_stronger_than_hover: in Clay, Open equals tertiary over the ground and differs from Hover",
+      "verdict": "small",
+      "why": "No test of that name exists. It would read WindowTheme's Open, which the file that stays does not have, so the line to change is beside Hover. The web sidebar's fill is held by navigation.test.js, from CSS variables.",
+      "file": "platform/mbi.platform/Window/WindowTheme.cs",
+      "line": 302,
+      "quote": "public Color Hover { get; }"
+    },
+    {
+      "point": "Test In_Mint_and_contrast_the_open_row_takes_hover: in Mint and contrast, Open equals Hover",
+      "verdict": "small",
+      "why": "No test of that name exists, and WindowTheme, which stays, has no Open to compare with Hover. The web window has no such property either: its open row takes the pack's tertiary in every look.",
+      "file": "platform/mbi.platform/Window/WindowTheme.cs",
+      "line": 302,
+      "quote": "public Color Hover { get; }"
+    },
+    {
+      "point": "Test Each_pack_has_its_row_shape: the corner radius and row gap of each pack and of contrast",
+      "verdict": "small",
+      "why": "No test of that name exists. It would read WindowTheme's RowRadius and RowGap, which the file that stays does not have. The web test reads each look's radius from CSS (navigation.test.js:34).",
+      "file": "platform/mbi.platform/Window/WindowTheme.cs",
+      "line": 302,
+      "quote": "public Color Hover { get; }"
+    },
+    {
+      "point": "Test A_row_s_parts_sit_where_B1a_s_do expects the fill shorter than the row, inset by the gap",
+      "verdict": "native",
+      "why": "The test still expects the fill as high as the row, at top 64 (SidebarTests.cs:782). It tests FillBox, which goes with the native page tree; the web test holds its rows 32 high at a pitch of 34.",
+      "file": "platform/mbi.platform/Window/PageTree.cs",
+      "line": 220,
+      "quote": "Rectangle.FromLTRB(row.Left + Scale(Inset), row.Top, Math.Max(row.Left + Scale(Inset), row.Right - Scale(Inset)), row.Bottom);",
+      "web": {
+        "file": "tests/Web.Tests/js/navigation.test.js",
+        "line": 24,
+        "quote": "equal(ids.map((id) => box(id).y), [6, 40, 88, 122, 156, 184]);"
+      }
+    },
+    {
+      "point": "Test Two_lit_neighbours_do_not_touch: in Clay at 96 DPI two neighbouring fills stand 2 px apart",
+      "verdict": "native",
+      "why": "No test of that name exists. It would test FillBox, which goes with the native page tree and still leaves no gap; the web sidebar keeps 2 px between its rows.",
+      "file": "platform/mbi.platform/Window/PageTree.cs",
+      "line": 220,
+      "quote": "Rectangle.FromLTRB(row.Left + Scale(Inset), row.Top, Math.Max(row.Left + Scale(Inset), row.Right - Scale(Inset)), row.Bottom);",
+      "web": {
+        "file": "platform/mbi.window.web/app/src/controls/navigation.css",
+        "line": 26,
+        "quote": "margin-bottom: 2px;"
+      }
+    },
+    {
+      "point": "Test The_open_row_paints_its_own_fill_with_rounded_corners: an open row drawn in ClayLight at 96 DPI",
+      "verdict": "native",
+      "why": "No test of that name exists. It would test DrawRow, which goes with the native page tree and still paints a square fill; the web test reads each row's radius and fill in the four looks.",
+      "file": "platform/mbi.platform/Window/PageTree.cs",
+      "line": 505,
+      "quote": "using (var brush = new SolidBrush(fill.Value)) graphics.FillRectangle(brush, box);",
+      "web": {
+        "file": "tests/Web.Tests/js/navigation.test.js",
+        "line": 34,
+        "quote": "equal([style('first').borderRadius, style('first').backgroundColor], [look.startsWith('clay') ? '8px' : '6px', accent]);"
+      }
+    },
+    {
+      "point": "Test A_hovered_row_paints_hover: a row under the pointer, not open, drawn in ClayLight",
+      "verdict": "native",
+      "why": "No test of that name exists. It would test DrawRow, which goes with the native page tree; the web test holds that a hovered row takes accent and the open row stays on its own fill.",
+      "file": "platform/mbi.platform/Window/PageTree.cs",
+      "line": 505,
+      "quote": "using (var brush = new SolidBrush(fill.Value)) graphics.FillRectangle(brush, box);",
+      "web": {
+        "file": "platform/mbi.window.web/app/src/controls/navigation.css",
+        "line": 89,
+        "quote": "background: var(--color-accent);"
+      }
+    },
+    {
+      "point": "Test Contrast_keeps_a_square_fill: an open row drawn in the contrast theme has square corners",
+      "verdict": "native",
+      "why": "No test of that name exists. It would test DrawRow, which goes with the native page tree and today always fills a square. The web sidebar rounds its rows by 8 px in a contrast theme too, so no line keeps a square there.",
+      "file": "platform/mbi.platform/Window/PageTree.cs",
+      "line": 505,
+      "quote": "using (var brush = new SolidBrush(fill.Value)) graphics.FillRectangle(brush, box);",
+      "web": "none"
+    },
+    {
+      "point": "Each lit row's fill has rounded corners: 8 px for Clay, Supabase's rounded-md (6 px) for Mint",
+      "verdict": "native",
+      "why": "The native page tree still fills a square rectangle. The web sidebar rounds each row with the button's corner: 8 px in Clay (looks.css:5), 6 px in Mint (looks.css:16).",
+      "file": "platform/mbi.platform/Window/PageTree.cs",
+      "line": 505,
+      "quote": "using (var brush = new SolidBrush(fill.Value)) graphics.FillRectangle(brush, box);",
+      "web": {
+        "file": "platform/mbi.window.web/app/src/controls/navigation.css",
+        "line": 28,
+        "quote": "border-radius: var(--button-corner);"
+      }
+    },
+    {
+      "point": "A gap between the fills of adjacent rows, measured from the same sources (2 px Clay, 4 px Mint)",
+      "verdict": "native",
+      "why": "FillBox still spans the whole row, so two neighbouring fills touch in the native page tree. The web sidebar keeps 2 px between its rows in every look.",
+      "file": "platform/mbi.platform/Window/PageTree.cs",
+      "line": 220,
+      "quote": "Rectangle.FromLTRB(row.Left + Scale(Inset), row.Top, Math.Max(row.Left + Scale(Inset), row.Right - Scale(Inset)), row.Bottom);",
+      "web": {
+        "file": "platform/mbi.window.web/app/src/controls/navigation.css",
+        "line": 26,
+        "quote": "margin-bottom: 2px;"
+      }
+    },
+    {
+      "point": "On Clay the open row has its own, stronger fill than a hovered row",
+      "verdict": "native",
+      "why": "RowFill gives the open row and a hovered row the same Hover. The web sidebar fills the open page's row with the pack's tertiary in every look and a hovered row with accent.",
+      "file": "platform/mbi.platform/Window/PageTree.cs",
+      "line": 262,
+      "quote": "internal Color? RowFill(bool open, bool hot) => open || hot ? _theme.Hover : (Color?)null;",
+      "web": {
+        "file": "platform/mbi.window.web/app/src/controls/navigation.css",
+        "line": 92,
+        "quote": "{ background: var(--color-tertiary); }"
+      }
+    },
+    {
+      "point": "A contrast theme keeps Highlight for the row's fill and HighlightText for its words",
+      "verdict": "done",
+      "why": "A contrast theme's Hover is Highlight and its HoverForeground HighlightText; the page tree fills a row with Hover and its square stays, as none of the rounded fills is built yet.",
+      "file": "platform/mbi.platform/Window/WindowTheme.cs",
+      "line": 111,
+      "quote": "SystemColors.Highlight,"
+    }
+  ],
+  "1163": [
+    {
+      "point": "One source for a strip item's looks: focus ring, hovered icon and inactive words, shared by both renderers",
+      "verdict": "done",
+      "why": "WindowRenderer.DrawFocus, DrawIconHover and DrawInactiveWords are internal static with their comments, and LineRenderer calls all three. The inactive words take HidePrefix as NoPrefix for both, and both colour hovered or pressed words HoverForeground.",
+      "file": "platform/mbi.platform/Window/WindowRenderer.cs",
+      "line": 242,
+      "quote": "internal static void DrawInactiveWords(ToolStripItemTextRenderEventArgs e, WindowTheme theme)"
+    },
+    {
+      "point": "One source for a tone's sign and colour: BannerBar.IconOf, one map in StatusLine, IconOf and ToneColour deleted",
+      "verdict": "done",
+      "why": "BannerBar.IconOf is the banners' one table and IconName returns it; StatusLine keeps one map (SignOf) that reads BannerBar.IconOf and the theme's Page.Icon. ToneColour and the line's own IconOf are gone; Success has its own sign since #1683.",
+      "file": "platform/mbi.platform/Window/StatusLine.cs",
+      "line": 213,
+      "quote": "return BannerBar.IconOf(kind);"
+    },
+    {
+      "point": "ShowItems keeps the strip items when the same status items are shown again, and only reads them again",
+      "verdict": "done",
+      "why": "ShowItems asks Shows: the same objects in the same order call RefreshItems and return (lines 100-104), so a pressed button is not freed while its press runs and keeps its place under the keyboard.",
+      "file": "platform/mbi.platform/Window/StatusLine.cs",
+      "line": 100,
+      "quote": "if (Shows(items))"
+    },
+    {
+      "point": "The comment above WindowView.HoldsTabStop says the status line's buttons count toward F6",
+      "verdict": "done",
+      "why": "The comment now says the status line's buttons do count toward F6: while the line holds a button it sets TabStop, so the page column takes F6 through it, onto that button.",
+      "file": "platform/mbi.platform/Window/WindowView.cs",
+      "line": 751,
+      "quote": "// The status line's buttons do count toward F6 (#1128): while the line holds a button it sets TabStop, which makes a"
+    },
+    {
+      "point": "Test: Showing_the_same_items_again_keeps_the_strip_items",
+      "verdict": "done",
+      "why": "The test shows two items again and asserts both strip items are the same objects, then shows a list with one item changed and asserts the strip items are new; another order gives new ones too.",
+      "file": "tests/Platform.Tests/Window/StatusItemsTests.cs",
+      "line": 579,
+      "quote": "public void Showing_the_same_items_again_keeps_the_strip_items()"
+    },
+    {
+      "point": "Test: Pressing_a_page_item_keeps_its_button",
+      "verdict": "done",
+      "why": "The test presses a page item's button in the view and, after the page opened and its items were shown again, asserts the strip item under that id is the same object.",
+      "file": "tests/Platform.Tests/Window/StatusItemsTests.cs",
+      "line": 641,
+      "quote": "public void Pressing_a_page_item_keeps_its_button()"
+    },
+    {
+      "point": "Test: Showing_new_items_drops_the_old_ones_from_the_refresh",
+      "verdict": "done",
+      "why": "The test shows item A with tone Warning, keeps its strip item and image, shows a list holding only B, then applies another theme: A's strip item is off the line and its image is null or the same one.",
+      "file": "tests/Platform.Tests/Window/StatusItemsTests.cs",
+      "line": 621,
+      "quote": "public void Showing_new_items_drops_the_old_ones_from_the_refresh()"
+    },
+    {
+      "point": "Test: A_pressed_button_fills_with_the_pressed_colour",
+      "verdict": "done",
+      "why": "The test presses a button through the strip's mouse-down route and reads its fill as Pressed. No pack tells Pressed from Hover, so it sets the theme's Pressed to another colour by reflection and asserts the two differ.",
+      "file": "tests/Platform.Tests/Window/StatusItemsTests.cs",
+      "line": 336,
+      "quote": "public void A_pressed_button_fills_with_the_pressed_colour()"
+    },
+    {
+      "point": "Test: the focus ring is 2 logical px in the focus colour only under the keyboard",
+      "verdict": "done",
+      "why": "After ApplyDpi(144) the test reads a 3-pixel border in theme.Focus on a selected button of a focused strip, and no ring on a strip without the focus; the focus goes to the unshown handle by SetFocus.",
+      "file": "tests/Platform.Tests/Window/StatusItemsTests.cs",
+      "line": 367,
+      "quote": "The_focus_ring_is_two_logical_pixels_in_the_focus_colour_only_under_the_keyboard()"
+    }
+  ],
+  "1879": [
+    {
+      "point": "After two types are typed, the zones that open are the first type's; choose the type just finished",
+      "verdict": "done",
+      "why": "Since #1885 the first type is typed on Pile types, not in Cage, and no page opens by itself after a Tab. Ctrl+Enter opens Cage on the type of the cursor's row, the one just finished; the banner still leads to the first whole type, but names it in its words.",
+      "file": "modules/rebarx/mbi.rebarx.pages/RebarXProductPages.cs",
+      "line": 237,
+      "quote": "new ButtonAction(() => OpenCage(TypeAtCursor()), () => TypeAtCursor() != null, () => RebarXWords.NoTypeName,"
+    },
+    {
+      "point": "Pasting two or more types into Cage's empty table changes the page and loses what is typed next",
+      "verdict": "done",
+      "why": "Cage's empty state holds no table since #1885: its one button opens Pile types at a new row. Several types can only be pasted into Pile types, where no page changes under the keys, so nothing typed next is lost.",
+      "gone": "KeepFirstType"
+    },
+    {
+      "point": "No test for three lines: Go to a zone with the first type unfinished, a first type from Excel, one added on Pile types",
+      "verdict": "done",
+      "why": "The three lines left with the first type's table on Cage (#1885). Today's ways are held: a first type typed on Pile types with Cage open (this test) and FirstPile's tests, which type a type from an empty project and follow the lead on to Cage.",
+      "file": "tests/RebarX.UI.Tests/RebarXEditingTests.Cage.cs",
+      "line": 726,
+      "quote": "public void Cage_FirstTypeAdded_CageShowsItsZoneTables()"
+    },
+    {
+      "point": "Tidiness: clear _firstType at the top of Refill(CagePage); FirstPile's summary should say first pile type and its zones",
+      "verdict": "small",
+      "why": "_firstType is gone, so that half is moot. FirstPile's summary still says the first pile of an empty project, though its tests type the first pile type and its zones, never the Piles page; the gallery's FirstPile says the same (RebarXScenarios.cs:387).",
+      "file": "tests/RebarX.UI.Tests/RebarXEditingTests.FirstPile.cs",
+      "line": 28,
+      "quote": "#1722: the first pile of an empty project, typed with the keys alone, loses none of them."
+    }
+  ]
+}
