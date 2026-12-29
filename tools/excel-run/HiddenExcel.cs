@@ -36,7 +36,7 @@ namespace mbi.excelrun
         /// <summary>The windows it has shown so far, for the result.</summary>
         internal IReadOnlyList<string> Windows { get { lock (_seen) return _seen.OrderBy(s => s).ToList(); } }
 
-        internal static HiddenExcel Start(string starter)
+        internal static HiddenExcel Start(string starter, string folder)
         {
             if (DesktopName(GetThreadDesktop(GetCurrentThreadId())).Equals("Default", StringComparison.OrdinalIgnoreCase))
                 throw new StopException("This is the desktop that the user sees, and nothing was started. Start it through run.ps1, as README.md says.");
@@ -46,10 +46,14 @@ namespace mbi.excelrun
             if (exe == null || !File.Exists(exe)) throw new StopException("Excel's program was not found.");
             // With no add-in, no start-up file and no toolbar of the user's. One switch only: Excel does not promise what two do together.
             HiddenExcel one = Of(exe, "/safe \"" + starter + "\"", 90);
+            one.Folder = folder;
+            one.IsOurs = file => string.Equals(file, starter, StringComparison.OrdinalIgnoreCase);
             try { one.MustBeSafe(starter); }
             catch (Exception)
             {
                 one.Dispose();
+                // Where the watch ended it, its reason stands, and not the error that came of that.
+                if (one.Ended != null) throw new StopException(one.Ended);
                 throw;
             }
             return one;
@@ -76,6 +80,7 @@ namespace mbi.excelrun
                 // Whatever the start came to, no process of it stays.
                 one.End();
                 one.Rest();
+                if (one.Ended != null) throw new StopException(one.Ended);
                 if (e is StopException) throw;
                 throw new StopException("Excel's start failed, and it was ended: " + e.Message);
             }
@@ -135,6 +140,7 @@ namespace mbi.excelrun
             while (true)
             {
                 if (Ended != null) throw new StopException(Ended);
+                if (_process.HasExited) throw new StopException("Excel ended by itself right after its start.");
                 try { if ((bool)App.Ready) break; }
                 catch (COMException) { }
                 if (busy.Elapsed.TotalSeconds > 30) throw new StopException("Excel started, and was busy for 30 seconds after it.");
@@ -241,7 +247,7 @@ namespace mbi.excelrun
         }
 
         /// <summary>
-        /// Closes its workbooks unsaved: those of <paramref name="home"/>, and new ones with nothing in them. One that is of neither came from elsewhere, and is
+        /// Closes its workbooks unsaved: those that this run opened or made, and new ones with nothing in them. One that is of neither came from elsewhere, and is
         /// kept as a copy with all that was not saved in it, before it goes. Gives where, or null.
         /// </summary>
         internal string CloseBooks(string home, string keep)
@@ -251,7 +257,7 @@ namespace mbi.excelrun
             {
                 dynamic book = one;
                 string full = book.FullName;
-                bool isOurs = full.StartsWith(home.TrimEnd('\\') + "\\", StringComparison.OrdinalIgnoreCase) || (((string)book.Path).Length == 0 && (bool)book.Saved);
+                bool isOurs = IsOurs(full) || (((string)book.Path).Length == 0 && (bool)book.Saved);
                 if (!isOurs)
                 {
                     stranger = Path.Combine(home, Prepare.Work, "not-ours-" + DateTime.Now.ToString("HHmmssfff") + (Path.GetExtension(full).Length == 0 ? ".xlsx" : Path.GetExtension(full)));
@@ -263,7 +269,10 @@ namespace mbi.excelrun
         }
 
         /// <summary>The folder that its workbooks are of.</summary>
-        internal string Folder { get; set; }
+        internal string Folder { get; private set; }
+
+        /// <summary>Whether this run opened or made a file.</summary>
+        internal Func<string, bool> IsOurs { get; set; }
 
         public void Dispose()
         {
@@ -278,7 +287,10 @@ namespace mbi.excelrun
                     if ((int)App.Workbooks.Count == 0 || Folder != null) App.Quit();
                 }
             }
-            catch (Exception e) when (e is COMException || e is InvalidComObjectException || e is Microsoft.CSharp.RuntimeBinder.RuntimeBinderException) { }
+            catch (Exception e) when (e is COMException || e is InvalidComObjectException || e is Microsoft.CSharp.RuntimeBinder.RuntimeBinderException)
+            {
+                if (Ended == null) Console.Error.WriteLine("Excel's workbooks were not all closed, and it is ended as it is: " + e.Message);
+            }
             App = null;
             GC.Collect();
             GC.WaitForPendingFinalizers();

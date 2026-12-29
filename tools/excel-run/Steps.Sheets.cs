@@ -95,7 +95,6 @@ namespace mbi.excelrun
                     string wrong = Wrong() ?? also;
                     Check(name, expected, said + "; " + (wrong ?? "as the results say"), Saved(said) && wrong == null);
                 }
-                string TableHas() => Value((object)book, Schema(Types), Diameter(one.Project), 1);
 
                 Wider();
                 string first = Save();
@@ -104,7 +103,7 @@ namespace mbi.excelrun
 
                 Dictionary<string, string> before = All();
                 string file = Report.HashOf(path), off = Save();
-                Check("Save again, with nothing changed", "the button is off and says so; nothing is written", off, off.Contains("has no changes to save") && Same(before, All()) == null && Report.HashOf(path) == file);
+                Check("Save again, with nothing changed", "the button is off and says so, so the writer of results is not asked; nothing is written", off, off.Contains("has no changes to save") && Same(before, All()) == null && Report.HashOf(path) == file);
 
                 desk.Change(one.Project, b => b.Set(Piles, FirstRow(one.Project, Piles), "Easting", CellValue.FromNumber(4321)));
                 string said = Save();
@@ -146,7 +145,7 @@ namespace mbi.excelrun
                 else
                 {
                     Wider();
-                    Forms("a filter on the form", "saved; the form is right, and the filter gone", Save(), (bool)book.Worksheets[FormOf(mark)].AutoFilterMode ? "the filter is on it still" : null);
+                    Forms("a filter on the form", "saved; the form is right, and the filter gone", Save(), (bool)book.Worksheets[FormOf(mark)].AutoFilterMode ? "the filter is on it still" : Copies());
                 }
 
                 // The window's Save writes the inputs always. What is refused is all of the results, and it says which sheet and what to do.
@@ -157,9 +156,10 @@ namespace mbi.excelrun
                     Dictionary<string, string> was = Results((object)book);
                     string hash = Report.HashOf(path), words = Save();
                     string changed = Same(was, Results((object)book));
-                    bool isIn = TableHas() == Plain(diameter) && Report.HashOf(path) != hash;
+                    // The file on the disk, read anew: every input of the project, the rows that went among them.
+                    bool isIn = Report.HashOf(path) != hash && InputsIn(path) == Prepare.Inputs(one.Project);
                     Check(name, "the inputs are saved, no sheet of results is touched, and it says: … was saved without its results. " + sentence, words + "; the sheets of results: " + (changed ?? "as they were") + "; the inputs "
-                        + (isIn ? "are in the file" : "ARE NOT IN THE FILE") + "; the file was " + Short(hash) + " and is " + Short(Report.HashOf(path)), words.Contains("was saved without its results. " + sentence) && changed == null && isIn);
+                        + (isIn ? "are in the file, each as in the project" : "ARE NOT ALL IN THE FILE") + "; the file was " + Short(hash) + " and is " + Short(Report.HashOf(path)), words.Contains("was saved without its results. " + sentence) && changed == null && isIn);
                     free();
                     Wider();
                     Forms(name + ", and free again", "saved, and the forms are right", Save(), Copies());
@@ -189,10 +189,12 @@ namespace mbi.excelrun
                 object all = sheet.Range[sheet.Cells[1, 1], sheet.Cells[rows, columns]].Value2;
                 var has = (object[,])all;
                 object[,] due = form.Values();
+                for (int r = due.GetLowerBound(0); r <= due.GetUpperBound(0); r++)
+                    for (int c = due.GetLowerBound(1); c <= due.GetUpperBound(1); c++) due[r, c] = Held(due[r, c]);
                 int r0 = due.GetLowerBound(0), c0 = due.GetLowerBound(1);
                 for (int r = 0; r < rows; r++)
                     for (int c = 0; c < columns; c++)
-                        if (Plain(has[r + 1, c + 1]) != Plain(due[r + r0, c + c0])) return name + " has \"" + Plain(has[r + 1, c + 1]) + "\" in row " + (r + 1) + " column " + (c + 1) + ", and not \"" + Plain(due[r + r0, c + c0]) + "\"";
+                        if (Kind(has[r + 1, c + 1]) != Kind(due[r + r0, c + c0]) || Plain(has[r + 1, c + 1]) != Plain(due[r + r0, c + c0])) return name + " has the " + Kind(has[r + 1, c + 1]) + " \"" + Plain(has[r + 1, c + 1]) + "\" in row " + (r + 1) + " column " + (c + 1) + ", and not the " + Kind(due[r + r0, c + c0]) + " \"" + Plain(due[r + r0, c + c0]) + "\"";
                 dynamic used = sheet.UsedRange;
                 if ((int)used.Row + (int)used.Rows.Count - 1 > rows || (int)used.Column + (int)used.Columns.Count - 1 > columns) return name + " holds more than its form: " + (string)used.Address;
                 for (int c = 0; c < columns; c++)
@@ -236,6 +238,12 @@ namespace mbi.excelrun
             return last;
         }
 
+        // What a cell holds after a value was written into it: Excel takes one leading apostrophe for its own, and gives it back no more.
+        private static object Held(object written) => written is string text && text.StartsWith("'", StringComparison.Ordinal) ? text.Substring(1) : written;
+
+        // A number and a text of the same signs are two things to the add-in.
+        private static string Kind(object value) => Plain(value).Length == 0 ? "blank" : value is string ? "text" : value is bool ? "answer" : "number";
+
         private static string Hash(string text)
         {
             using (var hash = System.Security.Cryptography.SHA256.Create())
@@ -250,7 +258,7 @@ namespace mbi.excelrun
             return Hash((string)used.Address + ":" + (all is object[,] many ? string.Join("|", many.Cast<object>().Select(Plain)) : Plain(all)));
         }
 
-        // All of a sheet that a user sees: formulas, widths, heights, and each cell's look and merge.
+        // All of a sheet that a user sees or prints: formulas, widths, heights, each cell's look, lines and merge, the page, and the names that are of the sheet.
         private static string Whole(object of)
         {
             dynamic sheet = of, used = sheet.UsedRange;
@@ -264,9 +272,14 @@ namespace mbi.excelrun
                 for (int c = 1; c <= columns; c++)
                 {
                     dynamic cell = sheet.Cells[r, c];
-                    text.Append(';').Append(Plain((object)cell.NumberFormat)).Append(Plain((object)cell.Font.Size)).Append(Plain((object)cell.Font.Bold)).Append(Plain((object)cell.Interior.Color)).Append((string)cell.MergeArea.Address);
+                    text.Append(';').Append(Plain((object)cell.NumberFormat)).Append(Plain((object)cell.Font.Size)).Append(Plain((object)cell.Font.Bold)).Append(Plain((object)cell.Interior.Color)).Append((string)cell.MergeArea.Address)
+                        .Append(Plain((object)cell.Font.Name)).Append(Plain((object)cell.Font.Color)).Append(Plain((object)cell.HorizontalAlignment)).Append(Plain((object)cell.VerticalAlignment)).Append(Plain((object)cell.WrapText));
+                    for (int side = 7; side <= 10; side++) text.Append('/').Append(Plain((object)cell.Borders[side].LineStyle)).Append(Plain((object)cell.Borders[side].Weight));
                 }
             }
+            dynamic page = sheet.PageSetup;
+            text.Append(";p").Append((string)page.PrintArea).Append('/').Append(Plain((object)page.LeftMargin)).Append('/').Append(Plain((object)page.TopMargin)).Append('/').Append(Plain((object)page.Zoom)).Append('/').Append(Plain((object)page.Orientation));
+            foreach (dynamic name in sheet.Names) text.Append(";n").Append((string)name.Name).Append((string)name.RefersTo);
             return Hash(text.ToString());
         }
 
@@ -274,7 +287,7 @@ namespace mbi.excelrun
         private Dictionary<string, string> Results(object book)
         {
             var inputs = new HashSet<string>(_addin.Product.Format.Tables.Select(t => t.DefaultName), StringComparer.OrdinalIgnoreCase);
-            return Sheets(book).Where(s => !((System.Collections.IEnumerable)((dynamic)s).ListObjects).Cast<dynamic>().Any(t => inputs.Contains((string)t.Name))).ToDictionary(NameOf, Content);
+            return Sheets(book).Where(s => !((System.Collections.IEnumerable)((dynamic)s).ListObjects).Cast<dynamic>().Any(t => inputs.Contains((string)t.Name))).ToDictionary(NameOf, Whole);
         }
 
         private static string Same(Dictionary<string, string> was, Dictionary<string, string> now)
@@ -356,7 +369,7 @@ namespace mbi.excelrun
                         if (reader == null) { book.Close(false); continue; }
                         using (reader) said = desk.Press(one, one.Save);
                         has = DiameterIn(read);
-                        Check(name, "saved, and the file has it; or not saved, and the window says so", said + ". " + Events() + ". The file has " + has, said.StartsWith("Saved", StringComparison.Ordinal) == (has == "1320"));
+                        Check(name, "saved, and the file has it; or not saved, and the window says so", said + ". " + Events() + ". The file has " + has, has == "1320" ? said.StartsWith("Saved", StringComparison.Ordinal) : one.Banners.Any(b => b.Id == ProjectActions.NotSavedId && b.Text.Length > 0));
                         said = desk.Press(one, one.Save);
                         has = DiameterIn(read);
                         Check("the save after that", "the file has 1320", said + ". " + Events() + ". The file has " + has, has == "1320");
@@ -375,6 +388,9 @@ namespace mbi.excelrun
             }
         }
 
+        // Every input in the file as it is on the disk, by the add-in's own reader.
+        private string InputsIn(string path) => Prepare.InputsIn(_addin, path, Own("read-" + Guid.NewGuid().ToString("N").Substring(0, 8) + ".xlsx"));
+
         // The first type's diameter in the file as it is on the disk, read by the add-in's own reader and not by Excel.
         private string DiameterIn(string path) => Prepare.DiameterIn(_addin, path, Own("read-" + Guid.NewGuid().ToString("N").Substring(0, 8) + ".xlsx"));
 
@@ -388,6 +404,7 @@ namespace mbi.excelrun
             File.SetAttributes(path, FileAttributes.ReadOnly);
             string hash = Report.HashOf(path);
             dynamic book = Open(path);
+            bool opened = (bool)book.Saved;
             TableSchema types = Schema(Types);
             using (var desk = new Desk(_addin, _addin.Books, Path.Combine(_work, "unsaved-23"), _excel.MustLive))
             {
@@ -398,7 +415,6 @@ namespace mbi.excelrun
                 string See() => "diameter " + Value((object)book, types, header, 1) + ", " + (int)book.Sheets.Count + " sheets, Saved " + (bool)book.Saved + ", " + Short(Report.HashOf(path));
                 Dictionary<string, List<string[]>> inputs = Inputs((object)book);
                 // Excel may calculate a file as it opens, and then it holds it for changed. From here on Saved is True, and no refusal may change that.
-                bool opened = (bool)book.Saved;
                 book.Saved = true;
                 string was = See();
                 if (!Check("before", "Excel has it open read-only", was + ", read-only " + (bool)book.ReadOnly + "; Saved was " + opened + " as it was opened", (bool)book.ReadOnly && (bool)book.Saved)) return;

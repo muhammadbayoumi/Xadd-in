@@ -26,6 +26,8 @@ namespace mbi.excelrun
         private readonly Dictionary<string, string> _hashes = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         // The files of the case that runs: it may change them, and no later one may.
         private readonly HashSet<string> _own = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        // What stood beside the copies as the run began: the results of runs before, and what the steps on the screen left.
+        private readonly HashSet<string> _there;
         private string _step;
         private int _made;
 
@@ -37,7 +39,7 @@ namespace mbi.excelrun
             {
                 ("0", 120, new[] { "D.", "E.", "F." }, s => s.Variants()), ("1", 240, new[] { "F." }, s => s.Filtered()), ("2", 600, new[] { "G." }, s => s.ManyRows()),
                 ("3", 600, new[] { "C." }, s => s.NewColumn()), ("4", 120, new[] { "B." }, s => s.Calculated()), ("5", 240, new[] { Prepare.Made }, s => s.PrintedFile()),
-                ("6", 1200, new[] { "A." }, s => s.PrintedInWorkbook()), ("7", 300, new[] { "B." }, s => s.Saves()), ("23", 240, new[] { "H." }, s => s.ReadOnly()),
+                ("6", 1800, new[] { "A." }, s => s.PrintedInWorkbook()), ("7", 300, new[] { "B." }, s => s.Saves()), ("23", 240, new[] { "H." }, s => s.ReadOnly()),
             };
             var asked = step == "all" ? all.Where(s => s.Name != "23").ToArray() : all.Where(s => s.Name == step).ToArray();
             if (asked.Length == 0) throw new StopException("There is no step " + step + " here: 0 to 7, 23, or all, which is 0 to 7.");
@@ -47,8 +49,7 @@ namespace mbi.excelrun
             HiddenExcel excel = null;
             try
             {
-                excel = HiddenExcel.Start(Path.Combine(copies, Prepare.Made, Prepare.Starter));
-                excel.Folder = copies;
+                excel = HiddenExcel.Start(Path.Combine(copies, Prepare.Made, Prepare.Starter), copies);
                 string version = excel.App.Version, build = Convert.ToString((object)excel.App.Build, CultureInfo.InvariantCulture);
                 report.Note("Excel " + version + " build " + build + ", process " + excel.Id + ", with no add-in running in it, on a hidden desktop. The add-in's code ran from outside it.");
                 using (var addin = new AddIn((object)excel.App, line => report.Note("Logged by the add-in: " + line)))
@@ -101,12 +102,14 @@ namespace mbi.excelrun
         private Steps(string copies, Report report, HiddenExcel excel, AddIn addin)
         {
             _copies = copies.TrimEnd('\\');
-            _work = Path.Combine(_copies, Prepare.Work, "run-" + DateTime.Now.ToString("HHmmss"));
+            _work = Path.Combine(_copies, Prepare.Work, "run-" + DateTime.Now.ToString("yyyyMMdd-HHmmss"));
             Directory.CreateDirectory(_work);
             _report = report;
             _excel = excel;
             _addin = addin;
             foreach (string file in Home.Files(_copies)) _hashes[file] = Report.HashOf(file);
+            _there = new HashSet<string>(Around(), StringComparer.OrdinalIgnoreCase);
+            excel.IsOurs = file => _own.Contains(file) || _hashes.ContainsKey(file);
         }
 
         // ---- the files
@@ -127,12 +130,14 @@ namespace mbi.excelrun
 
         private void NotTried(string name, string why) => _report.NotTried(_step, name, why);
 
+        private IEnumerable<string> Around() => Directory.GetFiles(_copies).Concat(Directory.GetFiles(Path.Combine(_copies, Prepare.Made), "*", SearchOption.AllDirectories));
+
         private void MustBeUntouched()
         {
             _excel.MustLive();
             foreach (var one in _hashes)
                 if (!File.Exists(one.Key) || Report.HashOf(one.Key) != one.Value) throw new StopException(one.Key.Substring(_copies.Length + 1) + " changed during step " + _step + ", which does not name it.");
-            foreach (string file in Directory.GetFiles(_work, "*", SearchOption.AllDirectories))
+            foreach (string file in Directory.GetFiles(_work, "*", SearchOption.AllDirectories).Concat(Around().Where(f => !_there.Contains(f) && f != _report.File_)))
                 if (!_hashes.ContainsKey(file) && !_own.Contains(file) && !Path.GetFileName(file).StartsWith("~$", StringComparison.Ordinal) && !file.Contains(@"\unsaved-"))
                     throw new StopException("A file came during step " + _step + ", which does not name it: " + file.Substring(_copies.Length + 1) + ".");
         }

@@ -151,15 +151,27 @@ namespace mbi.excelrun
         }
 
         /// <summary>The first type's diameter in a file on the disk, by the add-in's own reader on a copy of it.</summary>
-        internal static string DiameterIn(AddIn addin, string path, string copy)
+        internal static string DiameterIn(AddIn addin, string path, string copy) =>
+            OfFile(addin, path, copy, project => project.Edits.Current.Tables["PileTypes"].Rows[0][Steps.Diameter(project)].ToString());
+
+        /// <summary>Every input in a file on the disk, as <see cref="Inputs"/> writes them.</summary>
+        internal static string InputsIn(AddIn addin, string path, string copy) => OfFile(addin, path, copy, Inputs);
+
+        /// <summary>Every value of every row of a project's tables, under its header.</summary>
+        internal static string Inputs(OpenProject project)
+        {
+            var text = new StringBuilder();
+            foreach (var table in project.Edits.Current.Tables.OrderBy(t => t.Key, StringComparer.Ordinal))
+                foreach (RowSnapshot row in table.Value.Rows)
+                    text.Append(table.Key).Append(':').Append(string.Join("|", table.Value.Headers.Where(h => h.Length > 0 && !row[h].IsBlank).Select(h => h + "=" + row[h]))).Append('\n');
+            return text.ToString();
+        }
+
+        private static string OfFile(AddIn addin, string path, string copy, Func<OpenProject, string> read)
         {
             using (var from = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete))
             using (var to = new FileStream(copy, FileMode.CreateNew)) from.CopyTo(to);
-            using (var desk = new Desk(addin, null, null, null))
-            {
-                OpenProject project = desk.Open(copy).Project;
-                return project.Edits.Current.Tables["PileTypes"].Rows[0][Steps.Diameter(project)].ToString();
-            }
+            using (var desk = new Desk(addin, null, null, null)) return read(desk.Open(copy).Project);
         }
 
         // Our own PDF of each type's schedule, as an export writes it. What makes it is RebarX's own, internal to the build.
@@ -283,6 +295,7 @@ namespace mbi.excelrun
                     Say("step 6's change of the bars, on a file", said.StartsWith("Saved", StringComparison.Ordinal) && Forms(six).Count == types, said + "; " + string.Join(", ", Forms(six)));
                     string last = Steps.LastTypeAway(desk, one.Project);
                     said = desk.Press(one, one.Save);
+                    Say("the inputs in that file", InputsIn(addin, six, Path.Combine(copies, Work, "check-" + Guid.NewGuid().ToString("N").Substring(0, 8) + ".xlsx")) == Inputs(one.Project), "each as in the project");
                     Say("step 6's type " + last + " taken away, on a file", said.StartsWith("Saved", StringComparison.Ordinal) && Forms(six).Count == types - 1 && !Forms(six).Any(f => f.Contains(last)), said + "; " + string.Join(", ", Forms(six)));
 
                     string three = Path.Combine(copies, Work, "check-" + Guid.NewGuid().ToString("N").Substring(0, 8) + ".xlsx");

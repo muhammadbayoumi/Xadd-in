@@ -32,6 +32,13 @@ namespace mbi.excelrun
         internal static void Write(string folder) =>
             File.WriteAllLines(Path.Combine(folder, Mark), Files(folder).Select(f => Report.HashOf(f) + " " + f.Substring(folder.TrimEnd('\\').Length + 1)), new UTF8Encoding(false));
 
+        /// <summary>Writes down one copy anew, which step 0 changed. The others stay as prepare made them.</summary>
+        internal static void Write(string folder, string file)
+        {
+            string mark = Path.Combine(folder, Mark), name = file.Substring(folder.TrimEnd('\\').Length + 1);
+            File.WriteAllLines(mark, File.ReadAllLines(mark).Select(l => string.Equals(l.Substring(65), name, StringComparison.OrdinalIgnoreCase) ? Report.HashOf(file) + " " + name : l).ToList(), new UTF8Encoding(false));
+        }
+
         /// <summary>
         /// Stops where this program did not make the folder, or where a copy that is needed is another one by now. The steps on the screen work on some of the
         /// copies, so a later hidden step looks at its own alone. needed: the beginnings of their names; none for all of them.
@@ -39,6 +46,9 @@ namespace mbi.excelrun
         internal static void MustBeMine(string folder, params string[] needed)
         {
             MustBeLocal(folder);
+            // Nor a link further in: what is written there would land elsewhere.
+            string link = Directory.GetDirectories(folder, "*", SearchOption.TopDirectoryOnly).Concat(Files(folder)).FirstOrDefault(f => (File.GetAttributes(f) & FileAttributes.ReparsePoint) != 0);
+            if (link != null) throw new StopException("This is a link to another place: " + link);
             string mark = Path.Combine(folder, Mark);
             if (!File.Exists(mark)) throw new StopException("These are no copies that prepare made: there is no " + Mark + " in " + folder + ".");
             var was = File.ReadAllLines(mark).ToDictionary(l => l.Substring(65), l => l.Substring(0, 64), StringComparer.OrdinalIgnoreCase);

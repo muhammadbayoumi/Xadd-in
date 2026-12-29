@@ -22,6 +22,7 @@ namespace mbi.excelrun
                 Settle();
                 string file = Path.Combine(_copies, name + ".xlsx");
                 _hashes.Remove(file);
+                _own.Add(file);
                 dynamic book = Open(file);
                 act(book);
                 book.Save();
@@ -30,7 +31,8 @@ namespace mbi.excelrun
                 string seen = wrong(book);
                 book.Close(false);
                 _hashes[file] = Report.HashOf(file);
-                Home.Write(_copies);
+                MustBeUntouched();
+                Home.Write(_copies, file);
                 Check(name + ": " + what, "it is so in the saved file", seen ?? "it is", seen == null);
             }
             TableSchema settings = With("Stock length"), piles = Schema(Piles);
@@ -209,7 +211,9 @@ namespace mbi.excelrun
                 else
                 {
                     if (result.Outcome != (comes == Comes.Locked ? WriteOutcome.Locked : WriteOutcome.NoColumn)) Wrong("another answer was due");
-                    if (result.Detail == null || !result.Detail.Contains(comes == Comes.Locked ? "is protected." : "has no room on the sheet")) Wrong("the sentence is not that one");
+                    string sentence = comes == Comes.Locked ? "The sheet '" + (string)sheet.Name + "' is protected."
+                        : "The column '" + header + "' has no room on the sheet '" + (string)sheet.Name + "': something stands to the right of the table, or the sheet ends there. Make room, then try again.";
+                    if (result.Detail != sentence) Wrong("the sentence is not: " + sentence);
                     string changed = Differ(was, now);
                     if (changed != null) Wrong("refused, and changed: " + changed);
                 }
@@ -219,6 +223,12 @@ namespace mbi.excelrun
                 // The next edit goes on, whatever came of this one: on a protected sheet once it is free.
                 if (comes == Comes.Locked) sheet.Unprotect();
                 TableSnapshot again = Read(own);
+                if (again.Rows.Count == 0)
+                {
+                    Check(name, "a row to go on with", seen + (wrong == null ? "" : ". WRONG: " + wrong) + "; the table has no row, so there is no next edit", false);
+                    book.Close(false);
+                    return;
+                }
                 string plain = PlainColumn(own, again, header);
                 WriteResult then = _addin.CellsOfActive().Write(own, new[] { new CellWrite(Ref(again.Rows[0]), plain, again.Rows[0][plain], CellValue.FromText("next")) });
                 List<string[]> last = Cells((object)table);

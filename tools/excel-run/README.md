@@ -42,6 +42,8 @@ The result is `result-<step>-<time>.md` in the folder of copies: what was expect
 
 ## What it cannot say
 - Step 2's times are from outside Excel, where every call goes between two processes: inside the add-in it is shorter.
+- Step 5 compares how many pages Excel's PDF has, and where Excel says that each begins. It does not read the PDF's own words page by page.
+- Step 6's press with nothing changed finds the button off, so the writer of results is not asked for the same again. The press after it, with a change that is not of the schedule, asks it.
 - Step 6 without a printer is not tried: it would need the user's printers taken away.
 - Excel in safe mode is not the user's Excel with its other add-ins.
 - If it had to end Excel, the next Excel may offer to start in safe mode: the answer is No.

@@ -15,7 +15,7 @@ namespace mbi.excelrun
 
         internal Report(string folder, string step)
         {
-            _file = Path.Combine(folder, "result-" + step + "-" + DateTime.Now.ToString("HHmmss") + ".md");
+            _file = Path.Combine(folder, "result-" + step + "-" + DateTime.Now.ToString("yyyyMMdd-HHmmss") + ".md");
             string addin = Path.Combine(Program.Build, "mbiXaddin.dll");
             Add("# The hidden steps of the run in Excel: " + step);
             Add("");
