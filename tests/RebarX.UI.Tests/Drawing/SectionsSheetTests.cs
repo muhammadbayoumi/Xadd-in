@@ -1748,16 +1748,21 @@ namespace RebarX.UI.Tests.Drawing
         }
 
         // A type of more than three cuts has the head and toe details alone in sheet 2's middle column. Runs enough widen the main
-        // bars' column until even the head's, over the toe's, passes the blocks column: Of refuses the type, and Slots and
-        // DetailsLeftOut refuse it in the same words (#1597's tests review, SHOULD-7).
+        // bars' column until no detail has room beside it: the sheet leaves the two out and says so (#2875). More runs leave no room for
+        // the line to sheet 3 either: Of refuses the type, and Slots and DetailsLeftOut refuse it in the same words (#1597's tests
+        // review, SHOULD-7).
         [Fact]
-        public void SlotsAndDetailsLeftOut_RefuseATypeWhoseRowAlonePassesTheBlocks_InOfsWords()
+        public void SlotsAndDetailsLeftOut_RefuseATypeWithNoRoomForTheReference_InOfsWords()
         {
-            Assert.NotNull(Sheet2(Runs(9, 1200), 4));
-            PileTypeSchedule type = Runs(30, 1200);
-            Assert.True(RebarXSheet3.Needed(type));
+            Assert.NotNull(Sheet2(Runs(9, 1200), 4).Find(RebarXSheet2.HeadDetailSlot));
+            PileTypeSchedule crowded = Runs(30, 1200), type = Runs(45, 1200);
+            Assert.True(RebarXSheet3.Needed(crowded) && RebarXSheet3.Needed(type));
+            var sheet = Sheet2(crowded, 4);
+            Assert.Null(sheet.Find(RebarXSheet2.HeadDetailSlot));
+            Assert.Null(sheet.Find(RebarXSheet2.ToeDetailSlot));
+            Assert.Contains("leaves out the pile head and toe details", RebarXSheet2.ScaleWarning(crowded, sheet));
             string refused = Assert.Throws<InvalidOperationException>(() => Sheet2(type, 4)).Message;
-            Assert.Contains(RebarXSheet2.HeadDetailSlot, refused);
+            Assert.Contains("no room for the reference to sheet 3", refused);
             Assert.Equal(refused, Assert.Throws<InvalidOperationException>(() => RebarXSheet2.Slots(type)).Message);
             Assert.Equal(refused, Assert.Throws<InvalidOperationException>(() => RebarXSheet2.DetailsLeftOut(type)).Message);
         }
