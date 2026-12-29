@@ -2,7 +2,7 @@
 
 The owner asked for it on 2026-12-29: «ابدأ الخطة». No product code is written here, and nothing is built until the coordinator says so. The pile cap's plan is muhammadbayoumi/Xadd-in#2977; the element names are muhammadbayoumi/Xadd-in#3048.
 
-The page that draws the choices: `index.html`.
+The page that drew the choices: `index.html`, also at https://claude.ai/artifact/NtHpuWfY4XVjkKw2JC8hjj.
 
 ## Settled before this study
 
@@ -10,14 +10,16 @@ The page that draws the choices: `index.html`.
 - Steel is typed once for each type, and each type has one sheet: the owner's answers for the pile cap. Piers of one type may differ in height.
 - A pile cap takes its starters from the pier standing on it, «أ، من الـ Pier». With no pier linked they are typed in Cap starters.
 
-## Waiting for the owner
+## The owner's answers
 
-| Question | Recommended |
-|---|---|
-| Element names: singular or plural? He asked «شوف التسميات تكون مفرد ولا جمع؟» | Plural in the side list. Singular for a column, or a drawing's title, that names one |
-| Which pier shapes come first? | Circular and rectangular together |
-| Where do the pier's bars lap the starters? | At the foot, or from a typed level |
-| Two pier types on one cap type | One cap type; its sheet lists the starters by pier type |
+All on 2026-12-29, word for word. The plan built on them: muhammadbayoumi/Xadd-in#3086.
+
+| Question | Answer | What it means |
+|---|---|---|
+| Element names: singular or plural? The owner had asked «شوف التسميات تكون مفرد ولا جمع؟» | «ب · مفرد» | Singular, as agreed in muhammadbayoumi/Xadd-in#3048. Plural was recommended |
+| Which pier shapes come first? | «أ · دائري ومستطيل (موصى به)» | Circular and rectangular together |
+| Where do the pier's bars lap the starters? | «أ · تحت أو منسوب تكتبه (موصى به)» | At the foot when blank, or from a typed height |
+| Two pier types on one cap type | «ب · لازم نوعين قاعدة» | The user makes two cap types, and RebarX warns until they do. One type was recommended |
 
 **Names, the sources.** Revit's category list is plural, apart from mass nouns such as Structural Framing: Piers, Abutments, Bridge Decks, Columns, Walls, Floors ([Autodesk](https://help.autodesk.com/cloudhelp/2027/ENU/Inventor-Help/files/REVIT-CATEGORIES-IN-INVENTOR.htm)). Microsoft gives each table both a singular and a plural name and sets no rule for a menu ([Power Apps](https://learn.microsoft.com/en-us/power-apps/maker/data-platform/create-edit-entities-portal)). SAP's and KDE's guides were reported by a search to prefer the plural for lists; their pages did not open, so they are not relied on.
 
