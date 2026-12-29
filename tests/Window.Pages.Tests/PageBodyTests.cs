@@ -97,13 +97,43 @@ namespace Window.Pages.Tests
         }
 
         [Fact]
-        public void A_record_needs_a_table_and_a_section()
+        public void A_record_opens_one_of_its_topics_and_keeps_groups_together()
         {
-            var section = new RecordSection("Project", null, new[] { RecordRow.Column("Length", null) });
-            Assert.Same(section, Assert.Single(new RecordBody(Ducts, new[] { section }).Sections));
-            Assert.Throws<ArgumentNullException>(() => new RecordBody(null, new[] { section }));
-            Assert.Throws<ArgumentException>(() => new RecordBody(Ducts, new RecordSection[0]));
-            Assert.Throws<ArgumentException>(() => new RecordBody(Ducts, new[] { new RecordSection("Project", null, new[] { RecordRow.Column("No such column", null) }) }));
+            RecordTopic Topic(string id, string group) => new RecordTopic(id, group, id, new[] { "circle 12 12 8" },
+                new[] { new RecordSetting(RecordRow.Column("Length", null)), new RecordSetting(RecordRow.Fixed("Unit", "mm", null, null)) });
+            var first = Topic("a", "Project");
+            var second = Topic("b", "Project");
+            var third = Topic("c", "Other");
+            var topics = new[] { first, second, third };
+            var body = new RecordBody(Ducts, topics, "b");
+            Assert.Same(Ducts, body.Table);
+            Assert.Equal(topics, body.Topics);
+            Assert.Equal("b", body.Opening);
+
+            Assert.Throws<ArgumentNullException>("table", () => new RecordBody(null, topics, "a"));
+            Assert.Throws<ArgumentException>("topics", () => new RecordBody(Ducts, null, "a"));
+            Assert.Throws<ArgumentException>("topics", () => new RecordBody(Ducts, Array.Empty<RecordTopic>(), "a"));
+            Assert.Throws<ArgumentException>("topics", () => new RecordBody(Ducts, new[] { first, null }, "a"));
+            Assert.Throws<ArgumentException>("topics", () => new RecordBody(Ducts, new[] { first, Topic("a", "Other") }, "a"));
+            Assert.Throws<ArgumentException>("topics", () => new RecordBody(Ducts, new[] { first, third, second }, "a"));
+            Assert.Throws<ArgumentException>("opening", () => new RecordBody(Ducts, topics, "missing"));
+            Assert.Throws<ArgumentException>("opening", () => new RecordBody(Ducts, topics, null));
+        }
+
+        [Fact]
+        public void A_record_checks_the_columns_of_rows_units_and_choices()
+        {
+            var icon = new[] { "circle 12 12 8" };
+            RecordTopic Row(string header, string unit = null) => new RecordTopic("row", "Project", "Row", icon,
+                new[] { new RecordSetting(RecordRow.Column(header, null, unitHeader: unit)) });
+            RecordTopic Choices(string header) => new RecordTopic("list", "Project", "List", icon,
+                new RecordChoices(header, new RecordChoiceWords("Kind", "Size", "A", "Duct", "Ducts", "Fittings"),
+                    new[] { new RecordChoice("a", "Ducts", "Size", "Duct size", new[] { "A", "B" }, 0) },
+                    (cell, id) => 0, (cell, id, index) => "", cell => ""));
+
+            Assert.Equal(2, new RecordBody(Ducts, new[] { Row("Length", "Size"), Choices("Mark") }, "row").Topics.Count);
+            foreach (var topic in new[] { Row("Missing"), Row("Length", "Missing"), Choices("Missing") })
+                Assert.Throws<ArgumentException>("topics", () => new RecordBody(Ducts, new[] { topic }, topic.Id));
         }
 
         [Fact]

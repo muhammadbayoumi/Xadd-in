@@ -901,13 +901,13 @@ namespace Window.Web.Tests
             void Open(string page) => Say(talk, "open", @",""project"":""" + project.Key + @""",""page"":""" + page + @""",""tab"":""""");
             Open("losses");
             Assert.Equal(new[] { "frame", "table" }, Kinds(Run()));
-            Open("settings");
+            Open("start");
             string[] all = Run();
             Assert.Equal(new[] { "frame", "words" }, Kinds(all));
             Assert.Equal(WebMessages.WordsText(""), all[1]);
             // Once: there is nothing left to take away.
             Open("start");
-            Assert.Equal(new[] { "frame" }, Kinds(Run()));
+            Assert.DoesNotContain("words", Kinds(Run()));
             Open("ducts");
             Assert.Equal(new[] { "frame", "table", "table" }, Kinds(Run()));
             Open("start");

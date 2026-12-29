@@ -112,6 +112,55 @@ namespace Window.Web.Tests
 
         private static CellValue Length(IProject project, string mark) => project.Edits.Current.Tables["ducts"].Rows.Single(r => r.Key == mark)["Length"];
 
+        [Fact]
+        public void Settings_returns_from_results_with_the_same_session_and_a_whole_table()
+        {
+            var project = Ducts(DuctX.SettingsPage);
+            void Whole()
+            {
+                string table = Assert.Single(Run(), m => m.StartsWith("{\"t\":\"table\""));
+                Assert.Contains("\"page\":\"" + At(project, DuctX.SettingsPage) + "\",\"tables\":[\"settings\"],\"id\":\"settings\"", table);
+                Assert.EndsWith(@"""rows"":[{""id"":1,""texts"":[""Level 3 ducts"",""1.20""],""more"":[{""at"":1,""open"":"""",""kind"":""inherited""}]}]}", table);
+            }
+
+            Whole();
+            var session = view.SessionOf("settings");
+            Assert.NotNull(session);
+            Assert.True(frame.Open(project.Key, DuctX.LossesPage));
+            Run();
+            Assert.IsType<ResultsBody>(frame.PageBody);
+            Assert.Null(view.SessionOf("settings"));
+            Assert.Equal(1, view.Sessions);
+            Assert.True(frame.Open(project.Key, DuctX.SettingsPage));
+            Whole();
+            Assert.Same(session, view.SessionOf("settings"));
+        }
+
+        [Fact]
+        public void Settings_answers_typing_and_undo_returns_to_the_cell()
+        {
+            var project = Ducts(DuctX.SettingsPage);
+            string page = At(project, DuctX.SettingsPage);
+            CellValue Name() => project.Edits.Current.Tables["settings"].Rows.Single()["Project name"];
+            Run();
+            Assert.Equal(FrameAnswer.Done, Type(1, page, 1, "Project name", "Ducts", "settings"));
+            Assert.Contains(Run(), m => m.StartsWith(@"{""t"":""answer"",""v"":1,""id"":""settings"",""edit"":1,"));
+            Assert.Equal(CellValue.FromText("Ducts"), Name());
+            Assert.Equal(FrameAnswer.Done, Step(page));
+            CheckStep(page, 2, "settings", "Project name");
+            Assert.Equal(CellValue.FromText("Level 3 ducts"), Name());
+        }
+
+        [Fact]
+        public void Settings_refuses_text_in_air_density_with_the_columns_reason()
+        {
+            var project = Ducts(DuctX.SettingsPage);
+            Run();
+            Assert.Equal(FrameAnswer.Done, Type(1, At(project, DuctX.SettingsPage), 1, "Air density", "abc", "settings"));
+            Assert.Contains(Run(), m => m.Contains(@"""text"":""abc"",""side"":""left"",""state"":""refused"",""reason"":""'Air density' needs a number, not the text 'abc'."""));
+            Assert.Equal(CellValue.Empty, project.Edits.Current.Tables["settings"].Rows.Single()["Air density"]);
+        }
+
         private const string Refused = @"""text"":""3,1"",""side"":""left"",""state"":""refused"",""reason"":""'Length' needs a number, not the text '3,1'."",""held"":""3100""}";
         private const string StillRefused = @"""more"":[{""at"":2,""side"":""left"",""state"":""refused"",""reason"":""'Length' needs a number, not the text '3,1'."",""held"":""3100""}]";
 
@@ -543,7 +592,7 @@ namespace Window.Web.Tests
             frame.Open(project.Key, "start");
             Run();
             Assert.Equal(2, view.Sessions);
-            frame.Open(project.Key, "settings");
+            frame.Open(project.Key, "losses");
             Run();
             Assert.Equal(0, view.Sessions);
             Assert.Equal(FrameAnswer.Dropped, Type(1, At(project), 1, "Length", "1"));
@@ -2251,7 +2300,7 @@ namespace Window.Web.Tests
         }
 
         [Fact]
-        public void A_record_gets_no_go_and_only_names_a_change_when_already_open()
+        public void An_undo_from_another_page_opens_the_record_and_goes_to_its_cell()
         {
             var project = Ducts();
             Run();
@@ -2260,9 +2309,13 @@ namespace Window.Web.Tests
             Run();
             Step(At(project));
             Assert.Equal("settings", frame.PageId);
-            Assert.Equal(Answer(At(project, "settings"), 2), Sent().Last());
-            Step("", 3, "redo");
-            Assert.Contains("The change was in Settings", Assert.Single(Sent()));
+            string[] undone = Sent();
+            Assert.Contains(undone, m => m.StartsWith(@"{""t"":""go""", StringComparison.Ordinal)
+                && m.Contains(@"""page"":""" + At(project, "settings") + @"""") && m.Contains(@"""row"":1") && m.Contains(@"""column"":""Project name"""));
+            Step(At(project, "settings"), 3, "redo");
+            string[] redone = Sent();
+            Assert.Contains(redone, m => m.StartsWith(@"{""t"":""go""", StringComparison.Ordinal) && m.Contains(@"""column"":""Project name"""));
+            Assert.DoesNotContain(redone, m => m.Contains("The change was in"));
         }
 
         [Fact]
@@ -2609,7 +2662,7 @@ namespace Window.Web.Tests
             Run();
             Say(Named("draft", fittings, "fittings", 1, "Kind").Add("text", "Te").Add("open", true));
             Choose(project, "D-02");
-            foreach (string page in new[] { "start", "settings" })
+            foreach (string page in new[] { "start", "losses" })
             {
                 Run();
                 frame.Open(project.Key, page);
