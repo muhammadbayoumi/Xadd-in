@@ -57,7 +57,15 @@ namespace RebarX.Project.Tests
         {
             values["Lap clear spacing"] = lap;
             var sketch = Draw("cover", setting);
-            Assert.Equal(bars, Shapes<Polygon>(sketch).Count(p => p.FillRole == "drawing.bar.1"));
+            // Solid, as in a pile's section: an area would let the concrete show through them.
+            var dots = Shapes<Marker>(sketch).ToList();
+            Assert.Equal(bars, dots.Count);
+            Assert.All(dots, d => Assert.Equal((MarkerKind.Dot, 32.0, SizeUnit.World, "drawing.bar.1"), (d.Kind, d.Size, d.Unit, d.Role)));
+            Assert.DoesNotContain(Shapes<Polygon>(sketch), p => p.FillRole == "drawing.bar.1");
+            // The circle that tells the running bar from the lapped one stands over the bars.
+            var roles = sketch.Scene.Layers.Select(l => l.Role).ToList();
+            Assert.Equal(2, Shapes<Arc>(sketch).Count(a => a.Radius == 10 && a.Stroke.Role == PileRoles.Spiral));
+            Assert.True(roles.IndexOf(PileRoles.Spiral) > roles.IndexOf("drawing.bar.1"));
             var span = Shapes<Polyline>(sketch).Single(l => Marked(l) && l.Bounds.Height == 0);
             Assert.Equal(start - 7, span.Bounds.MinX);
             Assert.Equal(600 - start + 7, span.Bounds.MaxX);

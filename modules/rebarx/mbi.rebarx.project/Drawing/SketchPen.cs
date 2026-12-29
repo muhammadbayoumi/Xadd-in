@@ -14,6 +14,7 @@ namespace mbi.rebarx.ui.drawing
         internal static readonly StrokeStyle Axis = new StrokeStyle(PileRoles.Annotation, LineKind.DashDot, 0.85, SizeUnit.Device);
         internal static readonly StrokeStyle Bar = new StrokeStyle(PileRoles.Role(0), LineKind.Solid, 1.6, SizeUnit.Device);
         internal static readonly StrokeStyle Spiral = new StrokeStyle(PileRoles.Spiral, LineKind.Solid, 1.6, SizeUnit.Device);
+        internal static readonly StrokeStyle InBar = new StrokeStyle(PileRoles.Spiral, LineKind.Solid, 1, SizeUnit.Device);
         private readonly List<(string Role, Primitive Shape)> shapes = new List<(string, Primitive)>();
         private readonly EntityRef chosen;
 
@@ -48,8 +49,14 @@ namespace mbi.rebarx.ui.drawing
         internal void Circle(double x, double y, double r, StrokeStyle style, bool on = false) =>
             shapes.Add((style.Role, new Arc(Mark(on), At(x, y), r, 0, 2 * Math.PI, Stroke(style, on))));
 
+        /// <summary>A filled circle: concrete as an area, which lets what is under it show, and a bar as solid as in a pile's section.</summary>
         internal void Disc(double x, double y, double radius, string role)
         {
+            if (role != DrawingRoles.ConcreteArea)
+            {
+                shapes.Add((role, new Marker(default, At(x, y), MarkerKind.Dot, 2 * radius, SizeUnit.World, role)));
+                return;
+            }
             var points = new Point2[360]; // One corner per degree, as in SectionScene.
             for (int i = 0; i < points.Length; i++)
             {

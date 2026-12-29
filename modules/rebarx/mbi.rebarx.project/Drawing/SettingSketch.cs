@@ -99,16 +99,9 @@ namespace mbi.rebarx.ui.drawing
             bool pair = lap == RebarXTables.ChoiceText(PileTables.Settings, PileTables.LapClearSpacing, (int)LapClearSpacing.PairAsOneBar);
             p.Box(62, 67, 476, 56);
             p.Line(Axis, false, (42, 95), (558, 95));
-            foreach (int centre in new[] { 144, 456 })
-            {
-                p.Disc(centre, 95, 16, Bar.Role);
-                p.Circle(centre, 95, 10, Fine);
-            }
-            if (pair)
-            {
-                p.Disc(176, 95, 16, Bar.Role);
-                p.Disc(424, 95, 16, Bar.Role);
-            }
+            foreach (int centre in pair ? new[] { 144, 176, 424, 456 } : new[] { 144, 456 }) p.Disc(centre, 95, 16, Bar.Role);
+            // In the spiral's grey, which stands between the bars' and the paper's in light and in dark.
+            foreach (int centre in new[] { 144, 456 }) p.Circle(centre, 95, 10, InBar);
             int x = pair ? 192 : 160;
             p.Line(Fine, false, (x, 95), (x, 42));
             p.Line(Fine, false, (600 - x, 95), (600 - x, 42));
