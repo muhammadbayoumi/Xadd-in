@@ -149,13 +149,13 @@ namespace RebarX.UI.Tests.Drawing
                 Assert.All(new[]
                 {
                     "PROJECT: Project", "MEMBER: PILE TYPE P1", "LEVEL:", "POUR NO:", "JOB NO:", "DATE PREPARED:", "DATE REVISED:",
-                    "PREPARED BY: AB", "DRAWING NO:", "P1-03 01", "SHEET NO:", "1 OF 1", "REVISION:", "CHECKED BY:", "CD", "STATUS:",
+                    "PREPARED BY: AB", "DRAWING NO:", "P1-02 01", "SHEET NO:", "1 OF 1", "REVISION:", "CHECKED BY:", "CD", "STATUS:",
                     "PAGE TOTAL", "2800.0", form.Conformity, "* SPECIFIED IN MULTIPLES OF 5 mm", "P PRELIMINARY", "T TENDER", "C CONSTRUCTION"
                 }, text => Assert.Contains(text, lines));
                 Assert.Contains(lines, line => line.EndsWith("SPECIFIED IN MULTIPLES OF 25 mm", StringComparison.Ordinal));
                 // And as a reader lays the page out, the way ExportTests reads a sheet.
                 string text = Squeezed(pdf.GetPage(1).Text);
-                Assert.All(new[] { "1849.6", "681.8", "P1-03 01", "PAGE TOTAL", "2800.0", form.Conformity, "P PRELIMINARY", "CHECKED BY:" },
+                Assert.All(new[] { "1849.6", "681.8", "P1-02 01", "PAGE TOTAL", "2800.0", form.Conformity, "P PRELIMINARY", "CHECKED BY:" },
                     said => Assert.Contains(Squeezed(said), text));
             }
         }
@@ -239,7 +239,7 @@ namespace RebarX.UI.Tests.Drawing
         {
             List<Text> texts = Case01Page();
             string[] labels = { "DRAWING NO:", "SHEET NO:", "REVISION:", "CHECKED BY:", "STATUS:" };
-            string[] values = { "P1-03 01", "1 OF 1", "", "CD", "" };
+            string[] values = { "P1-02 01", "1 OF 1", "", "CD", "" };
             for (int i = 0; i < labels.Length; i++)
             {
                 double y = 14 + 5 * i;
@@ -414,7 +414,7 @@ namespace RebarX.UI.Tests.Drawing
         /// <summary>
         /// 21 bars take one page and 22 take two; the second has its own page number, reference and total, and the headings again.
         /// The type is a main bar and as many spiral zones of different pitches, which give it a sections sheet: its bar schedule is
-        /// sheet 4, so the second page's reference is P1-04 02.
+        /// the third sheet, so the second page's reference is P1-03 02.
         /// </summary>
         [Theory]
         [InlineData(21)]
@@ -440,7 +440,7 @@ namespace RebarX.UI.Tests.Drawing
                 return;
             }
             Assert.Contains("2 OF 2", last);
-            Assert.Contains("P1-04 02", last);
+            Assert.Contains("P1-03 02", last);
             // Its own total: the one row's weight, which is not the first page's total.
             Assert.Contains(forms[1].Total, last);
             Assert.Equal(forms[1].Rows[0][15], forms[1].Total);

@@ -105,10 +105,13 @@ export function showTips(root) {
     // Inside an open dialog, since everything outside it is out of the pointer's reach.
     (control.closest('dialog') ?? page.body).append(box);
     box.showPopover();
-    place(box, control, isRow(control) ? { gap: 6, line: 'centre', beside: control.closest('[role="menu"]') ?? undefined } : { gap: 6, line: 'centre' });
+    // A vertical resize handle spans the work area. Its hint must sit alongside it.
+    const beside = control.matches('[role="separator"][aria-orientation="vertical"]') ? control
+      : isRow(control) ? control.closest('[role="menu"]') ?? undefined : undefined;
+    place(box, control, { gap: 6, line: 'centre', beside });
     const stopWatching = watchToClose(box, control, () => putAway(control));
     changes.observe(control, { subtree: true, childList: true, characterData: true, attributes: true,
-      attributeFilter: ['aria-label', 'aria-disabled', 'aria-description', 'aria-expanded', 'aria-pressed', 'aria-checked', 'aria-selected', 'data-tip', 'data-key'] });
+      attributeFilter: ['aria-label', 'aria-disabled', 'aria-description', 'aria-expanded', 'aria-pressed', 'aria-checked', 'aria-selected', 'aria-valuenow', 'data-tip', 'data-key'] });
     shown = { control, box, hide };
   };
 

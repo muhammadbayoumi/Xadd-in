@@ -7,7 +7,7 @@ export const settings = {
 export const literal = '<img src=x onerror=alert(1)>';
 const rows = Array.from({ length: 24 }, (_, i) => ({
   id: String(i), column: 'C' + i, name: i === 1 ? literal : 'Field ' + i,
-  control: 'text', blank: 'FALSE', own: false,
+  control: 'words', blank: 'FALSE', own: false,
 }));
 export const form = { ...settings, topics: [
   { ...settings.topics[0], title: literal, rows: [
@@ -21,4 +21,19 @@ export const values = {
   head: { columns: rows.map(({ column: name }) => ({ name, title: name, kind: 'typed', side: 'left' })) },
   rows: [{ id: 7, texts: rows.map((_, i) => i === 1 ? literal : String(i)),
     more: [{ at: 1, mark: 'error', note: literal }] }],
+};
+
+export const editing = { ...settings, topics: [{ ...settings.topics[0], rows: [
+  { ...rows[0], name: 'Cover', control: 'text', unitColumn: 'C5', blank: '75 mm' },
+  form.topics[0].rows[2],
+  { ...rows[1], name: 'Length', control: 'text', unit: 'mm' },
+  { ...rows[2], name: 'Round', control: 'box' },
+  { ...rows[3], name: 'Joint', control: 'list' },
+  { ...rows[4], name: 'Notes', control: 'lines' },
+] }] };
+export const inputs = { ...values, last: 9,
+  head: { columns: values.head.columns.slice(0, 6).map((column, i) => ({
+    ...column, side: i === 0 ? 'right' : 'left', list: i === 3 ? ['Lap', 'Tie'] : i === 5 ? ['mm', 'cm'] : undefined,
+  })) },
+  rows: [{ id: 7, texts: ['50.0', '', '', '', '', 'mm'], more: [{ at: 0, open: '50' }] }],
 };

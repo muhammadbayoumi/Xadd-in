@@ -203,6 +203,7 @@ export class Table {
   private readonly copyWords = document.createTextNode('');
   private copyTimer = 0;
   private readonly heading = document.createTextNode('');
+  private kinds?: HTMLElement;
   private readonly pending = new Unanswered();
   private readonly status: HTMLElement;
   private readonly events = new AbortController();
@@ -292,6 +293,7 @@ export class Table {
   }
 
   private sized() {
+    this.fitKinds();
     this.listStops();
     // While a pane over the whole window hides the card, it has no size. What was in sight before counts when it is back.
     if (!this.grid || !this.card.clientHeight) return;
@@ -363,6 +365,19 @@ export class Table {
     const showAdd = head.add && head.none === undefined;
     this.caption.hidden = !head.caption && !showAdd && !head.copy;
     this.heading.data = head.caption ?? '';
+    if (!showAdd || !head.kinds) {
+      this.kinds?.remove();
+      this.kinds = undefined;
+    } else if (!this.kinds) {
+      const key = this.kinds = make('span', 'table-kinds');
+      for (const [kind, words] of [['typed', 'Typed'], ['inherited', 'Inherited ↓'], ['derived', 'Derived']]) {
+        if (key.childElementCount) key.append(' · ');
+        const label = make('span', '', key);
+        label.dataset.kind = kind;
+        label.textContent = words;
+      }
+      this.heading.after(key);
+    }
     this.copyLine(head.copy);
     // One button for good: a press on it takes the open cell's text, and the table that answers can come before the release.
     const { add } = this;
@@ -371,6 +386,15 @@ export class Table {
     say(add, head.addOff);
     set(add, 'aria-disabled', head.addOff && 'true');
     if (!add.isConnected) this.caption.append(add);
+    this.fitKinds();
+  }
+
+  private fitKinds() {
+    if (!this.kinds) return;
+    // Leave one button height between the last word and Add.
+    this.kinds.hidden = false;
+    const button = this.add.getBoundingClientRect();
+    this.kinds.hidden = this.kinds.getBoundingClientRect().right + button.height + button.width > this.caption.getBoundingClientRect().right;
   }
 
   // The Copy button over the table with the window's words. While the button reads that the table is copied, its own words wait.

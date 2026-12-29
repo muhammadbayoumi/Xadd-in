@@ -28,9 +28,7 @@ function StatusItem({ item: { text, tone, opensPage, opensTab, action }, open }:
 
 function Line({ frame }: { frame: Frame | null }) {
   if (frame === null) return null;
-  const project = frame.projects.find(({ id }) => id === frame.open?.project);
   return <div className="status" role="group" aria-label="Status" aria-live="polite">
-    {project && <span className="status-item status-project" data-tip={project.title}><span className="cut" dir="auto">{project.title}</span></span>}
     {frame.status.map((item) => <StatusItem key={`${frame.open?.project} ${item.id}`} item={item} open={frame.open} />)}
   </div>;
 }

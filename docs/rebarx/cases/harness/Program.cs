@@ -94,7 +94,8 @@ internal static class Program
                                    TitleBlock.DefaultStatus, "", null);
         var font = new TrueTypeFont(File.ReadAllBytes(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Fonts), "segoeui.ttf")));
 
-        var types = schedule.Types.Select(type => Type(type, input, schedule, title, font, outDir)).ToList();
+        var numbers = new ProjectSheets(schedule, input);
+        var types = schedule.Types.Select(type => Type(type, input, schedule, title, font, outDir, numbers)).ToList();
         Write(Path.Combine(outDir, "print.json"), PackVariables.Print());
         Write(Path.Combine(outDir, "facts.json"), O(
             "findings", RebarXFindings.Of(workbook, CancellationToken.None).Findings
@@ -107,18 +108,18 @@ internal static class Program
     }
 
     // One type: its sheets, and the facts the case studies' review.py checks against the standards.
-    private static object Type(PileTypeSchedule type, PileInput input, PileSchedule schedule, TitleBlock title, TrueTypeFont font, string outDir)
+    private static object Type(PileTypeSchedule type, PileInput input, PileSchedule schedule, TitleBlock title, TrueTypeFont font, string outDir, ProjectSheets numbers)
     {
         PilePreferences p = input.Project.Preferences;
         var sheets = new List<object>();
-        IReadOnlyList<string> notes = null;
+        var fit = numbers[type.Mark];
+        IReadOnlyList<string> notes = fit?.Notes;
         string leftOut = null;
         Action<int, Func<Sheet>> export = (number, make) =>
         {
             string name = type.Mark + " - Sheet " + number;
             try
             {
-                notes = notes ?? RebarXListsSheet.Fit(type, schedule, input, font).Notes;
                 Sheet sheet = make();
                 File.WriteAllBytes(Path.Combine(outDir, name + ".pdf"), SheetPdf.Write(sheet, font));
                 File.WriteAllText(Path.Combine(outDir, name + ".svg"), SheetSvg.Write(sheet, font, "sheet"));
@@ -132,25 +133,23 @@ internal static class Program
             }
         };
         // The version is a constant, so that a sheet changes only when what it draws does.
-        export(2, () => { leftOut = RebarXSheet2.DetailsLeftOut(type);
-                          return RebarXSheet2.Of(type, title, notes, input.Parties, input.Revisions, input.References, schedule.KeyPlan(type),
-                                                 RebarXSheet3.SheetsOf(type), "cases"); });
-        bool three;
-        try { three = RebarXSheet3.Needed(type); }
-        catch (ArgumentException) { three = false; }   // A type with no cuts: sheet 2's refusal says why.
-        if (three)
-            export(3, () => RebarXSheet3.Of(type, title, notes, input.Parties, input.Revisions, input.References, schedule.KeyPlan(type),
-                                            RebarXSheet3.SheetsOf(type), "cases"));
-
-        if (type.Zones.Count != 0)
-            export(RebarXScheduleSheet.NumberOf(type), () => RebarXScheduleSheet.Of(type, title, notes, input.Parties,
-                input.Revisions, input.References, schedule.KeyPlan(type), RebarXScheduleSheet.NumberOf(type), "cases"));
+        if (fit != null)
+        {
+            export(fit.First, () => { leftOut = RebarXSheet2.DetailsLeftOut(type);
+                return RebarXSheet2.Of(type, title, notes, input.Parties, input.Revisions, input.References,
+                    schedule.KeyPlan(type), numbers.Total, "cases", first: fit.First); });
+            if (RebarXSheet3.Needed(type))
+                export(fit.Sections, () => RebarXSheet3.Of(type, title, notes, input.Parties, input.Revisions, input.References,
+                    schedule.KeyPlan(type), numbers.Total, "cases", first: fit.First));
+            export(fit.Schedule, () => RebarXScheduleSheet.Of(type, title, notes, input.Parties,
+                input.Revisions, input.References, schedule.KeyPlan(type), numbers.Total, "cases", first: fit.First));
+        }
 
         // The A4 bar schedule (#2634) stands beside the sheets where the type has a page. It is no sheet, so it is not in `sheets`.
         // It is refused as a sheet's export is refused: nothing is written, and the reason is printed.
         try
         {
-            byte[] pdf = BarSchedulePdf.Write(type, input.Project.Preferences, title, input.Revisions, font);
+            byte[] pdf = BarSchedulePdf.Write(type, input.Project.Preferences, title, input.Revisions, font, number: fit?.Schedule);
             if (pdf != null) File.WriteAllBytes(Path.Combine(outDir, type.Mark + " - Bar schedule.pdf"), pdf);
         }
         catch (Exception ex) when (ex is ArgumentException || ex is InvalidOperationException)

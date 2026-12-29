@@ -95,7 +95,11 @@ namespace Window.Web.Tests
             Assert.Equal("4", root.Element("forward").Element("press").Value);
             Assert.False((bool)root.Element("back").Element("on"));
             Assert.Equal("No page before this one", root.Element("back").Element("why").Value);
-            Assert.All(root.Descendants("press"), press => Null(press.Parent.Element("key")));
+            Assert.All(page.Descendants("press"), press => Null(press.Parent.Element("key")));
+            Assert.Equal("Alt+ArrowLeft", root.Element("back").Element("key").Value);
+            Assert.Equal("Alt+ArrowRight", root.Element("forward").Element("key").Value);
+            Assert.Equal("Ctrl+B", root.Element("sidebar").Element("key").Value);
+            Assert.Equal("Ctrl+\\", root.Element("sidePane").Element("key").Value);
             Assert.Equal(5, (int)root.Element("sidebar").Element("press"));
             Assert.Equal(6, (int)root.Element("sidePane").Element("press"));
             string path = Path.Combine(AppContext.BaseDirectory, "../../../../Web.Tests/js/frame.data.js");
