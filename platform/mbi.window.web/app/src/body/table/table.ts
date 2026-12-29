@@ -119,7 +119,12 @@ function make<Tag extends keyof HTMLElementTagNameMap>(tag: Tag, name: string, p
   return element;
 }
 
+const sizeOf = ({ clientWidth, clientHeight }: HTMLElement) => `${clientWidth} ${clientHeight}`;
+
 export class Table {
+  // Several cards share one page scroll. On a new size only the last cell brought into view moves it, if it was in sight before. The
+  // browser scrolls by itself too when a card has a new height, so the places after it do not tell what was in sight.
+  private static readonly pages = new WeakMap<HTMLElement, { card: HTMLElement; seen: boolean; size: string }>();
   private head!: Head;
   private readonly problems: Problems;
   private pressedBin?: HTMLButtonElement;
@@ -132,6 +137,8 @@ export class Table {
   private sizing = 0;
   private viewHeight = 0;
   private viewWidth = 0;
+  // The cursor went to a cell while something hid the page: a press on the expanded drawing. The cell comes into view with the page.
+  private owed = false;
   private readonly pen = document.createElement('canvas').getContext('2d')!;
   private readonly widths = new Map<string, number>();
   private columns: Column[] = [];
@@ -254,12 +261,16 @@ export class Table {
     });
     this.card.addEventListener('keydown', (event) => this.press(event));
     this.card.addEventListener('mousedown', (event) => this.point(event));
-    this.card.addEventListener('scroll', () => this.draw());
+    this.card.addEventListener('scroll', () => {
+      this.draw();
+      this.look();
+    });
     this.card.addEventListener('input', () => this.cover());
     // The pane has the window's size, and nothing here changes it: what follows from it is done at once, so no picture shows the
     // columns of before. The card's own size also follows from what is done here, by a scrollbar or the words under it. The browser
     // reports it as an error when that changes again while it is being told, so what follows from the card waits for the next picture.
     const pane = root.parentElement!;
+    pane.addEventListener('scroll', () => this.look(), { signal: this.events.signal });
     this.sizes = new ResizeObserver((changes) => {
       if (changes.some(({ target }) => target === pane)) return this.sized();
       cancelAnimationFrame(this.sizing);
@@ -274,13 +285,16 @@ export class Table {
     // While a pane over the whole window hides the card, it has no size. What was in sight before counts when it is back.
     if (!this.grid || !this.card.clientHeight) return;
     // The box already has its new size. Use the previous size and column widths with the user's latest scroll.
-    const rowSeen = this.away(this.viewHeight) === 0;
-    const columnSeen = Math.abs(this.sideways(this.viewWidth)) < 1;
+    const rowSeen = this.owed || this.away(this.viewHeight) === 0;
+    const page = Table.pages.get(this.root.parentElement!), current = page?.card === this.card, seen = current && page.seen;
+    const columnSeen = this.owed || Math.abs(this.sideways(this.viewWidth)) < 1;
+    this.owed = false;
     this.fit();
     // A name can be cut now, or no longer.
     this.speak();
     this.keepInView(rowSeen, columnSeen);
     this.draw();
+    if (current) this.keepOnPage(seen);
     this.send.drawn();
   }
 
@@ -1279,13 +1293,18 @@ export class Table {
     if (at < this.fixed) return 0;
     const left = this.starts[at] - this.card.scrollLeft - this.starts[this.fixed];
     const right = this.starts[at + 1] - this.card.scrollLeft - width + this.actionWidth;
+    // If the two ends cannot fit together, show the end where the value stands.
+    if (right > left) {
+      const side = this.rows.get(this.picked.cursor!.row)?.cells[at].side ?? this.columns[at].side;
+      if (side === 'right') return right;
+    }
     return Math.min(left, Math.max(0, right));
   }
 
   private keepInView(vertical: boolean, horizontal: boolean) {
-    // The first size can change before the browser tells of it. A hidden card has none.
-    this.viewHeight = this.card.clientHeight || this.viewHeight;
-    this.viewWidth = this.card.clientWidth || this.viewWidth;
+    // The first size can change before the browser tells of it.
+    this.viewHeight = this.card.clientHeight;
+    this.viewWidth = this.card.clientWidth;
     if (this.picked.index < 0) return;
     const down = vertical && this.away(), across = horizontal && this.sideways();
     if (down) this.card.scrollTop += down;
@@ -1294,18 +1313,36 @@ export class Table {
 
   /** Brings the current cell into view, whole and by the least move, and draws: the browser would tell of the scroll later. */
   private reveal() {
+    this.owed = !this.card.clientHeight;
     // First the words, since the card has the room that they leave.
     this.speak();
     this.keepInView(true, true);
     this.draw();
-    const cell = this.grid!.querySelector('[data-cursor]'), body = this.root.parentElement!;
-    // Of several tables of a page each is as high as its rows, and the page scrolls.
-    if (cell && body.scrollHeight > body.clientHeight) {
+    this.keepOnPage(true);
+    this.moved();
+  }
+
+  private keepOnPage(keep: boolean) {
+    const body = this.root.parentElement!, cell = this.grid!.querySelector('[data-cursor]');
+    if (keep && cell) {
       const { top, bottom } = cell.getBoundingClientRect(), view = body.getBoundingClientRect();
       if (top < view.top) body.scrollTop -= view.top - top;
       else if (bottom > view.bottom) body.scrollTop += bottom - view.bottom;
     }
-    this.moved();
+    Table.pages.set(body, { card: this.card, seen: keep || this.inSight(), size: sizeOf(body) });
+  }
+
+  private inSight() {
+    const cell = this.grid?.querySelector('[data-cursor]');
+    if (!cell || this.away() !== 0) return false;
+    const { top, bottom } = cell.getBoundingClientRect(), view = this.root.parentElement!.getBoundingClientRect();
+    return top > view.top - 1 && bottom < view.bottom + 1;
+  }
+
+  // The user scrolled, or the browser did. A new size that sized() has not heard of yet is no scroll of the user's.
+  private look() {
+    const body = this.root.parentElement!, page = Table.pages.get(body);
+    if (page?.card === this.card && page.size === sizeOf(body)) page.seen = this.inSight();
   }
 
   focusCell() {
