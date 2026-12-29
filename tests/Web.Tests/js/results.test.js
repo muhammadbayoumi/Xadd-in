@@ -24,6 +24,50 @@ test('Summary precedes the caption and units', async () => {
   equal(all('ul').map(list => list.tabIndex), [-1, -1]);
 });
 
+// The clipboard is a stand-in of the test's own, which keeps each text and lets the test answer.
+async function withCopy() {
+  const copy = { label: 'Copy', name: 'Copy Pressure loss', done: 'Copied', refused: 'Not copied.' };
+  const shown = await show({ ...results, head: { ...results.head, copy } });
+  const texts = [], answers = [];
+  const writeText = text => { texts.push(text); return new Promise((done, refuse) => answers.push({ done, refuse })); };
+  Object.defineProperty(shown.page.navigator, 'clipboard', { configurable: true, value: { writeText } });
+  const button = shown.get('.table-caption button');
+  const reads = () => [button.textContent, button.ariaLabel];
+  const answer = async how => { answers.shift()[how](); await new Promise(done => setTimeout(done)); };
+  const refused = () => shown.all('.banner').filter(banner => banner.textContent.includes('Not copied.')).length;
+  return { ...shown, texts, button, reads, answer, refused };
+}
+
+test('Copy takes the whole table and says so', async () => {
+  const { page, all, get, texts, button, reads, answer } = await withCopy();
+  equal([all('.table-caption button').length, reads()], [1, ['Copy', 'Copy Pressure loss']]);
+  button.focus();
+  page.sent.length = 0;
+  await press('Enter');
+  equal([texts, reads()], [['D-01\t14\r\nTotal\t14\r\n'], ['Copy', 'Copy Pressure loss']]);
+  await answer('done');
+  equal([reads(), get('.table-status').textContent, page.document.activeElement === button], [['Copied', 'Copied'], 'Copied', true]);
+  await until(() => button.textContent === 'Copy');
+  equal([reads(), page.sent.filter(m => m.t !== 'select')], [['Copy', 'Copy Pressure loss'], []]);
+});
+
+test('A refused copy never reads as copied', async () => {
+  const { button, reads, answer, refused } = await withCopy();
+  button.click();
+  await answer('done');
+  button.click();
+  await answer('refuse');
+  equal([reads(), refused()], [['Copy', 'Copy Pressure loss'], 1]);
+});
+
+test('A copy refused after its page says nothing', async () => {
+  const { page, button, answer, refused } = await withCopy();
+  button.click();
+  page.say({ t: 'words', v: 1, text: 'Another page' });
+  await answer('refuse');
+  equal(refused(), 0);
+});
+
 test('Totals keep their weight in contrast', async () => {
   for (const theme of ['clay.light', 'contrast']) {
     const { get, style } = await show(results, 1100, 640, theme);
