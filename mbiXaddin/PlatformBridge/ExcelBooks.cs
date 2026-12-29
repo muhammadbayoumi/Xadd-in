@@ -65,6 +65,9 @@ namespace mbiXaddin.PlatformBridge
         /// <inheritdoc/>
         public string Name => "Excel";
 
+        /// <inheritdoc/>
+        public string Glyph => "excel";
+
         // ---- What Excel tells
 
         private void OnActivated(Excel.Workbook book, WorkbookRef workbook) => Books.Activated(Held(book, workbook));

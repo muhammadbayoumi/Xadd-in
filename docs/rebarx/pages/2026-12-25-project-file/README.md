@@ -398,6 +398,7 @@ What a host supplies. The spreadsheet program may be null: then there is no Open
 public interface ISpreadsheet                                               // the program that the host runs in
 {
     string Name { get; }                                                    // "Excel", for the sentences
+    string Glyph { get; }                                                   // its icon in the window, or null for its name
     IOpenBook Find(string path);                                            // the open workbook of a file, or null
     BookOpening Open(string path);                                          // opens it if it is not open yet; or why not, in words
     event Action<IOpenBook> Saved;                                          // whoever asked for it: the file's version moves forward (4.1)
