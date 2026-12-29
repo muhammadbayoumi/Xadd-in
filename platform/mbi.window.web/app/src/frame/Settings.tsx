@@ -26,11 +26,12 @@ const choose = ({ id }: SettingsRow, value: string) => post('setting', { id, val
 function List({ row, said }: { row: SettingsRow; said: Said }) {
   const button = useRef<HTMLButtonElement>(null), list = useRef<HTMLDivElement>(null);
   const texts = row.choices.map(({ text }) => text), at = row.choices.findIndex(({ value }) => value === row.value);
+  const colour = row.choices[at]?.colour;
   // The rows of an open list are the ones it opened with, also where the window has sent others since.
   const listed = useRef(row.choices);
   const read = useEffectEvent(() => {
     listed.current = row.choices;
-    return { texts, value: texts[at] ?? '' };
+    return { texts, value: texts[at] ?? '', colours: row.choices.map(({ colour }) => colour) };
   });
   const take = useEffectEvent((_: string, index: number) => {
     // The second click of a double click would press what stood under the list.
@@ -45,7 +46,8 @@ function List({ row, said }: { row: SettingsRow; said: Said }) {
     words: { search: 'Search', none: 'No matches', left: count => String(count) },
   }), []);
   return <>
-    <button ref={button} className="button dropdown" data-kind="plain" {...said}><span dir="auto">{texts[at]}</span><Icon name="chevron-down" /></button>
+    <button ref={button} className="button dropdown" data-kind="plain" {...said}>
+      {colour && <i className="colour-patch" style={{ background: `var(${colour})` }} />}<span dir="auto">{texts[at]}</span><Icon name="chevron-down" /></button>
     {/* In the card: what stands outside it takes no press while it is open. */}
     <div ref={list} className="list" aria-label={row.title} />
   </>;

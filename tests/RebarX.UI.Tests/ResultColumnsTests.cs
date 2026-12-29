@@ -92,6 +92,21 @@ namespace RebarX.UI.Tests
             }
         }
 
+        /// <summary>A spiral zone that ends above the first turn, 75 mm below the head, makes no bar: its Bars cell says 0 (#1811).</summary>
+        [Fact]
+        public void A_spiral_zone_above_the_first_turn_shows_0_bars()
+        {
+            var reads = Reads(Sheet.Read(RebarXTables.PileTypes, Sheet.Row("P1", 1200, 75, 9000, 4)),
+                              Sheet.Read(RebarXTables.LongitudinalZones, Sheet.Row("P1", 1, 9000, 12, 25)),
+                              Sheet.Read(RebarXTables.SpiralZones, Sheet.Row("P1", 1, 60, 12, 100), Sheet.Row("P1", 2, 8940, 12, 150)),
+                              Sheet.Read(RebarXTables.RingZones, Sheet.Row("P1", 1, 9000, 20, 2000)));
+
+            IReadOnlyList<CellValue> bars = Values(Results(reads), PileTables.Spiral, RebarXResults.Bars, reads);
+
+            Assert.Equal(CellValue.FromText("0"), bars[0]);
+            Assert.Contains("(last ", bars[1].Text);
+        }
+
         private static readonly CellValue Dash = CellValue.FromText("–");
 
         [Fact]

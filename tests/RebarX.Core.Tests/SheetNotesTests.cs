@@ -8,7 +8,7 @@ using Xunit;
 namespace RebarX.Core.Tests
 {
     /// <summary>
-    /// Sheet 2's notes block (#1450): the notes RebarX writes from the model's inputs, as #610 step 6 settled them (Q1 A, Q2
+    /// The elevation sheet's notes block (#1450): the notes RebarX writes from the model's inputs, as #610 step 6 settled them (Q1 A, Q2
     /// A) and the agreed blocks page lists them (docs/rebarx/pages/2026-12-21-a1-sheet-blocks/build.py:95-107), with H for
     /// the steel (#1386), then the user's PROJECT NOTES. A line that starts with a space takes no number on the sheet.
     /// </summary>
@@ -214,7 +214,7 @@ namespace RebarX.Core.Tests
                 " RINGS 60d = 1200 mm (H20).",
                 "BARS ARE CUT FROM 12000 mm STOCK LENGTHS; LONGER RUNS ARE LAPPED AS ABOVE.",
                 "THE SPIRAL TAKES 1.5 EXTRA TURNS AT ITS TOP AND AT ITS BOTTOM; A CHANGE OF PITCH IS NOT AN END.",
-                " THE EXTRA TURNS TOUCH EACH OTHER; SHEET 2 DRAWS THEM APART FOR CLARITY.",
+                " THE EXTRA TURNS TOUCH EACH OTHER; SHEET 1 DRAWS THEM APART FOR CLARITY.",
                 "WHERE THE SPIRAL CHANGES PITCH OR SIZE INSIDE A CAGE, ONE SPIRAL LAPS THE OTHER.",
                 "RINGS ARE FIXED INSIDE THE LONGITUDINAL BARS.",
                 "CUT LENGTHS ARE ROUNDED UP TO A MULTIPLE OF 25 mm.",
@@ -244,7 +244,7 @@ namespace RebarX.Core.Tests
                 " RINGS 60d = 1200 mm (H20).",
                 "BARS ARE CUT FROM 12000 mm STOCK LENGTHS; LONGER RUNS ARE LAPPED AS ABOVE.",
                 "THE SPIRAL TAKES 1.5 EXTRA TURNS AT ITS TOP AND AT ITS BOTTOM; A CHANGE OF PITCH IS NOT AN END.",
-                " THE EXTRA TURNS TOUCH EACH OTHER; SHEET 2 DRAWS THEM APART FOR CLARITY.",
+                " THE EXTRA TURNS TOUCH EACH OTHER; SHEET 1 DRAWS THEM APART FOR CLARITY.",
                 "WHERE THE SPIRAL CHANGES PITCH OR SIZE INSIDE A CAGE, ONE SPIRAL LAPS THE OTHER.",
                 "RINGS ARE FIXED INSIDE THE LONGITUDINAL BARS.",
                 "CUT LENGTHS ARE ROUNDED UP TO A MULTIPLE OF 25 mm.",
@@ -557,7 +557,7 @@ namespace RebarX.Core.Tests
         [Fact]
         public void A_type_an_Error_stopped_has_no_notes()
         {
-            // Sheet 2 draws no such type (PileScenes.Drawable), and its notes would mislead (#1457 gate). No cover on the type
+            // The elevation sheet draws no such type (PileScenes.Drawable), and its notes would mislead (#1457 gate). No cover on the type
             // and none in Settings, or one over the maximum: V-01 stops every bar type, and the cover would still print.
             Input unknown = ExampleP1();
             unknown.Types = new List<PileTypeRow> { new PileTypeRow(0, "P1", 1200, null, 18000, 2) };

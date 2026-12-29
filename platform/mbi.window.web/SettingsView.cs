@@ -20,7 +20,15 @@ namespace mbi.window.web
         private static readonly (bool Is, string Value, string Text)[] Press = { (true, "", "Reset window settings") };
 
         private static readonly (bool Is, string Value, string Text)[] Zones =
-            { (true, "bars", "Coloured bars"), (false, "band", "Light band") };
+            { (true, "bars", "Theme colour"), (false, "band", "Light band") };
+
+        private static readonly (DrawingColour Is, string Value, string Text)[] Colours =
+        {
+            (DrawingColour.Standard, "standard", "Standard"),
+            (DrawingColour.Ochre, "ochre", "Ochre"),
+            (DrawingColour.Teal, "teal", "Teal"),
+            (DrawingColour.Magenta, "magenta", "Magenta")
+        };
 
         internal bool ColouredBars => settings.ColouredBars;
         internal event Action RangeChanged;
@@ -88,6 +96,18 @@ namespace mbi.window.web
                     bool bars = Chosen(message, Zones);
                     change = had => had.WithColouredBars(bars);
                     break;
+                case "bar-colour":
+                    var ofBars = Chosen(message, Colours);
+                    change = had => had.WithDrawing(had.Drawing.WithBars(ofBars));
+                    break;
+                case "spiral-colour":
+                    var ofSpiral = Chosen(message, Colours);
+                    change = had => had.WithDrawing(had.Drawing.WithSpiral(ofSpiral));
+                    break;
+                case "ring-colour":
+                    var ofRings = Chosen(message, Colours);
+                    change = had => had.WithDrawing(had.Drawing.WithRings(ofRings));
+                    break;
                 case "look":
                     var look = Chosen(message, Looks);
                     change = had => had.WithLook(look);
@@ -146,6 +166,9 @@ namespace mbi.window.web
                 List("look", "Look", "The colours of the window.", Looks, settings.Look),
                 List("theme", "Theme", "The same as Office, until you choose.", Themes, settings.Theme,
                     mode => mode == WindowThemeChoice.System ? "monitor" : mode == WindowThemeChoice.Light ? "sun" : "moon"),
+                Colour("bar", "Main bars in the drawing", "On the screen. The PDF and CAD files keep theirs.", settings.Drawing.Bars),
+                Colour("spiral", "Spiral in the drawing", null, settings.Drawing.Spiral),
+                Colour("ring", "Rings in the drawing", null, settings.Drawing.Rings),
                 List("zone", "Selected zone in the drawing", null, Zones, ColouredBars)),
             Section("window", "Window", "app-window", null,
                 List("pane-side", "Side pane", "The side of the page it stands on.", Sides, regions.PaneOnLeft),
@@ -163,6 +186,12 @@ namespace mbi.window.web
         private static JsonText List<T>(string id, string title, string help, (T Is, string Value, string Text)[] choices, T now,
             Func<T, string> glyph = null) =>
             Row(id, title, help, "list", choices.Single(choice => choice.Is.Equals(now)).Value, Choices(choices, glyph));
+
+        // Each choice names the variable of its colour, which the look's message holds; Standard is the part's own.
+        private static JsonText Colour(string part, string title, string help, DrawingColour now) =>
+            Row(part + "-colour", title, help, "list", Colours.Single(colour => colour.Is == now).Value, Colours.Select(colour =>
+                new JsonText().Add("value", colour.Value).Add("text", colour.Text)
+                    .Add("colour", colour.Is == DrawingColour.Standard ? "--standard-" + part : "--choice-" + colour.Value)).ToArray());
 
         private static JsonText OnOff(string id, string title, string help, bool now) =>
             Row(id, title, help, "switch", now ? "true" : "false");

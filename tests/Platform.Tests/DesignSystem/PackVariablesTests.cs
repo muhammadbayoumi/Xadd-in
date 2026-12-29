@@ -5,6 +5,7 @@ using System.Globalization;
 using System.Linq;
 using mbi.platform.designsystem;
 using mbi.platform.drawing;
+using mbi.window.core;
 using Oxygen.Tokens;
 using Xunit;
 
@@ -133,6 +134,45 @@ namespace Platform.Tests.DesignSystem
             var light = PackVariables.Of(PackOf(look + ".light"));
             foreach (string role in DrawingPalettes.Roles)
                 Assert.Equal(light["--" + role.Replace('.', '-')], dark["--" + role.Replace("drawing.", "sheet.").Replace('.', '-')]);
+        }
+
+        // The settled colours of #2920, light and dark. A white sheet takes the light ones in every look.
+        private static readonly Dictionary<DrawingColour, (string Light, string Dark)> Settled = new()
+        {
+            [DrawingColour.Ochre] = ("#80600a", "#e0b040"),
+            [DrawingColour.Teal] = ("#0b6e78", "#4cc3cf"),
+            [DrawingColour.Magenta] = ("#b0207f", "#f07ac8"),
+        };
+
+        [Theory]
+        [MemberData(nameof(Packs))]
+        public void A_colour_the_user_chose_changes_its_part_alone_on_both_papers(string id)
+        {
+            Pack pack = PackOf(id);
+            bool dark = id.EndsWith(".dark", StringComparison.Ordinal);
+            var before = PackVariables.Of(pack);
+            foreach (var (colour, value) in Settled.Select(pair => (pair.Key, pair.Value)))
+            {
+                Assert.Equal(dark ? value.Dark : value.Light, before["--choice-" + colour.ToString().ToLowerInvariant()]);
+                foreach (var (chosen, roles) in new[]
+                {
+                    (DrawingColours.Standard.WithBars(colour), new[] { "bar", "bar-1", "bar-2", "bar-3", "bar-4" }),
+                    (DrawingColours.Standard.WithSpiral(colour), new[] { "spiral" }),
+                    (DrawingColours.Standard.WithRings(colour), new[] { "ring" }),
+                })
+                {
+                    var expected = before.ToDictionary(pair => pair.Key, pair => pair.Value);
+                    foreach (string role in roles)
+                    {
+                        expected["--drawing-" + role] = dark ? value.Dark : value.Light;
+                        expected["--sheet-" + role] = value.Light;
+                        // The sketch and Standard's patch keep the pack's own.
+                        Assert.Equal(before["--drawing-" + role], before["--standard-" + role]);
+                    }
+                    Assert.Equal(Sorted(expected), Sorted(PackVariables.Of(pack, chosen)));
+                }
+            }
+            Assert.Throws<ArgumentNullException>(() => PackVariables.Of(pack, null));
         }
 
         [Fact]
