@@ -218,7 +218,7 @@ namespace Gallery.Tests
             Until(() => Zones(page, zones) == "P1/1/9000 P1/2/9000 P2/1/9000 P3/1/9000");
             var rows = page.Project.Edits.Current.Tables[zones].Rows;
             foreach (string column in new[] { "Count", "Bar" }) Assert.Equal(rows[0][column], rows[1][column]);
-            Shows(page, "P1", "9000");
+            Shows(page, "P1", "9,000");
             string copy = table + ".querySelectorAll('tr[data-row]')[1]";
             Until(() => page.Is(copy + "?.querySelector('[data-at=\"2\"]')?.hasAttribute('data-cursor')"));
             Assert.Equal("2", page.Read<string>(copy + ".querySelector('[data-at=\"1\"]').textContent"));
@@ -258,7 +258,7 @@ namespace Gallery.Tests
             page.Click(Type("P2"));
             Shows(page, "P2");
             page.Press("Ctrl+z");
-            Shows(page, "P3", "9000");
+            Shows(page, "P3", "9,000");
             Assert.Equal(original + " P3/2/500", Zones(page, spiral));
         });
 

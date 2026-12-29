@@ -108,7 +108,7 @@ namespace mbi.rebarx.ui
         // source names it from there, so the two rows cannot disagree. From the code's rows lead Design and code since
         // #1291 Q4 grouped the page by who decides.
         internal const string DensityLabel = "Steel density, \u03C1";
-        internal static readonly string DensityValue = BarCutting.SteelDensity.ToString(CultureInfo.InvariantCulture);
+        internal static readonly string DensityValue = Number(BarCutting.SteelDensity);
         internal const string DensityUnit = "kg/m\u00B3";
         internal const string DensitySource = "Nominal density of steel bars";
         internal const string MassLabel = "Bar mass, \u03BC";
@@ -215,7 +215,7 @@ namespace mbi.rebarx.ui
 
         private static string Blank(string who, double value, string unit) => who + "; blank = " + Number(value) + unit;
 
-        private static string Number(double value) => value.ToString(CultureInfo.InvariantCulture);
+        private static string Number(double value) => value.ToString(TableNumbers.General, CultureInfo.InvariantCulture);
 
         // A column's row, or null for a column this build leaves out (RebarXTables.IsLeftOut), which Shown drops.
         private static RecordRow Row(string core, string source = null) =>

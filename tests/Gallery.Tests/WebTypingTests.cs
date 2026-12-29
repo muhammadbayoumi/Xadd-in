@@ -80,7 +80,7 @@ namespace Gallery.Tests
             Until(() => Read(Cell(1, 3) + ".textContent") == "0.81");
             Capture(core, "4500");
             Assert.Equal(4500, Length(0));
-            Assert.Equal("4500", Read(first + ".textContent"));
+            Assert.Equal("4,500", Read(first + ".textContent"));
             Assert.Equal("true", Read(second + ".hasAttribute('data-cursor')"));
 
             Keys(core, "x", "Enter");
@@ -96,7 +96,7 @@ namespace Gallery.Tests
             Assert.Equal(reason, Read("document.querySelector('.table-words').innerText"));
             Capture(core, "refused");
             Keys(core, "F2", "Escape");
-            Until(() => Read(second + ".textContent") == "3100");
+            Until(() => Read(second + ".textContent") == "3,100");
             Assert.NotEqual("refused", Read(second + ".dataset.state"));
             Assert.NotEqual(reason, Read(second + ".dataset.tip"));
             // The clipped live region remembers the last announcement. Check the words shown under Ducts.
@@ -107,7 +107,7 @@ namespace Gallery.Tests
             Keys(core, "ArrowUp", "5", "0", "0", "0", "Tab", "a", "b", "Enter");
             Until(() => sample.Edits.Current.Tables["ducts"].Rows[1].Key == "ab");
             Assert.Equal(5000, Length(0));
-            Assert.Equal("5000", Read(first + ".textContent"));
+            Assert.Equal("5,000", Read(first + ".textContent"));
             Assert.Equal("ab", Read(Cell(2, 0) + ".textContent"));
 
             // The product's own way on: the keys go on in the new fitting's first typed cell, with no press on it (#2492).

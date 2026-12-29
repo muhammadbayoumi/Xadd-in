@@ -29,6 +29,9 @@ namespace RebarX.UI.Tests
             return PileInput.Read(projects.OpenAsync(Path.GetFullPath(file)).Result.Project.Edits.Current).Project;
         }
 
+        /// <summary>The window's format for a column, without the separator between the thousands: the printed form has none (#1395).</summary>
+        internal static string Printed(int column) => BbsSchedule.Columns[column].NumberFormat.Replace("#,##0", "0");
+
         /// <summary>Every type prints the schedule's weights and each page adds only its own rows.</summary>
         [Theory]
         [InlineData("01-simple-pile", "P1", "2800.0")]
@@ -54,7 +57,7 @@ namespace RebarX.UI.Tests
                     for (int i = 0; i < expected.Length; i++)
                     {
                         var cells = expected[i].Select((cell, column) => cell.Kind == CellKind.Number
-                            ? cell.Number.ToString(BbsSchedule.Columns[column].NumberFormat, CultureInfo.InvariantCulture)
+                            ? cell.Number.ToString(Printed(column), CultureInfo.InvariantCulture)
                             : cell.Text ?? "");
                         Assert.Equal(cells.Skip(1), page.Rows[i].Skip(1).Take(10).Append(page.Rows[i][15]));
                     }
@@ -69,7 +72,7 @@ namespace RebarX.UI.Tests
                     Assert.Equal(("P1-03 01", "1 OF 1", "", ""), (page.Reference, page.Page, page.RevisionMark, page.RevisionDate));
                     Assert.Equal(("Project", "PILE TYPE P1", "AB", "CD"), (page.Project, page.Member, page.DrawnBy, page.CheckedBy));
                     Assert.All(new[] { page.Level, page.PourNumber, page.JobNumber, page.DatePrepared, page.Status }, s => Assert.Empty(s));
-                    string a = bbs[0][8].Number.ToString(BbsSchedule.Columns[8].NumberFormat, CultureInfo.InvariantCulture);
+                    string a = bbs[0][8].Number.ToString(Printed(8), CultureInfo.InvariantCulture);
                     Assert.Equal(new[] { "PILE TYPE P1", "P1-01", "H25", "4", "12", "48", "10000", "00", a, "", "", "", "", "", "", "1849.6", "" }, page.Rows[0]);
                     Assert.Equal(new[] { "1000", "150", "3.86", "681.8" }, new[] { 8, 9, 10, 15 }.Select(i => page.Rows[1][i]));
                 }

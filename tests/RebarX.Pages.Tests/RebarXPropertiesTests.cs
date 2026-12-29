@@ -72,7 +72,7 @@ namespace RebarX.Pages.Tests
                 string.Join("|", spiral.Sections.Single().Facts.Select(f => f.Name)));
             Assert.Equal("0–9,000 mm|77, helix|1,000 mm|150 mm|3,107.5 mm|62.5|194,220 mm|576 mm (48d)|16 × 12,000 + 1 × 11,450 mm|3.862 turns|P1-02, P1-03", Values(spiral));
             Assert.Equal("One turn is measured along the helix: √((π(A − d))² + B²).", spiral.Sections.Single().Note);
-            Assert.Contains("3107,5 mm", Values(Show(read, SpiralZones, numbers: CultureInfo.GetCultureInfo("de-DE").NumberFormat)));
+            Assert.Contains("3.107,5 mm", Values(Show(read, SpiralZones, numbers: CultureInfo.GetCultureInfo("de-DE").NumberFormat)));
             var bars = Show(read, LongitudinalZones);
             Assert.Equal("Longitudinal zone 1 · P1", bars.Title);
             Assert.Equal("0–9,000 mm|12 H25|951 mm|221 mm|5,890 mm²", Values(bars));
@@ -83,7 +83,7 @@ namespace RebarX.Pages.Tests
             Assert.Equal(rings.Sections.Single().Note, bars.Sections.Single().Note);
             var pile = Show(read, Piles);
             Assert.Equal("Pile P-01", pile.Title);
-            Assert.Equal("P1|1,200 mm|9,000 mm|1,000.000 m|2,000.000 m|-2.00 m|-11.10 m|-11.00 m|100 mm|PC1, 1,500 mm thick|700.0 kg", Values(pile));
+            Assert.Equal("P1|1,200 mm|9,000 mm|1000.000 m|2000.000 m|-2.00 m|-11.10 m|-11.00 m|100 mm|PC1, 1,500 mm thick|700.0 kg", Values(pile));
             // Today's values, in one section that holds them alone: no sketch above them, no words under them, and no empty line.
             Assert.Equal("Type|Diameter|Cage length|Easting|Northing|Cut-off|Toe|Cage bottom|Below the cage|Pile cap|Mass per pile",
                 string.Join("|", NumbersOf(pile).Select(f => f.Name)));

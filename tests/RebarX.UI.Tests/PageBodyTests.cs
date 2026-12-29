@@ -145,7 +145,7 @@ namespace RebarX.UI.Tests
                     for (int i = 0; i < grid.RowCount; i++)
                     {
                         PileZoneRow zone = zones[t].Single(z => z.Row == i);
-                        Assert.Equal(CellValue.FromText(zone.From + "\u2013" + zone.To),
+                        Assert.Equal(CellValue.FromText(zone.From.ToString("#,##0") + "\u2013" + zone.To.ToString("#,##0")),
                                      grid.Rows[i].Cells[RebarXDerived.SpanHeader].Value);
                         // Text, set on the right as the numbers beside it are.
                         Assert.Equal(DataGridViewContentAlignment.MiddleRight,
@@ -679,7 +679,7 @@ namespace RebarX.UI.Tests
                 {
                     // The bar mass's two fixed rows (#1024).
                     { RebarXSettings.DensityLabel, "Nominal density of steel bars" },
-                    { RebarXSettings.MassLabel, "Steel density 7850 kg/m\u00B3 times the bar's nominal area; d in mm" },
+                    { RebarXSettings.MassLabel, "Steel density 7,850 kg/m\u00B3 times the bar's nominal area; d in mm" },
                     { "Minimum lap", "ACI 318-19 Table 25.5.2.1 and §25.7.3.6" },
                     // The code's lap a blank cell takes (#1368); the ring's is not from the code, and says so.
                     { H(PileTables.LapLongitudinal), "ACI 318-25 §25.4.2.3, §25.5.2.1 Class B (f'c 30, fy 420): blank = 48d to 19 mm, 60d from 20 mm" },
@@ -739,7 +739,7 @@ namespace RebarX.UI.Tests
 
                 DataGridViewRow density = design.Rows[0];
                 Assert.Equal(RebarXSettings.DensityLabel, density.Cells["Column"].Value);
-                Assert.Equal("7850", density.Cells["Value"].Value);
+                Assert.Equal("7,850", density.Cells["Value"].Value);
                 Assert.Equal("kg/m\u00B3", density.Cells["Unit"].Value);
                 Assert.Equal(RebarXSettings.DensitySource, density.Cells["Source"].Value);
 
