@@ -904,7 +904,7 @@ namespace mbi.rebarx.ui.drawing
                     if (lastGap != null) words.Add("LAST " + lastGap);
                     if (cageRings && ringTops && rings[0].At > highestRing) words.Add("TOP " + Level(type, rings[0].At));
                     double middle = runs.Length == 1 ? (zone.From + zone.To) / 2 : (rings[0].At + rings[rings.Length - 1].At) / 2;
-                    callouts.Add(new Callout(new EntityRef(PileEntities.Bar, mark), words.ToArray(), clear.OnRings(rings), middle));
+                    callouts.Add(new Callout(new EntityRef(PileEntities.Bar, mark), words.ToArray(), clear.OnRings(rings, middle), middle));
                 }
             }
 
@@ -1335,7 +1335,11 @@ namespace mbi.rebarx.ui.drawing
             // step the whole of a bar is looked at in. The task's own (#1987).
             private const double TurnMm = 0.5, LapMm = 1, RingTurnMm = 1, StepMm = 0.1;
 
-            private readonly double[] _right, _left, _rings;
+            // How much further off its words than the nearest ring a ring's dot may stand to be clear at the ring's end, mm of paper
+            // down: past that, its leader runs down the main bars and reads as one of them (#1735). This session's own.
+            private const double RingAwayMm = 30;
+
+            private readonly double[] _right, _left, _middle, _rings;
             private readonly (double From, double To)[] _laps;
             private readonly double _top, _down;
 
@@ -1348,6 +1352,7 @@ namespace mbi.rebarx.ui.drawing
             {
                 _right = turns.Select(half => half.Front ? half.To : half.From).OrderBy(at => at).ToArray();
                 _left = turns.Select(half => half.Front ? half.From : half.To).Distinct().OrderBy(at => at).ToArray();
+                _middle = turns.Select(half => (half.From + half.To) / 2).OrderBy(at => at).ToArray();
                 _rings = rings.OrderBy(at => at).ToArray();
                 _laps = laps;
                 _top = top;
@@ -1382,11 +1387,19 @@ namespace mbi.rebarx.ui.drawing
             internal (double First, double Last, double X)[] OnSpiral(SpiralHalf[] front)
                 => SpiralDots(front, _rings, _down);
 
-            /// <summary>On a run's rings: one clear of the spiral's turns at the right, or the farthest from them.</summary>
-            internal (double First, double Last, double X)[] OnRings(CageRing[] rings)
+            /// <summary>
+            /// On a run's rings: one clear of the spiral's turns at the right, or the farthest from them. Where that is far from the
+            /// depth its words stand at, a nearer ring too, at the pile's axis, as the spiral's own dot: a turn that ends at a ring's
+            /// level on the right crosses the axis a quarter of the pitch off it.
+            /// </summary>
+            internal (double First, double Last, double X)[] OnRings(CageRing[] rings, double middle)
             {
+                double Away(double at) => Math.Abs(at - middle);
                 double[] clear = FarEnough(rings.Select(ring => ring.At).ToArray(), _right, RingTurnMm, _down);
-                return rings.Where(ring => clear.Contains(ring.At)).Select(ring => (ring.At, ring.At, ring.Diameter / 2)).ToArray();
+                var ends = rings.Where(ring => clear.Contains(ring.At)).Select(ring => (ring.At, ring.At, ring.Diameter / 2)).ToArray();
+                double far = clear.Min(Away) - RingAwayMm * _down;
+                double[] near = rings.Select(ring => ring.At).Where(at => Away(at) < far).ToArray();
+                return near.Length == 0 ? ends : ends.Concat(FarEnough(near, _middle, RingTurnMm, _down).Select(at => (at, at, 0.0))).ToArray();
             }
 
             private bool OutOfLaps(double at) => _laps.All(lap => at <= lap.From - LapMm * _down + Slack || at >= lap.To + LapMm * _down - Slack);
