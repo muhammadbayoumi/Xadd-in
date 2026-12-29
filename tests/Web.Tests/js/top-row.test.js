@@ -228,6 +228,35 @@ test('A window that narrows folds buttons into the menu', async () => {
   equal([get('.top-more').checkVisibility(), rows(), seen()], [true, ['Open in Excel'], ['Export PDF']]);
 });
 
+test('Excel and Save are icons with names and keys', async () => {
+  const frame = made();
+  const [excel, save] = frame.projects[0].menu[0].buttons;
+  excel.glyph = 'excel';
+  save.glyph = 'save';
+  const { page, find, get, box, presses, rows, say } = await openTop(frame);
+  for (const button of [excel, save]) {
+    const item = find(button.label);
+    equal([item.ariaLabel, item.textContent, !!item.querySelector('svg > *'), box(item).width], [button.label, '', true, 28]);
+    const { x, y } = box(item);
+    await mouse('mouseMoved', x + 14, y + 14);
+    await until(() => get('.tip')?.textContent === button.label + (button.key ?? ''));
+    await click(item);
+    equal(presses(), [button.press]);
+  }
+  equal(find('Save').getAttribute('aria-keyshortcuts'), 'Control+S');
+  await press('Ctrl+s');
+  equal(presses(), [save.press]);
+  Object.assign(save, { on: false, why: 'No changes.' });
+  // A name this window has no drawing for, as from a program that is newer than it.
+  excel.glyph = 'unknown';
+  say(frame);
+  await click(find('Save'));
+  equal([find('Save').getAttribute('aria-description'), presses()], ['No changes.', []]);
+  equal([find('Open in Excel').textContent, find('Open in Excel').querySelector('svg')], ['Open in Excel', null]);
+  await resize(page, 759, 640);
+  equal(rows().slice(0, 3), ['Open in Excel', 'Save', 'Save as…']);
+});
+
 test('A row with no room folds more, in its order', async () => {
   const { page, widths, say, seen, rows } = await openTop();
   const project = ['Open in Excel', 'Save'], both = [...project, 'Export PDF'];

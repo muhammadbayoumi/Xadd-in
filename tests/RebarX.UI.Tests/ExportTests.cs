@@ -281,7 +281,7 @@ namespace RebarX.UI.Tests
                 Assert.True(Slot(Export(content).Alternatives.Single()).Press());
 
                 Assert.Empty(context.Errors);
-                Assert.Contains(Squeezed("P1-02 01"), PdfText(bars));
+                Assert.Contains(Squeezed("DRAWING NO: 02 01"), PdfText(bars));
                 // The sheets and the bar schedule, with no temporary file or backup beside them.
                 Assert.Equal(new[] { bars, dwg, dxf, pdf, dwg.Replace("Sheet 1", "Sheet 2"), dxf.Replace("Sheet 1", "Sheet 2"), pdf.Replace("Sheet 1", "Sheet 2") }.OrderBy(p => p), Directory.GetFiles(_folder).OrderBy(p => p));
                 using (PdfDocument document = PdfDocument.Open(File.ReadAllBytes(pdf))) Assert.Equal(1, document.NumberOfPages);
@@ -390,7 +390,7 @@ namespace RebarX.UI.Tests
                 Assert.Equal("Bridge - P5 - Sheet 3.pdf", Assert.Single(context.Asked).FileName);
                 string two = Path.Combine(_folder, "Bridge - P5 - Sheet 3.pdf"), three = Path.Combine(_folder, "Bridge - P5 - Sheet 4.pdf");
                 string bars = Path.Combine(_folder, "Bridge - P5 - Bar schedule.pdf");
-                Assert.Contains(Squeezed("P5-05 01"), PdfText(bars));
+                Assert.Contains(Squeezed("DRAWING NO: 05 01"), PdfText(bars));
                 Assert.Equal(new[] { bars, two, three, Path.Combine(_folder, "Bridge - P5 - Sheet 5.pdf") }, Directory.GetFiles(_folder).OrderBy(p => p));
                 Assert.Contains(Squeezed("SECTIONS A TO D: SEE SHEET 4"), PdfText(two));
                 Assert.Contains(Squeezed("3 OF 5"), PdfText(two));
@@ -674,7 +674,7 @@ namespace RebarX.UI.Tests
             if (!cad)
             {
                 string page = PdfText(bars);
-                Assert.Contains(Squeezed(number == 1 ? "P1-02 01" : "P1-03 01"), page);
+                Assert.Contains(Squeezed("DRAWING NO: " + (number == 1 ? "02 01" : "03 01")), page);
                 if (number == 1) Assert.Contains(Squeezed("PAGE TOTAL 2800.0"), page);
             }
             foreach (string ext in cad ? new[] { ".dwg", ".dxf" } : new[] { ".pdf" })
@@ -1564,7 +1564,7 @@ namespace RebarX.UI.Tests
             Assert.True(Slot(Export(content)).Press());
             string page = PdfText(Path.Combine(_folder, "Tower A - P1 - Bar schedule.pdf"));
             foreach (string value in Typed.Take(3)) Assert.Contains(Squeezed(value), page);
-            Assert.Contains(Squeezed("P1-02 01 B"), page);
+            Assert.Contains(Squeezed("DRAWING NO: 02 01 B"), page);
             Assert.Contains(Squeezed("DATE REVISED: 2026-02-02"), page);
         }
 

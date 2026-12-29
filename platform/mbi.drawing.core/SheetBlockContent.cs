@@ -392,7 +392,8 @@ namespace mbi.platform.drawing
         /// Each cell has its name small and gray at its top left and its value centred near its foot. The capitals are
         /// 1.8 mm high in the names and the supplementary title, 2.5 in the values, and 3.5 in the title, the drawing
         /// number and the revision (#1469). Blank values leave their cells empty. With widths, values shrink on their baseline
-        /// and only a legal owner still too wide is shortened with an ellipsis.
+        /// and only a legal owner still too wide is shortened with an ellipsis. The drawing number can shrink below
+        /// the usual minimum to keep the full identifier.
         /// </summary>
         /// <exception cref="ArgumentException">The box is empty or lower than <see cref="IsoTitleBlockHeightMm"/>.</exception>
         public static IReadOnlyList<Primitive> IsoTitleBlock(Bounds box, string legalOwner, string documentType, string title,
@@ -436,7 +437,7 @@ namespace mbi.platform.drawing
                 if (i > 0) primitives.Add(Segment(x, top, x, top - height));
                 IsoName(primitives, x, top, cells[i].Name);
                 CapText(primitives, x + width / 2, top - height + baseline, cells[i].Value, cells[i].Cap,
-                        width, widthAtOne, cells[i].Name == "LEGAL OWNER");
+                        width, widthAtOne, cells[i].Name == "LEGAL OWNER", cells[i].Name == "DRAWING NO.");
                 x += width;
             }
         }
@@ -447,7 +448,7 @@ namespace mbi.platform.drawing
 
         // A centred text by its baseline and its capitals' height.
         private static void CapText(List<Primitive> primitives, double x, double baseline, string text, double cap,
-                                    double width, Func<string, double> widthAtOne, bool shorten = false)
+                                    double width, Func<string, double> widthAtOne, bool shorten = false, bool keepNumber = false)
         {
             if (string.IsNullOrWhiteSpace(text)) return;
             double em = cap / Label.CapHeightPerEm;
@@ -455,6 +456,7 @@ namespace mbi.platform.drawing
             {
                 double room = width - 2 * SheetBlocks.LabelInsetMm;
                 (text, em) = FitLine(text, cap, room, widthAtOne);
+                if (keepNumber && room > 0 && widthAtOne(text) * em > room) em = room / widthAtOne(text);
                 if (shorten && widthAtOne(text) * em > room)
                 {
                     int low = 0, high = text.Length;

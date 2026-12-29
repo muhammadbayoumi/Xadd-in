@@ -1002,7 +1002,8 @@ test('Tab, the page menu and Settings at 320 by 256', async () => {
   for (const section of all('.settings-sections button')) {
     section.focus();
     await press('Enter');
-    const rows = all('.settings-row button');
+    // The checked radio is the group's one Tab stop. Arrows reach its other choices.
+    const rows = all('.settings-row button').filter(button => button.tabIndex >= 0);
     for (let i = 0; i < all('.settings button').length && rows.length; i++) {
       await press('Tab');
       if (active() === rows[0]) { inside(active()); rows.shift(); }

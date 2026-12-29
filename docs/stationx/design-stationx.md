@@ -440,8 +440,11 @@ internally".
   parsed with the thread's culture: it is C-01, with a fix only when exactly one reading exists, and the fix shows the
   value it will write.
 - An Excel error value (#REF!, #N/A ...) is C-03. A formula in an input cell is allowed and read through its value,
-  with C-05 (Warning) because in manual calculation mode its value can be stale and its recalculation raises no
-  `Change` (`facts-excel.md` 3.7, 2.3).
+  and gives no issue while Excel calculates automatically. In manual calculation its value can be stale, so there it is
+  C-05 (Warning; the owner's answer of 2026-12-29, #3063). Its recalculation raises no `Change` (`facts-excel.md` 3.7,
+  2.3). The core does not ask Excel: its caller says whether formula values may be stale, which is true for
+  `xlCalculationManual` only. "Automatic except for data tables" holds back What-If data tables, and a formula in an
+  Excel table is not one; no Microsoft page says so outright, so it is checked with `facts-excel.md`'s question 16.
 - A fully blank row is skipped without a finding (a whole-row insert by hand produces one).
 
 ### 2.6 Keys, order and references
@@ -1193,7 +1196,7 @@ namespace mbi.stationx.core.tables
     /// One table as read: header texts and the body exactly as Value2 returned it, 0-based [row, column].
     public sealed class InputTable
     {
-        public InputTable(string name, IReadOnlyList<string> headers, object[,] body, bool hasFormulas) { ... }
+        public InputTable(string name, IReadOnlyList<string> headers, object[,] body, bool[,] formulas) { ... }
         public string Name { get; }
         public IReadOnlyList<string> Headers { get; }
         public object[,] Body { get; }              // double, string, bool, null, or an Int32 error code; a copy the core never changes
@@ -1256,7 +1259,8 @@ namespace mbi.stationx.core.tables
     public static class ProjectReader
     {
         /// tables: the StationX tables found, by schema name (a missing table is absent). Pure.
-        public static ReadOutcome Read(IReadOnlyDictionary<string, InputTable> tables, TableFrame frame) { ... }
+        public static ReadOutcome Read(IReadOnlyDictionary<string, InputTable> tables, TableFrame frame,
+                                       bool formulaValuesMayBeStale) { ... }   // true in manual calculation: C-05
     }
 
     public sealed class LayoutStep { ... }          // AddColumn, RenameHeader, AddTable; applied through the shell (SR-h)
@@ -1536,7 +1540,7 @@ calculation moves; reads stay on Excel's thread.
 | C-02 | A required value is blank | the cell | Error | what the row feeds | "Go to"; or a derived value where one exists ("Set side to Right", from the sign of dX) | "Element 3 has no length." |
 | C-03 | An Excel error value | the cell | Error | what the row feeds | "Go to" | "Radius in row 4 shows #REF!. Enter a number." |
 | C-04 | A value outside what is possible (radius ≤ 0, an element turning more than a full circle, thickness or depth ≤ 0, bearing height < 0); a length ≤ 0 is H-03 | the cell | Error | what the row feeds | "Go to" | "Radius must be greater than 0." |
-| C-05 | Formulas in an input table | the table's formula flag | Warning | | "Convert to values" (confirmed; writes the current values over the formulas) | "The profile has formulas. StationX uses their last calculated values, which can be out of date in manual calculation." |
+| C-05 | Formulas in an input table, only while Excel's calculation is manual | which cells hold a formula, and the caller's word that their values may be stale | Warning | | "Convert to values" (confirmed; writes the current values over the formulas) | "The profile has formulas, and Excel's calculation is manual. StationX uses their last calculated values, which can be out of date." |
 | C-06 | A choice StationX does not recognise | the cell | Error | what the row feeds | "Change to Straight" when the text is one letter away from a choice; otherwise "Go to" | "Type 'Straigt' isn't a choice. Use Straight, Arc or Clothoid." |
 
 #### G: project settings
@@ -1894,7 +1898,7 @@ needed.
 | A skewed section across an element end | the vector `section_placement.json` case with -15° |
 | A point before the start, after the end, at a centre of curvature | `OutsideRange`, `OutsideRange`, `Ambiguous` (`AL-INVERSE-OUTSIDE`) |
 | An empty table; blank rows; a user's extra column; columns reordered; rows sorted | no finding for blank rows; T-04 Info for the column; identical fingerprint and results after reordering and sorting |
-| "12,5" as text; an error cell; a formula flag | C-01 with its single-reading fix; C-03; C-05 |
+| "12,5" as text; an error cell; a formula, in automatic and in manual calculation | C-01 with its single-reading fix; C-03; no issue, then C-05 |
 | Layout version missing, older, newer | T-05, T-06 with in-memory migration, T-07 |
 | A name already used in the workbook at creation | nothing created; the finding names the clash |
 
@@ -2201,7 +2205,7 @@ Any shape no template covers can always be typed as points (R11).
 | SX-R6 | The sample-bridge fixtures hold the owner's real project numbers; the repository is private today, and the files would go with its history if it were made public | the owner's clients' data | R7 allows them as test data; they are never shipped (2.9); the owner knows before they are committed |
 | SX-R7 | A user's formula pointing into a result table keeps working after a rewrite (6.4), but its row may then be another point | downstream sheets | rows written in a deterministic order (6.2); the Report's note says rows move when inputs change |
 | SX-R8 | A template's points may not match how the owner's offices draw that deck (which points follow the crown, cantilever ends) | templates' trust | the owner reviews each template's outline pictures (SX-2) before it merges |
-| SX-R9 | Formulas in input cells give stale values in manual calculation and raise no `Change` when they recalculate (`facts-excel.md` 3.7, 2.3) | the snapshot's truth | C-05 Warning with "Convert to values"; the activation re-read |
+| SX-R9 | Formulas in input cells give stale values in manual calculation and raise no `Change` when they recalculate (`facts-excel.md` 3.7, 2.3) | the snapshot's truth | C-05 Warning in manual calculation, with "Convert to values"; the activation re-read |
 | SX-R10 | Header text is the lookup key (2.8); translating headers later would break lookup | file compatibility | a later layout version may add aliases per header; headers stay English in phase 1 |
 | SX-R11 | The 100 ms budget is an estimate, unmeasured on large projects or slow machines | responsiveness | the budget test (8.8); only the calculation moves if it fails |
 | SX-R12 | The shell design declines a request (SR-a to SR-l) | StationX's schedule | each has a workaround with a cost: a synthetic single key column for SR-a (one more visible column per table), fixes as plain navigation for SR-c, duplicated findings filtered by StationX for SR-d |
