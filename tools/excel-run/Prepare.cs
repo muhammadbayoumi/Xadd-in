@@ -186,12 +186,16 @@ namespace mbi.excelrun
             Type Of(string name) => libraries.SelectMany(a => a.GetTypes()).Single(t => t.Name == name);
             object sheets = Of("RebarXSheets").GetMethod("Of", All).Invoke(null, new[] { read, log });
             object font = Of("SheetFont").GetMethod("Read", All).Invoke(null, new object[] { null }) ?? throw new StopException("The font of our own PDFs could not be read.");
-            MethodInfo write = Of("BarSchedulePdf").GetMethods(All).SingleOrDefault(m => m.Name == "Write" && m.GetParameters().Length == 6)
+            MethodInfo write = Of("BarSchedulePdf").GetMethods(All).SingleOrDefault(m => m.Name == "Write" && m.GetParameters().Length == 7)
                                ?? throw new StopException("BarSchedulePdf.Write takes other things in this build: see how RebarXExport calls it.");
-            object schedule = Get(sheets, "Schedule"), issues = Get(Get(Get(sheets, "Read"), "Input"), "Issues");
+            object schedule = Get(sheets, "Schedule"), of = Get(sheets, "Read"), issues = Get(Get(of, "Input"), "Issues");
+            // The number of a type's schedule in the project's list of sheets, by its mark, as the export asks for it.
+            object numbers = Get(of, "Numbers");
+            PropertyInfo at = numbers.GetType().GetProperty("Item", All, null, null, new[] { typeof(string) }, null) ?? throw new StopException("The sheets' numbers are not kept by mark in this build.");
             foreach (object type in (System.Collections.IEnumerable)Get(schedule, "Types"))
                 File.WriteAllBytes(Path.Combine(folder, Steps.FormOf((string)Get(type, "Mark")) + ".pdf"),
-                                   (byte[])write.Invoke(null, new[] { type, Get(schedule, "Preferences"), Get(sheets, "Title"), Get(sheets, "Revisions"), font, issues }));
+                                   (byte[])write.Invoke(null, new[] { type, Get(schedule, "Preferences"), Get(sheets, "Title"), Get(sheets, "Revisions"), font, issues,
+                                                                  Get(at.GetValue(numbers, new[] { Get(type, "Mark") }), "Schedule") }));
         }
 
         private static object Get(object of, string name) =>
