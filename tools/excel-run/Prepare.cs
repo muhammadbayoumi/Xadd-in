@@ -186,11 +186,12 @@ namespace mbi.excelrun
             Type Of(string name) => libraries.SelectMany(a => a.GetTypes()).Single(t => t.Name == name);
             object sheets = Of("RebarXSheets").GetMethod("Of", All).Invoke(null, new[] { read, log });
             object font = Of("SheetFont").GetMethod("Read", All).Invoke(null, new object[] { null }) ?? throw new StopException("The font of our own PDFs could not be read.");
-            MethodInfo write = Of("BarSchedulePdf").GetMethods(All).Single(m => m.Name == "Write" && m.GetParameters().Length == 5);
-            object schedule = Get(sheets, "Schedule");
+            MethodInfo write = Of("BarSchedulePdf").GetMethods(All).SingleOrDefault(m => m.Name == "Write" && m.GetParameters().Length == 6)
+                               ?? throw new StopException("BarSchedulePdf.Write takes other things in this build: see how RebarXExport calls it.");
+            object schedule = Get(sheets, "Schedule"), issues = Get(Get(Get(sheets, "Read"), "Input"), "Issues");
             foreach (object type in (System.Collections.IEnumerable)Get(schedule, "Types"))
                 File.WriteAllBytes(Path.Combine(folder, Steps.FormOf((string)Get(type, "Mark")) + ".pdf"),
-                                   (byte[])write.Invoke(null, new[] { type, Get(schedule, "Preferences"), Get(sheets, "Title"), Get(sheets, "Revisions"), font }));
+                                   (byte[])write.Invoke(null, new[] { type, Get(schedule, "Preferences"), Get(sheets, "Title"), Get(sheets, "Revisions"), font, issues }));
         }
 
         private static object Get(object of, string name) =>
