@@ -489,13 +489,14 @@ namespace Window.Web.Tests
             public string WriteResults(ProjectFileResults results) => throw new NotSupportedException();
             public WriteResult CanSave() => throw new NotSupportedException();
             public WriteResult Save() => throw new NotSupportedException();
-            public void Show() => throw new NotSupportedException();
+            public void Show(string tableName) => throw new NotSupportedException();
         }
 
         private sealed class Program : ISpreadsheet
         {
             internal readonly List<string> Found = new();
             public string Name => "Excel";
+            public string Glyph => "excel";
             public IOpenBook Find(string path) { Found.Add(path); return null; }
             public IReadOnlyList<IOpenBook> All(out bool isWhole) { isWhole = true; return Array.Empty<IOpenBook>(); }
             internal IOpenBook InFront;

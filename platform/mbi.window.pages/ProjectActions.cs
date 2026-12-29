@@ -89,7 +89,7 @@ namespace mbi.window.pages
             _changed = changed;
             Project = project;
             var save = new ButtonAction(Work(ended => Begin(false, null, false, ended)), () => WhyNotSave() == null, WhyNotSave, shortcut: new ButtonShortcut(ConsoleKey.S, ConsoleModifiers.Control));
-            Save = new PageAction("project.save", "Save", null, save);
+            Save = new PageAction("project.save", "Save", "save", save);
             SaveAs = new PageAction("project.save-as", "Save as…", null, new ButtonAction(Work(ended => Begin(true, null, false, ended)), () => WhyBusy() == null, WhyBusy));
             Close = new PageAction("project.close", "Close project", null, new ButtonAction(() => close(_ => { }), () => !_isGone));
             State = new StatusItem("project.state", "Saved", action: save);

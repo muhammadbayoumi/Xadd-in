@@ -32,10 +32,10 @@ namespace mbiXaddin.PlatformBridge
             Excel.Worksheet sheet = null;
             try
             {
-                sheet = WorksheetRenderer.AddSheetAtEnd(workbook, draft.SheetName);
+                sheet = WorksheetRenderer.AddProjectSheet(workbook, draft.SheetName);
                 createdSheets.Add(sheet.Name);
 
-                // AddSheetAtEnd keeps Excel's automatic name when the name is refused; design 4.2.4 never keeps it.
+                // Excel keeps its automatic name when the name is refused; design 4.2.4 never keeps it.
                 if (!string.Equals(sheet.Name, draft.SheetName, StringComparison.Ordinal))
                     throw new InvalidOperationException("The sheet '" + draft.SheetName + "' could not be named.");
 

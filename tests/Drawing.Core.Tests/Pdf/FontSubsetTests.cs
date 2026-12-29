@@ -249,7 +249,7 @@ namespace Platform.Tests.Drawing.Pdf
                     ? "The font's licence does not allow a subset."
                     : "The font's licence does not allow embedding its outlines.", message);
                 // A scene's SVG holds no subset, and refuses the same fonts.
-                Assert.Equal(message, Assert.Throws<InvalidOperationException>(() => SceneSvg.Write(empty, SceneSvg.PaperOf(empty, 1), font)).Message);
+                Assert.Equal(message, Assert.Throws<InvalidOperationException>(() => SceneSvg.Write(empty, SceneSvg.PaperOf(empty, 1), font, PrintPalette.Default)).Message);
             }
             foreach (int flags in new[] { 0x0004, 0x0000 })
             {

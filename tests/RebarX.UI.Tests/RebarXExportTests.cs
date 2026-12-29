@@ -209,7 +209,7 @@ namespace RebarX.UI.Tests
                     try { go.SignalAndWait(); System.Threading.Thread.SpinWait(Math.Max(0, wait)); work(); }
                     catch (Exception problem) { failed(problem); }
                 });
-                var warming = Beside(-lead, () => Files(new mbi.platform.drawing.Sheet(mbi.platform.drawing.SheetSize.A4, Array.Empty<mbi.platform.drawing.Viewport>())), e => first = e);
+                var warming = Beside(-lead, () => Files(RebarXPrint.Sheet(mbi.platform.drawing.SheetSize.A4, Array.Empty<mbi.platform.drawing.Viewport>())), e => first = e);
                 var press = Beside(lead, () => pressed = Files(sheet), e => second = e);
                 warming.Start();
                 press.Start();

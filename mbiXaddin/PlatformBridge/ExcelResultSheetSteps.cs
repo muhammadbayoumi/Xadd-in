@@ -44,7 +44,7 @@ namespace mbiXaddin.PlatformBridge
             try
             {
                 active = workbook.ActiveSheet;
-                sheet = WorksheetRenderer.AddSheetAtEnd(workbook, plan.SheetName);
+                sheet = WorksheetRenderer.AddProjectSheet(workbook, plan.SheetName);
                 if (string.Equals(sheet.Name, plan.SheetName, StringComparison.Ordinal))
                 {
                     Excel.Worksheet added = sheet;
@@ -52,7 +52,7 @@ namespace mbiXaddin.PlatformBridge
                     return added;
                 }
 
-                // AddSheetAtEnd keeps Excel's own name when naming fails; such a sheet is never kept (design 4.2.4).
+                // Excel keeps its own name when naming fails. Such a sheet is never kept (design 4.2.4).
                 try { sheet.Delete(); }
                 catch (Exception) { /* the name is what is reported; a sheet left behind is Excel's empty "SheetN" */ }
                 throw new InvalidOperationException("The sheet '" + plan.SheetName + "' could not be named.");

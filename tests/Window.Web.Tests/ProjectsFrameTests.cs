@@ -62,6 +62,7 @@ namespace Window.Web.Tests
         void IProjectWindow.AskWhatToOpen(Action<string> chosen) => chosen(FileName);
         void IProjectWindow.Ask(ClosingQuestion question, Action<ClosingAnswer> answered) => throw new NotSupportedException();
         void IProjectWindow.Confirm(ConfirmRequest question, Action<bool> answered) => answered(true);
+        string IProjectWindow.CurrentTableName(OpenProject project) => null;
         void IProjectWindow.Minimize() => throw new NotSupportedException();
         void IProjectWindow.Post(Action action) => later.Enqueue(action);
         void IProjectWindow.ShowProjects() => Assert.True(frame.Open("", "projects"));
@@ -202,13 +203,25 @@ namespace Window.Web.Tests
             Press(Button(WindowButtons.NewId));
             Press(Number("\"show\":"));
             Assert.Equal(excel, message.Contains("Open in Excel"));
-            if (excel) Assert.Matches("Open in Excel[^}]*\"from\":1000.*\"label\":\"Save\"", message);
+            if (excel) Assert.Matches("Open in Excel\",\"glyph\":\"excel\"[^}]*\"from\":1000.*\"label\":\"Save\"", message);
+            Assert.Contains("\"label\":\"Save\",\"glyph\":\"save\"", message);
             Assert.Matches("\"label\":\"Save\"[^}]*\"from\":760.*Save as…[^}]*\"from\":0\\}\\]\\},\\{\"buttons\":\\[.*Close project[^}]*\"from\":0", message);
             Assert.Matches("\"keys\":\\[.*Open….*Ctrl\\+O", message);
             var save = Button("project.save");
             frame.Ready();
             Run();
             Assert.Equal(save, Button("project.save"));
+        }
+
+        // The shared pages know no program: its icon is its own to give.
+        [Theory]
+        [InlineData("table", "\"table\"")]
+        [InlineData(null, "null")]
+        public void A_program_gives_its_own_icon(string glyph, string written)
+        {
+            Start(new Spreadsheet { Glyph = glyph });
+            Press(Button(WindowButtons.NewId));
+            Assert.Contains("\"label\":\"Open in Excel\",\"glyph\":" + written, message);
         }
 
         [Fact]
@@ -443,12 +456,13 @@ namespace Window.Web.Tests
             public string WriteResults(ProjectFileResults results) => throw new NotSupportedException();
             public WriteResult CanSave() => throw new NotSupportedException();
             public WriteResult Save() => throw new NotSupportedException();
-            public void Show() => throw new NotSupportedException();
+            public void Show(string tableName) => throw new NotSupportedException();
         }
 
         private sealed class Spreadsheet : ISpreadsheet
         {
             public string Name => "Excel";
+            public string Glyph { get; set; } = "excel";
             public IOpenBook Find(string path) => null;
             public IOpenBook Front() => null;
             public readonly List<IOpenBook> Books = new();

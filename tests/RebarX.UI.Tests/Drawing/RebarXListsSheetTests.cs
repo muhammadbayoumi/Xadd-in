@@ -136,7 +136,7 @@ namespace RebarX.UI.Tests.Drawing
                 var expected = new[] { "LEGAL OWNER", "[Owner]", "DOCUMENT TYPE", "REINFORCEMENT SHOP DRAWING",
                     "DRAWING TITLE", "PILE TYPE TP1", "4 PILES \u00B7 DIAMETER 1000 \u00B7 " + shows[i],
                     "DRAWN", "AB", "REVIEWED", "CD", "APPROVED", "EF", "SCALE", "AS SHOWN", "SHEET SIZE", sheet.Size.Name,
-                    "UNITS", "mm / m", "SHEET", (i + 1) + " OF 4", "DRAWING NO.", "PRJ-RX-TP1-0" + (i + 1), "REV." };
+                    "UNITS", "mm / m", "SHEET", (i + 1) + " OF 4", "DRAWING NO.", "PRJ-RX-0" + (i + 1) + (dated ? "-B" : ""), "REV." };
                 Assert.Equal(expected.Concat(dated ? new[] { "B", "DATE", "2026-12-02" } : new[] { "DATE" }),
                     RebarXScheduleSheetTests.Title(sheet));
             }

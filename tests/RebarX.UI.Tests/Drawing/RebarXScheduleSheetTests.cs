@@ -37,8 +37,8 @@ namespace RebarX.UI.Tests.Drawing
 
         /// <summary>The drawing number follows the sections where present.</summary>
         [Theory]
-        [InlineData("01-simple-pile", 2, "P1-02", "2 OF 2")]
-        [InlineData("11-four-sections", 3, "P1-03", "3 OF 3")]
+        [InlineData("01-simple-pile", 2, "02", "2 OF 2")]
+        [InlineData("11-four-sections", 3, "03", "3 OF 3")]
         public void NumberAndTitle(string name, int number, string drawing, string count)
         {
             var sheets = Case(name);
@@ -50,12 +50,13 @@ namespace RebarX.UI.Tests.Drawing
             var title = Title(sheet);
             Assert.Contains("PILE TYPE P1", title);
             Assert.Contains(title, line => line.EndsWith("BAR SCHEDULE AND SUMMARY"));
-            Assert.Contains(drawing, title);
+            Assert.Contains(drawing + "-A", title);
             Assert.Contains(count, title);
             string cutting = "FOR CUTTING AND BENDING: THE A4 SCHEDULE, " + drawing + " 01";
             Assert.Equal(cutting + " A.", CuttingLine(sheet).Text);
             var original = RebarXScheduleSheet.Of(type, sheets.Title, sheets.Notes, sheets.Parties,
                 Array.Empty<Revision>(), sheets.References, null, number, sheets.Version);
+            Assert.Contains(drawing, Title(original));
             Assert.Equal(cutting + ".", CuttingLine(original).Text);
             if (number == 3) Assert.Contains("2 OF 3", Title(sheets.SectionsSheetOf("P1", out _)));
             Assert.Throws<ArgumentOutOfRangeException>(() => RebarXScheduleSheet.Of(type, sheets.Title, sheets.Notes,
@@ -65,6 +66,25 @@ namespace RebarX.UI.Tests.Drawing
         private static Label CuttingLine(PlatformSheet sheet) =>
             Assert.Single(sheet.Viewports[0].Scene.Layers.Single(l => l.Id == "schedule.ink")
                 .Primitives.OfType<Label>(), l => l.Text.StartsWith("FOR CUTTING", StringComparison.Ordinal));
+
+        /// <summary>Each schedule uses its own revision list, even when the project title is shared.</summary>
+        [Fact]
+        public void DifferentRevisionsByType()
+        {
+            var sheets = Case("12-three-types");
+            var title = new TitleBlock("", "", "", "", "", "", "", "ABC-ST", null);
+            var a = new Revision(0, "A", "", "First", "", "", "");
+            var b = new Revision(1, "B", "", "Second", "", "", "");
+            PlatformSheet Schedule(int i, params Revision[] revisions) =>
+                RebarXScheduleSheet.Of(sheets.Schedule.Types[i], title, sheets.Notes, sheets.Parties,
+                    revisions, sheets.References, null, 6, sheets.Version, first: 1 + 2 * i);
+            var second = Schedule(1, a, b);
+            var first = Schedule(0, a);
+            Assert.Contains("ABC-ST-02-A", Title(first));
+            Assert.Contains("ABC-ST-04-B", Title(second));
+            Assert.EndsWith("ABC-ST-02 01 A.", CuttingLine(first).Text);
+            Assert.EndsWith("ABC-ST-04 01 B.", CuttingLine(second).Text);
+        }
 
         /// <summary>The latest revision and the entire drawing number fit on the schedule.</summary>
         [Theory]
@@ -78,6 +98,7 @@ namespace RebarX.UI.Tests.Drawing
             var width = SheetFont.Width(new TrueTypeFont(SheetFontFile.Read()));
             var sheet = RebarXScheduleSheet.Of(sheets.Schedule.Types.Single(), title, sheets.Notes,
                 sheets.Parties, revisions, sheets.References, null, 3, sheets.Version, width);
+            Assert.Contains(new string('W', prefixLength) + (prefixLength == 0 ? "" : "-") + "02-B", Title(sheet));
             var line = CuttingLine(sheet);
             Assert.Equal("FOR CUTTING AND BENDING: THE A4 SCHEDULE, " + title.DrawingNumber("P1", 2) + " 01 B.", line.Text);
             var table = sheet.Viewports[0].Scene.Layers.Single(l => l.Id == "schedule.bars");

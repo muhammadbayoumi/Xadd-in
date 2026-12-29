@@ -371,7 +371,7 @@ namespace RebarX.UI.Tests.Drawing
             var original = RebarXSheet2.Layout.BeforeEnlargement(type, SheetFont.Read(out _));
             var views = original.DetailViews(type, "v1");
             Assert.All(views, view => Assert.Equal(former, view.Transform.Ratio, 6));
-            return new PlatformSheet(sheet.Size, views);
+            return new PlatformSheet(sheet.Size, views, sheet.Print);
         }
 
         [Fact]
