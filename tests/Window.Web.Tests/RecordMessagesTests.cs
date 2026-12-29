@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
@@ -93,6 +93,10 @@ namespace Window.Web.Tests
             }
         }
 
+        // What the Settings page shows, for a test that changes it.
+        private PageData settings;
+        private WindowTalkTests.WithBody shown;
+
         private (BusyProject Project, InMemoryTableStore Store) OpenSettings(RecordBody body, CellValue name, CellValue density)
         {
             var sample = DuctX.Sample(this);
@@ -105,7 +109,9 @@ namespace Window.Web.Tests
             var pages = new DuctX().CreatePages(sample, sample.Open);
             ends.Add(pages);
             ends.Add(sample);
-            frame.Add(new FrameProject(project, new WindowTalkTests.WithBody(pages, id => id == "settings" ? body : pages.Body(id)), Shapes));
+            settings = body;
+            shown = new WindowTalkTests.WithBody(pages, id => id == "settings" ? settings : pages.Body(id));
+            frame.Add(new FrameProject(project, shown, Shapes));
             frame.Open(project.Key, "settings");
             Run();
             return (project, store);
@@ -159,7 +165,7 @@ namespace Window.Web.Tests
             var (project, _) = OpenChoices();
             Assert.Equal(FrameAnswer.Done, Switch(project, 1, "x"));
             var changed = Run();
-            Assert.Contains("\"edit\":1", changed[0]);
+            Assert.Contains("\"edit\":1,", changed[0]);
             Assert.Contains("\"chosen\":1", Record(changed));
             Assert.Equal("x", Saved(project).Text);
             Assert.Equal(FrameAnswer.Done, Switch(project, 2, "x", 0));
@@ -179,8 +185,8 @@ namespace Window.Web.Tests
             Assert.Equal(FrameAnswer.Done, Switch(project, 2, "y"));
             project.Edits.RetryPending();
             var answers = Run().Where(m => m.StartsWith("{\"t\":\"answer\"")).ToArray();
-            Assert.Contains(answers, m => m.Contains("\"edit\":1"));
-            Assert.Contains(answers, m => m.Contains("\"edit\":2"));
+            Assert.Contains(answers, m => m.Contains("\"edit\":1,"));
+            Assert.Contains(answers, m => m.Contains("\"edit\":2,"));
             Assert.Equal("xy", Saved(project).Text);
         }
 
@@ -196,8 +202,7 @@ namespace Window.Web.Tests
             var (project, _) = OpenChoices();
             Assert.Equal(FrameAnswer.Dropped, Switch(project, 17, line, option, topic));
             var answer = Assert.Single(Run());
-            Assert.StartsWith("{\"t\":\"answer\"", answer);
-            Assert.Contains("\"edit\":17", answer);
+            Assert.Equal("{\"t\":\"answer\",\"v\":1,\"id\":\"settings\",\"edit\":17,\"cells\":[]}", answer);
             Assert.False(project.Edits.CanUndo);
             Assert.Equal(CellValue.Empty, Saved(project));
         }
@@ -210,6 +215,24 @@ namespace Window.Web.Tests
             Run();
             Assert.Equal(FrameAnswer.Done, Switch(project, 1, "x"));
             Assert.Equal("x", Saved(project).Text);
+        }
+
+        // The page is the same, and shows no list any more: only an answer of the page itself is heard there.
+        [Fact]
+        public void A_refused_switch_is_heard_where_the_page_has_lost_its_record()
+        {
+            var (project, _) = OpenChoices();
+            project.ReadOnlyReason = "Locked";
+            project.Edits.ReadOnly = true;
+            settings = new ResultsBody(new[] { new ResultBlock("Losses", table: new ResultTable("Losses",
+                new[] { new ResultColumn("Mark", ResultColumnKind.Text) }, new[] { new[] { CellValue.FromText("D-01") } })) });
+            shown.TellBody("settings");
+            Run();
+            Assert.Equal(FrameAnswer.Done, Switch(project, 1, "x"));
+            string answer = Assert.Single(Run(), m => m.StartsWith("{\"t\":\"answer\"") && m.Contains("\"state\":\"refused\""));
+            Assert.Contains("\"says\":\"Locked\"", answer);
+            Assert.Contains("\"page\":\"" + WindowFrame.PlaceOf(project.Key, "settings"), answer);
+            Assert.Equal(CellValue.Empty, Saved(project));
         }
 
         [Fact]
