@@ -148,6 +148,62 @@ namespace mbi.rebarx.ui.drawing
             }
         }
 
+        /// <summary>
+        /// The callouts in the order of their marks from the top (the owner, 2026-12-29, #3126), each on one dot, chosen so that no leader
+        /// crosses another; or null where no choice of dots does that. A leader is straight from its dot to the bend, so two keep their order
+        /// between the bars and the words where they have it over the outermost bar. A ring is drawn right across the pile, and its dot can
+        /// stand further in: its leader then passes under those of lower marks. The least total slope wins.
+        /// </summary>
+        /// <param name="type">The pile type's schedule, whose bars are in the marks' order.</param>
+        /// <param name="callouts">What the detail names, with every place for its dots, mm of paper.</param>
+        /// <param name="text">Where the words start, mm of paper from the axis.</param>
+        /// <param name="first">The height of the first line's middle.</param>
+        internal static IReadOnlyList<DetailCallout> InMarkOrder(PileTypeSchedule type, IEnumerable<DetailCallout> callouts, double text, double first)
+        {
+            const double apart = 1, steps = 6;      // mm between two leaders over the outermost bar; places tried on a ring, out to in
+            var ranks = type.Bars.Select((bar, i) => (bar.Mark, i)).ToDictionary(b => b.Mark, b => b.i);
+            var rings = new HashSet<string>(type.Rings.Select(r => r.Mark));
+            List<DetailCallout> rows = callouts.OrderBy(c => ranks.TryGetValue(c.Entity.Key, out int rank) ? rank : int.MaxValue).ToList();
+            if (rows.Count == 0) return rows;
+            double edge = rows.Min(c => c.X), bend = text - Bend, row = first;
+            // For each row, its dots with the height of the leader over the edge, and the cheapest way down to each.
+            var ways = new List<(DetailCallout Dot, double Over, double Cost, int From)[]>();
+            foreach (DetailCallout callout in rows)
+            {
+                double at = row;
+                double[] heights = callout.Places.SelectMany(p => p.High - p.Low < apart ? new[] { (p.Low + p.High) / 2 }
+                    : new[] { Math.Min(Math.Max(at, p.Low), p.High) }.Concat(Enumerable.Range(0, 1 + (int)((p.High - p.Low) / apart)).Select(i => p.High - i * apart))).Distinct().ToArray();
+                double[] across = rings.Contains(callout.Entity.Key) ? Enumerable.Range(0, (int)steps).Select(i => callout.X * (1 - i / steps)).ToArray() : new[] { callout.X };
+                var before = ways.LastOrDefault();
+                var here = new List<(DetailCallout Dot, double Over, double Cost, int From)>();
+                foreach (double y in heights)
+                    foreach (double x in across)
+                    {
+                        double over = x >= edge ? y : y + (at - y) * (edge - x) / (bend - x), cost = Math.Abs(y - at) + (callout.X - x) * 0.1;
+                        int from = -1;
+                        if (before != null)
+                        {
+                            for (int i = 0; i < before.Length; i++)
+                                if (before[i].Over - over >= apart - 1e-9 && (from < 0 || before[i].Cost < before[from].Cost)) from = i;
+                            if (from < 0) continue;
+                            cost += before[from].Cost;
+                        }
+                        here.Add((new DetailCallout(callout.Entity, callout.Words, x, new[] { (y, y) }), over, cost, from));
+                    }
+                if (here.Count == 0) return null;
+                ways.Add(here.ToArray());
+                row -= RowMm * callout.Words.Split('\n').Length;
+            }
+            var chosen = new DetailCallout[rows.Count];
+            int pick = Array.IndexOf(ways[rows.Count - 1], ways[rows.Count - 1].OrderBy(w => w.Cost).First());
+            for (int i = rows.Count - 1; i >= 0; i--)
+            {
+                chosen[i] = ways[i][pick].Dot;
+                pick = ways[i][pick].From;
+            }
+            return chosen;
+        }
+
         // A tall stack may show several more bar ends. Order their rows by the actual
         // dots, leaving enough rows under each for the remainder. All slopes start at
         // the face and end at the same bend, so they keep that order across the gap. A dot

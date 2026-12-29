@@ -323,10 +323,11 @@ namespace mbi.rebarx.ui.drawing
             // The rows are below the cap, so its spiral leader lands on the lowest front turn.
             if (from < 0) ties = ties.OrderByDescending(c => c.Places.Min(p => p.Low));
             var names = ties.Concat(DetailParts.BarCallouts(type, paper, bars, foot, soffit).Select(c => c.Fit(plan.BarWidth)));
-            // In the order of their marks, from the top (the owner, 2026-12-29, #3126).
-            names = names.OrderBy(c => type.Bars.ToList().FindIndex(b => b.Mark == c.Entity.Key));
+            names = names.ToList();
             double row = soffit - CalloutDownMm;
-            notes.AddRange(!plan.Ordered
+            IReadOnlyList<DetailCallout> inOrder = DetailParts.InMarkOrder(type, names, face + CalloutOutMm, row);
+            notes.AddRange(inOrder != null ? DetailParts.Callouts(paper, face + CalloutOutMm, row, inOrder)
+                : !plan.Ordered
                 ? DetailParts.Callouts(paper, face + CalloutOutMm, row, names)
                 : DetailParts.OrderedCallouts(paper, face, face + CalloutOutMm, row, 0, names));
 
