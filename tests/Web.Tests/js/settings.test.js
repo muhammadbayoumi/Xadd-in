@@ -14,7 +14,7 @@ async function openSettings(width = 1100, height = 640, { over = false, card = t
   await browser('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] });
   const page = await openPage(width, height);
   const get = (selector) => page.document.querySelector(selector), all = (selector) => [...page.document.querySelectorAll(selector)];
-  const theme = (id, values = {}) => page.say({ t: 'theme', v: 1, id, dark: false, contrast: id === 'contrast', values });
+  const theme = (id, values = {}) => page.say({ t: 'theme', v: 1, id, dark: id.endsWith('.dark'), contrast: id === 'contrast', values });
   theme('mbi.light', { '--color-border': 'rgb(4, 4, 4)', '--window-dim': 'rgb(9, 9, 9)' });
   page.say({ t: 'widths', v: 1, sidebar: { width: 260, over, edge: null }, pane: { width: 0, left: false, expanded: false, edge: null } });
   page.say(copy(sample));
@@ -378,11 +378,44 @@ test('An open list keeps the choices it opened with', async () => {
   equal([look.textContent, active() === look, find('Same as Office').isConnected], ['Clay', true, true]);
 });
 
-test('The mbi look keeps both selectors aligned', async () => {
+test('All looks keep fields and arrows aligned', async () => {
   for (const width of [600, 1100]) {
-    const { box, find } = await openSettings(width);
-    const [left, , size] = box(find('mbi')), [other, , wide] = box(find('Same as Office'));
-    equal([left, size], [other, wide]);
+    const { box, all, theme, say } = await openSettings(width);
+    const fields = all('.settings-row > .dropdown');
+    const shape = field => {
+      const [left, , w, h] = box(field);
+      return [left, w, h, box(field.querySelector('svg'))[0]];
+    };
+    const first = shape(fields[0]);
+    equal(first.slice(1, 3), [180, 28]);
+    for (const [id, look] of [['clay', 'clay'], ['supabase', 'mint'], ['mbi', 'mbi']]) {
+      for (const mode of ['light', 'dark']) {
+        theme(id + '.' + mode, { '--color-border': 'rgb(4, 4, 4)' });
+        say(false, { look: { value: look }, theme: { value: mode } });
+        equal(fields.map(shape), [first, first]);
+      }
+    }
+  }
+});
+
+test('Clay and Mint fields show fill, hover and check', async () => {
+  const { page, theme, get, box } = await openSettings();
+  const field = get('.settings-row > .dropdown');
+  const style = () => page.getComputedStyle(field);
+  const muted = 'rgb(1, 2, 3)', raised = 'rgb(4, 5, 6)', tick = 'rgb(7, 8, 9)';
+  for (const id of ['clay.light', 'clay.dark', 'supabase.light', 'supabase.dark']) {
+    theme(id, { '--color-muted': muted, '--color-tertiary': raised, '--color-accent': 'rgba(8, 9, 10, .1)', '--color-brand-link': tick });
+    await mouse('mouseMoved', 100, 100);
+    const fill = id === 'clay.light' ? muted : raised;
+    equal([style().backgroundColor, style().backgroundImage], [fill, 'none']);
+    await mouse('mouseMoved', ...middle(field));
+    equal([style().backgroundColor, style().backgroundImage !== 'none'], [fill, true]);
+    await click(field);
+    await mouse('mouseMoved', 100, 100);
+    const list = get('.settings .list:popover-open');
+    equal([box(list)[2] >= box(field)[2], style().backgroundImage !== 'none'], [true, true]);
+    equal(page.getComputedStyle(list.querySelector('[aria-selected="true"]'), '::after').color, tick);
+    await press('Escape');
   }
 });
 

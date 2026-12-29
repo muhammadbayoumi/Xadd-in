@@ -104,6 +104,11 @@
   max-width: 100%;
 }
 
+/* Keep the fields and their chevrons aligned when a choice or the look changes. */
+.settings-row > .dropdown {
+  min-width: min(180px, 100%);
+}
+
 /* As a card's answers: words wider than the row take more lines. */
 .settings-row > .button:not(.dropdown) {
   --button-height: auto;

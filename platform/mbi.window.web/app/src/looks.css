@@ -9,6 +9,7 @@
 
 :root[data-theme="clay.light"] {
   --button-main-pressed-share: .8;
+  --settings-field: var(--color-muted);
 }
 
 /* Keep sufficient contrast for small text, including the pressed plate. */
@@ -30,13 +31,22 @@
   color: var(--color-brand-default);
 }
 
-/* Align the two selectors even when the current values have very different lengths. */
-:root[data-theme^="mbi."] .settings-row > .dropdown {
-  min-width: min(180px, 100%);
-}
-
 :root[data-theme^="mbi."] .settings-row > .dropdown:not(:hover, [aria-expanded="true"]) {
   background: var(--color-field);
+}
+
+/* On Clay and Mint the field colour nearly disappears on the settings card. Use a tinted
+   surface and lay the pointer fill over it, since in Clay light muted and accent are equal. */
+:root:is([data-theme^="clay."], [data-theme^="supabase."]) .settings-row > .dropdown {
+  background-color: var(--settings-field, var(--color-tertiary));
+}
+
+:root:is([data-theme^="clay."], [data-theme^="supabase."]) .settings-row > .dropdown:is(:hover, [aria-expanded="true"]) {
+  background-image: linear-gradient(var(--color-accent), var(--color-accent));
+}
+
+:root:is([data-theme^="clay."], [data-theme^="supabase."]) .settings-row .list-rows > [aria-selected="true"]::after {
+  color: var(--color-brand-link);
 }
 
 :root[data-theme^="mbi."] .settings-row {
