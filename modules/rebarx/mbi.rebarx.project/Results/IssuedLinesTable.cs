@@ -48,8 +48,8 @@ namespace mbi.rebarx.ui.results
             if (rows == null) throw new ArgumentNullException(nameof(rows));
             return new ScheduleIssues(rows
                 .Where(row => row[Issue].Kind == CellKind.Number && PileInput.Text(row[Rev]).Length > 0 && PileInput.Text(row[Printed[1]]).Length > 0)
-                .GroupBy(row => PileInput.Text(row[Rev]), StringComparer.OrdinalIgnoreCase)
-                .OrderBy(issue => issue.Min(row => row[Issue].Number)).ThenBy(issue => issue.Key, StringComparer.OrdinalIgnoreCase)
+                .GroupBy(row => PileInput.Text(row[Rev]), PileMarks.Comparer)
+                .OrderBy(issue => issue.Min(row => row[Issue].Number)).ThenBy(issue => issue.Key, PileMarks.Comparer)
                 .Select(issue => new ScheduleIssue(issue.Key, issue.Select(row =>
                 {
                     string[] cells = Printed.Select(header => PileInput.Text(row[header])).ToArray();

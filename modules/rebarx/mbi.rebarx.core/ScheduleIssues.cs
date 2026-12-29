@@ -81,17 +81,14 @@ namespace mbi.rebarx.core
         {
             if (issues == null) throw new ArgumentNullException(nameof(issues));
             All = new ReadOnlyCollection<ScheduleIssue>(issues.ToList());
-            if (All.Select(i => i.Rev).Distinct(Revs).Count() != All.Count) throw new ArgumentException("Two issues have one Rev.", nameof(issues));
+            if (All.Select(i => i.Rev).Distinct(PileMarks.Comparer).Count() != All.Count) throw new ArgumentException("Two issues have one Rev.", nameof(issues));
         }
-
-        // As the platform compares the key of the revisions table.
-        private static StringComparer Revs => StringComparer.OrdinalIgnoreCase;
 
         /// <summary>The issues, the oldest first.</summary>
         public IReadOnlyList<ScheduleIssue> All { get; }
 
         /// <summary>Whether an issue with this Rev is kept.</summary>
-        public bool Has(string rev) => All.Any(i => Revs.Equals(i.Rev, PileMarks.Normalize(rev)));
+        public bool Has(string rev) => All.Any(i => PileMarks.Comparer.Equals(i.Rev, PileMarks.Normalize(rev)));
 
         /// <summary>These issues and one more, or the last one replaced where <paramref name="issue"/> has its Rev.</summary>
         /// <exception cref="ArgumentNullException"><paramref name="issue"/> is null.</exception>
@@ -99,7 +96,7 @@ namespace mbi.rebarx.core
         public ScheduleIssues With(ScheduleIssue issue)
         {
             if (issue == null) throw new ArgumentNullException(nameof(issue));
-            bool again = All.Count > 0 && Revs.Equals(All[All.Count - 1].Rev, issue.Rev);
+            bool again = All.Count > 0 && PileMarks.Comparer.Equals(All[All.Count - 1].Rev, issue.Rev);
             return new ScheduleIssues(All.Take(again ? All.Count - 1 : All.Count).Concat(new[] { issue }));
         }
 

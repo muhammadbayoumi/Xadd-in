@@ -64,11 +64,12 @@ namespace RebarX.Core.Tests
         [Fact]
         public void A_line_is_known_by_its_member_and_its_mark()
         {
-            // Two types whose bars have one mark.
-            ScheduleLine a = new ScheduleLine("P1", "01", new[] { "H25" }, "1.0"), b = new ScheduleLine("P2", "01", new[] { "H25" }, "1.0");
-            Assert.Equal("- A", Marks(Issued(new[] { a, b }), new[] { a, new ScheduleLine("p2 ", "01", new[] { "H32" }, "1.0") }, "A"));
+            // Two types whose bars have one mark and are not alike.
+            ScheduleLine a = new ScheduleLine("P1", "01", new[] { "H25" }, "1.0"), b = new ScheduleLine("P2", "01", new[] { "H32" }, "1.0");
+            Assert.Equal("- -", Marks(Issued(new[] { a, b }), new[] { a, b }, "A"));
+            Assert.Equal("- A", Marks(Issued(new[] { a, b }), new[] { a, new ScheduleLine("p2 ", "01", new[] { "H40" }, "1.0") }, "A"));
             // A type's own lines alone, as its form asks for them, and written in another case.
-            Assert.Equal("-", Marks(Issued(new[] { a, b }), new[] { new ScheduleLine(" p2", "01", new[] { "H25" }, "1.0") }, "A"));
+            Assert.Equal("-", Marks(Issued(new[] { a, b }), new[] { new ScheduleLine(" p2", "01", new[] { "H32" }, "1.0") }, "A"));
         }
 
         [Fact]
