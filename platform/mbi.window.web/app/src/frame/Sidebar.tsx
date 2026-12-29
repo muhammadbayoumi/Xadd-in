@@ -18,7 +18,7 @@ interface Shown {
   frame: Frame | null;
   // Whether the sidebar is on the screen. While it is not, nothing can be scrolled to.
   there: boolean;
-  close?: () => void;
+  close?: (then?: () => void) => void;
   // What is open of the parts that fold, by the key of each. What is not here is as it starts: a project shut, an element open.
   // It stands here and not inside a component, so that it outlives a sidebar that failed to draw.
   folds: Record<string, boolean>;
@@ -224,9 +224,14 @@ onRecord(() => {
   show({ state, pages: same && drawn.pages });
 });
 
+// Whether the sidebar was asked for by the button over the page, which goes and leaves the focus on nothing.
+let entering = false;
+
 export function showPages() {
   show({ pages: true });
-  if (!drawn.there && drawn.frame) pressButton(drawn.frame.sidebar);
+  if (drawn.there || !drawn.frame) return;
+  entering = drawn.frame.sidebar.on;
+  pressButton(drawn.frame.sidebar);
 }
 
 export function showTopics() {
@@ -234,7 +239,12 @@ export function showTopics() {
 }
 
 // Whether the region is there. Said at each width too, which draws again a sidebar that failed.
-export const showSidebar = (there: boolean, close: () => void) => show({ there, close });
+export function showSidebar(there: boolean, close: Shown['close']) {
+  show({ there, close });
+  const find = (row: string) => document.querySelector<HTMLElement>('.sidebar nav ' + row);
+  if (there && entering) (find('[aria-current=page]') ?? find('.nav-row'))?.focus();
+  entering = false;
+}
 
 // A new frame. When the open page is another one its project and element unfold, so that its row is seen; the same page again
 // leaves what the user folded.

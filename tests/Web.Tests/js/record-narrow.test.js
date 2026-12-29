@@ -97,6 +97,42 @@ test('Locked values keep units and keyboard navigation', async () => {
   equal(!!get('tbody input'), true);
 });
 
+test('A locked project says Blank and keeps lines', async () => {
+  const table = { ...locked, rows: [{ id: 7, texts: ['50', '', 'FALSE', '', 'First\nSecond', ''] }] };
+  const { all } = await start(600, editing, table);
+  const values = all('tbody td:first-of-type');
+  // An empty unit cell means the first unit, which the record names.
+  equal(values.map(td => td.textContent), ['50 mm', 'On', 'Blank', 'Off', 'Blank', 'First\nSecond']);
+  equal(values.at(-1).offsetHeight, 2 * values[0].offsetHeight);
+});
+
+test('The lock stands at the edge of its heading', async () => {
+  for (const width of [600, 1100]) {
+    const { get } = await start(width, editing, locked);
+    const [lock, heading] = ['.record-lock', '.record h2'].map(part => get(part).getBoundingClientRect().left);
+    equal(lock, heading);
+  }
+});
+
+test('Back to the pages takes the keyboard with it', async () => {
+  const { get, size, page } = await start();
+  get('.topic-row button').focus();
+  await press('Enter');
+  size(320, true);
+  equal(page.document.activeElement === get('.side nav [aria-current=page]'), true);
+});
+
+test('Enter in the sidebar over the page finds a row', async () => {
+  const { get, size, page } = await start();
+  const chosen = () => page.sent.filter(m => m.t === 'select').length, before = chosen();
+  size(320, true);
+  get('.side .record-find input').focus();
+  await type('gap');
+  await press('Enter');
+  size(0);
+  equal([get('.record h2').textContent, page.document.activeElement.ariaLabel, chosen() - before], ['Spacing', 'Air gap', 1]);
+});
+
 test('Locked choices have filters without Reset or Clear', async () => {
   const { get, all, find } = await start(600, choices, locked);
   equal(all('.choice .record-value').map(td => td.textContent), ['On', 'Medium', 'Always on']);

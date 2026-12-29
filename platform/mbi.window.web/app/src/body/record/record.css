@@ -172,6 +172,10 @@
 
 .record-lock { display: flex; align-items: center; gap: 6px; margin: 0 20px 8px; font-size: 13px; }
 .record-lock svg { flex: none; width: 16px; height: 16px; }
+.record td[dir] { white-space: pre-line; }
+@container record (max-width: 610px) {
+  .record-lock { margin-inline: 12px; }
+}
 
 @media (max-height: 540px) {
   .record header { min-height: 34px; }

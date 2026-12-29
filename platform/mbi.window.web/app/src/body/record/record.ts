@@ -189,6 +189,11 @@ export function choose(row: Row, focus = true, column = row.column) {
   tell(row, true, column);
 }
 
+/** The keyboard goes to the row that is chosen. */
+export function focusRow() {
+  if (current) show({ ...current, focus: current.focus + 1 });
+}
+
 export function selectGroup(group?: string) {
   if (current) show({ ...current, group, chosen: undefined });
 }
@@ -273,6 +278,6 @@ export function recordGo(place: ToPage['go']) {
     open(topic.id, row.id);
     if (row.control === 'choice' && current.group !== row.item.group) current = { ...current, group: undefined };
     choose(row, true, place.column);
-  } else show({ ...current, focus: current.focus + 1 });
+  } else focusRow();
   return true;
 }

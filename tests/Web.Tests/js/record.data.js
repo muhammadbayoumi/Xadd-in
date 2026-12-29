@@ -24,7 +24,7 @@ export const values = {
 };
 
 export const editing = { ...settings, topics: [{ ...settings.topics[0], rows: [
-  { ...rows[0], name: 'Cover', control: 'text', unitColumn: 'C5', blank: '75 mm' },
+  { ...rows[0], name: 'Cover', control: 'text', unit: 'mm', unitColumn: 'C5', blank: '75 mm' },
   form.topics[0].rows[2],
   { ...rows[1], name: 'Length', control: 'text', unit: 'mm' },
   { ...rows[2], name: 'Round', control: 'box' },

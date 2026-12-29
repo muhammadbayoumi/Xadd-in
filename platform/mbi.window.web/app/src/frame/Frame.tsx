@@ -97,6 +97,8 @@ let frame: FrameToPage['frame'] | null = null;
 let returnTo: HTMLElement | null = null;
 let over = false;
 let asked = false;
+// What has the focus once the sidebar over the page is gone, where it is not the sidebar's button.
+let after: (() => void) | undefined;
 const inSidebar = (target: EventTarget | null) => target instanceof Element && target.closest('.side') !== null;
 const openTab = () => document.querySelector<HTMLElement>('.pane [role=tab][aria-selected=true]');
 const toggle = () => document.querySelector<HTMLElement>('.top-side > button');
@@ -136,7 +138,11 @@ on('widths', ({ sidebar, pane }) => {
   showSidebar(sidebar.width > 0, closeOver);
   showTop({ widths });
   // The browser leaves the focus on nothing when the sidebar goes with it.
-  if (had && sidebar.width === 0) toggle()?.focus();
+  if (had && sidebar.width === 0) {
+    if (after) after();
+    else toggle()?.focus();
+  }
+  after = undefined;
 });
 
 // Whether the pane lay over the page, with its tabs drawn, at the last frame.
@@ -174,9 +180,10 @@ on('frame', (next) => {
 
 // A sidebar that lies over the page closes by a press outside it and by Escape. It asks once until the widths come: a second
 // press of the same button would open it again.
-function closeOver() {
+function closeOver(then?: () => void) {
   if (!over || asked || !frame?.sidebar.on) return;
   asked = true;
+  after = then;
   pressButton(frame.sidebar);
 }
 // The click too: Enter, Space and a screen reader press with no mouse.

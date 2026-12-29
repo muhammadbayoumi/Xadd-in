@@ -1,6 +1,6 @@
 import { useLayoutEffect, useRef, type KeyboardEventHandler } from 'react';
 import { Icon, Picture } from '../../Icon';
-import { choose, filter, open, type record } from './record';
+import { choose, filter, focusRow, open, type record } from './record';
 import { filtering, results } from './filter';
 import './topics.css';
 
@@ -11,7 +11,7 @@ interface Props {
   back: () => void;
   move: KeyboardEventHandler<HTMLElement>;
   there: boolean;
-  close?: () => void;
+  close?: (then?: () => void) => void;
 }
 
 export function TopicIndex({ state, product, title, back, move, there, close }: Props) {
@@ -65,7 +65,8 @@ export function FindSetting({ state, compact, close }: Pick<Props, 'state' | 'cl
             event.preventDefault();
             open(first.id, row.id);
             choose(row);
-            close?.();
+            // The page behind the sidebar takes no focus until the sidebar is gone.
+            close?.(focusRow);
           }
         }} />
       {!compact && <kbd aria-hidden="true">/</kbd>}
