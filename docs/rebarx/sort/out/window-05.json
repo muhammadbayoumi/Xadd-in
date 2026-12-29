@@ -1,0 +1,218 @@
+{
+  "979": [
+    {
+      "point": "A handler of CellEdited that re-reads the table at once undoes the user's Enter or Tab",
+      "verdict": "done",
+      "why": "The event's doc states the rule (TableEditor.Input.cs:43) and the window's handler follows it: its read is bound from the next turn of the message loop, so the user's Enter or Tab is kept. A test holds that it is never bound inside the event (TableEditsTests.cs:1503).",
+      "file": "platform/mbi.platform/Window/TableEdits.cs",
+      "line": 232,
+      "quote": "if (_view.IsHandleCreated) _view.BeginInvoke((MethodInvoker)Rebind);"
+    },
+    {
+      "point": "A paste sends cells whose value did not change as edits",
+      "verdict": "done",
+      "why": "The paste's plan adds an edit only where the pasted value differs from the cell's, and a paste left with no edit and no inserted row returns without raising EditsCommitted. A test pastes a line over its own value and counts the edits.",
+      "file": "platform/mbi.window.pages/TablePaste.cs",
+      "line": 119,
+      "quote": "if (value != row[header]) plan.Edits.Add(new CellEditedEventArgs(row, header, row[header], value));"
+    },
+    {
+      "point": "The _rebinding flag is written by Bind and by EndEditing under two rules",
+      "verdict": "done",
+      "why": "Bind now saves the flag and restores it in its finally block, as EndEditing does, and ClearRows takes the refusal back through ClearRefusal (TableEditor.cs:1399) instead of writing the two fields itself.",
+      "file": "platform/mbi.platform/Window/Table/TableEditor.cs",
+      "line": 406,
+      "quote": "bool was = _rebinding;"
+    },
+    {
+      "point": "Paste on a grid with no rows, or with the delete cell current, is dropped without a word",
+      "verdict": "native",
+      "why": "Ctrl+V still returns false before anything is read when the current cell is the delete cell or there is none: no refusal, no edit. The web window's cursor moves among its data columns only, and a paste on the new-row line of an empty table adds the rows.",
+      "file": "platform/mbi.platform/Window/Table/TableEditor.Input.cs",
+      "line": 407,
+      "quote": "if (CurrentCell == null || _loading || Columns[CurrentCell.ColumnIndex].Name == DeleteColumnName) return false;",
+      "web": {
+        "file": "platform/mbi.window.web/app/src/body/table/table.ts",
+        "line": 1362,
+        "quote": "const creating = cursor.row === this.lineId && (single || !wholeRows);"
+      }
+    },
+    {
+      "point": "Delete over whole rows plus loose cells outside them ignores the cells",
+      "verdict": "native",
+      "why": "Delete still asks to delete the selected rows and neither clears nor reports cells selected outside them; the key's summary does not state the rule. The web window's selection is whole rows or one range of cells, so Delete acts on all that is selected.",
+      "file": "platform/mbi.platform/Window/Table/TableEditor.Input.cs",
+      "line": 672,
+      "quote": "if (SelectedRows.Count > 0)",
+      "web": {
+        "file": "platform/mbi.window.web/app/src/body/table/table.ts",
+        "line": 1406,
+        "quote": "if (this.picked.wholeRows) this.remove(this.picked.rows);"
+      }
+    },
+    {
+      "point": "Reading the clipboard can throw when another program holds it",
+      "verdict": "done",
+      "why": "The clipboard is read through ExcelClipboard, whose catch turns a busy clipboard into a refusal on the current cell with words for it, so nothing reaches the add-in's thread. A test makes the read throw and checks the refusal.",
+      "file": "platform/mbi.platform/Window/Table/ExcelClipboard.cs",
+      "line": 52,
+      "quote": "catch (ExternalException) { return new CopiedText(null, null, false, true); }"
+    },
+    {
+      "point": "A comma in the wrong place is taken as a thousands separator and gives another number",
+      "verdict": "elsewhere",
+      "issue": 1969,
+      "why": "The last comment hands the fix to #1969's 2.25. Today's code already has it by #2059: a group separator counts only where it parts the format's groups, so 512343,80 stays text, and a test refuses it typed and pasted.",
+      "file": "platform/mbi.window.pages/TypedNumber.cs",
+      "line": 28,
+      "quote": "if (double.TryParse(text, NumberStyles.Float, format, out number) && !double.IsNaN(number) && !double.IsInfinity(number)) return true;"
+    },
+    {
+      "point": "A paste sends unchanged cells as edits, unlike a typed value or a clear",
+      "verdict": "done",
+      "why": "A pasted cell equal to the cell's value is left out of the edits, as a typed value and a clear are (TablePaste.cs:119), and a paste that changes nothing raises no EditsCommitted. A test pastes a value over itself and counts the edits (#979).",
+      "file": "platform/mbi.platform/Window/Table/TableEditor.Input.cs",
+      "line": 383,
+      "quote": "if (edits.Count == 0 && insertedValues.Count == 0) return true;"
+    },
+    {
+      "point": "Dispose with the editor open is guarded only by accident; no test names it",
+      "verdict": "done",
+      "why": "A named test now types a changed value, disposes the form that holds the editor, and checks that nothing is sent and nothing is thrown.",
+      "file": "tests/Platform.Tests/Window/TableEditorInputTests.cs",
+      "line": 975,
+      "quote": "A_grid_closed_while_a_changed_value_is_being_typed_throws_nothing_and_sends_nothing"
+    },
+    {
+      "point": "Ctrl+NumPad0 has no test",
+      "verdict": "done",
+      "why": "The Ctrl+0 test is a theory now, with Ctrl+NumPad0 as one of its two cases: one edit is sent and no batch.",
+      "file": "tests/Platform.Tests/Window/TableEditorInputTests.cs",
+      "line": 564,
+      "quote": "[InlineData(Keys.NumPad0)]"
+    },
+    {
+      "point": "A test helper's Shown hides the editor's public Shown and warns CS0108",
+      "verdict": "done",
+      "why": "The helper's member is renamed ShownInSheet, so it hides nothing of the editor's.",
+      "file": "tests/Platform.Tests/Window/TableEditorInputTests.cs",
+      "line": 103,
+      "quote": "public List<TableEditorRow> ShownInSheet { get; } = new List<TableEditorRow>();"
+    },
+    {
+      "point": "A weak assertion on Delete while the table loads",
+      "verdict": "done",
+      "why": "The compound Assert.False is gone: the test presses Delete with no assertion on its value, and the next line's Assert.Empty on the batches carries the check.",
+      "file": "tests/Platform.Tests/Window/TableEditorInputTests.cs",
+      "line": 554,
+      "quote": "editor.Press(Keys.Delete);"
+    },
+    {
+      "point": "Whether the line count against the split rule counts the gallery is not recorded",
+      "verdict": "unclear",
+      "why": "No code line can hold it: the reading the orchestrator used would be on pull request #932's page or in its hand-overs, which cannot be read here."
+    },
+    {
+      "point": "Three of the row menu's colours are the session's own and were not put to the owner",
+      "verdict": "unclear",
+      "why": "The text, the turned-off item and the hover still take foreground, tertiary-foreground and accent in the native menu, whose comment cites class T on the grid's reference sheet. The owner's answer would tell whether they were put to them.",
+      "file": "platform/mbi.platform/Window/Table/TableEditorColours.cs",
+      "line": 99,
+      "quote": "text foreground (Oxygen has no popover-foreground), accent on the item under the pointer or the keyboard,"
+    },
+    {
+      "point": "A blank cell showing a fallback, or in a Boolean column, opens its editor on the left",
+      "verdict": "native",
+      "why": "Only the number half is mended: a blank cell of a number column now opens its editor on the right. A blank Boolean cell still opens on the left, and a blank cell showing a Boolean or error fallback has its editor left of a value shown in the middle.",
+      "file": "platform/mbi.platform/Window/Table/TableEditor.Input.cs",
+      "line": 478,
+      "quote": "e.CellStyle.Alignment = AlignmentOf(_cells.SideOf(column, _editBefore.IsBlank && _cells.HoldsNumbers(column) ? CellKind.Number : _editBefore.Kind));",
+      "web": {
+        "file": "platform/mbi.window.web/app/src/body/table/table.ts",
+        "line": 1291,
+        "quote": "const side = this.rows.get(cursor!.row)?.cells[at].side ?? this.columns[at].side;"
+      }
+    },
+    {
+      "point": "A cell that starts with a quote may merge with later cells when a later quote ends it",
+      "verdict": "unclear",
+      "why": "The reader is unchanged: a leading quote opens a quoted cell when a closing quote stands before a tab, a line break or the end, so the reviewer's text still gives one cell. A copy from Excel of a cell that starts with a quote would tell whether Excel sends it unquoted.",
+      "file": "platform/mbi.window.pages/TablePaste.cs",
+      "line": 234,
+      "quote": "if (i + 1 < text.Length && text[i + 1] == '\"') { i++; continue; }"
+    },
+    {
+      "point": "A read-only column that is not derived would be refused with the derived column's words",
+      "verdict": "done",
+      "why": "A read-only table now has its own reason, and a paste into it is refused with that reason before any column is read, never with the words for a derived column.",
+      "file": "platform/mbi.platform/Window/Table/TableEditor.Input.cs",
+      "line": 296,
+      "quote": "return RefusePaste(at, Columns[at.ColumnIndex].Name, TableRowAt(at.RowIndex), 1, _readOnlyReason);"
+    },
+    {
+      "point": "A clipboard read in two steps can paste an empty value and clear the current cell",
+      "verdict": "done",
+      "why": "The text is read once: an empty read gives null, and the clipboard is asked whether it lists text only then, to tell a busy clipboard. A null text pastes nothing and says nothing.",
+      "file": "platform/mbi.platform/Window/Table/ExcelClipboard.cs",
+      "line": 17,
+      "quote": "internal static string ReadText(Func<string> read, Func<bool> listed) => CheckFormat(read(), listed);"
+    },
+    {
+      "point": "A busy clipboard on the delete cell shows the refusal on its glyph",
+      "verdict": "done",
+      "why": "PasteFromClipboard returns false when the current cell is the delete cell, before the clipboard is read, so the busy refusal can no longer stand on that cell.",
+      "file": "platform/mbi.platform/Window/Table/TableEditor.Input.cs",
+      "line": 407,
+      "quote": "if (CurrentCell == null || _loading || Columns[CurrentCell.ColumnIndex].Name == DeleteColumnName) return false;"
+    }
+  ],
+  "990": [
+    {
+      "point": "Rekeyed keeping the sheet row, and Equals with null, have no test",
+      "verdict": "small",
+      "why": "The renumber test re-points a selection that has no sheet row, so dropping SheetRow in Rekeyed fails nothing, and no test calls Equals with a null, so its guard (line 67) is unpinned too.",
+      "file": "platform/mbi.window.core/PageSelection.cs",
+      "line": 63,
+      "quote": "public PageSelection Rekeyed(string key) => new PageSelection(TableId, key, SheetRow, Column);"
+    },
+    {
+      "point": "An empty column header is refused, but no test covers it",
+      "verdict": "small",
+      "why": "The refusal test passes only a column of spaces; the empty string is never given, so letting it through would fail nothing.",
+      "file": "platform/mbi.window.core/PageSelection.cs",
+      "line": 32,
+      "quote": "if (column != null && string.IsNullOrWhiteSpace(column))"
+    },
+    {
+      "point": "Round 2: Equals with null, Rekeyed's sheet row and the empty column are still untested",
+      "verdict": "small",
+      "why": "A repeat of the first two, and still so today: no test calls Equals with a null, which is the guard on this line.",
+      "file": "platform/mbi.window.core/PageSelection.cs",
+      "line": 67,
+      "quote": "other != null"
+    },
+    {
+      "point": "Two listeners that keep answering hang the UI thread; the loop has no cap",
+      "verdict": "small",
+      "why": "The loop still turns while a listener asks again, with no bound and no exception. It takes a listener that answers with a new value every time, a bug in it, not a user's step; the cap the reviewer named (8) is their own number, with no source.",
+      "file": "platform/mbi.window.core/PageSelection.cs",
+      "line": 179,
+      "quote": "while (_pending);"
+    }
+  ],
+  "1543": [
+    {
+      "point": "The canvas's focus ring and halo round half to even: 2 px where the window gives 3 at 125 %",
+      "verdict": "native",
+      "why": "FocusRing still calls Math.Round with no rounding mode, so 2 DIP gives 2 px at 120 DPI and 4 px at 216 DPI, where DpiScale.ToPixels gives 3 and 5. Its test copies the same formula, so it holds the fault. The web drawing's ring is 2 CSS px.",
+      "file": "platform/mbi.platform/Drawing/DrawingCanvas.cs",
+      "line": 792,
+      "quote": "int ring = Math.Max(1, (int)Math.Round(FocusRingDip * dpi / 96f));",
+      "web": {
+        "file": "platform/mbi.window.web/app/src/drawing/drawing.css",
+        "line": 32,
+        "quote": "border: 2px solid var(--drawing-focus)"
+      }
+    }
+  ]
+}
