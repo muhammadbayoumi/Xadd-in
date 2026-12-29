@@ -5,6 +5,7 @@ Pictures for the owner, 2026-12-29, for the plan in muhammadbayoumi/Xadd-in#2977
 - `index.html`: the page, in Arabic: a made-up bridge with three elements, after the owner's words of that day: «دلووقتى هعتبر نفسى شغال فى كوبرى Pile Pile Cap Pier». The names are the agreed ones (#3048). `sheets/bridge-*` and `sheets/pile-cap-alone-*` are its pictures, Clay light and dark.
 - `rev-2.html`: the page before the bridge, with three shapes of the side list. **The owner chose a**: «أ · المفتوح واحد بس (الموصى به)» (#3041), after «شكل القائمة دى  مش عاجبنى» and «وبعدين لو فى مشروع هيشتغل بدون cap هتبقى القائمة طويلة اوو العكس  ولسه هضيف عمود و Elments اخرى».
 - `rev-1.html`: the page before those shapes. Both revisions keep the pictures they were shown with, which say "Cap".
+- **A pile cap takes its starters from the pier standing on it,** the owner's choice of two, «أ، من الـ Pier»: count, bar and lap are typed once, in the pier. With no pier linked they are typed in Cap starters.
 - Pile caps stands in the pile cap's Geometry: the owner's answer, «أيوه، ينقل».
 
 Builders, in `builder/`:
