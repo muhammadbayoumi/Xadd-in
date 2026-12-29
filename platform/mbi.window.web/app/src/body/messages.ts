@@ -11,6 +11,7 @@ export function openTab(tab: string) {
 // the window refuses a list, an object, and a message over 100,000 characters. A name whose task has not come has no field yet.
 export interface BodyToWindow {
   topic: { page: string; table: string; topic: string };
+  look: { page: string; table: string; setting: string };
   finished: { turn: number };
   /** Where the cursor is: the page as `table` gave it, the table, the row (negative on the new-row line) and the column's name, empty when there is no cell. */
   select: { page: string; table: string; row: number; column: string; here: boolean; went?: boolean };
@@ -145,6 +146,7 @@ export interface RecordChoices {
 
 export interface BodyToPage {
   topic: { page: string; topic: string };
+  figure: { page: string; id: string; setting: string; svg: string | null; caption: string; toScale: boolean };
   record: {
     page: string; id: string;
     of: { project: string; page: string };

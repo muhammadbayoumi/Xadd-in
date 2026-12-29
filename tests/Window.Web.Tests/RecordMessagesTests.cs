@@ -1,6 +1,7 @@
 ﻿using System;
 using System.Collections.Generic;
 using System.Globalization;
+using System.IO;
 using System.Linq;
 using System.Reflection;
 using System.Runtime.Serialization.Json;
@@ -9,6 +10,8 @@ using System.Threading.Tasks;
 using System.Xml;
 using System.Xml.Linq;
 using mbi.platform;
+using mbi.platform.drawing;
+using mbi.platform.drawing.pdf;
 using mbi.platform.editing;
 using mbi.platform.hosting;
 using mbi.platform.modules;
@@ -32,6 +35,8 @@ namespace Window.Web.Tests
         private readonly WindowRegions regions = new WindowRegions(1100, true, KeptParts.Install, _ => { });
         private readonly WindowFrame frame;
         private readonly TablesView view;
+        private readonly List<Exception> errors = new();
+        private static readonly TrueTypeFont Font = new(File.ReadAllBytes(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Fonts), "segoeui.ttf")));
         private Action<string> heard;
         private string lastFrame;
         private const string Html = "<img src=x onerror=...>";
@@ -44,7 +49,8 @@ namespace Window.Web.Tests
                 if (text.StartsWith("{\"t\":\"frame\"")) lastFrame = text;
                 else sent.Add(text);
             }, later.Enqueue, regions);
-            view = new TablesView(frame, text => { sent.Add(text); heard?.Invoke(text); }, later.Enqueue, NumberFormatInfo.InvariantInfo);
+            view = new TablesView(frame, text => { sent.Add(text); heard?.Invoke(text); }, later.Enqueue, NumberFormatInfo.InvariantInfo,
+                font: Font, error: (_, problem) => errors.Add(problem));
         }
 
         public IDisposable After(TimeSpan delay, Action action) => new Idle();
@@ -138,6 +144,86 @@ namespace Window.Web.Tests
             Assert.Contains("\"fault\":\"warning\",\"rows\"", Record(Run()));
             project.Tell();
             Assert.DoesNotContain("\"fault\"", Record(Run()));
+        }
+
+        private string OpenFigure(Func<string, Func<string, CellValue>, RecordFigure> figure)
+        {
+            var body = Body();
+            var record = new RecordBody(body.Table, body.Topics, body.Opening, figure);
+            var (project, _) = OpenSettings(record, CellValue.FromText("Test"), CellValue.FromNumber(1));
+            return WindowFrame.PlaceOf(project.Key, "settings");
+        }
+
+        private FrameAnswer Look(string page, string setting, string table = "settings") =>
+            view.Receive(PageMessage.Read(WebMessages.Message("look").Add("page", page).Add("table", table).Add("setting", setting).ToString()));
+
+        private static RecordFigure Picture(string id, Func<string, CellValue> value)
+        {
+            var line = new Polyline(RecordFigure.MarkOf(id), new[] { new Point2(0, 0), new Point2(96, 48) }, false,
+                new StrokeStyle("drawing.structure", LineKind.Solid, 1, SizeUnit.Device));
+            var scene = new Scene(default, new[] { new Layer("a", "drawing.structure", new[] { line }, 0) }, 1, "v");
+            return new RecordFigure(scene, 96, 48, "Density " + value("Air density"), true);
+        }
+
+        [Fact]
+        public void A_look_answers_each_time_and_only_changed_figures_follow_answers_and_rows()
+        {
+            string page = OpenFigure(Picture);
+            string Read()
+            {
+                Assert.Equal(FrameAnswer.Done, Look(page, "Air density"));
+                return Assert.Single(Run());
+            }
+            string first = Read();
+            Assert.StartsWith("{\"t\":\"figure\",\"v\":1,\"page\":\"" + page + "\",\"id\":\"settings\",\"setting\":\"Air density\"", first);
+            Assert.Contains("viewBox=\\\"0 0 25.4 12.7\\\"", first);
+            Assert.Contains("data-entity=\\\"setting:Air density\\\"", first);
+            Assert.Contains("\"caption\":\"Density 1\",\"toScale\":true", first);
+            Assert.Equal(first, Read());
+            var session = view.SessionOf("settings");
+            session.Type(1, 1, "Air density", "2");
+            var changed = Run();
+            Assert.StartsWith("{\"t\":\"answer\"", changed.First());
+            Assert.Equal(first.Replace("Density 1", "Density 2"), changed.Last());
+            session.Type(2, 1, "Air density", "2");
+            Assert.StartsWith("{\"t\":\"answer\"", Assert.Single(Run()));
+            view.Receive(PageMessage.Read(WebMessages.Message("undo").Add("page", page).Add("edit", 3).ToString()));
+            var undone = Run();
+            string rows = Assert.Single(undone, m => m.StartsWith("{\"t\":\"rows\""));
+            Assert.Equal(first, Assert.Single(undone, m => m.StartsWith("{\"t\":\"figure\"")));
+            Assert.True(Array.IndexOf(undone, rows) < Array.IndexOf(undone, first));
+        }
+
+        [Fact]
+        public void Missing_and_unknown_settings_clear_the_figure_and_exceptions_are_logged()
+        {
+            var problem = new Exception();
+            string page = OpenFigure((id, value) => id == "Fixed" ? null : throw problem);
+            foreach (string id in new[] { "Fixed", "unknown", "Air density" })
+            {
+                Assert.Equal(FrameAnswer.Done, Look(page, id));
+                Assert.Contains("\"setting\":\"" + id + "\",\"svg\":null,\"caption\":\"\",\"toScale\":false", Assert.Single(Run()));
+            }
+            Assert.Same(problem, Assert.Single(errors));
+            Assert.Equal(FrameAnswer.Done, Look(page, "Fixed"));
+            Assert.Single(Run());
+        }
+
+        [Fact]
+        public void A_record_without_a_provider_answers_only_for_the_open_page_and_table()
+        {
+            var project = Open().Project;
+            string page = WindowFrame.PlaceOf(project.Key, "settings");
+            Run();
+            Assert.Equal(FrameAnswer.Dropped, Look(page, "Air density", "other"));
+            Assert.Equal(FrameAnswer.Done, Look(page, "Air density"));
+            Assert.Contains("\"svg\":null", Assert.Single(Run()));
+            frame.Open(project.Key, "ducts");
+            Run();
+            Assert.Equal(FrameAnswer.Dropped, Look(page, "Air density"));
+            Assert.Empty(Run());
+            frame.Open(project.Key, "settings");
+            Assert.DoesNotContain(Run(), m => m.StartsWith("{\"t\":\"figure\""));
         }
 
         private (BusyProject Project, InMemoryTableStore Store) OpenChoices()

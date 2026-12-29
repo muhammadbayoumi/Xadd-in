@@ -2,6 +2,9 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
+using mbi.platform.drawing;
+using mbi.platform.drawing.pdf;
+using mbi.platform.drawing.svg;
 using mbi.platform.editing;
 using mbi.platform.validation;
 using mbi.platform.window;
@@ -34,6 +37,34 @@ namespace mbi.window.web
         internal EditService Edits { get; }
 
         internal string TableId => body.Table.Schema.TableId;
+
+        internal string Figure(string setting, TrueTypeFont font, Action<string, Exception> error)
+        {
+            RecordFigure figure = null;
+            string svg = null;
+            try
+            {
+                if (body.Figure != null && body.Topics.Any(t => t.Settings.Any(s => s.Id == setting)))
+                    figure = body.Figure(setting, Values(session.Rows.FirstOrDefault(), out _));
+                if (figure != null)
+                {
+                    const double scale = PaperTransform.MillimetresPerInch / 96;
+                    var room = new Bounds(0, 0, figure.Width * scale, figure.Height * scale);
+                    var paper = new PaperTransform(room, scale, 1, new Point2(figure.Width / 2, figure.Height / 2));
+                    svg = SceneSvg.Write(figure.Scene, paper, font);
+                }
+            }
+            catch (Exception problem)
+            {
+                error?.Invoke("Could not draw the selected setting.", problem);
+                figure = null;
+            }
+
+            var json = WebMessages.Message(WebMessages.Figure).Add("page", page).Add("id", TableId).Add("setting", setting);
+            if (svg == null) json.AddNull("svg");
+            else json.Add("svg", svg);
+            return json.Add("caption", figure?.Caption ?? string.Empty).Add("toScale", figure?.ToScale ?? false).ToString();
+        }
 
         internal bool Switch(PageMessage message)
         {

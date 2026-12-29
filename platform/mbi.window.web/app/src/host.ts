@@ -17,11 +17,11 @@ declare global {
 
 export const protocol = 1;
 export const toWindow = [
-  'ready', 'failed', 'picked', 'press', 'open', 'topic', 'drag', 'setting', 'select', 'draft',
+  'ready', 'failed', 'picked', 'press', 'open', 'topic', 'look', 'drag', 'setting', 'select', 'draft',
   'typed', 'switch', 'add', 'delete', 'paste', 'fill', 'clear', 'undo', 'redo', 'choose', 'finished',
 ] as const;
 export const toPage = [
-  'theme', 'drawing', 'words', 'frame', 'widths', 'settings', 'record', 'topic', 'table', 'rows', 'answer',
+  'theme', 'drawing', 'words', 'frame', 'widths', 'settings', 'record', 'topic', 'figure', 'table', 'rows', 'answer',
   'go', 'pane', 'marked', 'caption', 'finish', 'findings', 'facts', 'pressed',
 ] as const;
 // Each lane writes the fields of its own messages in its own folder.
