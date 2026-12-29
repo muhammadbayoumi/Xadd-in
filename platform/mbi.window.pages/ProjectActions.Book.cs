@@ -44,7 +44,7 @@ namespace mbi.window.pages
         public PageAction OpenThere { get; }
 
         private PageAction MakeOpenThere() => _program == null ? null
-            : new PageAction("project.open-there", "Open in " + _program.Name, null, new ButtonAction(Work(GoThere), () => WhyBusy() == null, WhyBusy));
+            : new PageAction("project.open-there", "Open in " + _program.Name, _program.Glyph, new ButtonAction(Work(GoThere), () => WhyBusy() == null, WhyBusy));
 
         // Its open workbook, or null. One that was closed, or has another file by now, is let go.
         private IOpenBook Book()
@@ -77,17 +77,19 @@ namespace mbi.window.pages
         // Its first save, where it has no file yet: the file holds its rows then.
         private void GoThere(Action<bool> ended)
         {
-            if (Project.Path == null) Begin(false, null, false, _ => { if (_isGone || Project.Path == null) ended(false); else HandOver(ended); });
-            else HandOver(ended);
+            // Remember the page at the press, before a first save or finishing an edit can move the cursor.
+            string tableName = _window.CurrentTableName(Project);
+            if (Project.Path == null) Begin(false, null, false, _ => { if (_isGone || Project.Path == null) ended(false); else HandOver(tableName, ended); });
+            else HandOver(tableName, ended);
         }
 
-        private void HandOver(Action<bool> ended) => Do(job =>
+        private void HandOver(string tableName, Action<bool> ended) => Do(job =>
         {
             _notices.Begin();
-            Typed(job, () => GiveAndShow(job));
+            Typed(job, () => GiveAndShow(job, tableName));
         }, ended);
 
-        private void GiveAndShow(Job job)
+        private void GiveAndShow(Job job, string tableName)
         {
             BookOpening opened = _program.Open(Project.Path);
             IOpenBook book = opened.Book == null ? null : Book();
@@ -99,7 +101,7 @@ namespace mbi.window.pages
             {
                 // The user goes on with it, and it stands in the workbook too: there is no way back to the file any more.
                 _isBack = false;
-                book.Show();
+                book.Show(tableName);
                 _window.Minimize();
             }
             End(job, not == null);

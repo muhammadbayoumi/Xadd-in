@@ -20,7 +20,7 @@ namespace mbi.platform.drawing
     /// left with no shape is left out.</item>
     /// <item>Every point goes through the viewport's <see cref="PaperTransform.ToPaper"/>; a line, an arc and a fill are
     /// cut to the viewport's rectangle (<see cref="PaperTransform.VisibleWorld"/>) as the PDF page cuts them. A line, an arc
-    /// and a fill's outline take <see cref="PrintPalette.PrintedMm"/>, so a spiral sized on paper or at scale keeps its
+    /// and a fill's outline take <see cref="PrintPalette.PrintedMm"/>, so a designated stroke sized on paper or at scale keeps its
     /// own width (#1518). A hatch's, a dimension's and a symbol's lines take <see cref="PrintPalette.ThinMm"/>.</item>
     /// <item>A label, a dimension, a marker and a symbol are kept whole when any of it may show in the viewport, as
     /// <see cref="Culling"/> culls it, and left out when none can. Unlike the PDF page, a scene has no clip: one that
@@ -64,7 +64,7 @@ namespace mbi.platform.drawing
                 foreach (Layer layer in viewport.Scene.Layers)
                 {
                     var drawn = new List<Primitive>();
-                    foreach (Primitive primitive in layer.Primitives) Shape(primitive, paper, window, drawn);
+                    foreach (Primitive primitive in layer.Primitives) Shape(primitive, paper, window, drawn, sheet.Print);
                     if (drawn.Count > 0)
                         layers.Add(new Layer(index.ToString(CultureInfo.InvariantCulture) + ":" + layer.Id, layer.Role, drawn, layer.HitPriority));
                 }
@@ -85,21 +85,21 @@ namespace mbi.platform.drawing
 
         // A stroke as it prints in `paper`'s viewport: its kind, at its printed width (PrintPalette.PrintedMm) in the sheet's
         // paper millimetres.
-        private static StrokeStyle Printed(StrokeStyle stroke, PaperTransform paper)
-            => new StrokeStyle(stroke.Role, stroke.Kind, PrintPalette.PrintedMm(stroke, paper), SizeUnit.World);
+        private static StrokeStyle Printed(StrokeStyle stroke, PaperTransform paper, PrintPalette print)
+            => new StrokeStyle(stroke.Role, stroke.Kind, print.PrintedMm(stroke, paper), SizeUnit.World);
 
-        private static void Shape(Primitive primitive, PaperTransform paper, Bounds window, List<Primitive> drawn)
+        private static void Shape(Primitive primitive, PaperTransform paper, Bounds window, List<Primitive> drawn, PrintPalette print)
         {
             switch (primitive)
             {
                 case Polyline line:
-                    Lines(line.Entity, line.Points, line.Closed, Printed(line.Stroke, paper), paper, window, drawn);
+                    Lines(line.Entity, line.Points, line.Closed, Printed(line.Stroke, paper, print), paper, window, drawn);
                     return;
                 case Arc arc:
-                    Curve(arc, paper, window, drawn);
+                    Curve(arc, Printed(arc.Stroke, paper, print), paper, window, drawn);
                     return;
                 case Polygon area:
-                    Area(area, paper, window, drawn);
+                    Area(area, paper, window, drawn, print);
                     return;
                 case Label label:
                     if (Shows(label, paper, window)) drawn.Add(Text(label, paper));
@@ -142,10 +142,6 @@ namespace mbi.platform.drawing
         }
 
         // An arc: still an arc where the viewport holds it whole and draws it round; else its chords, cut to the viewport.
-        private static void Curve(Arc arc, PaperTransform paper, Bounds window, List<Primitive> drawn)
-            => Curve(arc, Printed(arc.Stroke, paper), paper, window, drawn);
-
-        // An arc printed with `stroke`, on paper as the other Curve draws it.
         private static void Curve(Arc arc, StrokeStyle stroke, PaperTransform paper, Bounds window, List<Primitive> drawn)
         {
             if (paper.VerticalExaggeration == 1 && window.Contains(arc.Bounds))
@@ -163,7 +159,7 @@ namespace mbi.platform.drawing
         }
 
         // An area: a hatch's thin lines, or a solid fill of its loops cut to the viewport, then each loop's stroke.
-        private static void Area(Polygon area, PaperTransform paper, Bounds window, List<Primitive> drawn)
+        private static void Area(Polygon area, PaperTransform paper, Bounds window, List<Primitive> drawn, PrintPalette print)
         {
             var loops = new List<IReadOnlyList<Point2>> { area.Outer };
             loops.AddRange(area.Holes);
@@ -187,7 +183,7 @@ namespace mbi.platform.drawing
 
             if (area.Stroke.HasValue)
             {
-                StrokeStyle stroke = Printed(area.Stroke.Value, paper);
+                StrokeStyle stroke = Printed(area.Stroke.Value, paper, print);
                 foreach (IReadOnlyList<Point2> loop in loops) Lines(area.Entity, loop, true, stroke, paper, window, drawn);
             }
         }

@@ -34,6 +34,15 @@ async function openRegions(width = 1100, height = 640) {
   return { page, get, seen, say, drags, edge, button };
 }
 
+test('The sidebar lies over a pane on top and the page', async () => {
+  const { page, get, say } = await openRegions();
+  page.say(frame);
+  for (const dock of ['top', 'bottom']) {
+    say({ over: true, edge: null }, { dock, width: 1100, height: 250, edge: null });
+    equal(['.side', '.over-press'].map(name => { const { y, height } = get(name).getBoundingClientRect(); return [y, height]; }), [[45, 595], [45, 595]]);
+  }
+});
+
 test('With no widths the page has the window alone', async () => {
   const { page, get, seen } = await openRegions();
   equal(seen(), [null, [0, 1100], null]);
@@ -73,6 +82,35 @@ test('The regions stand at the widths they are given', async () => {
   for (const left of [false, true]) {
     say({}, { width: 780, left, expanded: true, edge: null });
     equal(seen(), [[0, 320], null, [320, 780]]);
+  }
+});
+
+test('Top and bottom panes resize vertically', async () => {
+  const { page, get, seen, say, edge } = await openRegions();
+  page.say(frame);
+  const rect = name => get(name).getBoundingClientRect();
+  const rows = () => ['.side', '.page', '.pane'].map(name => [rect(name).y, rect(name).height]);
+  const sent = () => page.sent.filter(m => m.t === 'drag').map(m => [m.edge, m.state, m.height]);
+  for (const dock of ['top', 'bottom']) {
+    const top = dock === 'top';
+    const pane = { dock, width: 780, height: 250, edge: { least: 160, most: 435 } };
+    say({}, pane);
+    equal(seen(), [[0, 320], [320, 780], [320, 780]]);
+    equal(rows(), top ? [[45, 595], [295, 345], [45, 250]] : [[45, 595], [45, 345], [390, 250]]);
+    const handle = edge('pane'), y = top ? 295 : 390;
+    equal([handle.getAttribute('aria-orientation'), handle.getAttribute('aria-valuenow'), handle.ariaLabel], ['horizontal', '250', 'Side pane height']);
+    page.sent.length = 0;
+    await drag([[600, y], [640, y + (top ? 20 : -20)]]);
+    equal(sent(), [['pane-height', 'moving', 270], ['pane-height', 'done', 270]]);
+    page.sent.length = 0;
+    handle.focus();
+    await press('ArrowRight');
+    await press(top ? 'ArrowDown' : 'ArrowUp');
+    equal(sent(), [['pane-height', 'moving', 266], ['pane-height', 'done', 266]]);
+    say({}, { ...pane, expanded: true, edge: null });
+    equal([rect('.page').height, rect('.pane').height, rect('.pane').width], [0, 595, 780]);
+    say({}, { ...pane, ...none });
+    equal([rect('.page').height, rect('.pane').height], [595, 0]);
   }
 });
 

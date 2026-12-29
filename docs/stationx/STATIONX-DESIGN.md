@@ -1965,8 +1965,9 @@ with a default).
   aid only: whether a paste bypasses it is spike SP-X3, and the checks are the guard either way.
 - Text in a number column ("12,5" pasted from another locale) is never parsed with the thread's culture: it is C-01,
   with a fix only when exactly one reading exists (`facts-excel.md` 3.8). An error value is C-03. A formula is read
-  through its value, with C-05 (Warning), because in manual calculation its value can be stale and its recalculation
-  raises no `Change` (`facts-excel.md` 3.7). A fully blank row is skipped without a finding.
+  through its value. In manual calculation that value can be stale, so there, and only there, it is C-05 (Warning; the
+  owner's answer of 2026-12-29, #3063); its recalculation raises no `Change` (`facts-excel.md` 3.7). A fully blank row is
+  skipped without a finding.
 
 #### 4.2.4 Names, and finding a table
 
@@ -2217,11 +2218,11 @@ namespace mbi.stationx.core
     }
 
     // The table layout, the reader and the migrations (tables as Value2 gave them)
-    public sealed class InputTable { public InputTable(string name, IReadOnlyList<string> headers, object[,] body, bool hasFormulas) { ... } }
+    public sealed class InputTable { public InputTable(string name, IReadOnlyList<string> headers, object[,] body, bool[,] formulas) { ... } }
     public static class StationXLayout { public const int CurrentVersion = 1; public static IReadOnlyList<LayoutTable> Tables(int version); }
     public static class ValueRules { public static Issue Check(LayoutColumn column, object raw, SourceRef cell); }   // null when fine; shared with stage 1 (SR-d)
     public sealed class TableFrame { public static readonly TableFrame Default = new TableFrame(offsetPositiveRight: true); /* 4.1 */ }
-    public static class ProjectReader { public static ReadOutcome Read(IReadOnlyDictionary<string, InputTable> tables, TableFrame frame); }
+    public static class ProjectReader { public static ReadOutcome Read(IReadOnlyDictionary<string, InputTable> tables, TableFrame frame, bool formulaValuesMayBeStale); }
     public static class Migrations
     {
         public static IReadOnlyDictionary<string, InputTable> ToCurrent(IReadOnlyDictionary<string, InputTable> tables, int fromVersion);
@@ -2314,7 +2315,7 @@ this section fixes the semantics, the families and the changes.
 | Family | Ids | Covers | Raised by |
 |---|---|---|---|
 | T tables and layout | T-01 to T-08 | a missing table (fixes from the header signature), a missing column (a rename fix when it differs only in case, spaces or punctuation), a repeated setting, an unknown column or setting (Info), the layout gate (4.2.6), a copied table (Info) | the shell's generic table problems, carrying StationX's ids through its layouts (T-01, T-02); the core |
-| C cell values | C-01 to C-06 | text for a number, a blank required value, an error value, an impossible value, formulas (Warning, "Convert to values"), an unknown choice | the shell's stage 1 through `ValueRules` (C-01 to C-03, C-06); the core (C-04, C-05) |
+| C cell values | C-01 to C-06 | text for a number, a blank required value, an error value, an impossible value, formulas in manual calculation (Warning, "Convert to values"), an unknown choice | the shell's stage 1 through `ValueRules` (C-01 to C-03, C-06); the core (C-04, C-05) |
 | G settings | G-01 | tolerance missing or outside 0 < t ≤ 1 m: Warning, 0.030 m used | core |
 | H road axis | H-01 to H-06 | start incomplete; fields that do not fit the type; length ≤ 0; a clothoid joint's radius against its neighbour (Warning); "No." blank or shared; no elements | core; H-05 also as the shell's duplicate-key problem |
 | V profile | V-01 to V-08 | shared station; a curve on the first or last PVI; a curve passing a PVI; overlapping curves; a missing curve value; an unused value (Warning); fewer than two PVIs; an angle point (Info) | core |

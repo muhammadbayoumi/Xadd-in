@@ -187,18 +187,18 @@ namespace mbi.stationx.core
                     case ElementKind.Straight:
                         if (k1[i] != 0.0 || k2[i] != 0.0)
                         {
-                            misfit = "straight-with-radius";
+                            misfit = Misfits.StraightWithRadius;
                             severity = IssueSeverity.Warning;
                             k1[i] = 0.0;
                             k2[i] = 0.0;
                         }
                         break;
                     case ElementKind.Arc:
-                        if (k1[i] == 0.0) misfit = "arc-without-radius";
-                        else if (k2[i] != k1[i]) misfit = "arc-radii-differ";
+                        if (k1[i] == 0.0) misfit = Misfits.ArcWithoutRadius;
+                        else if (k2[i] != k1[i]) misfit = Misfits.ArcRadiiDiffer;
                         break;
                     default:
-                        if (k1[i] == k2[i]) misfit = "clothoid-radii-equal";
+                        if (k1[i] == k2[i]) misfit = Misfits.ClothoidRadiiEqual;
                         break;
                 }
                 if (misfit != null)

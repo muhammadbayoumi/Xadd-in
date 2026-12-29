@@ -24,14 +24,13 @@ namespace mbi.platform.drawing
         /// <summary>Creates a set.</summary>
         /// <param name="pages">The pages, in the order of their tabs: at least one, each id and each tab name once.</param>
         /// <param name="frames">The frame of each paper size, by the size's name as <see cref="SheetSize.Name"/> gives it, compared ordinal: a scene in paper millimetres of that size at an exaggeration of 1, drawn on every page of the size. Every size a page is on has one.</param>
-        /// <param name="layerPrefix">What every layer the file draws is named from, such as the prefix of a product's layers.</param>
-        /// <param name="roleWeights">How wide, in paper millimetres, the lines of each role print. A role with no weight here prints at the width a writer gives a role it is not told of.</param>
+        /// <param name="print">The CAD prefix and print weights for the set.</param>
         /// <param name="unit">The unit the model's coordinates are in.</param>
-        /// <exception cref="ArgumentNullException"><paramref name="pages"/>, <paramref name="frames"/> or <paramref name="roleWeights"/> is null.</exception>
-        /// <exception cref="ArgumentException">There is no page; a page is null; two pages have one id, or one tab name whatever its case; two drawings have one id; two paper sizes have one name; a frame's name is null, empty or white space; a frame is null, or its scene's exaggeration is not 1; a page is on a paper size with no frame; the layer prefix is null, empty or white space; or a weight is given for no role.</exception>
-        /// <exception cref="ArgumentOutOfRangeException">A weight is not over 0, not finite or too large, or the unit is not one of <see cref="ModelUnit"/>'s.</exception>
-        public SheetSet(IReadOnlyList<SheetPage> pages, IReadOnlyDictionary<string, Scene> frames, string layerPrefix,
-                        IReadOnlyDictionary<string, double> roleWeights, ModelUnit unit)
+        /// <exception cref="ArgumentNullException"><paramref name="pages"/>, <paramref name="frames"/> or <paramref name="print"/> is null.</exception>
+        /// <exception cref="ArgumentException">The pages are empty, incomplete or have duplicate ids or tab names. Two drawings share an id,
+        /// two paper sizes share a name, or a frame is missing, unnamed or drawn at an exaggeration other than 1.</exception>
+        /// <exception cref="ArgumentOutOfRangeException">The unit is not one of <see cref="ModelUnit"/>'s.</exception>
+        public SheetSet(IReadOnlyList<SheetPage> pages, IReadOnlyDictionary<string, Scene> frames, PrintPalette print, ModelUnit unit)
         {
             Pages = Require.Items(pages, nameof(pages));
             if (Pages.Count == 0) throw new ArgumentException("A set has at least one page.", nameof(pages));
@@ -67,16 +66,7 @@ namespace mbi.platform.drawing
                     throw new ArgumentException("There is no frame for the paper size \"" + page.Size.Name
                                                 + "\", which the page \"" + page.TabName + "\" is on.", nameof(frames));
 
-            LayerPrefix = Require.Text(layerPrefix, nameof(layerPrefix));
-
-            if (roleWeights == null) throw new ArgumentNullException(nameof(roleWeights));
-            foreach (KeyValuePair<string, double> weight in roleWeights)
-            {
-                if (string.IsNullOrWhiteSpace(weight.Key))
-                    throw new ArgumentException("A weight is given for a role, by the role's name.", nameof(roleWeights));
-                weights.Add(weight.Key, Require.Size(weight.Value, nameof(roleWeights)));
-            }
-
+            Print = print ?? throw new ArgumentNullException(nameof(print));
             Unit = Require.Defined(unit, nameof(unit));
         }
 
@@ -92,13 +82,8 @@ namespace mbi.platform.drawing
 
         private readonly Dictionary<string, Scene> frameScenes = new Dictionary<string, Scene>(StringComparer.Ordinal);
 
-        /// <summary>What every layer the file draws is named from, such as the prefix of a product's layers.</summary>
-        public string LayerPrefix { get; }
-
-        /// <summary>How wide, in paper millimetres, the lines of each role print, by the role's name, compared ordinal.</summary>
-        public IReadOnlyDictionary<string, double> RoleWeights => weights;
-
-        private readonly Dictionary<string, double> weights = new Dictionary<string, double>(StringComparer.Ordinal);
+        /// <summary>The CAD prefix and print weights for the set.</summary>
+        public PrintPalette Print { get; }
 
         /// <summary>The unit the model's coordinates are in.</summary>
         public ModelUnit Unit { get; }
