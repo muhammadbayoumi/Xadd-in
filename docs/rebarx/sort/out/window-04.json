@@ -1,0 +1,366 @@
+{
+  "841": [
+    {
+      "point": "The message state is decided again in the accessible object",
+      "verdict": "done",
+      "why": "What() (lines 638-643) is the one place that decides Nothing, Empty, Failed or Drawing; the paint (335), the keys (438), Showing (646) and the accessible object's ShowsFailure and Description all read it, and the failed version is compared once.",
+      "file": "platform/mbi.platform/Drawing/DrawingCanvas.cs",
+      "line": 642,
+      "quote": "return failedVersion == scene.Version ? Shown.Failed : Shown.Drawing;"
+    },
+    {
+      "point": "A child a screen reader holds navigates by its old index",
+      "verdict": "done",
+      "why": "Navigate now takes the entity's place in the scene shown (IndexOf) and returns null when it has none; the child keeps no index field any more, and a test holds a child kept past a new scene (line 490).",
+      "file": "platform/mbi.platform/Drawing/DrawingCanvas.Accessibility.cs",
+      "line": 175,
+      "quote": "int index = canvas.Live(entity) ? canvas.IndexOf(entity) : -1;"
+    },
+    {
+      "point": "A module callback that throws under a screen reader's call is lost with no log",
+      "verdict": "native",
+      "why": "NameOf and DoDefaultAction still call EntityNames and GoToRow (lines 49 and 162) with no catch and no log, so a module's throw still leaves the child with no name or the action undone. The web window has no module callback under a screen reader's call.",
+      "file": "platform/mbi.platform/Drawing/DrawingCanvas.Accessibility.cs",
+      "line": 49,
+      "quote": "string name = EntityNames?.Invoke(entity);",
+      "web": "none"
+    },
+    {
+      "point": "EntityNames' doc does not say the delegate must not throw",
+      "verdict": "native",
+      "why": "The property's doc still tells only of a null or blank name, and NameOf (Accessibility.cs:49) still has no fallback on an exception: neither way the issue leaves is taken. The web window names no entity through a module.",
+      "file": "platform/mbi.platform/Drawing/DrawingCanvas.cs",
+      "line": 312,
+      "quote": "null or blank, falls back to the entity",
+      "web": "none"
+    },
+    {
+      "point": "A child kept past a new scene navigates by its old index into that scene",
+      "verdict": "done",
+      "why": "A child kept past a new scene now navigates from its entity's place in that scene and gets null when the scene lacks it, never the entity now at its old index; a test holds the kept child (line 450).",
+      "file": "platform/mbi.platform/Drawing/DrawingCanvas.Accessibility.cs",
+      "line": 176,
+      "quote": "if (index < 0) return null;"
+    },
+    {
+      "point": "A selection cleared by a new scene is never announced as SelectionRemove",
+      "verdict": "done",
+      "why": "The Scene setter takes the old selection's place before it replaces the entities and hands it to SetSelected (line 157), so AnnounceSelection tells SelectionRemove from the old place; a test holds it (DrawingCanvasAccessibilityTests.cs:434).",
+      "file": "platform/mbi.platform/Drawing/DrawingCanvas.cs",
+      "line": 144,
+      "quote": "int was = IndexOf(selected);"
+    },
+    {
+      "point": "Select accepts invalid flag combinations, as Add with Remove",
+      "verdict": "native",
+      "why": "As the reviewer saw it: Add or Take together with Remove still selects, since the first branch wins, and no call is ignored. The issue itself calls it harmless for a single-selection diagram; the web window has no Select on a drawing.",
+      "file": "platform/mbi.platform/Drawing/DrawingCanvas.Accessibility.cs",
+      "line": 169,
+      "quote": "if ((flags & (AccessibleSelection.TakeSelection | AccessibleSelection.AddSelection)) != 0) canvas.Select(entity);",
+      "web": "none"
+    },
+    {
+      "point": "IndexOf is a linear scan while SceneEntities already keeps each entity's place",
+      "verdict": "done",
+      "why": "IndexOf asks SceneEntities.PlaceOf, the dictionary the class keeps (SceneEntities.cs:84), so an arrow key and each accessibility query are one lookup and not a walk of Order.",
+      "file": "platform/mbi.platform/Drawing/DrawingCanvas.Accessibility.cs",
+      "line": 45,
+      "quote": "private int IndexOf(EntityRef entity) => entities == null ? -1 : entities.PlaceOf(entity);"
+    },
+    {
+      "point": "Reorder is raised on every Scene set, even when the same scene is set again",
+      "verdict": "native",
+      "why": "The setter still tells Reorder on every set, the same scene again included, with no check that the children changed. The web window hides its shapes from a screen reader, so there nothing is told at all.",
+      "file": "platform/mbi.platform/Drawing/DrawingCanvas.cs",
+      "line": 158,
+      "quote": "NotifyAccessible(AccessibleEvents.Reorder, -1);",
+      "web": {
+        "file": "platform/mbi.window.web/app/src/drawing/drawing-view.ts",
+        "line": 215,
+        "quote": "svg.setAttribute('aria-hidden', 'true');"
+      }
+    },
+    {
+      "point": "No test for a throwing EntityNames, and no fallback on the throw",
+      "verdict": "native",
+      "why": "NameOf still calls the module's delegate unguarded and no test gives a throwing EntityNames, so a module's bug still leaves the child with no name; neither way the issue leaves, to say it must not throw or to fall back and log, is taken.",
+      "file": "platform/mbi.platform/Drawing/DrawingCanvas.Accessibility.cs",
+      "line": 49,
+      "quote": "string name = EntityNames?.Invoke(entity);",
+      "web": "none"
+    },
+    {
+      "point": "The diagram's Navigate override duplicates the base class's",
+      "verdict": "done",
+      "why": "DiagramAccessible (Accessibility.cs lines 62-112) overrides no Navigate any more; the only one left is an entity child's (line 173), which the issue did not ask to delete. The override was deleted, and its survivor with it.",
+      "gone": "diagram-navigate-override-gone"
+    },
+    {
+      "point": "Select with TakeFocus, which focuses the canvas, has no test",
+      "verdict": "native",
+      "why": "Select still calls canvas.Focus() itself, with no seam a test could record, and no test names TakeFocus, so the mutant the issue names would still survive. The web drawing is a focusable box that takes the focus like any other.",
+      "file": "platform/mbi.platform/Drawing/DrawingCanvas.Accessibility.cs",
+      "line": 168,
+      "quote": "if ((flags & AccessibleSelection.TakeFocus) != 0 && canvas.CanFocus) canvas.Focus();",
+      "web": {
+        "file": "platform/mbi.window.web/app/src/drawing/drawing-view.ts",
+        "line": 178,
+        "quote": "box.tabIndex = 0;"
+      }
+    },
+    {
+      "point": "The failed draw's link: its State and Parent are not asserted",
+      "verdict": "done",
+      "why": "While_the_draw_has_failed_the_selection_is_not_a_child_and_the_link_is_the_only_one (line 382) now asserts the link's Parent (397) and its State (398), the two asserts the issue asked for.",
+      "file": "tests/Platform.Tests/Drawing/DrawingCanvasAccessibilityTests.cs",
+      "line": 398,
+      "quote": "Assert.Equal(AccessibleStates.Linked | AccessibleStates.Focusable, diagram.GetChild(0).State);"
+    },
+    {
+      "point": "The host's duty to name and describe the canvas is written only in a private comment",
+      "verdict": "native",
+      "why": "The class summary (DrawingCanvas.cs lines 14-29) still has no word of the contract; it stands only in this comment. RebarX's tab now sets each canvas's AccessibleName (RebarXDrawingTab.cs:501), but no host sets the description.",
+      "file": "platform/mbi.platform/Drawing/DrawingCanvas.Accessibility.cs",
+      "line": 7,
+      "quote": "by the pane tab's caption (AccessibleName) and described by the module's summary (AccessibleDescription), with one",
+      "web": {
+        "file": "platform/mbi.window.web/app/src/drawing/drawing-view.ts",
+        "line": 202,
+        "quote": "this.box.setAttribute('aria-label', caption);"
+      }
+    },
+    {
+      "point": "A failed draw turns the children into the one link without telling assistive technology",
+      "verdict": "done",
+      "why": "OnPaint's catch now tells Reorder and DescriptionChange (lines 365-366) before DrawFailed, and a test through the failing-paint seam holds both (DrawingCanvasAccessibilityTests.cs:370).",
+      "file": "platform/mbi.platform/Drawing/DrawingCanvas.cs",
+      "line": 365,
+      "quote": "NotifyAccessible(AccessibleEvents.Reorder, -1);   // the entities give way to the link to the log"
+    },
+    {
+      "point": "What() ignores the size, so at ClientSize 0 the accessible object differs from the paint",
+      "verdict": "native",
+      "why": "What() still reads no size: at size 0 the paint clears the background only and Message is null (lines 336-340), while the accessible object still says FailureText and offers one link child; its comment records nothing of it. The web drawing has neither.",
+      "file": "platform/mbi.platform/Drawing/DrawingCanvas.cs",
+      "line": 641,
+      "quote": "if (scene.Layers.All(l => l.Primitives.Count == 0)) return Shown.Empty;",
+      "web": "none"
+    },
+    {
+      "point": "A held child whose entity is gone still advertises itself as actionable",
+      "verdict": "native",
+      "why": "A child whose entity is no longer drawn still gives Selectable and Focusable, never Unavailable, and still says \"Go to row\" (line 129), while its actions do nothing; the held-child tests assert no State. The web window offers no shape to a screen reader.",
+      "file": "platform/mbi.platform/Drawing/DrawingCanvas.Accessibility.cs",
+      "line": 146,
+      "quote": "AccessibleStates state = AccessibleStates.Selectable | AccessibleStates.Focusable;",
+      "web": {
+        "file": "platform/mbi.window.web/app/src/drawing/drawing-view.ts",
+        "line": 215,
+        "quote": "svg.setAttribute('aria-hidden', 'true');"
+      }
+    },
+    {
+      "point": "The keyboard's narrowed failure branch is unpinned by a test",
+      "verdict": "native",
+      "why": "OnKeyDown reads What() == Shown.Failed, so on an empty scene with a failed version Enter opens no log; the test the issue names (DrawingCanvasAccessibilityTests.cs:403) still presses no Enter, and the Enter tests are on drawn scenes.",
+      "file": "platform/mbi.platform/Drawing/DrawingCanvas.cs",
+      "line": 438,
+      "quote": "if (What() == Shown.Failed)",
+      "web": "none"
+    }
+  ],
+  "900": [
+    {
+      "point": "D, the side pane: full height, shown or closed",
+      "verdict": "done",
+      "why": "WindowView fills WidthRoot's side pane place with SidePaneView, docked to fill; OpenTab opens it through WidthShare.OpenSidePane and D1.5 opens or closes it.",
+      "file": "platform/mbi.platform/Window/WindowView.cs",
+      "line": 149,
+      "quote": "_width.SidePane.Controls.Add(_pane);"
+    },
+    {
+      "point": "D1: the pane's tabs with icon and label, + (D1.3), the chevron (D1.2), Move (D1.4) and the pane toggle (D1.5)",
+      "verdict": "unclear",
+      "why": "The strip, +, Move and the toggle are built (SidePaneView, WindowButtons rows D1.3 to D1.5) and the chevron waits for a product, as its row says. A tab is drawn by its title alone, since SideTab carries no icon: the issue leaves the icon to the owner, whose answer would tell.",
+      "file": "platform/mbi.window.core/SideTab.cs",
+      "line": 98,
+      "quote": "public string Title { get; }"
+    },
+    {
+      "point": "D2, the tab's toolbar with its title and buttons, and D3, the pane's body",
+      "verdict": "done",
+      "why": "SidePaneView.Show puts the tab's title, its menu button and its main button in D2's strip and keeps the tab's body in D3 without moving it on a redraw; the strip's items are 28 DIP.",
+      "file": "platform/mbi.platform/Window/SidePaneParts.cs",
+      "line": 167,
+      "quote": "public void Show(SideTab tab, ButtonSlot menu, Control body)"
+    },
+    {
+      "point": "D4, the pane's edge: no drag, 320 by default, narrowing to 280",
+      "verdict": "done",
+      "why": "The native pane opens at 320, as its doc records the owner's answer, and WidthShare narrows it to SidePaneNarrowest, 280 (line 74); in today's window a drag is refused (WidthShare.cs:402). The web window drags its own pane.",
+      "file": "platform/mbi.window.core/WindowSizes.cs",
+      "line": 53,
+      "quote": "public const int SidePaneWidth = 320;"
+    },
+    {
+      "point": "D5, the Activity panel: a run's progress, Cancel and Open what it made",
+      "verdict": "done",
+      "why": "ActivityView draws each run with its words, a ProgressBar while it runs, a Cancel button and, for a finished run that made something, a button that opens it (lines 385-399); WindowView.ShowRuns hands it the runs.",
+      "file": "platform/mbi.platform/Window/SidePaneParts.cs",
+      "line": 394,
+      "quote": "row.Controls.Add(Icon(\"x\", \"Cancel\", row.Width - Px(40), () => work?.Cancel()));"
+    },
+    {
+      "point": "G6, the Move to menu: G6.1's four positions, G6.2 Expand and G6.3 Move to new window",
+      "verdict": "done",
+      "why": "PaneMenus.MoveTo draws the four places with a radio bullet on the pane's, Expand checked while expanded and Move to new window, from WindowButtons' G6 rows; WindowView opens it from Move (line 529).",
+      "file": "platform/mbi.platform/Window/SidePaneParts.cs",
+      "line": 473,
+      "quote": "public static ContextMenuStrip MoveTo(ButtonPart g6, bool paneLeft, bool expanded, WindowTheme theme, int dpi, List<Image> images)"
+    },
+    {
+      "point": "Expand (G6.2): the pane takes the window, a second press or Ctrl+Shift+backslash restores, with a test",
+      "verdict": "done",
+      "why": "ToggleExpand gives the pane the window beside the sidebar and the page 0 (line 155), then gives the widths back; WindowRoot keys it (line 65), D1.4 and G6.2 are decided in WindowButtons (181, 246), and WidthShareTests.cs:696 holds the restore.",
+      "file": "platform/mbi.window.core/WidthShare.cs",
+      "line": 185,
+      "quote": "public void ToggleExpand()"
+    },
+    {
+      "point": "The selection channel in mbi.window.core, with its three tests",
+      "verdict": "done",
+      "why": "PageSelection, SelectionSource and SelectionChannel are in the core and WindowPage holds a channel (WindowPage.cs:233); SelectionChannelTests holds a repeat (107), a renumbered zone (150) and a blank key (172).",
+      "file": "platform/mbi.window.core/PageSelection.cs",
+      "line": 153,
+      "quote": "public bool Select(PageSelection selection, SelectionSource from)"
+    },
+    {
+      "point": "The pane follows the page: D's tabs are the page's own (SideTab)",
+      "verdict": "done",
+      "why": "On OpenPage, and again on each redraw (line 496), the window gives D1 the content's own SideTabs, so the tabs are the page's.",
+      "file": "platform/mbi.platform/Window/WindowView.cs",
+      "line": 200,
+      "quote": "_pane.ShowTabs(content.Tabs, _openTab, OpenTab);"
+    },
+    {
+      "point": "Width, already in place: WidthRoot's two places and WidthShare's open and close",
+      "verdict": "done",
+      "why": "WidthRoot keeps the side pane's place and the Activity panel's (line 71), and WidthShare opens and closes each (lines 350 to 381). As the issue says, this was already in place.",
+      "file": "platform/mbi.platform/Window/WidthRoot.cs",
+      "line": 68,
+      "quote": "public Control SidePane => _sidePane;"
+    },
+    {
+      "point": "Open point: G6.1's scope, four positions or fewer",
+      "verdict": "done",
+      "why": "The owner chose left and right: WindowView gives left, right and Expand an action and top and bottom none (lines 130-134), and the pane takes the same width either side (WidthShare.PlacePane, line 173).",
+      "file": "platform/mbi.platform/Window/WindowView.cs",
+      "line": 132,
+      "quote": ": id == WindowButtons.PaneRightId ? new ButtonAction(() => _width.Change(s => s.PlacePane(false)))"
+    },
+    {
+      "point": "Open point: G6.3's scope, Move to new window now or inactive",
+      "verdict": "done",
+      "why": "The owner chose inactive for now: G6.3 is undecided in WindowButtons and WindowView's G6 gives NewWindowId no action, so the item is drawn inactive with its reason (SlotLook.PutState).",
+      "file": "platform/mbi.window.core/WindowButtons.cs",
+      "line": 247,
+      "quote": "Fixed(\"G6.3\", decided: false, Button(NewWindowId, \"app-window\")),"
+    },
+    {
+      "point": "Open point: #810, the sidebar beside an open pane above 700",
+      "verdict": "done",
+      "why": "The owner chose the sidebar hiding as today: it shows beside the page only where it fits above the page's floor beside the open pane, and WidthShareDragTests.cs:31 pins it at 0 with the pane open in a 701 window.",
+      "file": "platform/mbi.window.core/WidthShare.cs",
+      "line": 425,
+      "quote": "return _width > WindowSizes.SidebarHiddenUpTo && _width - (long)SidebarLeast() - pane >= WindowSizes.PageFloor;"
+    },
+    {
+      "point": "Open point: D4's no drag against WidthShare.DragSidePane, kept in the core",
+      "verdict": "done",
+      "why": "Settled in the comments, no drag: the native window has no edge to drag, and WidthShare refuses one there (RequireDraggedEdges, line 314). The method stayed in the core because the web window drags its pane.",
+      "file": "platform/mbi.window.core/WidthShare.cs",
+      "line": 402,
+      "quote": "throw new InvalidOperationException(\"Today's window has no edge to drag.\");"
+    },
+    {
+      "point": "Open point: whether a tab in D1 carries a close button",
+      "verdict": "done",
+      "why": "Settled from the record: a page's own tab is one text button, raised when open, with no close button. A tab opened from + would carry one, but G5's items are still undecided, so none opens.",
+      "file": "platform/mbi.platform/Window/SidePaneParts.cs",
+      "line": 150,
+      "quote": "var button = new ToolStripButton(tab.Title)"
+    },
+    {
+      "point": "Open point: D5 beside D, taking turns or both",
+      "verdict": "done",
+      "why": "They take turns, as #281 has it: OpenSidePane closes the Activity panel (line 353) and OpenActivityPanel closes the pane (line 371), and WidthShareTests.cs:228 holds it.",
+      "file": "platform/mbi.window.core/WidthShare.cs",
+      "line": 353,
+      "quote": "_activityPanelOpen = false;"
+    },
+    {
+      "point": "The menu edge's contrast (G5 and G6), put to the owner",
+      "verdict": "unclear",
+      "why": "A window menu's edge is the theme's border colour, and neither the issue nor the code says whether its contrast was accepted: the stage 6 approval lists three other points. The owner's answer, or a measured contrast on a picture, would tell.",
+      "file": "platform/mbi.platform/Window/WindowMenus.cs",
+      "line": 170,
+      "quote": "public override Color MenuBorder => _t.Border;"
+    },
+    {
+      "point": "A primary-button role, which the theme lacks",
+      "verdict": "done",
+      "why": "The owner approved the tab's main button as a plain text button until the window has a primary role (stage 6, point 1), and that is what D2 draws. The role itself is still not in the theme for the window's own parts.",
+      "file": "platform/mbi.platform/Window/SidePaneParts.cs",
+      "line": 79,
+      "quote": "_main = new ToolStripButton { Name = WindowButtons.TabMainName, DisplayStyle = ToolStripItemDisplayStyle.Text, Alignment = ToolStripItemAlignment.Right, AutoToolTip = false };"
+    },
+    {
+      "point": "Where D1 goes when the pane is on the right at 320",
+      "verdict": "done",
+      "why": "The owner chose option 1: D1 sits in the pane above D2 on both sides, at the pane's full width (lines 147-148), and the top row keeps A1, A2, D1.end and A3.",
+      "file": "platform/mbi.platform/Window/WindowView.cs",
+      "line": 147,
+      "quote": "_pane = new SidePaneView(theme) { Dock = DockStyle.Fill };"
+    },
+    {
+      "point": "The pane's words are the session's own, not Claude's",
+      "verdict": "elsewhere",
+      "why": "The owner approved the session's own words for now (stage 6, point 3), and the same line says Claude's words are owed under #296.",
+      "issue": 296
+    },
+    {
+      "point": "A tab's icon, the owner's choice",
+      "verdict": "unclear",
+      "why": "D1 still draws a tab by its title alone and SideTab carries no icon (SideTab.cs:98); the issue records no answer to this choice, which was not among the three the owner approved. The owner's answer would tell.",
+      "file": "platform/mbi.platform/Window/SidePaneParts.cs",
+      "line": 119,
+      "quote": "/// D1's tabs: one for each active tab, its title only, the open one raised (checked) and never under the overflow."
+    },
+    {
+      "point": "D5's native ProgressBar on Clay dark",
+      "verdict": "done",
+      "why": "The owner approved that D5's ProgressBar stays native (stage 6, point 2), and ActivityView still draws a WinForms ProgressBar for a running run, continuous or marquee.",
+      "file": "platform/mbi.platform/Window/SidePaneParts.cs",
+      "line": 385,
+      "quote": "var bar = new ProgressBar"
+    }
+  ],
+  "1464": [
+    {
+      "point": "Not drawn (Error) shows the reason's enum name: give each reason words that say what to fix",
+      "verdict": "user",
+      "why": "PileLeftOut.Why is the one source the tab's line, the type row and the Drawing pane read: bars that collide, a missing size and a short cage have words, but an Error still gives the enum's name, Error, and a cage too long, Proportion, as its doc says, for now (#1464).",
+      "file": "modules/rebarx/mbi.rebarx.project/Drawing/PileDrawings.cs",
+      "line": 73,
+      "quote": "default: return Reason.ToString();"
+    },
+    {
+      "point": "The Drawing pane (#1379) shows the left-out reason in place of the drawings and takes the same words",
+      "verdict": "done",
+      "why": "The pane's line in place of the drawings (PageReason) and its picker's items are built from the same PileLeftOut.Why through PileDrawingBodies, so they take the words the first point gives; an Error still reads Error there today.",
+      "file": "modules/rebarx/mbi.rebarx.pages/PileDrawingBodies.cs",
+      "line": 77,
+      "quote": "string reason = page == null ? NotDrawnText(missing) : PageReason(missing);"
+    }
+  ]
+}
