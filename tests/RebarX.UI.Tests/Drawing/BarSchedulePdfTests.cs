@@ -196,7 +196,7 @@ namespace RebarX.UI.Tests.Drawing
             var preferences = new PilePreferences(12000, 40, 60, 40, 100);
             PileTypeSchedule type = Form.Type(preferences, 23);
             ScheduleLine[] now = BarScheduleForm.LinesOf(type).ToArray();
-            int[] changed = { 2, now.Length - 1 };
+            int[] changed = { 5, now.Length - 1 };
             Assert.True(now.Length > 22);
             var issues = ScheduleIssues.None.With(new ScheduleIssue("0", now.Select((l, i) =>
                 changed.Contains(i) ? new ScheduleLine(l.Member, l.BarMark, l.Cells.Select(c => c + "0"), l.Mass) : l)));
