@@ -538,6 +538,32 @@ namespace Modules.Tests
             blocks.Select(b => b.BodyRow + "," + b.Column + " " + b.Rows + "x" + b.Columns + " " +
                                string.Join("", b.Values.Cast<object>())).ToArray();
 
+        /// <summary>
+        /// The block that went into other rows in Excel: 3 rows by 2 columns under a filter that hides the second (#2697). Excel answers nothing for some of the rows
+        /// hidden, and true for all of them; what it answers otherwise is no proof that none is.
+        /// </summary>
+        [Theory]
+        [InlineData(null)]
+        [InlineData(true)]
+        [InlineData("?")]
+        public void A_block_with_a_hidden_row_is_written_a_cell_at_a_time_each_at_its_own_place(object rowsHidden)
+        {
+            var block = new TableCellBlock(4, 3, new object[,] { { "a", "b" }, { "c", null }, { "e", "f" } });
+
+            IReadOnlyList<TableCellBlock> writes = TableWriteMap.Writes(block, rowsHidden);
+
+            Assert.Equal(new[] { "4,3 1x1 a", "4,4 1x1 b", "5,3 1x1 c", "5,4 1x1 ", "6,3 1x1 e", "6,4 1x1 f" }, Shapes(writes));
+            Assert.Null(writes[3].Values[0, 0]);
+        }
+
+        [Fact]
+        public void A_block_of_rows_that_all_show_stays_one_write()
+        {
+            var block = new TableCellBlock(4, 3, new object[,] { { "a", "b" }, { "c", "d" } });
+
+            Assert.Same(block, Assert.Single(TableWriteMap.Writes(block, false)));
+        }
+
         [Fact]
         public void A_gap_row_with_the_same_columns_makes_two_blocks()
         {

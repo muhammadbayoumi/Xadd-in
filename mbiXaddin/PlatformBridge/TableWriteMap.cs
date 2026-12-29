@@ -309,6 +309,23 @@ namespace mbiXaddin.PlatformBridge
         }
 
         /// <summary>
+        /// The writes that put a block where it belongs. Where a filter hides one of its rows, Excel gives the values of one array to other rows than they are for,
+        /// and says nothing of it (#2697, seen in Excel on 2026-12-29). A cell by itself is right, in a hidden row too, so there each cell is a write of its own.
+        /// </summary>
+        /// <param name="block">The block.</param>
+        /// <param name="rowsHidden">What Excel answers to whether the block's rows are hidden: false for none of them, true for all, and nothing for some.</param>
+        internal static IReadOnlyList<TableCellBlock> Writes(TableCellBlock block, object rowsHidden)
+        {
+            if (block == null) throw new ArgumentNullException(nameof(block));
+            if (rowsHidden is bool all && !all) return new[] { block };
+            var cells = new List<TableCellBlock>(block.Rows * block.Columns);
+            for (int r = 0; r < block.Rows; r++)
+                for (int c = 0; c < block.Columns; c++)
+                    cells.Add(new TableCellBlock(block.BodyRow + r, block.Column + c, new[,] { { block.Values[r, c] } }));
+            return cells;
+        }
+
+        /// <summary>
         /// The planned cells as rectangles, each one <c>Range.Value2</c> write: the cells of a row in runs of next columns,
         /// and runs of the same columns on next rows joined, so a rectangular paste is one block. A cell planned twice takes
         /// its last value, as writing them one by one would leave it. Blank columns between runs are never written, so a

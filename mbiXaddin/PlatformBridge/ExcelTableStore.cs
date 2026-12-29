@@ -231,10 +231,10 @@ namespace mbiXaddin.PlatformBridge
             finally { ComInterop.Release(rows); }
         }
 
-        // One Value2 write for a block of cells, its corners counted within the body or the inserted row.
+        // One Value2 write for a block of cells, its corners counted within the body or the inserted row; or one for each cell where a row of it is hidden (#2697).
         internal static void SetBlock(Excel.Worksheet worksheet, Excel.Range within, TableCellBlock block)
         {
-            Excel.Range first = null, last = null, target = null;
+            Excel.Range first = null, last = null, target = null, rows = null;
             try
             {
                 first = (Excel.Range)within.Cells[block.BodyRow, block.Column];
@@ -245,10 +245,14 @@ namespace mbiXaddin.PlatformBridge
                 }
                 last = (Excel.Range)within.Cells[block.BodyRow + block.Rows - 1, block.Column + block.Columns - 1];
                 target = worksheet.Range[first, last];
-                target.Value2 = block.Values;
+                rows = target.EntireRow;
+                IReadOnlyList<TableCellBlock> writes = TableWriteMap.Writes(block, rows.Hidden);
+                if (writes.Count == 1) target.Value2 = block.Values;
+                else foreach (TableCellBlock cell in writes) SetBlock(worksheet, within, cell);
             }
             finally
             {
+                ComInterop.Release(rows);
                 ComInterop.Release(target);
                 ComInterop.Release(last);
                 ComInterop.Release(first);
