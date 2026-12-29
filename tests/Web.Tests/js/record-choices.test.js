@@ -48,6 +48,9 @@ test('A box switches now and a refusal restores it', async () => {
 test('List and reset keep the latest choice', async () => {
   const { get, sent, answer } = await start();
   const list = get('.record-value .dropdown');
+  // The option that stands is not sent again.
+  await click(list);
+  await press('Enter');
   await click(list);
   await press('End');
   await press('Enter');
