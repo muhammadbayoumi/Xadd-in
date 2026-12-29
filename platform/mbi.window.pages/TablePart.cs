@@ -6,8 +6,11 @@ using mbi.platform.window;
 
 namespace mbi.window.pages
 {
-    /// <summary>Adds related cell sets to a window edit. Return false to refuse the whole step. An unread table gives null.</summary>
-    public delegate bool RelatedEdits(EditBatch batch, Func<string, TableSnapshot> read);
+    /// <summary>
+    /// Adds related cell sets to a window edit. The answer is null, or why the whole step is refused and what to do about it. An unread
+    /// table gives null.
+    /// </summary>
+    public delegate string RelatedEdits(EditBatch batch, Func<string, TableSnapshot> read);
 
     /// <summary>
     /// One table of a page: which one it is, and all that the product adds to its cells and its words. The rows are not here: a

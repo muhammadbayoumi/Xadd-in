@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
 using mbi.platform.projects;
@@ -76,6 +77,7 @@ namespace RebarX.Pages.Tests
             using var types = Session();
             types.Type(1, types.Rows.First(), "Type", "P2");
             Assert.Equal(CellState.Refused, Cell(types, "Type").State);
+            Assert.Equal("There are still zones named P2 in Longitudinal zones, from an earlier type. Type another name.", types.States[types.Rows.First()].Reason ?? Cell(types, "Type").Reason);
             Assert.Single(ZonesFor("LongitudinalZones", "P2"));
             Assert.Single(ZonesFor("LongitudinalZones", "P1"));
         }
@@ -160,6 +162,22 @@ namespace RebarX.Pages.Tests
             Assert.NotNull(_project.TakeIn());
             Assert.Contains("P9", TypeNames("PileTypes"));
             foreach (var table in before) Assert.Equal(table.Value, TypeNames(table.Key));
+        }
+
+        // The tables are told of it together, so no page ever sees the new name without its zones.
+        [Fact]
+        public void Window_rename_never_says_that_the_type_has_no_bars()
+        {
+            Open("12-three-types");
+            using var types = Session();
+            var said = new List<string>();
+            void Look() => said.AddRange(_pages.Content.Page("pile-types").Banners.Select(b => b.Text));
+            _project.Edits.ModelChanged += (s, e) => Look();
+            _pages.StatusChanged += Look;
+            types.Type(1, types.Rows.Last(), "Type", "P9");
+            _project.Edits.Undo();
+            _project.Edits.Redo();
+            Assert.Empty(said);
         }
 
         [Fact]

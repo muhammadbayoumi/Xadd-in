@@ -958,7 +958,11 @@ namespace RebarX.UI.Tests
             if (how == "Piles" || how == "SpiralZones") store.Counted.FormulaTable = how;
             With(store, rig =>
             {
-                Type(Grid(rig.Open(RebarXContent.PileTypesPage).Single()), 0, "Type", "P9");
+                var grid = Grid(rig.Open(RebarXContent.PileTypesPage).Single());
+                Type(grid, 0, "Type", "P9");
+                string why = how == "missing" ? "Ring zones could not be read, so the new name cannot be written there. Choose Recognize again, then rename the type."
+                    : how == "Piles" || how == "SpiralZones" ? (how == "Piles" ? "Piles" : "Spiral zones") + " has a formula in Type on row " : null;
+                if (why != null) Assert.Contains(why, grid.Rows[0].Cells["Type"].ErrorText);
                 string First(TableSchema schema) => store.Tables.Read(schema).Snapshot.Rows.First()["Type"].Text;
                 Assert.Equal(how == "write" || how == "duplicate" ? "P9" : "P1", First(RebarXTables.PileTypes));
                 Assert.Equal(how == "write" ? "P9" : "P1", First(RebarXTables.LongitudinalZones));

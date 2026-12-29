@@ -29,6 +29,10 @@ namespace mbi.platform.editing
         private int _comparisons;
         private readonly List<Work> _queue = new List<Work>();
 
+        // Related cells written for an edit that was then not taken, which Excel has not let back yet. They go before anything else is
+        // read or written, whatever has become of their edit since.
+        private readonly List<(string TableId, Func<WriteOutcome> Write)> _putBack = new List<(string, Func<WriteOutcome>)>();
+
         // The written batches whose tickets are not given yet, with rows they inserted: later batches of the same call move
         // those rows, and each ticket names where its rows sit once the call ends (Flush).
         private readonly List<(EditTicket Ticket, Work Work)> _insertedUntilFlush = new List<(EditTicket Ticket, Work Work)>();
@@ -105,7 +109,7 @@ namespace mbi.platform.editing
         /// </summary>
         public EditTicket Submit(EditBatch batch) => SubmitWithRelated(batch, null, null);
 
-        internal EditTicket SubmitWithRelated(EditBatch batch, string primary, Func<EditBatch, Func<string, TableSnapshot>, bool> related)
+        internal EditTicket SubmitWithRelated(EditBatch batch, string primary, Func<EditBatch, Func<string, TableSnapshot>, string> related)
         {
             if (batch == null) throw new ArgumentNullException(nameof(batch));
             CheckNames(batch);
@@ -122,8 +126,8 @@ namespace mbi.platform.editing
                 if (related != null)
                 {
                     int count = batch.Sets.Count;
-                    if (!related(batch, id => !_stale.Contains(id) && _tables.TryGetValue(id, out var table) ? table : null))
-                        return EditTicket.Refused(batch, EditRefusal.Conflict, null);
+                    string reason = related(batch, id => !_stale.Contains(id) && _tables.TryGetValue(id, out var table) ? table : null);
+                    if (reason != null) return EditTicket.Refused(batch, EditRefusal.Conflict, reason);
                     if (batch.Sets.Count > count)
                     {
                         batch.PrimaryTable = primary;
@@ -197,6 +201,7 @@ namespace mbi.platform.editing
         {
             foreach (Work work in _queue) Finish(work, false);
             _queue.Clear();
+            PutBack();
             // Nothing is told of this call, so nobody asks.
             if (_telling == 0) _ended.Clear();
         }
@@ -642,7 +647,7 @@ namespace mbi.platform.editing
                 Work work = _queue[0];
                 try
                 {
-                    work.Last = Run(work);
+                    work.Last = PutBack() ? Run(work) : Told(work, WaitingToPutBack(work));
                 }
                 catch
                 {
@@ -686,28 +691,65 @@ namespace mbi.platform.editing
         // with the entire edit still pending, including on undo and redo.
         private EditTicket RunTogether(Work work)
         {
-            var staged = new List<(Action Accept, Func<bool> Restore)>();
-            bool accepted = false;
+            var staged = new List<(string TableId, Action Accept, Func<WriteOutcome> Restore)>();
+            EditTicket end = null;
+            bool ran = false;
             try
             {
                 foreach (string id in work.Tables.OrderBy(t => t == work.Batch.PrimaryTable))
                 {
-                    var end = RunTable(work, id, id == work.Batch.PrimaryTable ? null : staged);
-                    if (end != null) return Told(work, end);
+                    end = RunTable(work, id, id == work.Batch.PrimaryTable ? null : staged);
+                    if (end != null) break;
                 }
-                accepted = true;
-                foreach (var part in staged) part.Accept();
-                return Told(work, EditTicket.Written(work.Batch, NoticeOf(work)));
+                ran = true;
             }
             finally
             {
-                if (!accepted)
+                if (!ran || end != null)
                 {
                     staged.Reverse();
-                    foreach (var part in staged)
-                        if (!part.Restore()) work.PartlyWritten = true;
+                    _putBack.AddRange(staged.Select(part => (part.TableId, part.Restore)));
+                    // A store that throws is asked again before the next edit. Its own fault is the one to tell.
+                    if (!ran)
+                    {
+                        try { PutBack(); }
+                        catch { }
+                    }
                 }
             }
+            if (end != null)
+            {
+                bool lost = false;
+                // The edit stays in the queue until its related cells are back, so that somebody asks again. Refused, it is refused then.
+                if (!PutBack(() => lost = true)) return Told(work, WaitingToPutBack(work));
+                if (lost) work.PartlyWritten = true;
+                return Told(work, end);
+            }
+            foreach (var part in staged) part.Accept();
+            return Told(work, EditTicket.Written(work.Batch, NoticeOf(work)));
+        }
+
+        private static EditTicket WaitingToPutBack(Work work)
+        {
+            work.WaitingFor = WaitReason.Busy;
+            return EditTicket.Waiting(work.Batch, WaitReason.Busy, null);
+        }
+
+        /// <summary>Puts back what a refused or waiting edit wrote in other tables. False while Excel does not let it.</summary>
+        /// <param name="lost">Told of cells that somebody has changed since, which stay as they are.</param>
+        private bool PutBack(Action lost = null)
+        {
+            while (_putBack.Count > 0)
+            {
+                var (tableId, write) = _putBack[0];
+                WriteOutcome outcome = write();
+                if (outcome == WriteOutcome.Busy || outcome == WriteOutcome.Locked) return false;
+                _putBack.RemoveAt(0);
+                // Put back later, the table can have been read in between, with the names of the edit in it.
+                if (outcome != WriteOutcome.Written || lost == null) _stale.Add(tableId);
+                if (outcome != WriteOutcome.Written) lost?.Invoke();
+            }
+            return true;
         }
 
         /// <summary>
@@ -739,7 +781,7 @@ namespace mbi.platform.editing
                 ? EditNotice.RowsBackWithoutFormulas
                 : EditNotice.None;
 
-        private EditTicket RunTable(Work work, string tableId, List<(Action Accept, Func<bool> Restore)> staged = null)
+        private EditTicket RunTable(Work work, string tableId, List<(string TableId, Action Accept, Func<WriteOutcome> Restore)> staged = null)
         {
             TableSchema schema = _schemaOf[tableId];
             // An undo or redo reads the table now, every run, and checks it before it writes here.
@@ -947,12 +989,7 @@ namespace mbi.platform.editing
                         var after = new RowRef(KeyAfter(schema, was[group.First()], group), group.Key);
                         return group.Select(s => new CellWrite(after, s.Header, s.Value, s.Expected, isHeld: true));
                     }).ToList();
-                    staged.Add((() => { RecordSets(); ReadWritten(); }, () =>
-                    {
-                        if (_store.Write(schema, back).Outcome == WriteOutcome.Written) return true;
-                        ReadAgain(schema, ChangeOrigin.Reload);
-                        return false;
-                    }));
+                    staged.Add((tableId, () => { RecordSets(); ReadWritten(); }, () => _store.Write(schema, back).Outcome));
                 }
 
                 void RecordSets()
@@ -1229,6 +1266,7 @@ namespace mbi.platform.editing
         /// </remarks>
         private void ReadStale()
         {
+            PutBack();
             ReadMarked();
             if (_notes.Tables.Count > 0)
             {
