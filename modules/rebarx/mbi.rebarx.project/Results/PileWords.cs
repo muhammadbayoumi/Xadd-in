@@ -288,6 +288,17 @@ namespace mbi.rebarx.ui.results
                                                                 + RebarXTables.Words(PileTables.Rings) + ", so that it starts higher"
                                                               : FindingWords.Cell(PileTables.Rings, RebarXTables.Length)) + ".";
                     return true;
+                case PileRules.CageEndRingLeftOut:
+                {
+                    string bottom = data.Typed("bottom") + " mm at the bottom", top = data.Has("top") ? data.Typed("top") + " mm at " : null;
+                    title = data.Text("type") + "'s rings leave "
+                            + (top == null ? bottom + " of the cage."
+                               : data.Typed("top") == data.Typed("bottom") ? top + "each end of the cage." : top + "the top of the cage and " + bottom + ".");
+                    detail = (top == null ? "The last ring zone" : "The cage") + " is not a whole number of " + data.Typed("spacing")
+                             + " mm spacings long, so RebarX uses one ring fewer and keeps the spacing as typed. To have a ring at the end of the cage, correct "
+                             + RebarXTables.HeaderOf(PileTables.Rings, RebarXTables.Length) + " or " + FindingWords.Cell(PileTables.Rings, PileTables.Spacing) + ".";
+                    return true;
+                }
                 case PileRules.TransverseAtHead:
                     string ties = data.Text("part");
                     title = data.Text("type") + "'s " + (ties == "both" ? "spiral and rings start" : ties == "spiral" ? "spiral starts" : "rings start")
@@ -301,7 +312,7 @@ namespace mbi.rebarx.ui.results
                     title = data.Text("type") + "'s last " + (part == "both" ? "ring and spiral turn stand" : part == "spiral" ? "spiral turn stands" : "ring stands")
                             + " no lower than " + data.Mm("last") + " mm, 75 mm above the pile's toe.";
                     detail = "The cage ends " + data.Mm("gap") + " mm above the toe, and its main bars go on to its end, at " + data.Mm("cage")
-                             + " mm. To take the " + (part == "both" ? "spiral and the rings" : part) + " to it, leave 75 mm or more below the cage: correct "
+                             + " mm. To " + (part == "spiral" ? "take the spiral to it" : "keep this from moving the " + (part == "both" ? "spiral and the rings" : "rings")) + ", leave 75 mm or more below the cage: correct "
                              + (data.Text("by") == "levels" ? FindingWords.Cell(PileTables.Piles, PileTables.Toe) + ", or "
                                                             : RebarXTables.HeaderOf(PileTables.Types, PileTables.BottomCover) + " or ")
                              + FindingWords.Cell(PileTables.Types, PileTables.CageLength) + ".";

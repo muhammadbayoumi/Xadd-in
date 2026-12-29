@@ -395,7 +395,8 @@ namespace RebarX.UI.Tests
                 marks.Select((m, i) => new LongitudinalZoneRow(i, m, 0, 12000, 10 + i, sizes[i % 4])).ToArray(),
                 marks.Select((m, i) => new SpiralZoneRow(i, m, 0, 12000, 10 + 2 * (i % 2), 100 + 10 * i)).ToArray(),
                 marks.Select((m, i) => new RingZoneRow(i, m, 0, 12000, 16, 2000 + 100 * i)).ToArray());
-            Assert.Empty(Cutting.ButNotices(schedule.Issues));
+            // Their ring spacings, 2,000 to 3,100, leave some cages less than half a gap over (#298).
+            Assert.All(Cutting.ButNotices(schedule.Issues), i => Assert.Equal(PileRules.CageEndRingLeftOut, i.RuleId));
 
             AssertAllPrinted(BbsMasses.Of(BbsSchedule.Of(schedule)));
             AssertAllPrinted(BbsMasses.Of(BbsSchedule.Of(PileSchedule.Build(Example.InCode()))));

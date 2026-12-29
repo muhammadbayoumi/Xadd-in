@@ -789,7 +789,7 @@ namespace mbi.rebarx.ui.drawing
         /// Its dot stands on the front half nearest the middle where it crosses the axis clear of rings, or at the end
         /// of a partial half if clear. Without a place for the dot there is no callout.</item>
         /// <item>each run of one ring mark in a zone and cage names its mark, count and gaps between drawn rings, with TOP except for the
-        /// highest ring's run. A crowded column gives up the TOPs, then the spiral counts, then keeps the zone's runs by mark alone. The dot stands on the right
+        /// highest ring's run where it is level with the first turn. A crowded column gives up the TOPs, then the spiral counts, then keeps the zone's runs by mark alone. The dot stands on the right
         /// end of one of its rings, clear of the spiral's turns, nearest the run's middle or, for a single run, the zone's
         /// middle. A zone that placed no rings has no callout (#1581).</item>
         /// <item>a lap is one of the main bars' (<see cref="MainBarsScene.Laps"/>): two bars of a bar line where they
@@ -810,7 +810,7 @@ namespace mbi.rebarx.ui.drawing
         /// <param name="reach">How far from the pile's axis its view's box reaches, mm.</param>
         /// <param name="across">How many of the model's mm a mm of paper is, across.</param>
         /// <param name="down">How many of the model's mm a mm of paper is, down.</param>
-        /// <param name="ringTops">Whether to give the level of each cage's first ring. Give this up first.</param>
+        /// <param name="ringTops">Whether to give the level of the first ring of each cage below the first. Give this up first.</param>
         /// <param name="spiralCounts">Whether to count the bars of stretches sharing a mark. Give this up second.</param>
         /// <param name="cageRings">Whether to split ring marks by cage, as the head and toe details do. Give this up third.</param>
         /// <param name="byCage">Whether to name marks per cage and count partial laps.</param>
@@ -896,6 +896,10 @@ namespace mbi.rebarx.ui.drawing
 
             bool hasLastGap = false;
             double highestRing = type.Rings.Where(r => !r.Placement.InCap).Select(r => r.At).DefaultIfEmpty().Min();
+            // The head's detail gives the level of the first turn. A first ring that is not level with it, as where a ring is left out at the
+            // cage's end (#298), has its level nowhere else, so its TOP stays in a crowded column too.
+            double firstTurn = stretches.Where(s => !s.Bar.InCap).Select(s => s.Bar.From).DefaultIfEmpty(highestRing).Min();
+            bool ownLevel = Math.Abs(highestRing - firstTurn) > Slack;
             foreach (RingZoneRow zone in type.RingZones)
             {
                 var runs = (cageRings ? DetailParts.CageRuns(type, zone) : DetailParts.RingRuns(DetailParts.RingZone(type, zone).Rings.Where(r => !r.Placement.InCap), zone.Spacing))
@@ -906,7 +910,7 @@ namespace mbi.rebarx.ui.drawing
                     string label = BarLabels.Of(new[] { mark }, rings.Length, zone.Bar, type.ShapeReference, null, null) + (firstGap == null ? "" : " @" + firstGap);
                     var words = new List<string> { lastGap == null ? label : label + "," };
                     if (lastGap != null) words.Add("LAST " + lastGap);
-                    if (cageRings && ringTops && rings[0].At > highestRing) words.Add("TOP " + Level(type, rings[0].At));
+                    if (rings[0].At > highestRing ? cageRings && ringTops : ownLevel) words.Add("TOP " + Level(type, rings[0].At));
                     double middle = runs.Length == 1 ? (zone.From + zone.To) / 2 : (rings[0].At + rings[rings.Length - 1].At) / 2;
                     callouts.Add(new Callout(new EntityRef(PileEntities.Bar, mark), words.ToArray(), clear.OnRings(rings), middle) { Axis = clear.AtAxis(rings) });
                 }

@@ -1,5 +1,5 @@
 {
- "findings": ["K-04", "K-11", "K-14", "K-15", "S-01", "S-01", "Z-03"],
+ "findings": ["K-04", "K-11", "K-14", "K-15", "S-01", "S-01", "Z-03", "Z-13"],
  "refused": [],
  "bbs": [
   {
@@ -96,8 +96,8 @@
    "Bar mark": "TP1-09",
    "Type and size": "H20",
    "No. of members": 4,
-   "No. in each": 12,
-   "Total no.": 48,
+   "No. in each": 11,
+   "Total no.": 44,
    "Length": 3125,
    "Shape code": "75",
    "A": 700,

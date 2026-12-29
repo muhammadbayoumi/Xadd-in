@@ -300,6 +300,26 @@ namespace RebarX.UI.Tests
             Assert.Equal("The room left at the end of each zone is less than one spacing, so its last gap is shorter. No ring is missing.", detail);
         }
 
+        /// <summary>The ring left out at the cage's end, by the room at each end (#298).</summary>
+        [Theory]
+        [InlineData(12200, 0, true, "P1's rings leave 100 mm at each end of the cage.", "The cage")]
+        [InlineData(12080, 0, true, "P1's rings leave 75 mm at the top of the cage and 5 mm at the bottom.", "The cage")]
+        [InlineData(12080, 0, false, "P1's rings leave 40 mm at each end of the cage.", "The cage")]
+        [InlineData(12500, 6000, true, "P1's rings leave 500 mm at the bottom of the cage.", "The last ring zone")]
+        public void A_ring_left_out_at_the_cage_end_says_the_room_the_reason_and_the_cell(double cage, double joint, bool below, string expected, string what)
+        {
+            var rings = joint > 0 ? new[] { new RingZoneRow(0, "P1", 0, joint, 16, 1000), new RingZoneRow(1, "P1", joint, cage, 16, 2000) }
+                                  : new[] { new RingZoneRow(0, "P1", 0, cage, 16, 2000) };
+            var project = new PileProject(new PilePreferences(12000, 60, 48, 48, 100, bottomCover: 75, transverseBelowHead: below),
+                new[] { new PileTypeRow(0, "P1", 1200, 100, cage, 1) }, new[] { new LongitudinalZoneRow(0, "P1", 0, cage, 12, 25) },
+                new[] { new SpiralZoneRow(0, "P1", 0, cage, 12, 150) }, rings, new PileRow[0]);
+            Issue issue = Assert.Single(PileSchedule.Build(project).Issues, i => i.RuleId == PileRules.CageEndRingLeftOut);
+            Assert.True(IssueWords.TryWord(issue, BarShapeReference.Bs8666Of2020, out string title, out string detail));
+            Assert.Equal(expected, title);
+            Assert.Equal(what + " is not a whole number of 2,000 mm spacings long, so RebarX uses one ring fewer and keeps the spacing as typed. "
+                         + "To have a ring at the end of the cage, correct Length or Spacing in Ring zones.", detail);
+        }
+
         [Fact]
         public void Two_ring_zones_shorter_than_their_spacing_share_one_warning()
         {
@@ -437,7 +457,7 @@ namespace RebarX.UI.Tests
             Issue issue = PileSchedule.Build(OnToe(50)).Issues.Single(i => i.RuleId == PileRules.TransverseAboveToe);
             Assert.True(IssueWords.TryWord(issue, BarShapeReference.Bs8666Of2020, out string title, out string detail));
             Assert.Equal("P1's last ring and spiral turn stand no lower than 8,975 mm, 75 mm above the pile's toe.", title);
-            Assert.Equal("The cage ends 50 mm above the toe, and its main bars go on to its end, at 9,000 mm. To take the spiral and the rings to it, leave 75 mm or"
+            Assert.Equal("The cage ends 50 mm above the toe, and its main bars go on to its end, at 9,000 mm. To keep this from moving the spiral and the rings, leave 75 mm or"
                          + " more below the cage: correct Bottom cover or Cage length in Pile types.", detail);
             // With levels the bottom cover changes nothing: the pile's toe does.
             issue = PileSchedule.Build(OnToe(75, -9.05, new RingZoneRow(0, "P1", 0, 9000, 20, 2000))).Issues.Single(i => i.RuleId == PileRules.TransverseAboveToe);
@@ -767,6 +787,7 @@ namespace RebarX.UI.Tests
             [PileRules.SpiralPitchRounded] = () => With(Put(PileTables.Spiral, 0, PileTables.Pitch, 148)),
             [PileRules.TransverseAtHead] = () => RingZones(3000, 6000, below: false),
             [PileRules.LastRingGapDiffers] = () => LastGap(),
+            [PileRules.CageEndRingLeftOut] = () => LastGap(new RingZoneRow(0, "P1", 0, 18000, 16, 2200)),
             [PileRules.RingGapsDiffer] = () => ChangedSteel(RingDistribution.EvenWithBothEnds),
             [PileRules.RingLapRounded] = () => ChangedSteel(),
             [PileRules.BarsOutsideZone] = () => ChangedSteel(),

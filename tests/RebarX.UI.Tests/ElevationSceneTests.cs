@@ -452,7 +452,7 @@ namespace RebarX.UI.Tests
                 "(04) \u00B7 15 H16 @150 / (05) \u00B7 1 H16 / +1.5 TURNS AT TOP",
                 "(04) \u00B7 15 H16 @150 / (06) \u00B7 1 H16 / TOP \u221212.300",
                 "(07, 08) \u00B7 H12 @150 / TOP \u221222.900 / +1.5 TURNS AT TOE",
-                "(09) \u00B7 6 H20 @2000", "(09) \u00B7 5 H20 @2000", "(09) \u00B7 1 H20", "(10) \u00B7 2 H20 @825",
+                "(09) \u00B7 6 H20 @2000 / TOP \u221212.450", "(09) \u00B7 5 H20 @2000 / TOP \u22122.450", "(10) \u00B7 2 H20 @2000 / TOP \u221224.450",
                 "LAP 1400 mm (43.75d) / TOP \u221210.900 / CAGE JOINT", "LAP 1400 mm (43.75d) / TOP \u221221.500 / CAGE JOINT",
                 "LAP 1400 mm (43.75d) / TOP \u221222.900", "COVER 100", "BOTTOM COVER 100"
             };
@@ -470,9 +470,32 @@ namespace RebarX.UI.Tests
             string[] elevation = Rings(BundlePaper(type));
             string[] details = Rings(HeadDetailScene.Draw(type, HeadDetailScene.PlanOf(type, 200, 125), "v1"))
                        .Concat(Rings(ToeDetailScene.Draw(type, ToeDetailScene.PlanOf(type, 200, 125), "v1"))).ToArray();
-            Assert.Equal(new[] { "(09) \u00B7 6 H20 @2000", "(10) \u00B7 2 H20 @825" }, details);
+            Assert.Equal(new[] { "(09) \u00B7 5 H20 @2000", "(10) \u00B7 2 H20 @2000" }, details);
             Assert.All(details, words => Assert.Contains(words, elevation));
         }
+
+        /// <summary>A first ring that is not level with the first turn has its level nowhere else, so a full column keeps that TOP and gives up the others (#298).</summary>
+        [Theory]
+        [InlineData("E", 2000, "(04) \u00B7 6 H20 @2000, / LAST 925")]                 // at 75, with the first turn
+        [InlineData("E", 2200, "(04) \u00B7 5 H20 @2200 / TOP \u22122.100")]
+        [InlineData("A", 1900, "(07) \u00B7 6 H20 @1900 / TOP \u22122.100", "(07) \u00B7 5 H20 @1900 / TOP \u221213.500", "(07) \u00B7 3 H20 @1900 / TOP \u221223.000")]
+        [InlineData("C", 1900, "(08) \u00B7 6 H20 @1900 / TOP \u22122.100", "(08) \u00B7 5 H20 @1900", "(08) \u00B7 1 H20", "(09) \u00B7 2 H20 @1900")]    // no room
+        [InlineData("G", 1900, "(08) \u00B7 14 H20 @1900 / TOP \u22122.100")]         // no room for each cage's own
+        public void The_first_ring_has_its_level_where_it_is_not_level_with_the_first_turn(string row, double spacing, params string[] expected)
+        {
+            PileTypeSchedule type = BundleTrialType(row, ringSpacing: spacing);
+            var calls = Callouts(BundlePaper(type));
+            Assert.Equal(expected, calls.Select(c => string.Join(" / ", c.Lines.Select(l => l.Text))).Where(t => t.Contains(" H20")));
+            Assert.All(calls.SelectMany(c => c.Lines), l => Assert.True(-1000 * l.Anchor.Y < type.Row.CageLength + 1500, l.Text));
+        }
+
+        /// <summary>With the 75 mm box cleared the first turn stands at the head, and the ring's level is measured from there (#298).</summary>
+        [Theory]
+        [InlineData(2250, "(04) \u00B7 5 H20 @2250")]                                // both at the head
+        [InlineData(2212.5, "(04) \u00B7 5 H20 @2213 / TOP \u22122.075")]            // the ring alone 75 down
+        public void The_first_rings_level_is_told_from_the_first_turn_at_the_head_too(double spacing, string expected)
+            => Assert.Equal(expected, Assert.Single(Callouts(BundlePaper(BundleTrialType("E", ringSpacing: spacing, belowHead: false)))
+                .Select(c => string.Join(" / ", c.Lines.Select(l => l.Text))), t => t.Contains(" H20")));
 
         /// <summary>Only the second joint of case 16 loses half the bars.</summary>
         [Fact]
@@ -631,8 +654,8 @@ namespace RebarX.UI.Tests
                 (Bar1, "P1-02", (830 - 20) / 2000.0 - 1.6 * 0.02, -11.2, -18));
 
             Polyline[] rings = Lines(scene, "ring");
-            double[] at = { -0.075, -2.575, -5.075, -7.575, -10.075, -12.575, -15.075, -17.575, -18 };
-            Assert.Equal(9, rings.Length);
+            double[] at = { -0.25, -2.75, -5.25, -7.75, -10.25, -12.75, -15.25, -17.75 };     // 500 left over, half at each end (#298)
+            Assert.Equal(8, rings.Length);
             for (int i = 0; i < rings.Length; i++)
                 AssertRing(rings[i], "P1-07", at[i], 774 / 2000.0);
         }
@@ -1455,7 +1478,7 @@ namespace RebarX.UI.Tests
         }
 
         // #2070, A to F. A and B differ only in where the cage is lifted.
-        internal static PileTypeSchedule BundleTrialType(string row, double? pileDiameter = null)
+        internal static PileTypeSchedule BundleTrialType(string row, double? pileDiameter = null, double ringSpacing = 2000, bool belowHead = true)
         {
             double diameter = pileDiameter ?? (row == "D" ? 1500 : 1200);
             double cage = row == "E" ? 9000 : row == "D" || row == "F" || row == "H" || row == "I" ? 24000 : 24900;
@@ -1478,9 +1501,9 @@ namespace RebarX.UI.Tests
                 default: throw new ArgumentOutOfRangeException(nameof(row));
             }
             return PileSchedule.Build(new PileProject(
-                new PilePreferences(12000, 43.75, 50, 48, 80, cover: 100, projection: 53.125, embedment: 75, bottomCover: 100, maxLiftedCageLength: lift),
+                new PilePreferences(12000, 43.75, 50, 48, 80, cover: 100, projection: 53.125, embedment: 75, bottomCover: 100, maxLiftedCageLength: lift, transverseBelowHead: belowHead),
                 new[] { new PileTypeRow(0, "P1", diameter, 100, cage, 1) }, zones.ToArray(),
-                new[] { new SpiralZoneRow(0, "P1", 0, cage, 12, 150) }, new[] { new RingZoneRow(0, "P1", 0, cage, 20, 2000) },
+                new[] { new SpiralZoneRow(0, "P1", 0, cage, 12, 150) }, new[] { new RingZoneRow(0, "P1", 0, cage, 20, ringSpacing) },
                 new[] { new PileRow(0, "P1-1", "P1", 1000, 2000, -2, -2 - (cage + 100) / 1000, cap: "PC1") }, new[] { new PileCapRow(0, "PC1", 1500) })).Types.Single();
         }
 
@@ -1698,7 +1721,7 @@ namespace RebarX.UI.Tests
         [Theory]
         [InlineData("A", "13\u00D72H32", 472, 8790)]
         [InlineData("C", "13\u00D72H32", 472, 8790)]
-        [InlineData("C", "13\u00D72H25", 411.5, 22560)]       // 84 mm from the trial: a clear place on its own H25 bar (#2225)
+        [InlineData("C", "13\u00D72H25", 411.5, 22388.14)]    // a clear place on its own H25 bar (#2225), one row above the bar's own name
         // D's ring text moves below the 6000 cut to 6247.21. One pitch later is 6494.42,
         // so the first clear turn for the bundle moves from 6372 to 6522.
         [InlineData("D", "12\u00D73H32", 622, 6522)]
@@ -1733,36 +1756,30 @@ namespace RebarX.UI.Tests
 
         // Only the cover may move for bundle names. The second (01) starts at 8900 and runs 12000.
         // In D it wants 8900 + 0.3 x 12000 = 12500, in A and C its middle at 14900.
-        // A and D split at 10300 and 20900. At the first middle (5075), 4075 is too close to a turn.
-        // In A the ring at 6075 leaves the spiral its first clear midpoint at 5227.5 + 8 x 150.
-        // The turn at 16075 rules that ring out. A's middle spiral precedes the ring, leaving 18075.
+        // A and D split at 10300 and 20900. A and C lose the ring at the cage's end, so theirs stand at 450 + 2000 n (#298).
+        // The ring at 4450 leaves the spiral its middle at 5227.5, and the one at 16450 stands clear of a turn.
+        // At D's first middle, 4075 is too close to a turn.
         // D's cuts at 6000 and 18000 favour ordering by nearest dot, putting 14075 before the spiral.
-        // D can now use 10300 + 15 pitches for the bar. A's fourth lap line leaves the next dot at
-        // least 20350 + 4 x 255.929 down, past 21360. The last ring clear of a turn is 24075 in A
+        // D can now use 10300 + 15 pitches for the bar. The last ring clear of a turn is 24450 in A and C,
         // and 22075 in D. In D its TOP leaves the next spiral at least 22075 + 2 x 247.21 down.
         [Theory]
-        [InlineData("A", new double[] { 4440, 6075, 6427.5, 9540, 14950, 15587.5, 18075, 20350, 21510, 23197.5, 24075, 24950 })]
-        [InlineData("C", new double[] { 4440, 6075, 6427.5, 9540, 14950, 15587.5, 18075, 20350, 21210, 21660, 22075, 23160, 23497.5, 24075, 24950 })]
+        [InlineData("A", new double[] { 4140, 4450, 5227.5, 9540, 14950, 16450, 17087.5, 20050, 21210, 23197.5, 24450, 24950 })]
+        [InlineData("C", new double[] { 4140, 4450, 5227.5, 9540, 14950, 16450, 17087.5, 20050, 21060, 21660, 22710, 23197.5, 24450, 24950 })]
         [InlineData("D", new double[] { 4422, 5209.5, 6075, 9672, 10450, 12550, 14075, 15587.5, 20350, 21228, 22075, 22615.5, 24050 })]
         [InlineData("E", new double[] { 3677.69, 4075, 4615.19, 9050 })]
         public void Bundle_names_leave_the_other_callouts_in_place(string row, double[] expected)
         {
             var others = Callouts(BundlePaper(BundleTrialType(row))).Where(c => !c.Lines[0].Text.Contains("\u00D7")
                 && !c.Lines[0].Text.StartsWith("COVER ", StringComparison.Ordinal)).ToArray();
-            // In A and C the last spiral now takes four rows. Its ring keeps its dot at 24075,
-            // but the words must follow all four rows. In A three ring rows push the cover down too.
+            // The words follow the rows above them: in A the ring's two rows push the cover down; in C the last bar's
+            // name stands one row below its bundle's, and the spiral's four rows end above the ring's words.
             double[] text = (double[])expected.Clone();
             const double pitch = 5.075 * 26425 / 524;
-            if (row == "A")
-            {
-                text[10] = 23197.5 + 4 * pitch;
-                text[11] = text[10] + 3 * pitch;
-            }
+            if (row == "A") text[11] = 24450 + 2 * pitch;
             if (row == "C")
             {
-                // No ring TOPs fit. The lone ring at 22075 follows the lap's two rows.
-                text[10] = 21660 + 2 * pitch;
-                text[13] = 23497.5 + 4 * pitch;
+                text[10] = 22388.14 + pitch;
+                text[12] = 23197.5 + 4 * pitch;
             }
             // D's third spiral row leaves less than a pitch above the cut, so the ring
             // takes the first row below it while its dot stays on the ring at 6075.
@@ -2213,9 +2230,10 @@ namespace RebarX.UI.Tests
         [Fact]
         public void On_paper_a_ring_zone_across_a_change_of_bar_size_names_and_counts_each_run()
         {
-            // Below -2.5 the new marks start at 75 + 3, 5 and 6 pitches of 2500. Mark 10 stands alone.
+            // Below -2.5 the new marks start at 75 + 3 pitches of 2500, and at 75 + 6 and 7 pitches of 2100. Mark 10 stands alone.
             Assert.Equal(new[] { "(07) \u00B7 3 H16 @2500", "(08) \u00B7 3 H16 @2500, / LAST 1925 / TOP \u221210.075" }, RingCallouts(SizeChange()));
-            Assert.Equal(new[] { "(09) \u00B7 5 H16 @2500", "(10) \u00B7 1 H16 / TOP \u221215.075", "(11) \u00B7 3 H16 @2500, / LAST 425 / TOP \u221217.575" }, RingCallouts(FourBars()));
+            Assert.Equal(new[] { "(09) \u00B7 6 H16 @2100", "(10) \u00B7 1 H16 / TOP \u221215.175", "(11) \u00B7 3 H16 @2100, / LAST 1125 / TOP \u221217.275" },
+                         RingCallouts(FourBars(new[] { new RingZoneRow(0, "P1", 0, 18000, 16, 2100) })));
         }
 
         /// <summary>Each mark points to its own ring even near the head.</summary>
@@ -2639,11 +2657,11 @@ namespace RebarX.UI.Tests
         /// from 11.00 to 12.50 m, P1-03 T20 from 11.50 to 12.70 m and P1-04 T16 from 11.90 m: from 11.90 to 12.00 m all four
         /// overlap.
         /// </summary>
-        private static PileTypeSchedule FourBars()
+        private static PileTypeSchedule FourBars(RingZoneRow[] rings = null)
         {
             return One(Schedule(EighteenMetres, "P1",
                                new[] { new LongitudinalZoneRow(0, "P1", 0, 11500, 12, 25), new LongitudinalZoneRow(1, "P1", 11500, 11900, 12, 20), new LongitudinalZoneRow(2, "P1", 11900, 18000, 12, 16) },
-                               SpiralTo12000, RingsTo18000, toe: -20.575));
+                               SpiralTo12000, rings ?? RingsTo18000, toe: -20.575));
         }
 
         /// <summary>
@@ -2870,11 +2888,11 @@ namespace RebarX.UI.Tests
             return PileSchedule.Build(project);
         }
 
-        /// <summary>The schedule's one type; the schedule holds no issue but its cutting notices a ring zone's with no ring (#1594), and the line on a cage that reaches its toe (#1561), which stop nothing.</summary>
+        /// <summary>The schedule's one type; the schedule holds no issue but its cutting notices a ring zone's with no ring (#1594), the line on a cage that reaches its toe (#1561), and the ring left out at a cage's end (#298), which stop nothing.</summary>
         private static PileTypeSchedule One(PileSchedule schedule)
         {
             Assert.Empty(Cutting.ButNotices(schedule.Issues).Where(i => i.RuleId != PileRules.EmptyRingZone && i.RuleId != PileRules.TransverseAboveToe
-                && i.RuleId != PileRules.RingGapsDiffer && i.RuleId != PileRules.BarsOutsideZone).Select(Show.Issue));
+                && i.RuleId != PileRules.RingGapsDiffer && i.RuleId != PileRules.BarsOutsideZone && i.RuleId != PileRules.CageEndRingLeftOut).Select(Show.Issue));
             return Assert.Single(schedule.Types);
         }
 

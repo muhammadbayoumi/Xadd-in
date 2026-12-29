@@ -35,7 +35,7 @@ namespace RebarX.Core.Tests
         [InlineData("workbook-spiral", "W", 2, 3, "Length", PileRules.CageShorterThanDiameter)]
         [InlineData("size-change-larger-runs-on", "C", 7, 9, "A")]
         [InlineData("example-p1", "P1", 4, 6, "B", PileRules.TransverseAboveToe, PileRules.RunOverStock, PileRules.CageSplitByStock)]
-        [InlineData("size-change-options", "M2", 1, 2, "Bar", PileRules.ClearSpacing, PileRules.CageSplitByStock, PileRules.ZonesDoNotCover)]
+        [InlineData("size-change-options", "M2", 1, 2, "Bar", PileRules.ClearSpacing, PileRules.CageSplitByStock, PileRules.ZonesDoNotCover, PileRules.CageEndRingLeftOut)]
         public void One_difference_keeps_two_marks(string id, string type, int first, int second, string difference, params string[] rules)
         {
             var schedule = PileVectorTheories.Schedule(id);
