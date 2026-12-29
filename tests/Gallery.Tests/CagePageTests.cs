@@ -21,22 +21,25 @@ namespace Gallery.Tests
         private static string Table(int i) => $"document.querySelectorAll('.page .tables > div')[{i}]";
         private static string Cell(int i, int at) => Table(i) + $".querySelector('tr[data-row] [data-at=\"{at}\"]')";
         private const string Pane = "document.querySelector('.top [aria-label=\"Side pane\"]')";
+        private static void LightBand(PilesPage p) =>
+            p.Read("window.chrome.webview.postMessage({t:'setting',v:1,id:'zone',value:'band'})");
         private static void ColouredBars(PilesPage p) =>
             p.Read("window.chrome.webview.postMessage({t:'setting',v:1,id:'zone',value:'bars'})");
 
         [Fact]
-        public void Coloured_bars_survive_a_window_restart_and_reset_to_the_band()
+        public void The_band_survives_a_window_restart_and_resets_to_coloured_bars()
         {
             var root = Directory.CreateDirectory(Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N")));
             try
             {
                 var log = new WebLog();
                 var store = new ShellSettingsFile(root.FullName, log);
-                store.ChangeWindowSettings(s => s.WithColouredBars(true));
+                Assert.Null(store.ReadWindowSettings());
+                store.ChangeWindowSettings(s => s.WithColouredBars(false));
                 store.ChangeWindowSettings(s => s.WithSidebarAtStart(false));
-                Assert.True(new ShellSettingsFile(root.FullName, log).ReadWindowSettings().ColouredBars);
+                Assert.False(new ShellSettingsFile(root.FullName, log).ReadWindowSettings().ColouredBars);
                 store.ChangeWindowSettings(s => s.Reset());
-                Assert.False(store.ReadWindowSettings().ColouredBars);
+                Assert.True(store.ReadWindowSettings().ColouredBars);
             }
             finally { root.Delete(true); }
         }
@@ -55,13 +58,13 @@ namespace Gallery.Tests
             p.Paint();
             p.Click(target);
             const string First = "document.querySelector('.drawing-first')";
-            Until(() => p.Is(First + "?.querySelector('.band') != null"));
-            foreach (string choice in new[] { "band", "bars" })
+            Until(() => p.Is(First + "?.querySelector('.mark.ink path') != null"));
+            foreach (string choice in new[] { "bars", "band" })
             {
-                if (choice == "bars")
+                if (choice == "band")
                 {
-                    ColouredBars(p);
-                    Until(() => p.Is(First + ".querySelector('.mark.ink path') != null"));
+                    LightBand(p);
+                    Until(() => p.Is(First + ".querySelector('.band') != null"));
                 }
                 foreach (var (width, height) in new[] { (1100, 640), (1200, 720) })
                 {
@@ -473,6 +476,7 @@ namespace Gallery.Tests
                         p.Click(target);
                     }
                     Open(p);
+                    LightBand(p);
                     p.Click(Pane);
                     Until(() => p.Is("!!document.querySelector('.drawing .band')"));
                     p.Size(width, width == 600 ? 400 : 640);

@@ -584,23 +584,40 @@ namespace Window.Web.Tests
             Assert.Equal(0, kept);
         }
 
-        // The pane still says that it was the active side: only what it shows decides.
         [Fact]
-        public void A_side_pane_with_nothing_drawn_gains_no_width()
+        public void Another_tab_after_the_drawing_gains_no_width()
         {
+            WindowTalk talk = Ducts(WindowSettings.Install.WithSidePaneAtStart(true));
+            int toggle = Button(Ready(talk, Run)[2], "Collapse navigation");
+            Say(talk, "open", @",""project"":""" + project.Key + @""",""page"":"""",""tab"":""issues""");
+            Run();
+            Say(talk, "press", @",""button"":" + toggle + @",""confirmed"":false,""paneActive"":true");
+            Assert.Contains(@"""pane"":{""width"":332,", Run()[0]);
+        }
+
+        // The pane still says that it was the active side: only what it shows decides.
+        [Theory]
+        [InlineData(false, 332)]
+        [InlineData(true, 492)]
+        public void A_side_pane_gains_width_for_a_sheet_and_not_for_nothing(bool sheet, int width)
+        {
+            DrawingView view = sheet
+                ? DrawingView.Of("v", "View", new Sheet(SheetSize.A4, new[] { Viewport.PaperSpace("paper",
+                    new Scene(new Point2(0, 0), new[] { SheetFrame.Build(SheetSize.A4, SheetFrame.DefaultMarginMm) }, 1, "p"), SheetSize.A4) }))
+                : DrawingView.None("v", "View", "No rows");
             project = DuctX.Sample(this);
             ends.Add(project);
             WindowTalk talk = Talk(WindowSettings.Install.WithSidePaneAtStart(true));
             talk.Add(new FrameProject(project, new Pages
             {
                 Tabs = new[] { new SideTab("tab", "Tab") },
-                Drawing = new DrawingBody(new[] { DrawingView.None("v", "View", "No rows") }, "v")
+                Drawing = new DrawingBody(new[] { view }, "v")
             }, Array.Empty<string>()));
             int toggle = Button(Ready(talk, Run)[2], "Collapse navigation");
             Say(talk, "press", @",""button"":" + toggle + @",""confirmed"":false,""paneActive"":true");
             string widths = Run()[0];
             Assert.Contains(@"""sidebar"":{""width"":0,", widths);
-            Assert.Contains(@"""pane"":{""width"":332,", widths);
+            Assert.Contains($@"""pane"":{{""width"":{width},", widths);
         }
 
         [Fact]

@@ -71,6 +71,8 @@ namespace RebarX.Pages.Tests
             Assert.Equal(-from, range.MaxY);
             Assert.Equal(-to, range.MinY);
             if (row != 2) return;
+            Assert.DoesNotContain("\"band\"", Marks());
+            Send(talk, "setting", ""","id":"zone","value":"band" """);
             Assert.Contains("\"band\"", Marks());
             Send(talk, "setting", ""","id":"zone","value":"bars" """);
             Assert.DoesNotContain("\"band\"", Marks());
@@ -87,6 +89,7 @@ namespace RebarX.Pages.Tests
         {
             using var talk = CageDrawing();
             Show(talk, "cage");
+            Send(talk, "setting", ""","id":"zone","value":"band" """);
             // The last zone has no bar yet, so the band is all it shows.
             var zones = _project.Edits.Current.Tables["SpiralZones"];
             Write(new EditBatch("Zone").Set("SpiralZones", Ref(zones.Rows.Last()), "Length", CellValue.FromNumber(3000))
@@ -222,6 +225,7 @@ namespace RebarX.Pages.Tests
         {
             using var talk = CageDrawing("06-two-ring-zones");
             Show(talk, "cage");
+            Send(talk, "setting", ""","id":"zone","value":"band" """);
             Cell(talk, "RingZones", 2);
             var marks = Marks();
             var bars = Drawing.Marked.ToArray();

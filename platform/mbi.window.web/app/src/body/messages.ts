@@ -104,6 +104,7 @@ export interface TableHead {
   copied: string[];
   extra?: Record<number, string[]>;
   caption?: string;
+  kinds?: boolean;
   /** The tab that explains the columns. */
   about?: string;
   /** Why there is no such table: then it shows nothing else. */
@@ -115,6 +116,8 @@ export interface TableHead {
   /** A narrow column at the left, for the new row's star. */
   numbered?: boolean;
   columns: Column[];
+  /** A Copy button stands at the right end of the heading, with the window's words. `name` is what a screen reader hears. */
+  copy?: { label: string; name: string; done: string; refused: string };
 }
 
 export interface RecordTopic {
