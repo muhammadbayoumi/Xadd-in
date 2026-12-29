@@ -81,7 +81,7 @@ namespace mbi.rebarx.ui.drawing
 
         /// <summary>
         /// The levels, in one column right of <paramref name="edge"/> (the owner's round 2, note 2, #1230 -7905370459; s2:290):
-        /// each filled mark's point on its own level and only the texts moved. A text stands over its line; the lowest hangs
+        /// each solid mark's point on its own level and only the texts moved. A text stands over its line; the lowest hangs
         /// under its own where the level over it is close, and a text that would meet the one under it moves up. A hung
         /// level's mark, where the two lines are nearer than a mark is tall, points up from under its line. The marks stand
         /// <paramref name="past"/> mm past the edge and the texts start <see cref="TextPast"/> mm past it, and each line runs
@@ -104,7 +104,7 @@ namespace mbi.rebarx.ui.drawing
                 yield return new Polyline(entity, new[] { paper.P(edge, level.Y), paper.P(end, level.Y) }, false, LevelLine);
                 double side = hangs && under ? -MarkTall : MarkTall;
                 yield return new Polygon(entity, new[] { paper.P(mark, level.Y), paper.P(mark - HalfMark, level.Y + side), paper.P(mark + HalfMark, level.Y + side) },
-                                         null, PileRoles.Annotation, null);
+                                         null, PileRoles.Annotation, null, FillPattern.Opaque);
                 double y = hangs ? level.Y - OffLine : Math.Max(level.Y + OffLine, foot);
                 yield return new Label(entity, paper.P(edge + TextPast, y), level.Text, TextMm, SizeUnit.Paper,
                                        hangs ? LabelAlignment.TopLeft : LabelAlignment.BottomLeft, 0, PileRoles.Annotation);

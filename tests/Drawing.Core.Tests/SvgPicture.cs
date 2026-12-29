@@ -156,7 +156,7 @@ namespace Platform.Tests.Drawing
                     svg.Append("\" fill-rule=\"evenodd\"");
                     svg.Append(hatch ?? (area.FillRole == null
                         ? " fill=\"none\""
-                        : " fill=\"" + Colour(area.FillRole) + "\" fill-opacity=\"" + N(Polygon.FillOpacity) + "\" data-fill-role=\"" + Escape(area.FillRole) + "\""));
+                        : " fill=\"" + Colour(area.FillRole) + "\" fill-opacity=\"" + N(area.Opacity) + "\" data-fill-role=\"" + Escape(area.FillRole) + "\""));
                     if (area.Stroke.HasValue)
                     {
                         StrokeOf(svg, f.Length(area.Stroke.Value.Width, area.Stroke.Value.Unit), area.Stroke.Value);

@@ -580,7 +580,7 @@ namespace RebarX.UI.Tests.Drawing
             Polygon[] marks = Drawn<Polygon>(detail, "head.texts").ToArray();
             Assert.Equal(new[] { -0.075, 0, 1.425 }, marks.Select(m => Math.Round(m.Outer[0].Y, 9)));
             Assert.Single(marks.Select(m => Math.Round(m.Outer[0].X, 9)).Distinct());      // one column
-            Assert.All(marks, m => Assert.Equal(PileRoles.Annotation, m.FillRole));
+            Assert.All(marks, m => Assert.Equal((PileRoles.Annotation, FillPattern.Opaque), (m.FillRole, m.Pattern)));     // filled, as the owner asked (#1230)
 
             Dictionary<string, Label> texts = Drawn<Label>(detail, "head.texts").ToDictionary(l => l.Text);
             Assert.Equal(LabelAlignment.BottomLeft, texts["CAP TOP \u22121.075"].Alignment);

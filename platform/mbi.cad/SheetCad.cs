@@ -355,7 +355,7 @@ namespace mbi.cad
                     if (inside.Count > 0)
                         Fill(inside.Select(loop => (IReadOnlyList<XYZ>)loop.Select(p => XYZ(paper.ToPaper(p))).ToList()).ToList(),
                              area.Pattern, area.FillRole, layer, paper.ToPaper(new Point2(0, 0)),
-                             area.Pattern == FillPattern.Solid ? Polygon.FillOpacity : 1);
+                             area.Opacity);
                 }
 
                 if (area.Stroke.HasValue)
