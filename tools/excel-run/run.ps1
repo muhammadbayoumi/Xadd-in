@@ -2,7 +2,7 @@
 #   run.ps1 -Step all -Copies <the folder that prepare gave> -Build <the folder of mbiXaddin.dll>
 #   run.ps1 -Step check ...   tries all that needs no Excel
 # It ends only what it started itself. The exit code: 0 as expected, 1 something is not, 2 a wrong command, 3 stopped, 99 out of time.
-param([Parameter(Mandatory)][string]$Step, [Parameter(Mandatory)][string]$Copies, [Parameter(Mandatory)][string]$Build, [int]$TimeoutSec = 3300)
+param([Parameter(Mandatory)][string]$Step, [Parameter(Mandatory)][string]$Copies, [Parameter(Mandatory)][string]$Build, [int]$TimeoutSec = 3900)
 $exe = Join-Path $PSScriptRoot 'bin\Release\net48\excel-run.exe'
 if (-not (Test-Path $exe)) { Write-Error "Build it first: dotnet build tools/excel-run -c Release"; exit 2 }
 $hidden = Join-Path $PSScriptRoot '..\..\docs\platform\pages\2026-12-18-window-audit\hidden-run.ps1'

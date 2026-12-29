@@ -33,14 +33,15 @@ namespace mbi.excelrun
 
         internal static int Run(string step, string copies)
         {
-            var all = new (string Name, int Seconds, Action<Steps> Do)[]
+            var all = new (string Name, int Seconds, string[] Needs, Action<Steps> Do)[]
             {
-                ("0", 120, s => s.Variants()), ("1", 240, s => s.Filtered()), ("2", 600, s => s.ManyRows()), ("3", 600, s => s.NewColumn()), ("4", 120, s => s.Calculated()),
-                ("5", 240, s => s.PrintedFile()), ("6", 1200, s => s.PrintedInWorkbook()), ("7", 300, s => s.Saves()), ("23", 240, s => s.ReadOnly()),
+                ("0", 120, new[] { "D.", "E.", "F." }, s => s.Variants()), ("1", 240, new[] { "F." }, s => s.Filtered()), ("2", 600, new[] { "G." }, s => s.ManyRows()),
+                ("3", 600, new[] { "C." }, s => s.NewColumn()), ("4", 120, new[] { "B." }, s => s.Calculated()), ("5", 240, new[] { Prepare.Made }, s => s.PrintedFile()),
+                ("6", 1200, new[] { "A." }, s => s.PrintedInWorkbook()), ("7", 300, new[] { "B." }, s => s.Saves()), ("23", 240, new[] { "H." }, s => s.ReadOnly()),
             };
             var asked = step == "all" ? all.Where(s => s.Name != "23").ToArray() : all.Where(s => s.Name == step).ToArray();
             if (asked.Length == 0) throw new StopException("There is no step " + step + " here: 0 to 7, 23, or all, which is 0 to 7.");
-            Home.MustBeMine(copies);
+            Home.MustBeMine(copies, asked.SelectMany(s => s.Needs).Concat(new[] { Path.Combine(Prepare.Made, Prepare.Starter) }).ToArray());
             var report = new Report(copies, step);
             Console.WriteLine(report.File_);
             HiddenExcel excel = null;
@@ -65,6 +66,7 @@ namespace mbi.excelrun
                             report.Case(one.Name, "the step itself", "it runs to its end", e.GetType().Name + ": " + e.Message + " at " + (e.StackTrace ?? "").Split('\n').FirstOrDefault()?.Trim(), false);
                         }
                         excel.MustLive();
+                        excel.Limit("the end of step " + one.Name, 60);
                         string stranger = excel.CloseBooks(copies, Prepare.Starter);
                         if (stranger != null) throw new StopException("A workbook that is not of this run was open in the hidden Excel. All of it is kept in " + stranger + ".");
                         steps.Settle();
@@ -75,6 +77,13 @@ namespace mbi.excelrun
             {
                 report.Note("**STOPPED.** " + stop.Message + " Nothing after this was tried.");
                 Console.Error.WriteLine("STOPPED. " + stop.Message);
+                return 3;
+            }
+            catch (Exception e)
+            {
+                // Not of one case: between the steps, or before the first. Where the watch ended Excel, that is the reason, and not the error that came of it.
+                report.Note("**STOPPED.** " + (excel?.Ended ?? e.GetType().Name + ": " + e.Message + " " + e.StackTrace) + " Nothing after this was tried.");
+                Console.Error.WriteLine("STOPPED. " + (excel?.Ended ?? e.Message));
                 return 3;
             }
             finally

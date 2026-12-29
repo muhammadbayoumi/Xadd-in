@@ -11,8 +11,8 @@ using Microsoft.Win32;
 namespace mbi.excelrun
 {
     /// <summary>
-    /// An Excel of this program's own, which ends that one process and no other. It is started in safe mode, so no add-in loads in it and nothing of the user's
-    /// settings changes. A watch on a thread of its own ends it when a step takes too long, or when it shows a dialog: a call into Excel then comes back as an error.
+    /// An Excel of this program's own, which ends that one process and no other. It is started in safe mode, so no add-in loads in it, and no option of the user's
+    /// is set. Excel may keep the starter file among its recent files. A watch on a thread of its own ends it when a step takes too long, or when it shows a dialog: a call into Excel then comes back as an error.
     /// </summary>
     internal sealed class HiddenExcel : IDisposable
     {
@@ -129,6 +129,16 @@ namespace mbi.excelrun
                     catch (COMException) { }
                     if (App != null) break;
                 }
+            }
+            // Its first sheet stands before Excel takes calls: until then it answers each with an error.
+            var busy = Stopwatch.StartNew();
+            while (true)
+            {
+                if (Ended != null) throw new StopException(Ended);
+                try { if ((bool)App.Ready) break; }
+                catch (COMException) { }
+                if (busy.Elapsed.TotalSeconds > 30) throw new StopException("Excel started, and was busy for 30 seconds after it.");
+                Thread.Sleep(300);
             }
             // Excel's own questions stay on, as at the user's: one that comes is a finding, and the watch sees it.
             App.DisplayAlerts = true;

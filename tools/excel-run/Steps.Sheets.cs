@@ -397,8 +397,11 @@ namespace mbi.excelrun
                 Dictionary<string, List<string[]>> Inputs(object of) => _addin.Product.Format.Tables.Where(t => HasTable(of, t)).ToDictionary(t => t.DefaultName, t => Cells(Table(of, t)));
                 string See() => "diameter " + Value((object)book, types, header, 1) + ", " + (int)book.Sheets.Count + " sheets, Saved " + (bool)book.Saved + ", " + Short(Report.HashOf(path));
                 Dictionary<string, List<string[]>> inputs = Inputs((object)book);
+                // Excel may calculate a file as it opens, and then it holds it for changed. From here on Saved is True, and no refusal may change that.
+                bool opened = (bool)book.Saved;
+                book.Saved = true;
                 string was = See();
-                if (!Check("before", "Excel has it open read-only, with Saved True", was + ", read-only " + (bool)book.ReadOnly, (bool)book.ReadOnly && (bool)book.Saved)) return;
+                if (!Check("before", "Excel has it open read-only", was + ", read-only " + (bool)book.ReadOnly + "; Saved was " + opened + " as it was opened", (bool)book.ReadOnly && (bool)book.Saved)) return;
                 desk.Change(one.Project, b => b.Set(Types, FirstRow(one.Project, Types), header, CellValue.FromNumber(1234)));
                 foreach (var press in new[] { (Button: one.Save, Banner: ProjectActions.NotSavedId), (Button: one.OpenThere, Banner: ProjectActions.NotThereId) })
                 {

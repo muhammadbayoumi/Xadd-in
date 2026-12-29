@@ -32,15 +32,18 @@ namespace mbi.excelrun
         internal static void Write(string folder) =>
             File.WriteAllLines(Path.Combine(folder, Mark), Files(folder).Select(f => Report.HashOf(f) + " " + f.Substring(folder.TrimEnd('\\').Length + 1)), new UTF8Encoding(false));
 
-        /// <summary>Stops where this program did not make the folder, or where a copy is another one by now.</summary>
-        internal static void MustBeMine(string folder)
+        /// <summary>
+        /// Stops where this program did not make the folder, or where a copy that is needed is another one by now. The steps on the screen work on some of the
+        /// copies, so a later hidden step looks at its own alone. needed: the beginnings of their names; none for all of them.
+        /// </summary>
+        internal static void MustBeMine(string folder, params string[] needed)
         {
             MustBeLocal(folder);
             string mark = Path.Combine(folder, Mark);
             if (!File.Exists(mark)) throw new StopException("These are no copies that prepare made: there is no " + Mark + " in " + folder + ".");
             var was = File.ReadAllLines(mark).ToDictionary(l => l.Substring(65), l => l.Substring(0, 64), StringComparer.OrdinalIgnoreCase);
             var now = Files(folder).ToDictionary(f => f.Substring(folder.TrimEnd('\\').Length + 1), Report.HashOf, StringComparer.OrdinalIgnoreCase);
-            string wrong = was.Keys.Union(now.Keys, StringComparer.OrdinalIgnoreCase).FirstOrDefault(k => !was.ContainsKey(k) || !now.ContainsKey(k) || was[k] != now[k]);
+            string wrong = was.Keys.Union(now.Keys, StringComparer.OrdinalIgnoreCase).Where(k => needed.Length == 0 || needed.Any(n => k.StartsWith(n, StringComparison.OrdinalIgnoreCase))).FirstOrDefault(k => !was.ContainsKey(k) || !now.ContainsKey(k) || was[k] != now[k]);
             if (wrong != null) throw new StopException(wrong + " is not the copy that prepare made. Make a new folder.");
         }
 
