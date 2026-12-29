@@ -101,19 +101,24 @@ test('Changed groups overrides and clears both cells', async () => {
 });
 
 test('A press under a row that goes is not lost', async () => {
-  const { get, page, changed, names } = await start();
-  await click(changed());
-  await click(get('.record-blank button'));
-  const update = structuredClone(searchable);
-  update.topics[0].rows[0].own = false;
-  page.say(update);
-  await click(get('th[scope=row]'));
-  await new Promise(resolve => page.setTimeout(resolve, 50));
-  equal(names(), ['Air density', 'Air gap']);
-  await click(get('.record-blank button'));
-  equal(page.sent.filter(m => m.t === 'clear').map(m => m.columns), ['2:C02:C5', '2:C1']);
-  await until(() => names().length === 1);
-  equal(names(), ['Air gap']);
+  // The press under it is on a button, and then on a field, which takes the focus and marks its row at once.
+  for (const under of ['.record-blank button', '[aria-label=Joint]']) {
+    const data = structuredClone(searchable);
+    data.topics[0].rows[1].own = true;
+    const { get, page, changed, names } = await start(data);
+    await click(changed());
+    await click(get('.record-blank button'));
+    data.topics[0].rows[0].own = false;
+    page.say(data);
+    page.say({ t: 'answer', v: 1, id: inputs.id, edit: 10, cells: [{ row: 7, at: 0, text: '', mark: 'warning', note: 'Low.' }] });
+    await click(get('.record-note td'));
+    await new Promise(resolve => page.setTimeout(resolve, 50));
+    equal(names(), ['Air density', 'Joint', 'Air gap']);
+    await click(get('.record ' + under));
+    equal([page.sent.filter(m => m.t === 'clear').length, !!get('[role=option]')], under.startsWith('.') ? [2, false] : [1, true]);
+    await until(() => names().length === 2);
+    equal(names(), ['Joint', 'Air gap']);
+  }
 });
 
 test('A cleared unit is blank until its answer', async () => {
