@@ -556,7 +556,7 @@ namespace Modules.Tests
         /// <summary>Hidden rows are told with the sheet, what hides them and what to do, and never as a busy Excel, for which the edit would wait (#2697).</summary>
         [Theory]
         [InlineData(true, "is filtered in Excel", "Clear its filter")]
-        [InlineData(false, "are hidden in Excel", "Show them")]
+        [InlineData(false, "are hidden in Excel while the sheet", "Clear the filters on that sheet")]
         public void Hidden_rows_are_told_with_what_helps(bool isFiltered, string why, string help)
         {
             WriteResult result = TableWriteMap.RowsHidden("RebarX Piles", isFiltered);

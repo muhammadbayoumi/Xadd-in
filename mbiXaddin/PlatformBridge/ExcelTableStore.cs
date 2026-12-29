@@ -208,7 +208,7 @@ namespace mbiXaddin.PlatformBridge
         {
             if (worksheet.ProtectContents) return TableWriteMap.Locked(worksheet.Name);
             // Several rows in one call are pushed in above the last one, which Excel takes under no filter.
-            if (RowsInOneCall.IsFor(plan.Inserts) && !ExcelTableBody.IsFiltered(listObject))
+            if (RowsInOneCall.IsFor(plan.Inserts) && !worksheet.FilterMode)
             {
                 // No macro of the workbook's sorts the table between two of these calls. The project looks at it again by itself then (OpenProject.WriteTo).
                 Excel.Application app = null;

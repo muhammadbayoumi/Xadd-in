@@ -17,7 +17,7 @@ asks for a release. A release fails when its top heading is not its version. The
 
 ## Unreleased
 
-- When rows of a RebarX or StationX table are hidden in Excel, by a filter or by hand, a paste, a fill or another change over them in the add-in's window is now refused, and tells you to clear the filter or show the rows. The same goes for deleting rows, or adding one above the end, under a filter. Before, values could go into other rows without a word: check the rows that you changed that way under a filter.
+- While a filter is on in Excel, a paste, a fill or another change over several rows of a RebarX or StationX table, some of them hidden, is now refused in the add-in's window, and tells you to clear the filter. The same goes for deleting rows, or adding one above the end, in a filtered table. Before, values could go into other rows without a word: check the rows that you changed that way under a filter.
 - RebarX now prints new A4 bar schedules in Excel at 90%, to keep all their columns together. Before, the last two, weight and revision, could come out on a page of their own. A schedule that is already in a workbook and set to 100% is changed to 90% the next time you calculate, where Excel permits. Any other print size of yours stays.
 - In a workbook made by an earlier version, a value or a unit that came with a later version can now be typed: its column is added as the table's last one, the first time you use it. Before, the edit was refused, or you had to add the column in Excel yourself.
 - In RebarX, an empty Piles table now says that you may leave it empty: the schedule then uses the count typed for each pile type.

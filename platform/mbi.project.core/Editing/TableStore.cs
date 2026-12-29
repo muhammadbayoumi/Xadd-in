@@ -93,7 +93,7 @@ namespace mbi.platform.editing
         NoColumn,
 
         /// <summary>
-        /// Rows of the table are hidden, by a filter or by hand, and Excel would give the values to other rows, or takes no row in or out (#2697). Nothing was
+        /// Rows of the table are hidden while a filter is on, and Excel would give the values to other rows, or takes no row in or out (#2697). Nothing was
         /// written. The detail says what helps, in words for the user. It never waits, as <see cref="NoColumn"/>.
         /// </summary>
         RowsHidden,
