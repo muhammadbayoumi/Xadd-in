@@ -282,6 +282,7 @@ namespace mbi.rebarx.ui.drawing
             var patterns = Patterns(bundles);
             var positions = patterns.Count > 1 ? SectionPositions(type) : null;
             var bands = new List<(double Inner, double Outer)>();
+            var ranges = new List<(int Start, int[] Tracks)>();
             for (int p = 0; p < patterns.Count; p++)
             {
                 CageLine[] lines = patterns[p];
@@ -321,15 +322,22 @@ namespace mbi.rebarx.ui.drawing
                     share = (middle + (full.Outer - full.Inner) / 2) / radius;      // its first track, half the band out
                 }
                 if (patterns.Count > 1) bands.Add(Band(share));
-                int start = drawn.Count;
+                ranges.Add((drawn.Count, tracks));
                 for (int j = 0; j < pattern.Count; j++)
                 {
                     CageBar bar = pattern[j];
                     drawn.Add((bar, BarX(inside, bar, share, tracks[j], largest),
                                p == 0 && (lines.Length == 1 || lines[0].Bars.Contains(bar))));
                 }
+            }
+
+            double limit = PileScenes.SpiralZones(type).Count == 0 && type.Rings.Count > 0
+                ? type.Rings.Min(r => r.Diameter - r.Bar) : inside;
+            FitTracks(drawn, ranges, limit / 2);
+            foreach (var range in ranges)
+            {
                 foreach (int side in Sides)
-                    for (int j = start; j < drawn.Count; j++)
+                    for (int j = range.Start; j < range.Start + range.Tracks.Length; j++)
                     {
                         CageBar bar = drawn[j].Bar;
                         string role = rolesBySize[bar.Bar];
@@ -339,6 +347,69 @@ namespace mbi.rebarx.ui.drawing
                     }
             }
             return drawn;
+        }
+
+        // Keep every section position unless a stroke crosses the axis or the inside face. In that case
+        // order whole bands from outside in, retaining the track order within each one. A track needs
+        // room for its widest stock piece, even if the pieces change size at a lap.
+        private static void FitTracks(List<(CageBar Bar, double X, bool First)> drawn,
+                                      List<(int Start, int[] Tracks)> bands, double room)
+        {
+            if (drawn.All(b => b.X >= b.Bar.Bar / 2 - Slack && b.X + b.Bar.Bar / 2 <= room + Slack)) return;
+
+            var columns = new List<List<int>>();
+            foreach (var band in bands.OrderByDescending(b => drawn[b.Start].X))
+            {
+                columns.AddRange(Enumerable.Range(band.Start, band.Tracks.Length)
+                    .GroupBy(i => band.Tracks[i - band.Start]).OrderBy(g => g.Key).Select(g => g.ToList()));
+            }
+
+            var widths = columns.Select(c => c.Max(i => drawn[i].Bar.Bar)).ToList();
+            double needed = widths.Sum();
+            // Only neighbouring tracks can share a column without reversing a bundle. Prefer disjoint
+            // depths, then coincident copies of the same mark, spreading ties over the available columns.
+            while (needed > room + Slack && columns.Count > 1)
+            {
+                int best = 0, fewest = int.MaxValue, smallest = int.MaxValue;
+                for (int i = 1; i < columns.Count; i++)
+                {
+                    int conflicts = 0;
+                    foreach (int a in columns[i - 1])
+                        foreach (int b in columns[i])
+                            if (Overlaps(drawn[a].Bar, drawn[b].Bar))
+                                conflicts += drawn[a].Bar.Mark == drawn[b].Bar.Mark ? 1 : drawn.Count;
+                    int count = columns[i - 1].Count + columns[i].Count;
+                    if (conflicts < fewest || conflicts == fewest && count < smallest)
+                    {
+                        best = i;
+                        fewest = conflicts;
+                        smallest = count;
+                    }
+                }
+                needed -= Math.Min(widths[best - 1], widths[best]);
+                widths[best - 1] = Math.Max(widths[best - 1], widths[best]);
+                widths.RemoveAt(best);
+                columns[best - 1].AddRange(columns[best]);
+                columns.RemoveAt(best);
+            }
+
+            // Retain the same fraction of each clear gap. Reserve the remaining widths on the
+            // axis side before moving the outermost track towards its section position.
+            double Preferred(int i) => drawn[columns[i][0]].X;
+            var gaps = new double[columns.Count];
+            for (int i = 1; i < columns.Count; i++)
+                gaps[i] = Math.Max(0, Preferred(i - 1) - Preferred(i) - (widths[i - 1] + widths[i]) / 2);
+            double clearance = gaps.Sum();
+            double spare = Math.Max(0, room - needed);
+            double fraction = clearance > spare ? spare / clearance : 1;
+            double edge = Math.Min(room, Math.Max(needed + fraction * clearance, Preferred(0) + widths[0] / 2));
+            for (int i = 0; i < columns.Count; i++)
+            {
+                edge -= gaps[i] * fraction;
+                foreach (int j in columns[i])
+                    drawn[j] = (drawn[j].Bar, edge - widths[i] / 2, drawn[j].First);
+                edge -= widths[i];
+            }
         }
 
         /// <summary>Measure from the axis outwards, preferring the outer gap when widths agree within rounding.</summary>
