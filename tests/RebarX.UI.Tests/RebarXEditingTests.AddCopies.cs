@@ -332,7 +332,7 @@ namespace RebarX.UI.Tests
                 Application.DoEvents();
                 Assert.Equal((1, LengthHeader), (grid.CurrentCell.RowIndex, grid.CurrentCell.OwningColumn.Name));
                 Assert.Equal("2", grid.EditorRows[1][NoHeader].ToString());
-                Assert.Equal("9000–18000", grid.Rows[1].Cells[RebarXDerived.SpanHeader].Value.ToString());
+                Assert.Equal("9,000–18,000", grid.Rows[1].Cells[RebarXDerived.SpanHeader].Value.ToString());
                 rig.Content.ChooseCageType("P2");
                 Assert.Equal(new[] { "P2|1" }, Shown(view));
                 Assert.Equal(2, grid.RowCount);

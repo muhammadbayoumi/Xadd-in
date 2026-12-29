@@ -140,7 +140,10 @@ namespace Window.Web.Tests
             Assert.DoesNotContain("\"fault\"", Record(Run()));
         }
 
-        private (BusyProject Project, InMemoryTableStore Store) OpenChoices()
+        // Why the product refuses an edit, or null.
+        private string refusal;
+
+        private (BusyProject Project, InMemoryTableStore Store) OpenChoices(CellValue? density = null)
         {
             var choices = new RecordChoices("Project name", new RecordChoiceWords("N", "V", "U", "One", "All", "Note"),
                 new[] { new RecordChoice("x", "g", "X", "X", new[] { "On", "Off" }, 0),
@@ -149,8 +152,8 @@ namespace Window.Web.Tests
                 (v, id) => v.ToString().Contains(id) ? 1 : 0,
                 (v, id, option) => v.ToString().Replace(id, "") + (option == 1 ? id : ""),
                 v => v.ToString());
-            return OpenSettings(new RecordBody(new TablePart(DuctX.Settings),
-                new[] { Body().Topics.First(), new RecordTopic("b", "G", "Pick", Shapes, choices) }, "b"), CellValue.Empty, CellValue.FromNumber(1));
+            return OpenSettings(new RecordBody(new TablePart(DuctX.Settings).WithRelatedEdits((_, _) => refusal),
+                new[] { Body().Topics.First(), new RecordTopic("b", "G", "Pick", Shapes, choices) }, "b"), CellValue.Empty, density ?? CellValue.FromNumber(1));
         }
 
         private FrameAnswer Switch(BusyProject project, int edit, string line, int option = 1, string topic = "b") =>
@@ -378,6 +381,134 @@ namespace Window.Web.Tests
             Assert.NotEqual(before, own);
             session.Type(3, 1, "Air density", "heavy");
             Assert.StartsWith("{\"t\":\"answer\"", Assert.Single(Run()));
+        }
+
+        // The project reads no blank row, so a table with nothing filled in has none (#2974).
+        [Theory]
+        [InlineData(false, false)]
+        [InlineData(false, true)]
+        [InlineData(true, false)]
+        [InlineData(true, true)]
+        public void The_first_value_of_an_emptied_record_makes_its_row_again(bool emptied, bool chosen)
+        {
+            var (project, _) = OpenChoices(emptied ? CellValue.FromNumber(1) : CellValue.Empty);
+            var session = view.SessionOf("settings");
+            int edit = 0;
+            if (emptied) session.Clear(++edit, new[] { (1, "Air density") });
+            Assert.Empty(project.Edits.Current.Tables["settings"].Rows);
+            int row = Assert.Single(session.Rows);
+            Assert.False(session.HoldsTyped);
+            Assert.Null(session.WhyNotFinished);
+            Run();
+            if (chosen) Switch(project, ++edit, "x");
+            else session.Type(++edit, row, "Project name", "x");
+            var told = Run();
+            Assert.Equal(new string[0], told.Where(m => m.Contains("refused") || m.Contains("was deleted")));
+            Assert.Contains("\"chosen\":1", Record(told));
+            Assert.Equal("x", Saved(project).Text);
+            Assert.Equal(row, Assert.Single(session.Rows));
+
+            // Undone, it is the same row with nothing in it, and takes a value again.
+            project.Edits.Undo();
+            Assert.Empty(project.Edits.Current.Tables["settings"].Rows);
+            Assert.Equal(row, Assert.Single(session.Rows));
+            Assert.DoesNotContain("\"chosen\":1", Record(Run()));
+            project.Edits.Redo();
+            Assert.Equal("x", Saved(project).Text);
+            Assert.Equal(row, Assert.Single(session.Rows));
+            Assert.Contains("\"chosen\":1", Record(Run()));
+            Switch(project, ++edit, "y");
+            Assert.Equal("xy", Saved(project).Text);
+        }
+
+        // Undo and a read again can bring the row back while the page shows the empty one: the page's row stays the one row.
+        [Fact]
+        public void The_row_that_comes_back_takes_the_empty_ones_place()
+        {
+            var (project, _) = OpenChoices();
+            var session = view.SessionOf("settings");
+            session.Clear(1, new[] { (1, "Air density") });
+            session.Type(2, 1, "Air density", "heavy");
+            Assert.Empty(project.Edits.Current.Tables["settings"].Rows);
+            project.Edits.Undo();
+            Assert.Equal(1, project.Edits.Current.Tables["settings"].Rows.Single()["Air density"].Number);
+            Assert.Equal(1, Assert.Single(session.Rows));
+            session.TakeBack(3, 1, "Air density");
+            Assert.Equal("1", session.CellsOf(1).Single(c => c.Header == "Air density").Opens);
+            Switch(project, 4, "x");
+            Assert.Equal("x", Saved(project).Text);
+        }
+
+        // Another program fills the empty table in while a value that could not be written stands in the page's row.
+        [Fact]
+        public void A_value_that_was_not_written_outlives_the_row_that_comes()
+        {
+            var (project, store) = OpenChoices(CellValue.Empty);
+            var session = view.SessionOf("settings");
+            int row = Assert.Single(session.Rows);
+            store.FailNext(WriteOutcome.Failed);
+            session.Type(1, row, "Project name", "x");
+            Assert.Empty(project.Edits.Current.Tables["settings"].Rows);
+            Assert.NotNull(session.WhyNotFinished);
+            store.InsertRows(DuctX.Settings, 0, new[] { new Dictionary<string, CellValue> { ["Air density"] = CellValue.FromNumber(2) } });
+            project.Edits.Reload();
+            Assert.Equal(row, Assert.Single(session.Rows));
+            ShownCell Cell(string header) => session.CellsOf(row).Single(c => c.Header == header);
+            Assert.Equal((CellState.Refused, "x"), (Cell("Project name").State, Cell("Project name").Text));
+            Assert.Equal("2", Cell("Air density").Opens);
+            Assert.NotNull(session.WhyNotFinished);
+            session.Type(2, row, "Project name", "x");
+            Assert.Equal("x", Saved(project).Text);
+            Assert.Null(session.WhyNotFinished);
+        }
+
+        [Fact]
+        public void A_draft_in_the_blank_row_goes_with_a_table_that_is_gone()
+        {
+            var (project, store) = OpenChoices(CellValue.Empty);
+            var session = view.SessionOf("settings");
+            session.Draft(Assert.Single(session.Rows), "Project name", "half");
+            Assert.NotNull(session.WhyNotFinished);
+            store.Remove("settings");
+            project.Edits.Reload();
+            Assert.Empty(session.Rows);
+            Assert.Null(session.WhyNotFinished);
+            Assert.False(session.HoldsTyped);
+        }
+
+        [Fact]
+        public void A_refused_first_value_does_not_hold_the_next_one_back()
+        {
+            var (project, _) = OpenChoices(CellValue.Empty);
+            var session = view.SessionOf("settings");
+            int row = Assert.Single(session.Rows);
+            session.Type(1, row, "Air density", "heavy");
+            ShownCell Cell(string header) => session.CellsOf(row).Single(c => c.Header == header);
+            Assert.Equal((CellState.Refused, "heavy"), (Cell("Air density").State, Cell("Air density").Text));
+            Assert.Equal(FrameAnswer.Done, Switch(project, 2, "x"));
+            Assert.Equal("x", Saved(project).Text);
+            Assert.Equal((CellState.Refused, "heavy"), (Cell("Air density").State, Cell("Air density").Text));
+            Assert.Equal(row, Assert.Single(session.Rows));
+        }
+
+        // A write that is refused after the one before it waits: the next choice goes on from the one that waits.
+        [Fact]
+        public void A_choice_after_a_refused_one_keeps_the_one_that_waits()
+        {
+            var (project, store) = OpenChoices();
+            store.FailNext(WriteOutcome.Busy);
+            Switch(project, 1, "x");
+            Assert.Single(project.Edits.Pending);
+            var session = view.SessionOf("settings");
+            refusal = "Not now.";
+            Switch(project, 2, "y");
+            refusal = null;
+            ShownCell cell = session.CellsOf(1).Single(c => c.Header == "Project name");
+            Assert.Equal((CellState.Refused, "x"), (cell.State, cell.Held));
+            Switch(project, 3, "y");
+            project.Edits.RetryPending();
+            Run();
+            Assert.Equal("xy", Saved(project).Text);
         }
 
         // An answered question is a step of undo that changes no cell, so no table tells of it.

@@ -235,10 +235,10 @@ namespace Project.File.Tests
             Assert.Equal(xml + "<workbook" + ns + "><bookViews><workbookView /></bookViews><sheets>" +
                 "<sheet name=\"Settings\" sheetId=\"1\" r:id=\"rId1\"" + rel + " /><sheet name=\"Settings (2)\" sheetId=\"2\" r:id=\"rId2\"" + rel + " /></sheets></workbook>", Text(file, "xl/workbook.xml"));
             const string ids = " fontId=\"0\" fillId=\"0\" borderId=\"0\"";
-            Assert.Equal(xml + "<styleSheet" + ns + "><fonts count=\"1\"><font><sz val=\"11\" /><name val=\"Calibri\" /><family val=\"2\" /></font></fonts>" +
+            Assert.Equal(xml + "<styleSheet" + ns + "><numFmts count=\"1\"><numFmt numFmtId=\"164\" formatCode=\"[&lt;1000]General;#,##0\" /></numFmts><fonts count=\"1\"><font><sz val=\"11\" /><name val=\"Calibri\" /><family val=\"2\" /></font></fonts>" +
                 "<fills count=\"2\"><fill><patternFill patternType=\"none\" /></fill><fill><patternFill patternType=\"gray125\" /></fill></fills><borders count=\"1\"><border /></borders>" +
-                "<cellStyleXfs count=\"1\"><xf numFmtId=\"0\"" + ids + " /></cellStyleXfs><cellXfs count=\"2\"><xf numFmtId=\"0\"" + ids + " xfId=\"0\" />" +
-                "<xf numFmtId=\"49\"" + ids + " xfId=\"0\" applyNumberFormat=\"1\" /></cellXfs><cellStyles count=\"1\"><cellStyle name=\"Normal\" xfId=\"0\" builtinId=\"0\" /></cellStyles><dxfs count=\"0\" /></styleSheet>", Text(file, "xl/styles.xml"));
+                "<cellStyleXfs count=\"1\"><xf numFmtId=\"0\"" + ids + " /></cellStyleXfs><cellXfs count=\"3\"><xf numFmtId=\"0\"" + ids + " xfId=\"0\" />" +
+                "<xf numFmtId=\"164\"" + ids + " xfId=\"0\" applyNumberFormat=\"1\" /><xf numFmtId=\"49\"" + ids + " xfId=\"0\" applyNumberFormat=\"1\" /></cellXfs><cellStyles count=\"1\"><cellStyle name=\"Normal\" xfId=\"0\" builtinId=\"0\" /></cellStyles><dxfs count=\"1\"><dxf><numFmt numFmtId=\"164\" formatCode=\"[&lt;1000]General;#,##0\" /></dxf></dxfs></styleSheet>", Text(file, "xl/styles.xml"));
         }
     }
 }

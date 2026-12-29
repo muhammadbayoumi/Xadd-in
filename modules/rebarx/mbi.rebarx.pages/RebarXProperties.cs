@@ -93,7 +93,12 @@ namespace mbi.rebarx.ui
         // A mark as the core and the sheets write it, also where the cell holds it as a number.
         private static string Typed(CellValue mark) => mark.Kind == CellKind.Error ? mark.ToString() : PileInput.Mark(mark);
 
-        private static string Lap(string label) => label.Substring("LAP ".Length);
+        // A lap's words as the drawing writes them, «LAP 1500 mm (60d)», with the length as the window writes a number (#1395).
+        private static string Lap(string label, NumberFormatInfo numbers)
+        {
+            string[] words = label.Split(new[] { ' ' }, 3);
+            return double.Parse(words[1], CultureInfo.InvariantCulture).ToString(TableNumbers.Whole, numbers) + " " + words[2];
+        }
 
         private static FactsBody Zone(RebarXRead read, string table, int index, RowSnapshot row, NumberFormatInfo numbers)
         {
@@ -125,7 +130,7 @@ namespace mbi.rebarx.ui
                 {
                     // A lap that starts above the pile head is the top zone's.
                     var laps = type.Lines.SelectMany(line => line.Laps).Where(l => zone.From <= Math.Max(0, l.From) && Math.Max(0, l.From) < zone.To)
-                        .Select(l => Lap(BarLabels.Lap(l.Length, l.Bar))).Distinct();
+                        .Select(l => Lap(BarLabels.Lap(l.Length, l.Bar), numbers)).Distinct();
                     string words = string.Join(", ", laps);
                     if (words.Length > 0) Add("Lap", words);
                 }
@@ -136,10 +141,10 @@ namespace mbi.rebarx.ui
                 Add("A, outer diameter", Format(first?.A, numbers));
                 Add("B, pitch", Format(first?.B, numbers));
                 Add("Bar on one turn", first?.A == null || first.B == null ? null :
-                    Format(BarCutting.HelixTurn(first.A.Value - first.Bar, first.B.Value), numbers, "0.0"));
-                Add(Turns, Format(zone?.Turns, numbers, "0.0", ""));
+                    Format(BarCutting.HelixTurn(first.A.Value - first.Bar, first.B.Value), numbers, "#,##0.0"));
+                Add(Turns, Format(zone?.Turns, numbers, "#,##0.0", ""));
                 Add(SpiralLength, Format(zone?.SpiralLength, numbers));
-                if (zone?.SpiralLap != null) Add("Lap", Lap(BarLabels.SpiralLap(zone.SpiralLap.Value, zone.SpiralLapInBars.Value)));
+                if (zone?.SpiralLap != null) Add("Lap", Lap(BarLabels.SpiralLap(zone.SpiralLap.Value, zone.SpiralLapInBars.Value), numbers));
                 Add(Bars, bars == null ? null : bars.Count == 0 ? Whole(0) : string.Join(" + ", bars.Select(b => Whole(b.PerPile) + " × " + Whole(b.Bar.Length))) + " mm");
                 // A zone has a last bar in each cage, so only one with another after it in its cage is a full one.
                 var full = bars?.GroupBy(b => b.From).FirstOrDefault(cage => cage.Count() > 1)?.First().Bar;
@@ -154,7 +159,7 @@ namespace mbi.rebarx.ui
                 var lengths = CutLengths(bars);
                 Add(CutLength, lengths.Kind == CellKind.Number ? Format(lengths.Number, numbers)
                     : lengths.Text == DashText ? DashText : lengths.Text + " mm");
-                if (first?.B != null) Add("Lap", Lap(BarLabels.RingLap(first.B.Value, type.RingLapInBars)));
+                if (first?.B != null) Add("Lap", Lap(BarLabels.RingLap(first.B.Value, type.RingLapInBars), numbers));
             }
             if (!main) Add("Bar marks", zone?.Marks == null ? null : string.Join(", ", zone.Marks));
             string note = spiral ? "One turn is measured along the helix: √((π(A − d))² + B²)."
@@ -218,7 +223,7 @@ namespace mbi.rebarx.ui
             {
                 var schedule = read.TypeAt(typeIndex);
                 var kg = schedule != null && read.IsWritten(schedule) ? BbsMasses.KgPerPile(schedule) : null;
-                facts.Add(new Fact(MassPerPile, Format(kg, numbers, "0.0", " kg")));
+                facts.Add(new Fact(MassPerPile, Format(kg, numbers, "#,##0.0", " kg")));
             }
             return Values(row["Pile"].IsBlank ? "Pile" : "Pile " + Typed(row["Pile"]), facts);
         }
@@ -292,7 +297,7 @@ namespace mbi.rebarx.ui
             string mark = PileInput.MarkOf(row[name]);
             string cap = RebarXTables.HeaderOf(PileTables.Piles, PileTables.Cap);
             bool Names(RowSnapshot p) => mark.Length > 0 && PileMarks.Comparer.Equals(PileInput.MarkOf(p[cap]), mark);
-            facts.Add(new Fact("Piles", Rows(read, RebarXTables.Piles).Count(Names).ToString(numbers)));
+            facts.Add(new Fact("Piles", Rows(read, RebarXTables.Piles).Count(Names).ToString(TableNumbers.Whole, numbers)));
             return Values(title, facts);
         }
     }

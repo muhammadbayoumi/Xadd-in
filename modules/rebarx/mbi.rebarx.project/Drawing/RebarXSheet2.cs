@@ -6,6 +6,7 @@ using mbi.platform;
 using mbi.platform.drawing;
 using mbi.platform.drawing.pdf;
 using mbi.rebarx.core;
+using static mbi.rebarx.ui.drawing.PileEnds;
 
 namespace mbi.rebarx.ui.drawing
 {
@@ -232,8 +233,7 @@ namespace mbi.rebarx.ui.drawing
         // The top row: the cap section, DETAIL: PILE HEAD, 177.88 by 114.25 (its viewBox, s2:319-322), and the toe's detail,
         // 170.12 by 91 (s2:403), 6 mm right of it (s2:588), both standing on the row's foot (s2:585, s2:589). The row is the
         // taller of the two (s2:578).
-        private const double HeadWidth = 177.88, HeadHeight = 114.25;
-        private const double ToeWidth = 170.12, ToeHeight = 91.0, ToeGap = 6;
+        private const double ToeGap = 6;
 
         /// <summary>The widest the main bars can be, mm from their first column's line, with the toe's detail beside the head's and clear of the blocks column.</summary>
         internal static double WidestMainBarsMm => BlocksColumn.MinX - (HeadWidth + ToeGap + ToeWidth) - MiddleGap - ElevationWidth + ElevationLeft
@@ -1464,9 +1464,7 @@ namespace mbi.rebarx.ui.drawing
 
                 // Plan both details before checking the frame. The scale controls text, breaks,
                 // the boxes on the elevation and the transforms used by PDF and CAD.
-                (layout.HeadPlan, layout.ToePlan) = HeadDetailScene.Plans(type, headWidth, headHeight)
-                    .Select(plan => (Head: plan, Toe: ToeDetailScene.PlanAt(type, toeWidth, ToeHeight, plan.Ratio)))
-                    .First(pair => pair.Toe != null);
+                (layout.HeadPlan, layout.ToePlan) = PileEnds.Plans(type, headWidth, headHeight, toeWidth);
 
                 double unitWidth = SectionUnits.Width(type, ratio), unitHeight = SectionUnits.Height(type, ratio);
                 double detailsX = middleX + unitWidth + SectionUnits.DetailsGapMm;

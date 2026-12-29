@@ -95,6 +95,7 @@ namespace mbi.rebarx.pages
                     case "Count": return "How many longitudinal bars run in the zone, bundled or not.";
                     case "Bar": return "The bar diameter. A change between zones is lapped as Settings says.";
                     case "Bars per bundle": return "2 or 3 where bars stand side by side in bundles. Left blank, single bars.";
+                    case "Raise lap by": return "Raises the lap at this zone's end, where the bar size changes. Enter up to the whole lap. Leave blank to use Settings.";
                 }
             }
             if (schema == RebarXTables.SpiralZones)

@@ -24,7 +24,7 @@ test('Topics replace pages above the account', async () => {
   equal(all('.nav-heading').map(h => h.textContent), ['Materials', 'Detailing']);
   equal(current().textContent, 'Concrete');
   equal(!!current().querySelector('svg circle'), true);
-  equal(get('.nav-foot').getBoundingClientRect().bottom, 640);
+  equal(get('.account').getBoundingClientRect().bottom, 640);
   equal(get('.top-title').textContent.endsWith('Settings'), true);
 });
 

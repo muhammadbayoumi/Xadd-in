@@ -31,7 +31,7 @@ namespace RebarX.Pages.Tests
             Assert.Equal("Pile type", row.Label);
             Assert.Equal("P1", row.Chosen);
             Assert.Null(Assert.Single(row.Items).Error);
-            Assert.Equal(new[] { "P1", "Ø1200", "cover 100 mm", "cage 9000 mm", "4 piles", "mass per pile 700.0 kg" },
+            Assert.Equal(new[] { "P1", "Ø1,200", "cover 100 mm", "cage 9,000 mm", "4 piles", "mass per pile 700.0 kg" },
                 row.Line.Select(r => r.Words + r.Value));
             Assert.Equal(new FallbackKind?[] { null, null, FallbackKind.Inherited, null, FallbackKind.Derived, FallbackKind.Derived },
                 row.Line.Select(r => r.Kind));

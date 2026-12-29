@@ -131,6 +131,7 @@ namespace RebarX.UI.Tests
                 {
                     "Type | Text | required | ", "No. | Number | required | ", "Length | Number | required | mm",
                     "Count | Number | required | ", "Bar | Number | required | mm", "Bars per bundle | Number | optional | ",
+                    "Raise lap by | Number | optional | mm",
                 },
                 [PileTables.Spiral] = new[]
                 {
@@ -250,7 +251,8 @@ namespace RebarX.UI.Tests
                     + " is counted from Piles. A blank CSL tube count takes one tube per 300 mm of the Diameter, at least 4 and at most 8; "
                     + "a typed count is 0 (none) to 16. Test pile Yes marks a type whose piles are test piles. Units: millimetres.",
                 Zones(PileTables.Longitudinal, "longitudinal bars", " Its Count is every bar, bundled or not; Bars per bundle is 2 or 3 where they "
-                                                                   + "stand side by side in bundles, and blank for single bars."),
+                                                                   + "stand side by side in bundles, and blank for single bars. Raise lap by raises the lap "
+                                                                   + "at the end of the zone, where the bar size changes, and is blank to use Settings."),
                 Zones(PileTables.Spiral, "spiral"),
                 Zones(PileTables.Rings, "rings"),
                 "One row for each pile. Each row is one pile of its type: a type with rows here is counted from them, and one "

@@ -19,7 +19,7 @@ namespace RebarX.Pages.Tests
             Assert.Contains("Cover", Texts(guides[0]));
             Assert.Equal(RebarXTables.ShowsUnreadInputs, Texts(guides[0]).Contains("CSL tube count"));
             Assert.Equal(RebarXTables.ShowsUnreadInputs ? 6 : 2, guides[0].Scene.Layers.Single().Primitives.OfType<Arc>().Count());
-            Assert.Contains("Cage length 9000 mm", Texts(guides[1]));
+            Assert.Contains("Cage length 9,000 mm", Texts(guides[1]));
             Assert.Contains("Bottom cover", Texts(guides[1]));
             Assert.Contains("Pile count", Texts(guides[1]));
             Assert.DoesNotContain(Texts(guides), t => t.StartsWith("Test pile"));
@@ -32,8 +32,8 @@ namespace RebarX.Pages.Tests
             var read = RebarXPropertiesTests.Typed(null, null, (schema, new[] { new object[] { "P1", 2500, "bad", 60000, 4, 100 } }));
             var table = read.Reads[schema].Snapshot;
             var texts = Texts(RebarXHelp.Of(new TablePart(schema), "Cover", table, table.Rows[0]).Sections.Last().Sketches.ToArray());
-            Assert.Contains("Diameter 2500 mm", texts);
-            Assert.Contains("Cage length 60000 mm", texts);
+            Assert.Contains("Diameter 2,500 mm", texts);
+            Assert.Contains("Cage length 60,000 mm", texts);
             Assert.Contains("Cover –", texts);
             Assert.Contains("Pile count 4", texts);
             Assert.Contains("Bottom cover 100 mm", texts);

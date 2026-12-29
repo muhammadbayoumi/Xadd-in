@@ -145,7 +145,8 @@ namespace mbi.rebarx.ui
 
         /// <summary>
         /// The number formats the input tables' page draws (<c>shown</c> in its template.html): a pile's coordinates in
-        /// metres to three decimals, its levels to two. Every other column keeps Excel's General.
+        /// metres to three decimals, its levels to two. They have no separator between the
+        /// thousands. Every other number column has one (<see cref="TableSheetDraft.GroupedFormat"/>, #1395).
         /// </summary>
         private const string Coordinate = "0.000";
         private const string Level = "0.00";
@@ -182,6 +183,7 @@ namespace mbi.rebarx.ui
                 [PileTables.Count] = ("Count", null),
                 [PileTables.Bar] = ("Bar", Millimetres),
                 [PileTables.BarsPerBundle] = ("Bars per bundle", null),
+                [PileTables.RaiseLapBy] = ("Raise lap by", Millimetres),
                 [PileTables.Pitch] = ("Pitch", Millimetres),
                 [PileTables.Spacing] = ("Spacing", Millimetres),
                 [PileTables.Pile] = ("Pile", null),
@@ -380,9 +382,12 @@ namespace mbi.rebarx.ui
             // #1494 -7955087371): blank or 1 is single bars. Appended last, so every column before it keeps its place.
             LongitudinalZones = Add(PileTables.Longitudinal, Zones("longitudinal bars") + " Its " + Header(PileTables.Count)
                                     + " is every bar, bundled or not; " + Header(PileTables.BarsPerBundle)
-                                    + " is 2 or 3 where they stand side by side in bundles, and blank for single bars.",
+                                    + " is 2 or 3 where they stand side by side in bundles, and blank for single bars. "
+                                    + Header(PileTables.RaiseLapBy) + " raises the lap at the end of the zone, where the bar size changes, "
+                                    + "and is blank to use Settings.",
                                     ZoneColumns(Number(PileTables.Count), Number(PileTables.Bar))
-                                        .Concat(new[] { Number(PileTables.BarsPerBundle, required: false) }).ToArray(),
+                                        .Concat(new[] { Number(PileTables.BarsPerBundle, required: false),
+                                                        Number(PileTables.RaiseLapBy, required: false) }).ToArray(),      // #1628
                                     PileTables.Type, Zone);
 
             SpiralZones = Add(PileTables.Spiral, Zones("spiral"),

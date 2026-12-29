@@ -145,7 +145,7 @@ namespace RebarX.UI.Tests
                     for (int i = 0; i < grid.RowCount; i++)
                     {
                         PileZoneRow zone = zones[t].Single(z => z.Row == i);
-                        Assert.Equal(CellValue.FromText(zone.From + "\u2013" + zone.To),
+                        Assert.Equal(CellValue.FromText(zone.From.ToString("#,##0.##########") + "\u2013" + zone.To.ToString("#,##0.##########")),
                                      grid.Rows[i].Cells[RebarXDerived.SpanHeader].Value);
                         // Text, set on the right as the numbers beside it are.
                         Assert.Equal(DataGridViewContentAlignment.MiddleRight,
@@ -190,11 +190,11 @@ namespace RebarX.UI.Tests
                 Assert.Equal(new[] { "132", "284" }, longitudinal.Rows.Cast<DataGridViewRow>().Select(r => r.Cells[RebarXResults.ClearSpacing].FormattedValue));
                 Assert.Equal(new[] { CellValue.FromNumber(30.75), CellValue.FromNumber(101.94111954104861) },
                              spiral.Rows.Cast<DataGridViewRow>().Select(r => (CellValue)r.Cells[RebarXResults.Turns].Value));
-                Assert.Equal(new[] { "100322", "332779" }, spiral.Rows.Cast<DataGridViewRow>().Select(r => r.Cells[RebarXResults.SpiralLength].FormattedValue));
-                Assert.Equal(new[] { "9 (last 10100)", "30 (last 5550, 11400)" },
+                Assert.Equal(new[] { "100,322", "332,779" }, spiral.Rows.Cast<DataGridViewRow>().Select(r => r.Cells[RebarXResults.SpiralLength].FormattedValue));
+                Assert.Equal(new[] { "9 (last 10,100)", "30 (last 5,550, 11,400)" },
                              spiral.Rows.Cast<DataGridViewRow>().Select(r => r.Cells[RebarXResults.Bars].FormattedValue));
                 Assert.Equal("10", rings.Rows[0].Cells[RebarXResults.Rings].FormattedValue);
-                Assert.Equal("4225", rings.Rows[0].Cells[RebarXResults.CutLength].FormattedValue);
+                Assert.Equal("4,225", rings.Rows[0].Cells[RebarXResults.CutLength].FormattedValue);
             });
         }
 
@@ -679,7 +679,7 @@ namespace RebarX.UI.Tests
                 {
                     // The bar mass's two fixed rows (#1024).
                     { RebarXSettings.DensityLabel, "Nominal density of steel bars" },
-                    { RebarXSettings.MassLabel, "Steel density 7850 kg/m\u00B3 times the bar's nominal area; d in mm" },
+                    { RebarXSettings.MassLabel, "Steel density 7,850 kg/m\u00B3 times the bar's nominal area; d in mm" },
                     { "Minimum lap", "ACI 318-19 Table 25.5.2.1 and §25.7.3.6" },
                     // The code's lap a blank cell takes (#1368); the ring's is not from the code, and says so.
                     { H(PileTables.LapLongitudinal), "ACI 318-25 §25.4.2.3, §25.5.2.1 Class B (f'c 30, fy 420): blank = 48d to 19 mm, 60d from 20 mm" },
@@ -709,14 +709,14 @@ namespace RebarX.UI.Tests
                     { H(PileTables.MaxAggregateSize), "Leave blank to keep the minimum clear spacing at laps." },
                     { H(PileTables.ShowLapSections), "Show the tightest gap where spacing fails or the bar count changes within a lap." },
                     { H(PileTables.SteelGrade), "The engineer" },
-                    { H(PileTables.OverCasting), "Blank = 1000 mm" },
+                    { H(PileTables.OverCasting), "Blank = 1,000 mm" },
                     { H(PileTables.PositionTolerance), "The engineer; blank = 75 mm" },
                     { H(PileTables.VerticalityTolerance), "The engineer; blank = 75, for 1:75" },
                     { H(PileTables.ConcreteTests), "The engineer" },
                     { H(PileTables.CslTubeDiameter), "The engineer; blank = 50 mm" },
-                    { H(PileTables.CslAboveCutOff), "Blank = 1000 mm" },
+                    { H(PileTables.CslAboveCutOff), "Blank = 1,000 mm" },
                     { H(PileTables.SpacerFewest), "The detailer; blank = 4" },
-                    { H(PileTables.SpacerSpacing), "The detailer; blank = 2400 mm" },
+                    { H(PileTables.SpacerSpacing), "The detailer; blank = 2,400 mm" },
                 };
                 Assert.Equal(sources.OrderBy(p => p.Key, StringComparer.Ordinal),
                              Sources(sections).Where(p => p.Value != string.Empty).OrderBy(p => p.Key, StringComparer.Ordinal));
@@ -739,7 +739,7 @@ namespace RebarX.UI.Tests
 
                 DataGridViewRow density = design.Rows[0];
                 Assert.Equal(RebarXSettings.DensityLabel, density.Cells["Column"].Value);
-                Assert.Equal("7850", density.Cells["Value"].Value);
+                Assert.Equal("7,850", density.Cells["Value"].Value);
                 Assert.Equal("kg/m\u00B3", density.Cells["Unit"].Value);
                 Assert.Equal(RebarXSettings.DensitySource, density.Cells["Source"].Value);
 
@@ -903,7 +903,7 @@ namespace RebarX.UI.Tests
                 Assert.False(read.Required, read.Header);
             }
             // The same, typed here and not read from the code: the twelve columns' formats as the sheet shows them.
-            Assert.Equal(new[] { null, null, null, "0", "0", "0", "0", null, "0", "0", "0.00", "0.0" }, schema.Columns.Select(c => c.NumberFormat));
+            Assert.Equal(new[] { null, null, null, "#,##0", "#,##0", "#,##0", "#,##0", null, "#,##0", "#,##0", "0.00", "#,##0.0" }, schema.Columns.Select(c => c.NumberFormat));
         }
 
         [Fact]

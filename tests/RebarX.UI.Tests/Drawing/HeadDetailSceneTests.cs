@@ -580,14 +580,109 @@ namespace RebarX.UI.Tests.Drawing
             Polygon[] marks = Drawn<Polygon>(detail, "head.texts").ToArray();
             Assert.Equal(new[] { -0.075, 0, 1.425 }, marks.Select(m => Math.Round(m.Outer[0].Y, 9)));
             Assert.Single(marks.Select(m => Math.Round(m.Outer[0].X, 9)).Distinct());      // one column
-            Assert.All(marks, m => Assert.Equal(PileRoles.Annotation, m.FillRole));
+            Assert.All(marks, m => Assert.Equal((PileRoles.Annotation, FillPattern.Opaque), (m.FillRole, m.Pattern)));     // filled, as the owner asked (#1230)
 
             Dictionary<string, Label> texts = Drawn<Label>(detail, "head.texts").ToDictionary(l => l.Text);
-            Assert.Equal(LabelAlignment.BottomRight, texts["CAP TOP \u22121.075"].Alignment);
-            Assert.Equal(LabelAlignment.BottomRight, texts["CUT-OFF \u22122.500"].Alignment);
+            Assert.Equal(LabelAlignment.BottomLeft, texts["CAP TOP \u22121.075"].Alignment);
+            Assert.Equal(LabelAlignment.BottomLeft, texts["CUT-OFF \u22122.500"].Alignment);
             Label soffit = texts["SOFFIT \u22122.575"];       // 3.75 mm of paper under the cut-off: no room for a text between
-            Assert.Equal(LabelAlignment.TopRight, soffit.Alignment);
+            Assert.Equal(LabelAlignment.TopLeft, soffit.Alignment);
             Assert.True(soffit.Anchor.Y < -0.075);
+        }
+
+        /// <summary>Levels that vary, on two lines: each view's lines reach their words' ends inside its box, and on the screen the cap's marks stand off the pile.</summary>
+        [Theory]
+        [InlineData(VaryingLevels.HighestToLowest)]
+        [InlineData(VaryingLevels.CutOffAndToe)]
+        [InlineData(VaryingLevels.FromCutOff)]
+        public void Levels_that_vary_keep_their_marks_off_the_pile_and_their_words_on_their_lines(VaryingLevels way)
+        {
+            PileTypeSchedule type = PileBottomTests.Type(new double?[] { 100, 100 }, cap: 1500, cutOffs: new[] { -2.0, -3.0 }).WithLevels(way);
+            PlatformSheet sheet = Sheet(type);
+            foreach (string view in new[] { RebarXSheet2.HeadDetailSlot, RebarXSheet2.ToeDetailSlot })
+            {
+                Viewport v = sheet.Find(view);
+                Primitive[] all = v.Scene.Layers.SelectMany(l => l.Primitives).ToArray();
+                Point2[][] lines = all.OfType<Polyline>().Where(p => p.Stroke.Equals(DetailParts.LevelLine)).Select(p => p.Points.Select(v.Transform.ToPaper).ToArray()).ToArray();
+                Bounds[] words = all.OfType<Label>().Where(l => System.Text.RegularExpressions.Regex.IsMatch(l.Text, "^(CAP TOP|CUT-OFF|SOFFIT|CAGE BOTTOM|TOE)[ \n]"))
+                    .Select(l => FontMeasure.OnPaper(l, v.Transform, SheetFont.Read(out _), fromCapitals: true)).ToArray();
+                Assert.NotEmpty(words);
+                double end = lines.Max(l => l.Max(p => p.X));
+                Assert.All(words, w => Assert.True(w.MaxX <= end + 0.01 && w.MaxX <= v.Paper.MaxX, view + " " + w + " past " + end));
+            }
+            Scene screen = ElevationScene.Draw(type, "v1");
+            Polyline[] marks = screen.Layers.Single(l => l.Id == "annotation").Primitives.OfType<Polyline>().Where(p => p.Closed && p.Points.Count == 3).ToArray();
+            Assert.Equal(2, marks.Length);
+            Assert.All(marks, m => Assert.All(m.Points, p => Assert.True(Math.Abs(p.X) > type.Row.Diameter / 2000, m.Points[0] + " stands in the pile")));
+        }
+
+        /// <summary>The elevation's dashed boxes, the head's and the toe's, are centred on the pile (the owner, 2026-12-29).</summary>
+        [Theory]
+        [InlineData(600.0, null)]
+        [InlineData(600.0, 1500.0)]
+        [InlineData(1200.0, 1500.0)]
+        [InlineData(2000.0, null)]
+        [InlineData(3000.0, 1500.0)]
+        public void Both_boxes_on_the_elevation_are_centred_on_the_pile(double diameter, double? cap)
+        {
+            Viewport elevation = Sheet(PileBottomTests.Type(new double?[] { 100 }, diameter, cap: cap)).Find("elevation");
+            foreach (string id in new[] { "detail-box.head", "detail-box.toe" })
+            {
+                double[] across = elevation.Scene.Layers.Single(l => l.Id == id).Primitives.OfType<Polyline>().First().Points.Select(p => p.X).ToArray();
+                Assert.Equal(-across.Min(), across.Max(), 9);
+                Assert.True(across.Max() > diameter / 2000);
+            }
+        }
+
+        /// <summary>The head's dashed box stands clear of the soffit's mark (#2953).</summary>
+        [Fact]
+        public void The_head_s_box_on_the_elevation_stands_clear_of_the_soffit_s_mark()
+        {
+            Viewport elevation = Sheet(PileSchedule.Build(BarScheduleFormTests.Case("01-simple-pile")).Types.Single()).Find("elevation");
+            Point2 At(Point2 p) => elevation.Transform.ToPaper(p);
+            double right = elevation.Scene.Layers.Single(l => l.Id == "detail-box.head").Primitives.OfType<Polyline>().First(p => p.Closed).Points.Max(p => At(p).X);
+            Label soffit = elevation.Scene.Layers.SelectMany(l => l.Primitives).OfType<Label>().Single(l => l.Text.StartsWith("SOFFIT ", StringComparison.Ordinal));
+            Assert.Equal(DetailParts.BoxOutMm, right - At(new Point2(0.6, 0)).X, 6);
+            Assert.True(At(soffit.Anchor).X - ZoneChains.MarkMm > right + 1);
+        }
+
+        /// <summary>On every view a level's mark stands between the drawing and its words (#2953): capped, not capped, thin, on the toe, and with a broken shaft.</summary>
+        [Theory]
+        [InlineData("01-simple-pile", null)]
+        [InlineData("08-no-cap", null)]
+        [InlineData("12-three-types", null)]
+        [InlineData("14-thin-cap", null)]
+        [InlineData(null, 0.0)]
+        [InlineData(null, 900.0)]
+        public void Every_level_has_its_mark_beside_the_drawing_and_its_words_after_it(string id, double? below)
+        {
+            var types = id != null ? PileSchedule.Build(BarScheduleFormTests.Case(id)).Types : new[] { PileBottomTests.Type(new double?[] { below }) };
+            foreach (PileTypeSchedule type in types)
+            {
+                PlatformSheet sheet = Sheet(type);
+                foreach (string view in new[] { "elevation", RebarXSheet2.HeadDetailSlot, RebarXSheet2.ToeDetailSlot })
+                {
+                    Viewport v = sheet.Find(view);
+                    Primitive[] all = v.Scene.Layers.SelectMany(l => l.Primitives).ToArray();
+                    Point2[][] marks = (view == "elevation" ? all.OfType<Polyline>().Where(p => p.Closed && p.Points.Count == 3).Select(p => p.Points)
+                                                            : all.OfType<Polygon>().Where(p => p.FillRole == PileRoles.Annotation && p.Outer.Count == 3).Select(p => p.Outer))
+                        .Select(points => points.Select(v.Transform.ToPaper).ToArray()).ToArray();
+                    Bounds[] words = all.OfType<Label>().Where(l => l.Angle == 0 && System.Text.RegularExpressions.Regex.IsMatch(l.Text, "^(CAP TOP|CUT-OFF|SOFFIT|CAGE BOTTOM|BAR BOTTOM|TOE)[ \n][\u2212\u00B1+0-9]|^(CAP TOP|CUT-OFF|CAGE BOTTOM|CAGE|TOE)$"))
+                        .Select(l => FontMeasure.OnPaper(l, v.Transform, SheetFont.Read(out _), fromCapitals: true)).ToArray();
+                    Assert.NotEmpty(marks);
+                    Assert.Equal(words.Length, marks.Length);
+                    if (view != "elevation") Assert.All(all.OfType<Polygon>().Where(p => p.FillRole == PileRoles.Annotation), p => Assert.Equal(FillPattern.Opaque, p.Pattern));
+                    double axis = v.Transform.ToPaper(new Point2(0, 0)).X;
+                    foreach (Point2[] mark in marks)
+                    {
+                        bool right = mark[0].X > axis;
+                        double far = right ? mark.Max(p => p.X) : mark.Min(p => p.X);
+                        Bounds own = words.Where(w => w.MinX > axis == right).OrderBy(w => Math.Max(0, Math.Max(w.MinY - mark[0].Y, mark[0].Y - w.MaxY))).First();
+                        Assert.True(right ? own.MinX > far - 0.01 : own.MaxX < far + 0.01, $"{id} {type.Mark} {view}: a mark at {mark[0]} and words {own}");
+                        Assert.InRange(right ? own.MinX - far : far - own.MaxX, 0, 2.5);
+                    }
+                }
+            }
         }
 
         [Fact]

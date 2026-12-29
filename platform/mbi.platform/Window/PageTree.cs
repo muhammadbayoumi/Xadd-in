@@ -1,9 +1,11 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Drawing;
 using System.Windows.Forms;
 using mbi.platform.drawing;
 using mbi.platform.hosting;
+using mbi.platform.validation;
 using mbi.window.core;
 
 namespace mbi.platform.window
@@ -275,7 +277,7 @@ namespace mbi.platform.window
         internal static string SignOf(TreeNode node)
         {
             var page = node?.Tag as WindowPage;
-            return page?.Count?.ToString(System.Globalization.CultureInfo.CurrentCulture);
+            return page?.Count == null ? null : Counts.Number(page.Count.Value, NumberFormatInfo.CurrentInfo);
         }
 
         /// <summary>The icon a row shows in the icon column: its group's, or null.</summary>

@@ -48,6 +48,17 @@ namespace RebarX.UI.Tests
         }
 
         [Theory]
+        [InlineData(500.0, 500.0)]
+        [InlineData(null, null)]            // blank: as Settings
+        [InlineData("half", double.NaN)]    // no number: refused, never read as blank
+        public void Raise_lap_by_reaches_the_core(object typed, double? read)
+        {
+            PileInput input = PileInput.Read(Example.Workbook(Sheet.Read(RebarXTables.LongitudinalZones,
+                                                                         Sheet.Row("P1", 1, 18000, 26, 32, null, typed))));
+            Assert.Equal(read, Assert.Single(input.Project.Longitudinal).RaiseLapBy);
+        }
+
+        [Theory]
         [InlineData("1.3 laps", BundleLapStagger.OnePointThreeLaps)]
         [InlineData("One lap", BundleLapStagger.OneLap)]
         [InlineData(null, BundleLapStagger.OnePointThreeLaps)]

@@ -22,9 +22,12 @@ namespace mbi.rebarx.ui.drawing
 
         private const double TextMm = RebarXSheet2.TextMm;
 
-        // s2:148-149, :290-297: a level's text ends 2.4 mm before its mark's point, and stands over its line; the mark is
-        // 3.2 mm wide and 2.24 mm tall, 2 mm past the longest text. A text's box is a line of Segoe UI, ascent and descent.
-        internal const double Past = 2;
+        // A level's mark stands beside the drawing, 1 mm past the edge its line starts at, and its text starts 2.4 mm after the
+        // mark's point (#2953, as ISO 129-1:2004's figure 58). The mark is 3.2 mm wide and 2.24 mm tall (s2:148-149). A column
+        // of levels keeps the room it had with its marks at the far end: 6 mm and the longest text's estimate, which CAGE BOTTOM
+        // and its level pass by 0.9 mm. A text stands over its line; its box is a line of Segoe UI, ascent and descent.
+        internal const double Past = 1, TextPast = Past + HalfMark + GapMark;
+        private const double RoomMm = 6;
         private const double GapMark = 2.4, HalfMark = 1.6, MarkTall = 2.24, OffLine = 0.3;
 
         /// <summary>The height of one line of the sheets' text with the band behind it, mm of paper.</summary>
@@ -37,6 +40,9 @@ namespace mbi.rebarx.ui.drawing
         internal const double RowMm = 5.2;
         private const double LeaderMm = 0.25, DotMm = 1, LeaderShort = 0.8, Bend = 3;
 
+        /// <summary>How far each side of the pile its dashed box stands on the elevation, mm of paper: centred on the pile (the owner, 2026-12-29, #2953), inside the cut marks, which start 2 mm out.</summary>
+        internal const double BoxOutMm = 1.5;
+
         /// <summary>The leaders', the level lines' and the detail boxes' strokes on paper.</summary>
         internal static readonly StrokeStyle Leader = new StrokeStyle(PileRoles.Annotation, LineKind.Solid, LeaderMm, SizeUnit.Paper),
                                              LevelLine = new StrokeStyle(PileRoles.Annotation, LineKind.Solid, 0.35, SizeUnit.Paper),
@@ -45,8 +51,9 @@ namespace mbi.rebarx.ui.drawing
         /// <summary>A text's width at most, mm of paper: 0.55 em a character of its longest line, over Segoe UI's own for a level or a view's name.</summary>
         internal static double Width(string text) => 0.55 * TextMm / Label.CapHeightPerEm * text.Split('\n').Max(line => line.Length);
 
-        /// <summary>How far a column of levels reaches past the edge its lines start at, mm of paper.</summary>
-        internal static double LevelsWidth(IEnumerable<LevelText> levels, double past = Past) => past + levels.Max(l => Width(l.Text)) + GapMark + HalfMark;
+        /// <summary>How far a column of levels reaches past the edge its lines start at, mm of paper: its room, with <paramref name="over"/> mm more where asked, or its printed words where they are longer.</summary>
+        internal static double LevelsWidth(IEnumerable<LevelText> levels, double over = 0)
+            => levels.Max(l => Math.Max(RoomMm + over + Width(l.Text), TextPast + SheetFont.PrintedMm(l.Text)));
 
         /// <summary>How far under its line the lowest level's text hangs, mm of paper; 0 where it stands over it.</summary>
         internal static double Hangs(IReadOnlyList<LevelText> levels)
@@ -78,15 +85,17 @@ namespace mbi.rebarx.ui.drawing
 
         /// <summary>
         /// The levels, in one column right of <paramref name="edge"/> (the owner's round 2, note 2, #1230 -7905370459; s2:290):
-        /// each filled mark's point on its own level and only the texts moved. A text stands over its line; the lowest hangs
+        /// each solid mark's point on its own level and only the texts moved. A text stands over its line; the lowest hangs
         /// under its own where the level over it is close, and a text that would meet the one under it moves up. A hung
-        /// level's mark, where the two lines are nearer than a mark is tall, points up from under its line. The longest text
-        /// starts <paramref name="past"/> mm past the edge.
+        /// level's mark, where the two lines are nearer than a mark is tall, points up from under its line. The marks stand
+        /// <paramref name="past"/> mm past the edge and the texts start <see cref="TextPast"/> mm past it, and each line runs
+        /// under its text to <paramref name="width"/> mm past the edge (<see cref="LevelsWidth"/>).
         /// </summary>
-        internal static IEnumerable<Primitive> Levels(EntityRef entity, Paper paper, double edge, IEnumerable<LevelText> levels, double past = Past)
+        internal static IEnumerable<Primitive> Levels(EntityRef entity, Paper paper, double edge, IEnumerable<LevelText> levels, double past = Past, double? width = null)
         {
             List<LevelText> down = levels.OrderByDescending(l => l.Y).ToList();
-            double mark = edge + LevelsWidth(down, past) - HalfMark;
+            double mark = edge + past + HalfMark;
+            double end = edge + (width ?? LevelsWidth(down));
             int last = down.Count - 1;
             bool hung = Hung(down);
             bool under = hung && down[last - 1].Y - down[last].Y < MarkTall + OffLine;
@@ -95,13 +104,13 @@ namespace mbi.rebarx.ui.drawing
             {
                 LevelText level = down[i];
                 bool hangs = i == last && hung;
-                yield return new Polyline(entity, new[] { paper.P(edge, level.Y), paper.P(mark + HalfMark, level.Y) }, false, LevelLine);
+                yield return new Polyline(entity, new[] { paper.P(edge, level.Y), paper.P(end, level.Y) }, false, LevelLine);
                 double side = hangs && under ? -MarkTall : MarkTall;
                 yield return new Polygon(entity, new[] { paper.P(mark, level.Y), paper.P(mark - HalfMark, level.Y + side), paper.P(mark + HalfMark, level.Y + side) },
-                                         null, PileRoles.Annotation, null);
+                                         null, PileRoles.Annotation, null, FillPattern.Opaque);
                 double y = hangs ? level.Y - OffLine : Math.Max(level.Y + OffLine, foot);
-                yield return new Label(entity, paper.P(mark - GapMark, y), level.Text, TextMm, SizeUnit.Paper,
-                                       hangs ? LabelAlignment.TopRight : LabelAlignment.BottomRight, 0, PileRoles.Annotation);
+                yield return new Label(entity, paper.P(edge + TextPast, y), level.Text, TextMm, SizeUnit.Paper,
+                                       hangs ? LabelAlignment.TopLeft : LabelAlignment.BottomLeft, 0, PileRoles.Annotation);
                 if (!hangs) foot = y + Tall(level.Text);
             }
         }
