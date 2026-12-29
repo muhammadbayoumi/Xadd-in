@@ -90,6 +90,12 @@ namespace mbi.platform.projects
         string WriteResults(ProjectFileResults results);
 
         /// <summary>
+        /// Whether <see cref="Save"/> would be tried by now. Where it would not, as with a read-only file, the answer is the one that it would give. Nothing in
+        /// the workbook changes. The file can become read-only after this, so the save asks again.
+        /// </summary>
+        WriteResult CanSave();
+
+        /// <summary>
         /// Saves it to its file, with everything that was changed in it. <see cref="ISpreadsheet.Saved"/> is raised before this ends. Where the
         /// program tells nothing, the answer is <see cref="WriteResult.WrittenUnseen"/>, and the file says what was saved.
         /// </summary>
