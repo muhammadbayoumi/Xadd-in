@@ -60,6 +60,18 @@ namespace Platform.Tests.Drawing.Svg
         }
 
         [Fact]
+        public void A_part_of_a_sheet_says_what_stands_at_the_svgs_own_zero()
+        {
+            // The part is 200 mm into its sheet, and 20 mm of paper are a metre: its left edge is 0.
+            var scene = SceneOf(1, new Polyline(Bar, new[] { new Point2(0, 0), new Point2(5, 5) }, false,
+                new StrokeStyle(Annotation, LineKind.Solid, 1, SizeUnit.Device)));
+            var paper = new PaperTransform(new Bounds(200, 0, 300, 100), 20, 1, new Point2(2.5, 2.5));
+            var svg = XElement.Parse(SceneSvg.Write(scene, paper, SegoeUI));
+            Assert.Equal("200 0 100 100", At(svg, "viewBox"));
+            Assert.Equal("-10 -5", At(svg, "data-at"));
+        }
+
+        [Fact]
         public void A_scene_with_no_layer_is_an_empty_svg_of_its_rectangle()
         {
             Assert.Equal(Root + "</svg>", SceneSvg.Write(new Scene(Origin, new Layer[0], 1, "model"), Pane, SegoeUI));

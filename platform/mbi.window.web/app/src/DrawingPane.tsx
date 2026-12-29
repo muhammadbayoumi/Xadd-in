@@ -10,7 +10,7 @@ interface Group {
   fit: (view: DrawingView, fitted: boolean) => void;
 }
 
-export function DrawingPane({ caption, svg, hidden, height, group, visible }: ToPage['drawing']['parts'][number] & { group: Group; visible: boolean }) {
+export function DrawingPane({ caption, svg, hidden, height, group, visible, ratio, main, groupId }: ToPage['drawing']['parts'][number] & { group: Group; visible: boolean }) {
   const status = useRef<HTMLDivElement>(null);
   const box = useRef<HTMLDivElement>(null);
   const view = useRef<DrawingView | null>(null);
@@ -28,13 +28,15 @@ export function DrawingPane({ caption, svg, hidden, height, group, visible }: To
 
   useLayoutEffect(() => {
     try {
-      view.current!.show(caption, svg, hidden);
+      // Screen anchors keep their device size. On printed paper every label scales with the ink.
+      view.current!.show(caption, ratio ? svg.replaceAll('<g data-anchor=', '<g data-paper-anchor=') : svg, hidden);
     } catch (error) {
       reportError(error);
     }
-  }, [group, caption, svg, hidden]); // Another group is another view, which has no drawing yet.
+  }, [group, caption, svg, hidden, ratio]); // Another group is another view, which has no drawing yet.
 
-  return <div className="drawing-part" style={height ? { height } : { flex: 1 }}>
+  return <div className={main ? 'drawing-part drawing-first' : 'drawing-part'} data-group={groupId} data-print={ratio && true}
+    style={ratio ? { aspectRatio: ratio } : height ? { height } : { flex: 1 }}>
     <div ref={box} className="drawing" hidden={!visible} />
     <div ref={status} className="drawing-count" role="status" />
     {group.several && <div className="drawing-name" aria-hidden="true">{caption}</div>}
