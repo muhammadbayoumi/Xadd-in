@@ -438,7 +438,7 @@ namespace mbi.window.web
             int row = answer.Row != null ? session.RowId(answer.Row) :
                 session.Part.Schema.KeyHeaders.Count == 0 ? session.Rows.FirstOrDefault() : 0;
             if (row == 0) return false;
-            go = table.Messages.Go(row, header, answer.Number);
+            go = table.Messages.Go(row, header, answer.Number, table.Record?.ChangedLine(row, header, answer.Previous));
             return true;
         }
 

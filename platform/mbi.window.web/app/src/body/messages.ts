@@ -13,7 +13,7 @@ export interface BodyToWindow {
   topic: { page: string; table: string; topic: string };
   finished: { turn: number };
   /** Where the cursor is: the page as `table` gave it, the table, the row (negative on the new-row line) and the column's name, empty when there is no cell. */
-  select: { page: string; table: string; row: number; column: string; here: boolean; went?: boolean };
+  select: { page: string; table: string; row: number; column: string; here: boolean; went?: boolean; fault?: boolean };
   /** The text of a cell that is still open. `open` false: it was closed and nothing was taken, and the other fields say nothing. */
   draft: { page: string; table: string; row: number; column: string; text: string; open: boolean };
   /** A text that was taken, with the page's number for it. `back`: a refused text is taken back, and the cell has the project's value again. */
@@ -140,6 +140,7 @@ export interface RecordRow {
 }
 
 export interface RecordChoices {
+  column: string;
   name: string; value: string; usual: string; one: string; all: string; note: string; line: string;
   items: { id: string; group: string; title: string; words: string; note?: string;
     options: string[]; chosen: number; usual: number; always?: string }[];
@@ -190,5 +191,5 @@ export interface BodyToPage {
   };
   /** Row 0 names the new-row line, or with an empty column no cell: the table gets the keyboard alone. With stay the keyboard is not
    * moved: the row was picked on a drawing. With edit, the number of the undo or redo that it answers, it waits for any open cell. */
-  go: { page: string; table: string; row: number; column: string; stay?: boolean; edit?: number; turn?: number };
+  go: { page: string; table: string; row: number; column: string; line?: string; stay?: boolean; edit?: number; turn?: number };
 }

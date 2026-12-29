@@ -23,6 +23,7 @@ test('A fault selects its column before opening its tab', async () => {
   const route = () => page.sent.splice(0).filter(m => m.t === 'select' || m.t === 'open')
     .map(m => m.t === 'select' ? [m.t, m.table, m.row, m.column] : [m.t, m.project, m.page, m.tab]);
   await click(buttons[1]);
+  equal(page.sent.find(m => m.t === 'select').fault, true);
   equal(route(), [['select', inputs.id, 7, 'C5'], ['open', frame.open.project, '', 'checks']]);
   buttons[0].focus();
   await press('Enter');

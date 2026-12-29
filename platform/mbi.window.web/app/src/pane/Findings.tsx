@@ -10,16 +10,20 @@ type Props = { data: Data; title: string; hidden: boolean };
 const signs = { error: 'circle-x', warning: 'triangle-alert', info: 'info' };
 
 const Row = memo(function Row({ row }: { row: Data['rows'][number] }) {
-  const { id, kind, name, spoken, go, title, lines, last } = row;
-  return <li>
-    <button data-kind={kind} data-row={id} data-tip="" aria-label={name} aria-description={spoken} aria-disabled={!go || undefined} tabIndex={-1}>
+  const { id, kind, name, spoken, go, title, lines, last, action, place } = row;
+  const status = kind === 'info' ? 'Information' : 'Review required';
+  return <li className={action ? 'guided' : undefined}>
+    <button data-kind={kind} data-row={id} data-tip="" aria-label={action ? status + '. ' + name + ' ' + action : name}
+      aria-description={spoken} aria-disabled={!go || undefined} tabIndex={-1}>
       <Icon name={signs[kind]} />
       <span>
+        {action && <><strong>{status}</strong><span className="finding-place" dir="auto">{place}</span></>}
         <span dir="auto">{title}</span>
-        {lines.map((line, i) => <span className="detail" key={i} dir="auto">{line}</span>)}
+        {lines.map((line, i) => action && line === place ? null : <span className="detail" key={i} dir="auto">{line}</span>)}
         {last.map((line, i) => <span key={i} dir="auto">{line}</span>)}
+        {action && <span className="finding-action">{action}<Icon name="chevron-right" /></span>}
       </span>
-      {go && <Icon name="chevron-right" className="detail" />}
+      {go && !action && <Icon name="chevron-right" className="detail" />}
     </button>
   </li>;
 }, (a, b) => JSON.stringify(a.row) === JSON.stringify(b.row));
@@ -141,6 +145,7 @@ export class Findings extends Component<Props> {
         </div>
       </div>}
       {note && <Notice kind="warning" text={note} close={() => this.choose('close')} />}
+      {data.notice && <div className="finding-notice" role="status" dir="auto">{data.notice}</div>}
       {checking ? <Checking checking={checking} leave={this.tab} /> : empty ? <div className="empty"><p dir="auto">{empty}</p></div> :
         rows.length > 0 && <ul onKeyDown={move} onFocus={e => this.mark(e.target as HTMLElement)} onClick={e => {
           const button = (e.target as Element).closest('button');

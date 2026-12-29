@@ -163,15 +163,26 @@ test('A choice that waits can still be refused', async () => {
   equal([box.textContent, value.dataset.state, get('.record-note')], ['Off', undefined, null]);
 });
 
+test('A choice fault returns without a prior edit', async () => {
+  const data = structuredClone(choices);
+  data.topics[1].choices.column = 'Shown';
+  const { page, get } = await start(1100, data);
+  page.say({ t: 'topic', v: 1, page: inputs.page, topic: 'a' });
+  page.say({ t: 'go', v: 1, page: inputs.page, table: inputs.id, row: 7, column: 'Shown' });
+  equal(get('h2').textContent, 'Warnings');
+  equal(page.document.activeElement.getAttribute('aria-label'), 'Air flow');
+  equal(page.sent.filter(m => m.t === 'select').at(-1).column, 'Shown');
+});
+
 test('Undo of a choice goes to its line', async () => {
   const data = structuredClone(choices), items = data.topics[1].choices.items;
-  const go = { t: 'go', v: 1, page: inputs.page, table: inputs.id, row: 7, column: 'Shown', edit: 10 };
+  data.topics[1].choices.column = 'Shown';
+  const go = { t: 'go', v: 1, page: inputs.page, table: inputs.id, row: 7, column: 'Shown', line: 'A-02', edit: 10 };
   const back = chosen => { items[1].chosen = chosen; return structuredClone(data); };
-  const { page, get, sent } = await start(1100, structuredClone(data));
+  const { page, get, sent } = await start(1100, back(2));
   const active = () => page.document.activeElement.getAttribute('aria-label');
   // From another topic, and from a group that does not hold the line.
   page.say({ t: 'topic', v: 1, page: inputs.page, topic: 'a' });
-  page.say(back(2));
   page.say(go);
   equal([get('h2').textContent, active()], ['Warnings', 'Speed']);
   await click(get('.dropdown'));

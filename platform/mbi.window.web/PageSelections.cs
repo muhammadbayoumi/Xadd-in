@@ -122,6 +122,17 @@ namespace mbi.window.web
             column = header;
             Follow(session);
             Publish();
+            if (message.Has("fault") && message.Flag("fault") && frame.PageBody is RecordBody record &&
+                record.FaultsTab != null && owner.Pages.Content.Page(page)?.Selection.Current?.Column == column)
+            {
+                bool Matches(EntityRef subject) => TableEntities.TryRead(subject, out var id, out _, out var field)
+                    && id == table && field != null && record.Table.Schema.FindColumn(field)?.Header == column;
+                // Prefer a card that leads here, keeping the list's order within each group.
+                var findings = FindingRows.Ordered(owner.Project.Findings.Current).Where(f => f.Severity != Severity.Info);
+                var match = findings.FirstOrDefault(f => Matches(f.Subjects.FirstOrDefault()))
+                    ?? findings.FirstOrDefault(f => f.Subjects.Any(Matches));
+                if (match != null) AtFinding?.Invoke(owner, match);
+            }
         }
 
         private void Follow(TableSession session)
@@ -146,15 +157,21 @@ namespace mbi.window.web
         {
             PageSelection selected = null;
             if (row != 0 && !string.IsNullOrWhiteSpace(column) && followed != null
-                && followed.Headers.Contains(column) && followed.Rows.Contains(row)
+                && (followed.Headers.Contains(column) || IsFixedSetting()) && followed.Rows.Contains(row)
                 && owner.Project.Edits.Current.Tables.TryGetValue(table, out var snapshot))
             {
                 int sheet = followed.SheetRowOf(row);
                 var current = snapshot.Rows.FirstOrDefault(r => r.SheetRow == sheet);
                 if (current != null) selected = new PageSelection(table, current.Key, sheet, column);
+                else if (followed.Part.KeepsRow && snapshot.Rows.Count == 0)
+                    selected = new PageSelection(table, null, snapshot.HeaderRow + 1, column);
             }
             owner.Pages.Content.Page(page)?.Selection.Select(selected, source);
         }
+
+        // A fixed record row has no table column. Only an id offered on this record can stand in for one in Help.
+        private bool IsFixedSetting() => frame.PageBody is RecordBody record && record.Table.Schema.TableId == table &&
+            record.Topics.Any(t => t.Settings.Any(s => s.Row.IsFixed && s.Id == column));
 
         private void Going(FrameProject project, PagePlace place) => Go(project, place);
 

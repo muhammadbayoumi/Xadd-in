@@ -71,7 +71,7 @@ export function RecordRows({ rows, groups, cells, chosen, choices, locked }: Pro
           <td id={id} colSpan={3} data-tone={tone}>
             <Icon name={tone === 'error' ? 'circle-x' : 'triangle-alert'} />
             {tab ? <div className="pane-notes"><button dir="auto" onClick={() => {
-              choose(row, false, column);
+              choose(row, false, column, true);
               openTab(tab);
             }}>{note}</button></div> : note}
           </td>

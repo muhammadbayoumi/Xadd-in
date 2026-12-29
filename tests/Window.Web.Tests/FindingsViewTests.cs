@@ -199,6 +199,25 @@ namespace Window.Web.Tests
             new WindowTalkTests.WithBody(pages, id => id == "issues" ? list : pages.Body(id));
 
         [Fact]
+        public void A_persistent_notice_is_independent_of_the_navigation_error()
+        {
+            var checks = new Checks(project);
+            using var pages = new DuctX().CreatePages(checks, project.Open);
+            using var view = new FindingsView(frame, selections, sent.Add, later.Enqueue);
+            var list = (FindingsBody)pages.Body("issues");
+            Issues(checks, Listing(pages, new FindingsBody(_ => "Settings", _ => null, (_, _) => "Missing", list.Options,
+                notice: () => "One hidden", action: _ => "Go to setting")));
+            checks.Tell(About("a", TableEntities.Column("settings", "Air density")));
+            Assert.Contains("\"action\":\"Go to setting\"", sent.Last());
+            Assert.Contains("\"place\":\"Settings\"", sent.Last());
+            Assert.Equal(FrameAnswer.Done, PressIssue(view, "finding", "1"));
+            Assert.Contains("\"note\":\"Missing\"", sent.Last());
+            Assert.Equal(FrameAnswer.Done, PressIssue(view, "close"));
+            Assert.Contains("\"note\":null", sent.Last());
+            Assert.Contains("\"notice\":\"One hidden\"", sent.Last());
+        }
+
+        [Fact]
         public void A_row_the_page_does_not_show_is_said_until_a_press_reaches_one()
         {
             var checks = new Checks(project);

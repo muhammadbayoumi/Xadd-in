@@ -26,6 +26,25 @@ async function open(count = 3) {
   return { page, doc, show, get, row, sent };
 }
 
+test('Guided cards keep the note and go to the field', async () => {
+  const { show, get, row, sent, doc } = await open();
+  const notice = '1 warning is turned off in Settings.';
+  const guided = { ...rows(2)[1], go: true, action: 'Go to setting', place: 'Settings · Stock · Length',
+    title: 'Check the length.', lines: ['The unit is missing.', 'Settings · Stock · Length'] };
+  show({ rows: [rows(1)[0], guided], notice, note: 'The selected row is missing.', at: 2 });
+  equal(doc.activeElement === row(2), true);
+  equal(row(2).textContent.includes('Review required'), true);
+  equal(row(2).textContent.includes(guided.place), true);
+  equal(row(2).textContent.includes(guided.lines[0]), true);
+  equal(row(2).textContent.includes(guided.action), true);
+  equal(get('.findings').textContent.includes(notice), true);
+  await press('Enter');
+  equal(sent().at(-1).value, '2');
+  show({ rows: [], empty: 'No issues.', notice });
+  equal(get('.findings').textContent.includes(notice), true);
+  equal(get('.findings li'), null);
+});
+
 test('All words and signs fit a narrow pane', async () => {
   const { show, row, get } = await open();
   const text = '<img src=x onerror=alert(1)>', title = 'W'.repeat(300) + text;
