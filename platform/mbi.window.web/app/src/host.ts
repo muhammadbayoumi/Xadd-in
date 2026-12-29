@@ -18,7 +18,7 @@ declare global {
 export const protocol = 1;
 export const toWindow = [
   'ready', 'failed', 'picked', 'press', 'open', 'topic', 'drag', 'setting', 'select', 'draft',
-  'typed', 'add', 'delete', 'paste', 'fill', 'clear', 'undo', 'redo', 'choose', 'finished',
+  'typed', 'switch', 'add', 'delete', 'paste', 'fill', 'clear', 'undo', 'redo', 'choose', 'finished',
 ] as const;
 export const toPage = [
   'theme', 'drawing', 'words', 'frame', 'widths', 'settings', 'record', 'topic', 'table', 'rows', 'answer',
