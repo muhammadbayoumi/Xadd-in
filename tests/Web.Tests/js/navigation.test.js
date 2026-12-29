@@ -44,6 +44,8 @@ test('The current row alone has a bar', async () => {
   const bar = (id) => page.getComputedStyle(get(id), '::before');
   equal([bar('current').content, bar('current').width, bar('current').height, bar('current').left, bar('current').backgroundColor], ['""', '3px', '16px', '5px', ring]);
   equal([bar('first').content, box('current').height, style('current').position], ['none', 32, 'relative']);
+  const weight = (id) => page.getComputedStyle(get(id).querySelector('.fade')).fontWeight;
+  equal([weight('current'), weight('first')], ['600', '400']);
   get('current').setAttribute('aria-disabled', 'true');
   equal(bar('current').content, 'none');
 });

@@ -88,6 +88,25 @@ test('A pressed icon grows quieter', async () => {
   equal(words, page.system('HighlightText'));
 });
 
+test('Held keys press an icon, and off ones stay', async () => {
+  const { page, get, style, over } = await openButtons();
+  await over('main');
+  await press('Tab');                        // a focus after a key shows as one from the keyboard
+  get('icon').focus();
+  const space = { key: ' ', code: 'Space', windowsVirtualKeyCode: 32 };
+  await browser('Input.dispatchKeyEvent', { type: 'keyDown', text: ' ', ...space });
+  equal([get('icon').matches(':active:focus-visible:not(:hover)'), style('icon').backgroundColor, style('icon').color], [true, 'rgb(17, 17, 17)', roles['muted-foreground']]);
+  await browser('Input.dispatchKeyEvent', { type: 'keyUp', ...space });
+  for (const id of ['icon', 'plain']) {
+    get(id).setAttribute('aria-disabled', 'true');
+    await over(id);
+    const at = get(id).getBoundingClientRect(), all = { button: 'left', clickCount: 1 };
+    await mouse('mousePressed', at.x + 4, at.y + 4, { ...all, buttons: 1 });
+    equal([id, get(id).matches(':active'), style(id).backgroundColor, style(id).color], [id, true, clear, roles['tertiary-foreground']]);
+    await mouse('mouseReleased', at.x + 4, at.y + 4, all);
+  }
+});
+
 test('Reduced motion turns off button transitions', async () => {
   await browser('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] });
   try {
