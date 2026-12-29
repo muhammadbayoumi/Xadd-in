@@ -1295,7 +1295,7 @@ namespace RebarX.UI.Tests
             AssertLabel(Assert.IsType<Label>(annotation[19]), 0, -18 - 34 * down, "drawn 7.5\u00D7 as tall as wide \u00B7 vertical 0.50",
                 LabelAlignment.Centre);
             // The cap's marks take the same pixel down.
-            AssertMark(annotation[20], -half + 8 * across, 1.425, -6 * down, across);
+            AssertMark(annotation[20], -half + 98 * across, 1.425, -6 * down, across);
 
             // The fixed overload is not changed by it.
             Assert.Equal("drawn 4\u00D7 as tall as wide \u00B7 vertical 0.27",
@@ -2449,10 +2449,10 @@ namespace RebarX.UI.Tests
             // mark in from the left one, SOFFIT and its mark in from the right one.
             IReadOnlyList<Primitive> annotation = Layer(scene, "annotation").Primitives;
             Assert.Equal(24, annotation.Count);
-            AssertMark(annotation[20], -half + 8 * across, 1.425, -6 * down, across);
-            AssertLabel(Assert.IsType<Label>(annotation[21]), -half + 14 * across, 1.425 - 3 * down, "CAP TOP \u22121.075", LabelAlignment.TopLeft);
-            AssertMark(annotation[22], half - 8 * across, -0.075, 6 * down, across);
-            AssertLabel(Assert.IsType<Label>(annotation[23]), half - 14 * across, -0.075 + 3 * down, "SOFFIT \u22122.575", LabelAlignment.BottomRight);
+            AssertMark(annotation[20], -half + 98 * across, 1.425, -6 * down, across);
+            AssertLabel(Assert.IsType<Label>(annotation[21]), -half + 92 * across, 1.425 - 3 * down, "CAP TOP \u22121.075", LabelAlignment.TopRight);
+            AssertMark(annotation[22], half - 92 * across, -0.075, 6 * down, across);
+            AssertLabel(Assert.IsType<Label>(annotation[23]), half - 86 * across, -0.075 + 3 * down, "SOFFIT \u22122.575", LabelAlignment.BottomLeft);
 
             // The reach cuts the cap alone: the pile, its bars and its other texts are drawn as without one.
             Scene whole = ElevationScene.Draw(Capped(), "v1");
@@ -2527,13 +2527,13 @@ namespace RebarX.UI.Tests
             Assert.Equal(24, annotation.Count);
             Assert.Equal("drawn 4\u00D7 as tall as wide \u00B7 vertical 0.27", Assert.IsType<Label>(annotation[19]).Text);
 
-            // CAP TOP on the left part, under the top: its mark 8 px in from the break, pointing up at the line.
-            AssertMark(annotation[20], -half + 8 * across, 1.425, -6 * down, across);
-            AssertLabel(Assert.IsType<Label>(annotation[21]), -half + 14 * across, 1.425 - 3 * down, "CAP TOP \u22121.075", LabelAlignment.TopLeft);
+            // CAP TOP on the left part, under the top: the text 8 px in from the break and its mark after it, on the pile's side (#2953).
+            AssertMark(annotation[20], -half + 98 * across, 1.425, -6 * down, across);
+            AssertLabel(Assert.IsType<Label>(annotation[21]), -half + 92 * across, 1.425 - 3 * down, "CAP TOP \u22121.075", LabelAlignment.TopRight);
 
-            // SOFFIT on the right part, over the soffit, pointing down at it.
-            AssertMark(annotation[22], half - 8 * across, -0.075, 6 * down, across);
-            AssertLabel(Assert.IsType<Label>(annotation[23]), half - 14 * across, -0.075 + 3 * down, "SOFFIT \u22122.575", LabelAlignment.BottomRight);
+            // SOFFIT on the right part, over the soffit: its mark on the pile's side, then the text to 8 px from the break.
+            AssertMark(annotation[22], half - 92 * across, -0.075, 6 * down, across);
+            AssertLabel(Assert.IsType<Label>(annotation[23]), half - 86 * across, -0.075 + 3 * down, "SOFFIT \u22122.575", LabelAlignment.BottomLeft);
 
             // Neither names a detail: sheet 2 puts the detail's box and name on it (#1359, HeadDetailSceneTests).
         }
@@ -2546,11 +2546,11 @@ namespace RebarX.UI.Tests
         [InlineData(-2.5, 1234.0, 75.0, "CAP TOP \u22121.341", "SOFFIT \u22122.575")]
         [InlineData(1.0, 1500.0, 75.0, "CAP TOP 2.425", "SOFFIT 0.925")]                   // above the datum: no sign
         // The piles' cut-offs differ, -2.5 and -3.0: each level from the highest pile to the lowest (#1739).
-        [InlineData(-3.0, 1500.0, double.NaN, "CAP TOP \u22121.000 TO \u22121.500", "SOFFIT \u22122.500 TO \u22123.000")]
-        [InlineData(-3.0, 600.0, 0.0, "CAP TOP \u22121.900 TO \u22122.400", "SOFFIT \u22122.500 TO \u22123.000")]
-        [InlineData(-3.0, 1000.0, 1000.0, "CAP TOP \u22122.500 TO \u22123.000", "SOFFIT \u22123.500 TO \u22124.000")]   // a cap no thicker than the embedment
-        [InlineData(-3.0, 600.0, 800.0, "CAP TOP \u22122.700 TO \u22123.200", "SOFFIT \u22123.300 TO \u22123.800")]     // a cap thinner than its embedment
-        [InlineData(-3.0, 1234.0, 75.0, "CAP TOP \u22121.341 TO \u22121.841", "SOFFIT \u22122.575 TO \u22123.075")]
+        [InlineData(-3.0, 1500.0, double.NaN, "CAP TOP \u22121.000\nTO \u22121.500", "SOFFIT \u22122.500\nTO \u22123.000")]
+        [InlineData(-3.0, 600.0, 0.0, "CAP TOP \u22121.900\nTO \u22122.400", "SOFFIT \u22122.500\nTO \u22123.000")]
+        [InlineData(-3.0, 1000.0, 1000.0, "CAP TOP \u22122.500\nTO \u22123.000", "SOFFIT \u22123.500\nTO \u22124.000")]   // a cap no thicker than the embedment
+        [InlineData(-3.0, 600.0, 800.0, "CAP TOP \u22122.700\nTO \u22123.200", "SOFFIT \u22123.300\nTO \u22123.800")]     // a cap thinner than its embedment
+        [InlineData(-3.0, 1234.0, 75.0, "CAP TOP \u22121.341\nTO \u22121.841", "SOFFIT \u22122.575\nTO \u22123.075")]
         public void The_cap_s_levels_are_real_whether_the_piles_share_a_cut_off_or_not(double cutOff2, double thickness, double embedment,
                                                                                                string top, string soffit)
         {
@@ -3055,14 +3055,13 @@ namespace RebarX.UI.Tests
             Assert.Equal((role, LineKind.Solid, width, SizeUnit.Device), (stroke.Value.Role, stroke.Value.Kind, stroke.Value.Width, stroke.Value.Unit));
         }
 
-        /// <summary>A level mark: a filled triangle whose point is at (x, y) and whose base, 7 page pixels wide, is <paramref name="height"/> above it, m.</summary>
+        /// <summary>A level mark: a hollow triangle whose point is at (x, y) and whose base, 7 page pixels wide, is <paramref name="height"/> above it, m.</summary>
         private static void AssertMark(Primitive mark, double x, double y, double height, double across)
         {
-            Polygon triangle = Assert.IsType<Polygon>(mark);
-            AssertPoints(triangle.Outer, (x, y), (x - 3.5 * across, y + height), (x + 3.5 * across, y + height));
-            Assert.Empty(triangle.Holes);
-            Assert.Equal("drawing.annotation", triangle.FillRole);
-            Assert.Null(triangle.Stroke);
+            Polyline triangle = Assert.IsType<Polyline>(mark);
+            Assert.True(triangle.Closed);
+            AssertPoints(triangle.Points, (x, y), (x - 3.5 * across, y + height), (x + 3.5 * across, y + height));
+            AssertStroke(triangle.Stroke, "drawing.annotation", 1);
             Assert.Equal(new EntityRef("type", "P1"), triangle.Entity);
         }
 

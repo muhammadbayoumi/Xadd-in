@@ -80,6 +80,9 @@ namespace mbi.rebarx.ui.drawing
 
         private Point2 P(double x, double at) => new Point2(-(_face + x) * _ratio / 1000, -at * _down / 1000);
 
+        /// <summary>From a level's text to the far edge of its mark, mm of paper: 1.8 to the mark's point and half the mark.</summary>
+        internal const double MarkMm = 1.8 + 1.1;
+
         internal static Polyline Mark(EntityRef pile, double x, double y, double across, double up)
             => new Polyline(pile, new[] { new Point2(x, y), new Point2(x - 1.1 * across, y + 2 * up),
                                          new Point2(x + 1.1 * across, y + 2 * up) }, true, Leader);

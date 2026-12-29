@@ -61,6 +61,18 @@ namespace Platform.Tests.Drawing
             Assert.Equal("fillRole", Assert.Throws<ArgumentException>(() => new Polygon(default(EntityRef), loop, null, null, null, FillPattern.Solid)).ParamName);
         }
 
+        /// <summary>An opaque fill is the bar's own colour, where a solid one is a wash of it (#2953).</summary>
+        [Fact]
+        public void An_opaque_fill_is_its_role_s_full_colour()
+        {
+            using (Bitmap opaque = Draw(Scene(Square(FillPattern.Opaque)), new Point2(0, 0), 96))
+            using (Bitmap solid = Draw(Scene(Square(FillPattern.Solid)), new Point2(0, 0), 96))
+            {
+                Assert.Equal(1, Coverage(opaque.GetPixel(50, 50)), 2);
+                Assert.InRange(Coverage(solid.GetPixel(50, 50)), 0.3, 0.4);
+            }
+        }
+
         [Theory]
         [InlineData(96, 1.0)]
         [InlineData(144, 2.13)]

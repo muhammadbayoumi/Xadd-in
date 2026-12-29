@@ -335,6 +335,15 @@ namespace Platform.Tests.Drawing
             Assert.Equal("drawing.sheet.symbol", SheetRoles.Symbol);
         }
 
+        [Theory]
+        [InlineData(FillPattern.Solid)]
+        [InlineData(FillPattern.Opaque)]
+        public void AFill_KeepsItsPattern(FillPattern pattern)
+        {
+            var area = new Polygon(Pile, Square(-1, -1, 1, 1), null, Bars, null, pattern);
+            Assert.Equal(pattern, Assert.IsType<Polygon>(Assert.Single(Drawn(SheetScene.Of(ModelOnly(Bars, 1, area))))).Pattern);
+        }
+
         [Fact]
         public void Hatch_BecomesThinLines()
         {
