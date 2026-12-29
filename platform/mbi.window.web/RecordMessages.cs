@@ -47,6 +47,8 @@ namespace mbi.window.web
                 // Keep the exact stored value when it matches. Opening text keeps a fallback blank
                 // and uses the user's separators even while a write waits.
                 var held = input.WorkedOut(header) ? CellValue.Empty : saved?[header] ?? CellValue.Empty;
+                // A refused text never reached the project, which goes on with its own value.
+                if (cell.State == CellState.Refused) return held;
                 if (cell.State == CellState.Written && input.OpeningText(header, held) == cell.Opens) return held;
                 return input.Typed(cell.Opens, header, held);
             }

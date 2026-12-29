@@ -903,7 +903,7 @@ namespace Window.Web.Tests
             Open("losses");
             Run();
             Open("settings");
-            Assert.Equal(new[] { "frame", "table" }, Kinds(Run()));
+            Assert.Equal(new[] { "frame", "record", "table" }, Kinds(Run()));
             Open("start");
             Assert.Equal(new[] { "frame", "words" }, Kinds(Run()));
         }

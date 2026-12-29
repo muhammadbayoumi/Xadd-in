@@ -255,7 +255,12 @@ namespace mbi.window.web
             bool count = uncounted && numbers.Highest > 0;
             uncounted = false;
             // Its tables tell the number.
-            if (PartsOf(frame.PageBody) != null) return;
+            if (PartsOf(frame.PageBody) != null)
+            {
+                // An answered question is a step of undo that no table tells of.
+                if (record != null && !recordTable.Due) SendRecord();
+                return;
+            }
             ShowRecord(null, null);
             if (count) send(WebMessages.Message(WebMessages.Answer).Add("edit", numbers.Highest).Add("page", string.Empty).ToString());
             EndTyping();

@@ -2,6 +2,7 @@
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
+using System.Reflection;
 using System.Threading.Tasks;
 using mbi.platform;
 using mbi.platform.editing;
@@ -113,6 +114,35 @@ namespace Window.Web.Tests
             Assert.Contains("\"fault\":\"warning\",\"rows\"", Record(Run()));
             project.Tell();
             Assert.DoesNotContain("\"fault\"", Record(Run()));
+        }
+
+        // A refused text is not in the project: what is worked out from the row goes on from the project's own value.
+        [Fact]
+        public void A_refused_text_is_not_the_projects_own()
+        {
+            Open();
+            string before = Record(Run());
+            var session = view.SessionOf("settings");
+            session.Type(1, 1, "Air density", "heavy");
+            Assert.StartsWith("{\"t\":\"answer\"", Assert.Single(Run()));
+            Assert.Equal(CellState.Refused, session.CellsOf(1).Single(c => c.Header == "Air density").State);
+            session.Type(2, 1, "Air density", "2");
+            string own = Record(Run());
+            Assert.NotEqual(before, own);
+            session.Type(3, 1, "Air density", "heavy");
+            Assert.StartsWith("{\"t\":\"answer\"", Assert.Single(Run()));
+        }
+
+        // An answered question is a step of undo that changes no cell, so no table tells of it.
+        [Fact]
+        public void A_step_that_changes_no_cell_updates_the_history()
+        {
+            var project = Open().Project;
+            Run();
+            typeof(EditService).GetMethod("Mark", BindingFlags.Instance | BindingFlags.NonPublic)
+                .Invoke(project.Edits, new object[] { "Keep", (Action<bool>)(_ => { }) });
+            frame.Open(project.Key, "settings");
+            Assert.Contains("\"undo\":true,\"redo\":false", Record(Run()));
         }
 
         [Fact]
