@@ -104,6 +104,7 @@ export interface TableHead {
   copied: string[];
   extra?: Record<number, string[]>;
   caption?: string;
+  kinds?: boolean;
   /** The tab that explains the columns. */
   about?: string;
   /** Why there is no such table: then it shows nothing else. */
