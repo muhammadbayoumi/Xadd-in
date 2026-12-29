@@ -72,8 +72,8 @@ namespace Project.File.Tests
         {
             var wide = new PrintedSheet("P-01 schedule", "Arial", Enumerable.Repeat(20.0, 10).ToArray(), new[] { 5.0 },
                 new[] { new PrintedCell(new SheetRange(1, 1, 1, 1), CellValue.FromText("00"), 10) }, new[] { 1 }, 5);
-            Assert.Equal(91, wide.PrintPercent);
-            Assert.Equal("91", Attr(Part(Write(wide), Sheet).Element(M + "pageSetup"), "scale"));
+            Assert.Equal(89, wide.PrintPercent);
+            Assert.Equal("89", Attr(Part(Write(wide), Sheet).Element(M + "pageSetup"), "scale"));
         }
 
         /// <summary>The whole form, including empty rows, prints on two upright A4 pages.</summary>

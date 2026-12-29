@@ -215,15 +215,16 @@ namespace mbi.platform.editing
         public double TopMm { get; }
 
         /// <summary>
-        /// How large the page is printed, in whole percent: under 100 where the columns, as wide as a printer can make them, would not all stand on A4 beside
-        /// the left margin (#2936). Excel puts the last ones onto a page of their own then. On the screen the sheet is as it was.
+        /// How large the page is printed, in whole percent: under 100 where the columns, as wide as a printer may make them, would not all stand on A4 beside
+        /// the left margin (#2936). Excel puts the last ones onto a page of their own then. On the screen the sheet is as it was. It is no part of the
+        /// <see cref="Fingerprint"/>: a sheet that is there already only gets its size.
         /// </summary>
         public int PrintPercent { get; }
 
-        // How much wider than on the screen a printer can make a column. Excel keeps a width in digits of Calibri 11. A digit is 7.43 pixels wide, and a screen at
-        // 100% rounds it to 7. A printer rounds it to its own dots: 47 of 600 an inch are 7.52 pixels, 24 of 300 are 7.68. That is 1.10 at most, and each column
-        // can come out a dot wider still. Measured in Excel's PDF at 600 dots, on 2026-12-29: 1.08.
-        private const double PrinterWider = 1.11;
+        // How much wider than on the screen a printer may make a column: an allowance, no law of Excel's. Excel keeps a width in digits of the workbook's font, and a
+        // screen rounds a digit to whole pixels: 7.43 of Calibri 11 to 7. Measured in Excel's PDF at 600 dots an inch, on 2026-12-29: 1.08. A coarser printer, which
+        // rounds a digit to 24 of its 300 dots, would come to 1.10. The rest is room for the edge that a printer cannot reach, and for another font.
+        private const double PrinterWider = 1.14;
 
         // The least that Excel's page set-up takes.
         private const int LeastPercent = 10;
@@ -245,9 +246,8 @@ namespace mbi.platform.editing
         public static double RowPoints(double mm) => Pixels(mm) * 0.75;
 
         /// <summary>
-        /// The SHA-256 of one text that holds everything but the name, after a first line "mbi.printed-sheet/2": the font,
-        /// each width, height and page's rows, the margins, how large it is printed, then each cell. A sheet from before that size (#2936) has another
-        /// fingerprint, so it is written anew. Every length and value is written by its
+        /// The SHA-256 of one text that holds everything but the name, after a first line "mbi.printed-sheet/1": the font,
+        /// each width, height and page's rows, the margins, then each cell. Every length and value is written by its
         /// bits, since a 32-bit and a 64-bit Excel can spell one number in two ways (#314), and every text after its length, so
         /// no two sheets give one text.
         /// </summary>
@@ -256,9 +256,9 @@ namespace mbi.platform.editing
         public string Fingerprint(IContentHasher hasher)
         {
             if (hasher == null) throw new ArgumentNullException(nameof(hasher));
-            string head = "mbi.printed-sheet/2\n" + Row("font", new[] { Text(Font) }) + Row("columns", ColumnsMm.Select(Bits))
+            string head = "mbi.printed-sheet/1\n" + Row("font", new[] { Text(Font) }) + Row("columns", ColumnsMm.Select(Bits))
                           + Row("rows", RowsMm.Select(Bits)) + Row("pages", PageRows.Select(Whole))
-                          + Row("margins", new[] { Bits(LeftMm), Bits(TopMm) }) + Row("percent", new[] { Whole(PrintPercent) });
+                          + Row("margins", new[] { Bits(LeftMm), Bits(TopMm) });
             return hasher.Sha256Hex(head + string.Concat(Cells.Select(c => string.Format(CultureInfo.InvariantCulture, CellLine,
                 c.Range.FirstRow, c.Range.LastRow, c.Range.FirstColumn, c.Range.LastColumn, Token(c.Value),
                 c.NumberFormat == null ? "-" : Text(c.NumberFormat), c.Alignment, Bits(c.Points), c.Wraps, c.Left, c.Top, c.Right, c.Bottom))));

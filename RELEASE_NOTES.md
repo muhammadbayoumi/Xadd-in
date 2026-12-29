@@ -17,7 +17,7 @@ asks for a release. A release fails when its top heading is not its version. The
 
 ## Unreleased
 
-- In RebarX, the A4 bar schedule in Excel now prints all of its columns on one page. Before, the last two, weight and revision, came out on a page of their own. It prints at 93% of its size. A schedule that is already in a workbook is mended the next time you calculate.
+- In RebarX, the A4 bar schedule in Excel is now set to print at 90%, which keeps all of its columns together on A4. Before, the last two, weight and revision, came out on a page of their own. A schedule that is already in a workbook gets this size the next time you calculate, and nothing else in it changes.
 - In a workbook made by an earlier version, a value or a unit that came with a later version can now be typed: its column is added as the table's last one, the first time you use it. Before, the edit was refused, or you had to add the column in Excel yourself.
 - In RebarX, an empty Piles table now says that you may leave it empty: the schedule then uses the count typed for each pile type.
 - RebarX: the new Legal owner column of the Settings table chooses which party the title block names as the drawing's legal owner. Left blank, it is the contractor.

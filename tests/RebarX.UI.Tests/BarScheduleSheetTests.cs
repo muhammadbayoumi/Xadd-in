@@ -33,7 +33,7 @@ namespace RebarX.UI.Tests
                 var sheet = BarScheduleSheet.Of(type.Mark + " bar schedule", pages);
                 Assert.Equal(("Segoe UI", 5d, 5d, 199d, 287d), (sheet.Font, sheet.LeftMm, sheet.TopMm, sheet.ColumnsMm.Sum(), sheet.RowsMm.Sum()));
                 // A printer makes its columns wider than the screen, and all of them have to stand on one page (#2936).
-                Assert.Equal(93, sheet.PrintPercent);
+                Assert.Equal(90, sheet.PrintPercent);
                 var cells = sheet.Cells.ToDictionary(c => (c.Range.FirstRow, c.Range.FirstColumn));
                 Assert.Equal(10, cells[(1, 1)].Points);
                 Assert.All(sheet.Cells.Where(c => c.Range.FirstRow > 1), c => Assert.Equal(7.5, c.Points));
