@@ -789,7 +789,7 @@ namespace RebarX.UI.Tests.Drawing
             string[] texts = TitleBlockTexts(sheet);
             Assert.Contains("PILE TYPE P1", texts);
             Assert.Contains("24 PILES \u00B7 DIAMETER 1200 \u00B7 ELEVATION", texts);
-            Assert.Contains("PRJ-RX-P1-01", texts);
+            Assert.Contains("PRJ-RX-01", texts);
             Assert.Contains("1 OF 4", texts);
 
             // Its sections sheet comes before its schedule, so it has 3 sheets at least.
@@ -1388,7 +1388,7 @@ namespace RebarX.UI.Tests.Drawing
             string[] texts = TitleBlockTexts(three);
             Assert.Contains("PILE TYPE P1", texts);
             Assert.Contains("24 PILES \u00B7 DIAMETER 1200 \u00B7 SECTIONS, SPIRAL AND RING DETAILS", texts);
-            Assert.Contains("PRJ-RX-P1-02", texts);
+            Assert.Contains("PRJ-RX-02", texts);
             Assert.Contains("2 OF 4", texts);
 
             // The notes stay fixed (#660). The legend takes its height from this sheet's entries.

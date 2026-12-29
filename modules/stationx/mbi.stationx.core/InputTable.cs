@@ -23,7 +23,8 @@ namespace mbi.stationx.core
         /// <summary>
         /// Creates the input table. Throws <see cref="ArgumentException"/> when <paramref name="name"/> is null or
         /// empty, when <paramref name="headers"/> or <paramref name="body"/> is null, when the body is not counted
-        /// from 0, or when the body has another number of columns than the headers; and then, when
+        /// from 0, when the body has another number of columns than the headers, or when a cell of it is a
+        /// <c>double</c> that is NaN or infinite, which Excel never gives; and then, when
         /// <paramref name="formulas"/> is not null and is not counted from 0 or has not the body's number of rows and
         /// of columns.
         /// </summary>
@@ -50,6 +51,12 @@ namespace mbi.stationx.core
             if (body.GetLength(1) != headers.Count)
                 throw new ArgumentException("The body has " + body.GetLength(1) + " columns and the headers "
                                             + headers.Count + ".", nameof(body));
+            // Excel holds no such number. Refused here, so no rule or reader after this meets one.
+            foreach (object cell in body)
+            {
+                if (cell is double number && (double.IsNaN(number) || double.IsInfinity(number)))
+                    throw new ArgumentException("The body holds a number that is NaN or infinite.", nameof(body));
+            }
             // The body is checked first, then what is said of its cells.
             if (formulas != null && (formulas.GetLowerBound(0) != 0 || formulas.GetLowerBound(1) != 0))
                 throw new ArgumentException("The formulas start at [" + formulas.GetLowerBound(0) + ", "

@@ -412,7 +412,7 @@ namespace RebarX.UI.Tests.Drawing
             string[] texts = Sheet2().Viewports[0].Scene.Layers.Where(l => l.Id == "block.title").SelectMany(l => l.Primitives).OfType<Label>().Select(l => l.Text).ToArray();
             Assert.Contains("PILE TYPE P1", texts);          // blk:223
             Assert.Contains("[AB]", texts);
-            Assert.Contains("PRJ-RX-P1-01", texts);
+            Assert.Contains("PRJ-RX-01", texts);
             Assert.Contains("1 OF 3", texts);                                         // blk:228
             // The notes from ProjectNotes (#1186).
             Assert.Contains(Sheet2().Viewports[0].Scene.Layers.Single(l => l.Id == "block.notes").Primitives.OfType<Label>(), l => l.Text == Notes[0]);
@@ -2188,10 +2188,11 @@ namespace RebarX.UI.Tests.Drawing
             string[] TitleTexts(IReadOnlyList<Revision> list) => BlockTexts(Paper(Array.Empty<Party>(), list, Array.Empty<Reference>()), "title");
 
             string[] dated = TitleTexts(revisions), blank = TitleTexts(Array.Empty<Revision>());
-            Assert.Equal(new[] { "6", "2026-12-20" }, dated.Except(blank));
+            Assert.Equal(new[] { "PRJ-RX-01-6", "6", "2026-12-20" }, dated.Except(blank));
             Assert.Equal(blank.Length + 2, dated.Length);
             var undated = blank.ToList();
             undated.Insert(undated.IndexOf("DATE"), "7");
+            undated[undated.IndexOf("PRJ-RX-01")] = "PRJ-RX-01-7";      // the number ends with the mark in the REV. cell (#2923)
             Assert.Equal(undated, TitleTexts(revisions.Concat(new[] { new Revision(7, "7", "", "ISSUE 7", "", "", "") }).ToArray()));
         }
 
