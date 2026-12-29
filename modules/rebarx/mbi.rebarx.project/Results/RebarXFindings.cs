@@ -53,7 +53,7 @@ namespace mbi.rebarx.ui.results
             // What each finding made of several issues tells, and which sentences it holds, so that a table of many unnamed rows, which share one
             // key, is read once.
             var told = new Dictionary<int, Told>();
-            Func<string, bool> drawn = PileScenes.DrawnOf(schedule);
+            Func<string, bool> drawn = PileScenes.DrawnOf(schedule), listed = BbsSchedule.ListedOf(schedule);
             // The zones past a type's cage that add up to one total are one finding, which names each kind and its cells (#1839).
             var past = new Dictionary<(string Type, double Total, string PastToe), (int At, List<string> Roles)>();
             foreach (Issue issue in input.Warnings.Shown(schedule.Issues))
@@ -61,7 +61,7 @@ namespace mbi.rebarx.ui.results
                 if (IssueWords.Past(issue, input.Project, out double total, out double cage))
                 {
                     string type = issue.Data["type"], role = issue.Data["role"];
-                    Finding one = Of(issue, input, schedule.Preferences.BarShapeReference, drawn, out _);
+                    Finding one = Of(issue, input, schedule.Preferences.BarShapeReference, drawn, listed, out _);
                     issue.Data.TryGetValue("pastToe", out string pastToe);
                     if (!past.TryGetValue((type, total, pastToe), out (int At, List<string> Roles) group))
                     {
@@ -78,7 +78,7 @@ namespace mbi.rebarx.ui.results
                                                       first.Subjects.Concat(one.Subjects).Distinct().ToList(), null, first.Blocks), findings[group.At].Issue);
                     continue;
                 }
-                Finding finding = Of(issue, input, schedule.Preferences.BarShapeReference, drawn, out bool worded);
+                Finding finding = Of(issue, input, schedule.Preferences.BarShapeReference, drawn, listed, out bool worded);
                 if (byKey.TryGetValue(finding.Key, out int at))
                 {
                     Told all;
@@ -100,7 +100,8 @@ namespace mbi.rebarx.ui.results
         }
 
         // The issue as a finding; worded when IssueWords words its rule.
-        private static Finding Of(Issue issue, PileInput input, BarShapeReference reference, Func<string, bool> drawn, out bool worded)
+        private static Finding Of(Issue issue, PileInput input, BarShapeReference reference, Func<string, bool> drawn, Func<string, bool> listed,
+                                  out bool worded)
         {
             Severity severity = SeverityOf(issue.Severity);
             // A cell cited twice is one subject: a finding names each subject once. A cite of no table has none.
@@ -115,7 +116,7 @@ namespace mbi.rebarx.ui.results
                 if (Collisions.Contains(issue.RuleId) && issue.Data.TryGetValue("type", out type)) blocks.Add(DrawingOf(type));
             }
             string title, detail;
-            worded = IssueWords.TryWord(issue, reference, out title, out detail, input.Project, drawn);
+            worded = IssueWords.TryWord(issue, reference, out title, out detail, input.Project, drawn, listed);
             if (!worded) title = BbsSummary.Item(issue, reference);
             return new Finding(issue.RuleId, severity, title, detail, null, subjects, null, blocks);
         }
@@ -131,9 +132,6 @@ namespace mbi.rebarx.ui.results
         private sealed class Told
         {
             private readonly List<(string Title, string Detail)> _words = new List<(string, string)>();
-            // The words of the close spacings that warn. Beside an Error of bars that run into each other, which stops the
-            // drawing, their lines are left out: they say the bars are made as typed (#1904).
-            private readonly HashSet<(string, string)> _close = new HashSet<(string, string)>();
             private readonly HashSet<(string, string)> _said = new HashSet<(string, string)>();
             // The rows of the issues' first cells.
             private readonly HashSet<int> _rows = new HashSet<int>();
@@ -148,14 +146,12 @@ namespace mbi.rebarx.ui.results
                 _said.Add(_words[0]);
                 Row(issue);
                 Block(first);
-                Close(first);
             }
 
             internal void Add(Finding next, Issue issue, bool worded)
             {
                 Row(issue);
                 Block(next);
-                Close(next);
                 bool graver = next.Severity > _first.Severity;
                 if (graver) _first = next;
                 if (graver && !worded) _words.Clear();
@@ -181,18 +177,13 @@ namespace mbi.rebarx.ui.results
                 bool once = _first.RuleId == PileRules.NoZones;
                 IEnumerable<string> said = told.SelectMany((w, i) => new[]
                 {
-                    i == 0 ? null : w.Title, _first.Severity == Severity.Error && _close.Contains(w) || once && i + 1 < told.Count && told[i + 1].Detail == w.Detail ? null : w.Detail,
+                    i == 0 ? null : w.Title, once && i + 1 < told.Count && told[i + 1].Detail == w.Detail ? null : w.Detail,
                 });
                 // Several rows may say one sentence, so the rest are the rows past the sentences told; none is counted where all are told.
                 int more = most == int.MaxValue ? 0 : _rows.Count - Math.Min(_words.Count, most);
                 if (more > 0) said = said.Concat(new[] { "The same is wrong on " + more.ToString(System.Globalization.CultureInfo.InvariantCulture) + " more." });
                 string detail = string.Join(" ", said.Where(w => !string.IsNullOrEmpty(w)));
                 return new Finding(_first.RuleId, _first.Severity, _first.Title, detail.Length == 0 ? null : detail, _first.SectionId, _first.Subjects, _first.Fixes, _blocks);
-            }
-
-            private void Close(Finding finding)
-            {
-                if (finding.RuleId == PileRules.ClearSpacing && finding.Severity == Severity.Warning) _close.Add((finding.Title, finding.Detail));
             }
 
             private void Row(Issue issue)

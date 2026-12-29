@@ -83,6 +83,7 @@ namespace RebarX.UI.Tests
         [InlineData("-1000", "600", "from 1,000 mm above the cut-off to 600 mm below it")]
         [InlineData("-1000", "-250.5", "from 1,000 to 250.5 mm above the cut-off")]
         [InlineData("-1000", "0", "from 1,000 mm above the cut-off down to it")]
+        [InlineData("-1000", "0.01", "from 1,000 mm above the cut-off down to it")]
         [InlineData("-0.01", "600", "from 0 to 600 mm")]
         [InlineData("0", "600", "from 0 to 600 mm")]
         [InlineData("8500", "10000", "from 8,500 to 10,000 mm")]
@@ -100,22 +101,49 @@ namespace RebarX.UI.Tests
 
         /// <summary>
         /// The bars run into each other at a lap and are close beside it. The Error keeps its own words, and the close bars are
-        /// named without "made as typed", which a type with no drawings contradicts (#1904).
+        /// named without "made as typed", which a type with no drawings contradicts, in the window and in the summary of the bar schedule (#1904).
         /// </summary>
         [Fact]
         public void Close_bars_beside_ones_that_collide_do_not_contradict_the_error()
         {
-            string words = Assert.Single(Of(PileRules.ClearSpacing, new KeyValuePair<string, object[][]>(PileTables.Longitudinal, new[] { Sheet.Row("P1", 1, 18000, 56, 32) })));
+            var crowded = new KeyValuePair<string, object[][]>(PileTables.Longitudinal, new[] { Sheet.Row("P1", 1, 18000, 56, 32) });
+            string words = Assert.Single(Of(PileRules.ClearSpacing, crowded));
             Assert.StartsWith("Error: P1's main bars run into each other at the lap from ", words);
             Assert.Contains(" | P1 has no drawings. Its bar schedule is still written. Type fewer or smaller bars: Count in Longitudinal zones. P1's main bars are ", words);
-            Assert.Contains(" mm apart from 0 to 18,000 mm, under the least, 100 mm.", words);
+            const string beside = " mm apart from 0 to 18,000 mm, under the least, 100 mm. Concrete may not flow between them. Correct Count or Bar in Longitudinal zones, or Minimum clear spacing in Settings";
+            Assert.EndsWith(beside + ".", words);
             Assert.DoesNotContain("made as typed", words);
+            string line = Assert.Single(BbsSummary.Lines(BbsSchedule.Of(PileInput.Read(Workbook(crowded)))), l => l.Contains("run into each other"));
+            Assert.Contains(beside, line);
+            Assert.DoesNotContain("made as typed", line);
 
             // Fewer bars are close in the zone and at its laps, and none collide: their line stays.
             string close = Assert.Single(Of(PileRules.ClearSpacing, new KeyValuePair<string, object[][]>(PileTables.Longitudinal, new[] { Sheet.Row("P1", 1, 18000, 32, 32) })));
             Assert.StartsWith("Warning: ", close);
             Assert.Contains(" apart at the lap from ", close);
             Assert.Contains("They are made as typed", close);
+        }
+
+        /// <summary>
+        /// 200 H40 bars run into each other, and their lap can't be cut from a 2,000 mm stock bar, so with no spiral and no rings
+        /// nothing is in the bar schedule, and the Error does not say it is written (#1904).
+        /// </summary>
+        [Theory]
+        [InlineData(false, " | P1 has no drawings and no bar schedule. Type fewer")]
+        [InlineData(true, " | P1 has no drawings. Its bar schedule is still written. Type fewer")]
+        public void Bars_that_collide_name_the_bar_schedule_only_where_there_is_one(bool spiral, string says)
+        {
+            var tables = new List<KeyValuePair<string, object[][]>>
+            {
+                Put(PileTables.Settings, 0, PileTables.StockLength, 2000),
+                new KeyValuePair<string, object[][]>(PileTables.Longitudinal, new[] { Sheet.Row("P1", 1, 18000, 200, 40) }),
+                new KeyValuePair<string, object[][]>(PileTables.Rings, new object[0][]),
+            };
+            if (!spiral) tables.Add(new KeyValuePair<string, object[][]>(PileTables.Spiral, new object[0][]));
+            Assert.Contains(says, Assert.Single(Of(PileRules.ClearSpacing, tables.ToArray())));
+            BbsSchedule bbs = BbsSchedule.Of(PileInput.Read(Workbook(tables.ToArray())));
+            Assert.Equal(spiral, bbs.LeftOut.Count == 0);
+            Assert.Contains(BbsSummary.Lines(bbs), l => l.Contains(says.Substring(3)));
         }
 
         [Fact]

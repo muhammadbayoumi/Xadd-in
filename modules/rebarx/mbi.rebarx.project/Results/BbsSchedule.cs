@@ -118,6 +118,16 @@ namespace mbi.rebarx.ui.results
             return Of(input, PileSchedule.Build(input.Project));
         }
 
+        // A type with nothing to write, as an Error or a Warning left all of its bars out.
+        private static bool LeavesOut(PileTypeSchedule type) => type.Blocked.Count > 0 && type.Bars.Count == 0;
+
+        /// <summary>Whether a mark is of a type of the schedule that is written, for the words of its findings (#1904).</summary>
+        internal static Func<string, bool> ListedOf(PileSchedule schedule)
+        {
+            var listed = new HashSet<string>(schedule.Types.Where(t => !LeavesOut(t)).Select(t => t.Mark), PileMarks.Comparer);
+            return listed.Contains;
+        }
+
         private static BbsSchedule Of(PileInput input, PileSchedule schedule)
         {
 
@@ -125,7 +135,7 @@ namespace mbi.rebarx.ui.results
             var leftOut = new List<BbsLeftOut>();
             foreach (PileTypeSchedule type in schedule.Types)
             {
-                if (type.Blocked.Count > 0 && type.Bars.Count == 0) leftOut.Add(new BbsLeftOut(type.Mark, NotCalculated(schedule, type)));
+                if (LeavesOut(type)) leftOut.Add(new BbsLeftOut(type.Mark, NotCalculated(schedule, type)));
                 else written.Add(type);
             }
 

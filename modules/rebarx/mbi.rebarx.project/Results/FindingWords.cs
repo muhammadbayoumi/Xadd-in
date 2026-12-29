@@ -17,7 +17,8 @@ namespace mbi.rebarx.ui.results
     /// </summary>
     internal static class FindingWords
     {
-        private const string StillListed = " has no drawings. Its bar schedule is still written.";
+        private static string NoDrawings(string type, bool listed)
+            => type + (listed ? " has no drawings. Its bar schedule is still written." : " has no drawings and no bar schedule.");
 
         /// <summary>A cell as these words name it: "Count in Longitudinal zones".</summary>
         internal static string Cell(string table, string column) => RebarXTables.HeaderOf(table, column) + " in " + RebarXTables.Words(table);
@@ -51,15 +52,19 @@ namespace mbi.rebarx.ui.results
         internal static string Of(BarRole role)
             => Bars[role == BarRole.Longitudinal ? OutputKind.LongitudinalBars : role == BarRole.Spiral ? OutputKind.SpiralBars : OutputKind.RingBars];
 
-        /// <summary>The issue's title and line; false for a rule with no words here, or a form of one.</summary>
-        internal static bool TryWord(Issue issue, IssueWords.Reader data, BarShapeReference reference, out string title, out string detail)
+        /// <summary>
+        /// The issue's title and line; false for a rule with no words here, or a form of one. <paramref name="drawn"/> tells whether a
+        /// type has drawings, and <paramref name="listed"/> whether its bars are in the bar schedule.
+        /// </summary>
+        internal static bool TryWord(Issue issue, IssueWords.Reader data, BarShapeReference reference, Func<string, bool> drawn, Func<string, bool> listed,
+                                     out string title, out string detail)
         {
             title = null;
             detail = null;
             switch (issue.RuleId)
             {
                 case PileRules.ValueImpossible:
-                    Value(issue, data, out title, out detail);
+                    Value(issue, data, listed, out title, out detail);
                     return true;
                 case PileRules.TypeWithoutMark:
                     title = "A row of Pile types has no Type.";
@@ -210,7 +215,7 @@ namespace mbi.rebarx.ui.results
                              + " or " + Cell(PileTables.Types, PileTables.Cover) + ", or use smaller bars.";
                     return true;
                 case PileRules.ClearSpacing:
-                    ClearSpacing(issue, data, out title, out detail);
+                    ClearSpacing(issue, data, drawn, listed, out title, out detail);
                     return true;
                 default:
                     return DetailingWords.TryWord(issue, data, out title, out detail);
@@ -240,14 +245,16 @@ namespace mbi.rebarx.ui.results
         }
 
         // S-01: bars closer than the minimum, or, as an Error, bars that run into each other (#1839).
-        private static void ClearSpacing(Issue issue, IssueWords.Reader data, out string title, out string detail)
+        // A type with no drawings is not said to be made as typed (#1904).
+        private static void ClearSpacing(Issue issue, IssueWords.Reader data, Func<string, bool> drawn, Func<string, bool> listed,
+                                         out string title, out string detail)
         {
             string type = data.Text("type"), bars = data.Has("bundle") ? "bundles" : "main bars";
             string where = (data.Has("lap") ? " at the lap from " : " from ") + Stretch(data.Number("from"), data.Number("to"));
             if (issue.Severity == IssueSeverity.Error)
             {
                 title = type + "'s " + bars + " run into each other" + where + ".";
-                detail = type + StillListed + " Type fewer or smaller bars: " + Cell(PileTables.Longitudinal, PileTables.Count) + ".";
+                detail = NoDrawings(type, listed(type)) + " Type fewer or smaller bars: " + Cell(PileTables.Longitudinal, PileTables.Count) + ".";
                 return;
             }
             string clear = data.Mm("clear"), minimum = data.Mm("minimum");
@@ -262,8 +269,8 @@ namespace mbi.rebarx.ui.results
             // At the joint K-15 is raised for, the reason is the same: the bundles lap level there (#1222).
             bool level = data.Has("level");
             detail = (level ? "Two cages meet there, so " + (data.Count("level") == 2 ? "both" : "all " + data.Text("level"))
-                              + " bars of each bundle lap at one place, which its own warning explains. The bars are made as typed" : "They are made as typed")
-                     + ", but concrete may not flow between them. Correct "
+                              + " bars of each bundle lap at one place, which its own warning explains. " : "")
+                     + (drawn(type) ? (level ? "The bars" : "They") + " are made as typed, but concrete" : "Concrete") + " may not flow between them. Correct "
                      + (level ? RebarXTables.HeaderOf(PileTables.Longitudinal, PileTables.BarsPerBundle) + ", " : "")
                      + RebarXTables.HeaderOf(PileTables.Longitudinal, PileTables.Count) + " or " + Cell(PileTables.Longitudinal, PileTables.Bar) + ", or "
                      + Cell(PileTables.Settings, PileTables.MinClearSpacing) + ".";
@@ -336,7 +343,7 @@ namespace mbi.rebarx.ui.results
         }
 
         // V-01: a value that cannot be used, in the words of its column.
-        private static void Value(Issue issue, IssueWords.Reader data, out string title, out string detail)
+        private static void Value(Issue issue, IssueWords.Reader data, Func<string, bool> listed, out string title, out string detail)
         {
             title = null;
             detail = null;
@@ -382,7 +389,7 @@ namespace mbi.rebarx.ui.results
                 // A pitch or a spacing not more than its bar, which is the range's least.
                 string type = data.Text("type");
                 title = header + typed + ", not more than its " + With(data.Number("min"), unit) + " bar: the bars run into each other.";
-                detail = (issue.Blocks.Count > 0 ? type + " has no drawings. " + LeftOut(issue) : type + StillListed) + correct;
+                detail = (issue.Blocks.Count > 0 ? type + " has no drawings. " + LeftOut(issue) : NoDrawings(type, listed(type))) + correct;
                 return;
             }
             string range = Range(data, unit);
