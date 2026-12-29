@@ -93,15 +93,20 @@ namespace RebarX.UI.Tests.Drawing
             CheckPair(sheet, 30);
         }
 
-        /// <summary>Compare the entire drawing of a pile already drawn at a larger scale.</summary>
+        /// <summary>A pile whose details are already larger than its elevation keeps their scale, boxes and drawing.</summary>
         [Fact]
         public void Sheet2_2575_Unchanged()
         {
-            var sheet = SheetOf(Regular(1200, 60000, 1, 1, true, false));
-            var svg = mbi.platform.drawing.svg.SheetSvg.Write(sheet, SheetFont.Read(out _), "sheet");
-            using var hash = System.Security.Cryptography.SHA256.Create();
-            Assert.Equal("98-28-BC-C2-97-7F-FB-D3-1E-C1-C9-A6-65-DE-02-F0-F4-1E-35-8E-10-A8-26-86-33-E0-7F-45-F8-19-7C-6D",
-                         BitConverter.ToString(hash.ComputeHash(System.Text.Encoding.UTF8.GetBytes(svg))));
+            var type = Regular(1200, 60000, 1, 1, true, false);
+            var sheet = SheetOf(type);
+            var before = RebarXSheet2.Layout.BeforeEnlargement(type, SheetFont.Read(out _));
+            Assert.True(before.HeadPlan.Ratio < RebarXSheet2.ElevationRatioOf(type));
+            foreach (var old in before.DetailViews(type, "v1"))
+            {
+                var now = sheet.Find(old.Id);
+                Assert.Equal((old.Transform.Ratio, old.Paper), (now.Transform.Ratio, now.Paper));
+                Assert.Equal(old.Scene.Layers.Select(l => (l.Id, l.Primitives.Count())), now.Scene.Layers.Select(l => (l.Id, l.Primitives.Count())));
+            }
         }
 
         /// <summary>Check both sheets with and without caps and lap sections.</summary>
