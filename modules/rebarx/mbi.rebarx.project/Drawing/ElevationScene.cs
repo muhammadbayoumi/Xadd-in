@@ -1218,12 +1218,20 @@ namespace mbi.rebarx.ui.drawing
                     if (callout.Axis != null && Off(dotAt) > RingAwayMm * down)
                     {
                         double nearest = callout.Axis.Min(ring => Off(ring.At)), far = Off(dotAt);
+                        bool Level(double at) => at >= low - Slack && at <= limit + Slack && Clear(at);
+                        // A name already placed between its words and the ring has its leader crossed; one still to come at the place
+                        // nearest its own depth may yet stand clear of it.
+                        int Crossed(double at)
+                        {
+                            double high = Math.Min(at, wanted) + Slack, deep = Math.Max(at, wanted) - Slack;
+                            return taken.Any(t => t.To > high && t.From < deep) ? 2 : column.Skip(row + 1).Any(c => c.Nearest > high && c.Nearest < deep) ? 1 : 0;
+                        }
                         var near = callout.Axis.Where(ring => Off(ring.At) < far - Slack && Off(ring.At) <= nearest + RingAwayMm * down)
-                                          .OrderByDescending(ring => Math.Round(ring.Room, 6)).ThenBy(ring => Off(ring.At)).ToArray();
+                                          .OrderByDescending(ring => Level(ring.At)).ThenBy(ring => Crossed(ring.At)).ThenByDescending(ring => Math.Round(ring.Room, 6)).ThenBy(ring => Off(ring.At)).ToArray();
                         if (near.Length > 0)
                         {
                             (dotAt, dotX, along) = (near[0].At, 0, near[0].End);
-                            if (dotAt >= low && dotAt <= limit && Clear(dotAt)) textAt = dotAt;
+                            if (Level(dotAt)) textAt = dotAt;
                         }
                     }
                 }
