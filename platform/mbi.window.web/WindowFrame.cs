@@ -605,7 +605,7 @@ namespace mbi.window.web
                 }
                 // The record is known only after reading the page. Keep the previous page's tab choice for the way back.
                 bool InPane(string id) => Docked(id) && (!(pageBody is RecordBody record) || !record.OnlyRecordTabs ||
-                    id == record.Table.About || id == record.FaultsTab);
+                    id == record.Table.About || id == record.FaultsTab && RecordBody.ShowFindings(project.Project.Findings.Current));
                 if (!Moved() && titleTab == null && tabRead != null && !InPane(tabRead))
                 {
                     tab = tabRead = project.Pages.Content.Tabs.FirstOrDefault(t => InPane(t.Id))?.Id;

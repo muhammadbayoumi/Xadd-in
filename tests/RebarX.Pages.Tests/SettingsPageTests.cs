@@ -6,6 +6,7 @@ using System.Linq;
 using mbi.platform;
 using mbi.platform.editing;
 using mbi.platform.validation;
+using mbi.platform.window;
 using mbi.rebarx.pages;
 using mbi.rebarx.project;
 using mbi.rebarx.ui;
@@ -26,10 +27,31 @@ namespace RebarX.Pages.Tests
             Write(new EditBatch("Two settings").Set("Settings", Ref(row), "Minimum clear spacing", CellValue.FromNumber(-1))
                 .Set("Settings", Ref(row), "Stock length", CellValue.FromNumber(-1)));
             _project.Check();
+            using var talk = SettingsWindow(out var sent, out var say);
+            say(SelectSetting("Stock length").Add("fault", true));
+            say(OpenPage("", RebarXTabs.IssuesId));
+            Assert.Contains(RebarXTabs.HelpId, PaneTabs(sent));
+            Assert.Contains(RebarXTabs.IssuesId, PaneTabs(sent));
+            Assert.DoesNotContain(RebarXTabs.DrawingId, PaneTabs(sent));
+            Assert.DoesNotContain(RebarXTabs.DetailsId, PaneTabs(sent));
+            var list = sent.Last(m => m.StartsWith("{\"t\":\"findings\""));
+            Assert.Contains("\"at\":2", list);
+            Assert.Contains("Settings · Stock & cutting · Stock length", list);
+            say(ChooseFinding(2));
+            Assert.Contains(sent, m => m.StartsWith("{\"t\":\"go\"") && m.Contains("\"column\":\"Stock length\""));
+            say(OpenPage("pile-types"));
+            Assert.Contains(RebarXTabs.DrawingId, PaneTabs(sent));
+        }
+
+        private static string PaneTabs(List<string> sent) => sent.Last(m => m.StartsWith("{\"t\":\"frame\""))
+            .Split(new[] { "\"tabs\":" }, StringSplitOptions.None)[1].Split(']')[0];
+
+        private WindowTalk SettingsWindow(out List<string> messages, out Action<JsonText> say)
+        {
             var sent = new List<string>();
             var later = new Queue<Action>();
             var font = File.ReadAllBytes(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Fonts), "segoeui.ttf"));
-            using var talk = new WindowTalk(sent.Add, later.Enqueue, this, 1100, 640, WindowSettings.Install, KeptParts.Install,
+            var talk = new WindowTalk(sent.Add, later.Enqueue, this, 1100, 640, WindowSettings.Install, KeptParts.Install,
                 _ => { }, _ => "theme", _ => { }, "RebarX", "1.0", NumberFormatInfo.InvariantInfo, font);
             talk.Add(new FrameProject(_project, _pages, Array.Empty<string>()));
             void Say(JsonText message)
@@ -37,26 +59,129 @@ namespace RebarX.Pages.Tests
                 talk.Receive(PageMessage.Read(message.Add("v", 1).ToString()));
                 while (later.Count > 0) later.Dequeue()();
             }
-            JsonText At(string message, string page, string tab) => new JsonText().Add("t", message)
-                .Add("project", _project.Key).Add("page", page).Add("tab", tab);
+            messages = sent;
+            say = Say;
             Say(new JsonText().Add("t", "ready").Add("protocol", 1));
-            Say(At("open", "settings", ""));
-            var address = _project.Key.Length + ":" + _project.Key + "settings";
-            Say(new JsonText().Add("t", "select").Add("page", address).Add("table", "Settings").Add("row", 1)
-                .Add("column", "Stock length").Add("here", true).Add("fault", true));
-            Say(At("open", "", RebarXTabs.IssuesId));
-            string Tabs() => sent.Last(m => m.StartsWith("{\"t\":\"frame\"")).Split(new[] { "\"tabs\":" }, StringSplitOptions.None)[1].Split(']')[0];
-            Assert.Contains(RebarXTabs.HelpId, Tabs());
-            Assert.Contains(RebarXTabs.IssuesId, Tabs());
-            Assert.DoesNotContain(RebarXTabs.DrawingId, Tabs());
-            Assert.DoesNotContain(RebarXTabs.DetailsId, Tabs());
-            var list = sent.Last(m => m.StartsWith("{\"t\":\"findings\""));
-            Assert.Contains("\"at\":2", list);
-            Assert.Contains("Settings · Stock & cutting · Stock length", list);
-            Say(At("choose", "", RebarXTabs.IssuesId).Add("what", "finding").Add("value", "2"));
-            Assert.Contains(sent, m => m.StartsWith("{\"t\":\"go\"") && m.Contains("\"column\":\"Stock length\""));
-            Say(At("open", "pile-types", ""));
-            Assert.Contains(RebarXTabs.DrawingId, Tabs());
+            Say(OpenPage("settings"));
+            return talk;
+        }
+
+        private JsonText OpenPage(string page, string tab = "") => new JsonText().Add("t", "open")
+            .Add("project", _project.Key).Add("page", page).Add("tab", tab);
+
+        private string Address(string page) => _project.Key.Length + ":" + _project.Key + page;
+
+        private JsonText ChooseFinding(int position) => new JsonText().Add("t", "choose").Add("project", _project.Key)
+            .Add("page", "").Add("tab", RebarXTabs.IssuesId).Add("what", "finding").Add("value", position.ToString(CultureInfo.InvariantCulture));
+
+        private JsonText SelectSetting(string column) => new JsonText().Add("t", "select").Add("page", Address("settings"))
+            .Add("table", "Settings").Add("row", 1).Add("column", column).Add("here", true);
+
+        [Fact]
+        public void Bottom_cover_opens_P05_as_a_secondary_subject()
+        {
+            Open("12-three-types");
+            foreach (var pile in Piles.Rows.Take(2))
+                Write(new EditBatch("Short pile").Set("Piles", Ref(pile), "Cut-off", CellValue.FromNumber(1))
+                    .Set("Piles", Ref(pile), "Toe", CellValue.FromNumber(0)));
+            Change("Settings", "Minimum clear spacing", CellValue.FromNumber(-1));
+            _project.Check();
+            var ordered = FindingRows.Ordered(_project.Findings.Current).ToList();
+            int index = ordered.FindIndex(f => f.RuleId == "P-05");
+            Assert.True(index > 0);
+            Assert.True(ordered.Count(f => f.RuleId == "P-05") >= 2);
+            using var talk = SettingsWindow(out var sent, out var say);
+            say(SelectSetting("Bottom cover").Add("fault", true));
+            say(OpenPage("", RebarXTabs.IssuesId));
+            Assert.Contains("\"at\":" + (index + 1), sent.Last(m => m.StartsWith("{\"t\":\"findings\"")));
+            say(ChooseFinding(index + 1));
+            Assert.Contains("\"table\":\"Piles\"", sent.Last(m => m.StartsWith("{\"t\":\"go\"")));
+        }
+
+        [Theory]
+        [InlineData(false)]
+        [InlineData(true)]
+        public void Empty_settings_help_follows_the_record_without_writing(bool viewing)
+        {
+            Open(null);
+            Write(new EditBatch("Empty").DeleteRow("Settings", Ref(_project.Edits.Current.Tables["Settings"].Rows.Single())));
+            _project.Edits.ReadOnly = viewing;
+            var before = _project.Edits.Current;
+            using var talk = SettingsWindow(out var sent, out var say);
+            Assert.Equal(viewing, sent.Last(m => m.StartsWith("{\"t\":\"table\"")).Contains("\"readOnly\":"));
+            var unit = RebarXSettings.Sections.SelectMany(s => s.Rows).First(r => r.UnitHeader != null);
+            foreach (var label in new[] { RebarXSettings.DensityLabel, RebarXSettings.MassLabel, RebarXSettings.MinimumLapLabel,
+                "Stock length", unit.UnitHeader, "Warning choices" })
+            {
+                say(SelectSetting(label));
+                Assert.Equal("About · " + (label == unit.UnitHeader ? unit.Header : label), Help.Title);
+            }
+            say(SelectSetting("Bottom cover"));
+            Assert.Contains(Help.Sections.SelectMany(s => s.Facts), f => f.Name == "If blank" && f.Value == "75 mm");
+            Assert.Same(before, _project.Edits.Current);
+            Assert.Empty(before.Tables["Settings"].Rows);
+        }
+
+        [Fact]
+        public void Warning_undo_and_redo_name_the_line_after_leaving_settings()
+        {
+            Open();
+            using var talk = SettingsWindow(out var sent, out var say);
+            say(new JsonText().Add("t", "switch").Add("page", Address("settings")).Add("table", "Settings")
+                .Add("topic", "warnings").Add("line", "P-06").Add("option", 1).Add("edit", 1));
+            int edit = 1;
+            foreach (var step in new[] { "undo", "redo" })
+            {
+                say(OpenPage("pile-types"));
+                sent.Clear();
+                say(new JsonText().Add("t", step).Add("page", Address("pile-types")).Add("edit", ++edit));
+                var go = sent.Last(m => m.StartsWith("{\"t\":\"go\""));
+                Assert.Contains("\"column\":\"Warning choices\"", go);
+                Assert.Contains("\"line\":\"P-06\"", go);
+            }
+        }
+
+        [Theory]
+        [InlineData("chosen")]
+        [InlineData("pinned")]
+        [InlineData("detached")]
+        public void Clean_settings_only_hides_Issues_in_its_pane(string mode)
+        {
+            Open(null);
+            _project.Check();
+            using var talk = SettingsWindow(out var sent, out var say);
+            string Frame() => sent.Last(m => m.StartsWith("{\"t\":\"frame\""));
+            say(OpenPage("pile-types"));
+            DetachedTab detached = null;
+            talk.Detaching += tab => detached = tab;
+            say(OpenPage("", RebarXTabs.IssuesId));
+            Assert.Contains("\"tab\":\"" + RebarXTabs.IssuesId + "\"", Frame());
+            if (mode == "pinned")
+            {
+                say(new JsonText().Add("t", "pin").Add("project", _project.Key).Add("tab", RebarXTabs.IssuesId).Add("action", "show"));
+                say(new JsonText().Add("t", "pin").Add("project", _project.Key).Add("tab", "").Add("action", "page"));
+            }
+            if (mode == "detached")
+            {
+                say(new JsonText().Add("t", "detach").Add("project", _project.Key).Add("tab", RebarXTabs.IssuesId));
+                Assert.NotNull(detached);
+                detached.Connect(_ => { }, 540, 640);
+                detached.Receive(PageMessage.Read(@"{""t"":""ready"",""v"":1,""protocol"":1}"));
+            }
+            say(OpenPage("settings"));
+            Assert.DoesNotContain(RebarXTabs.IssuesId, PaneTabs(sent));
+            Assert.Contains(RebarXTabs.HelpId, PaneTabs(sent));
+            var other = _projects.New(_owner.Product);
+            using var pages = _owner.CreatePages(other, other.Work);
+            talk.Add(new FrameProject(other, pages, Array.Empty<string>()));
+            Assert.True(talk.Show(other.Key));
+            say(new JsonText().Add("t", "open").Add("project", other.Key).Add("page", "pile-types").Add("tab", ""));
+            Assert.Contains(RebarXTabs.IssuesId, PaneTabs(sent));
+            Assert.True(talk.Show(_project.Key));
+            say(OpenPage("pile-types"));
+            if (mode == "chosen") Assert.Contains("\"tab\":\"" + RebarXTabs.IssuesId + "\"", Frame());
+            if (mode == "pinned") Assert.Contains("\"pinned\":[{\"id\":\"" + RebarXTabs.IssuesId + "\"", Frame());
+            if (mode == "detached") Assert.False(detached.IsClosed);
         }
 
         [Theory]
@@ -76,14 +201,14 @@ namespace RebarX.Pages.Tests
             Assert.Equal(RebarXTabs.IssuesId, record.FaultsTab);
             Assert.Same(RebarXTables.Settings, record.Table.Schema);
             Assert.True(record.Table.FaultsInFindings);
-            Assert.Equal(RebarXSettingsTopics.Of().Select(t => t.Id), record.Topics.Select(t => t.Id));
+            Assert.Equal(new[] { "codes", "materials", "warnings", "cover", "laps", "head", "concrete",
+                "zones", "ties", "joints", "stock", "title", "notes" }, record.Topics.Select(t => t.Id));
             var headers = record.Topics.SelectMany(t => t.Settings).Select(s => s.Row.Header);
             Assert.Contains("Legal owner", headers);
             Assert.Contains(record.Topics, t => t.Choices?.Header == "Warning choices");
             Assert.Equal("About · Cover", Help.Title);
-            var table = RebarXTables.Settings.TableId;
-            var row = _project.Edits.Current.Tables[table].Rows.FirstOrDefault();
-            page.Selection.Select(new PageSelection(table, row?.Key, row?.SheetRow, "Spiral at a cage joint"), SelectionSource.Page);
+            using var talk = SettingsWindow(out _, out var say);
+            say(SelectSetting("Spiral at a cage joint"));
             Assert.Equal("About · Spiral at a cage joint", Help.Title);
             Assert.Contains(Help.Sections.SelectMany(s => s.Facts), f => f.Name == "Scope");
         }
@@ -95,11 +220,9 @@ namespace RebarX.Pages.Tests
         public void Help_shows_the_selected_fixed_value_and_its_source(string label)
         {
             Open();
-            _pages.Opened("settings");
+            using var talk = SettingsWindow(out _, out var say);
             var row = RebarXSettingsTopics.Of().SelectMany(t => t.Settings).Single(s => s.Id == label).Row;
-            var table = RebarXTables.Settings.TableId;
-            var saved = _project.Edits.Current.Tables[table].Rows.Single();
-            _pages.Content.Page("settings").Selection.Select(new PageSelection(table, saved.Key, saved.SheetRow, label), SelectionSource.Page);
+            say(SelectSetting(label));
             Assert.Equal("About · " + label, Help.Title);
             var facts = Help.Sections.SelectMany(s => s.Facts).ToList();
             Assert.Contains(facts, f => f.Name == "Fixed value" && f.Value == row.FixedValue + " " + row.FixedUnit);
@@ -110,7 +233,7 @@ namespace RebarX.Pages.Tests
         public void Settings_issues_follow_the_findings_and_leave_Help_available()
         {
             Open(null);
-            _pages.Opened("settings");
+            using var talk = SettingsWindow(out var sent, out var say);
             var table = RebarXTables.Settings.TableId;
             Finding At(string name) => new("Check", Severity.Error, "Check the value.", null, null,
                 new[] { TableEntities.Column(table, name) }, null, null);
@@ -120,15 +243,18 @@ namespace RebarX.Pages.Tests
             var saved = _project.Edits.Current.Tables[table].Rows.Single();
             Write(new EditBatch("Stock").Set(table, Ref(saved), "Stock length", CellValue.FromNumber(-1)));
             _project.Check();
-            Assert.NotNull(_pages.Content.Tab(RebarXTabs.IssuesId));
+            say(OpenPage("", RebarXTabs.IssuesId));
+            Assert.Contains(RebarXTabs.IssuesId, PaneTabs(sent));
             Assert.Contains(_project.Findings.Current.Findings, f => RebarXIssues.SettingDestination(f) != null);
             Assert.Equal(EditStatus.Written, _project.Edits.Undo().Status);
             _project.Check();
             Assert.Empty(_project.Findings.Current.Findings);
-            Assert.Null(_pages.Content.Tab(RebarXTabs.IssuesId));
-            Assert.NotNull(_pages.Content.Tab(RebarXTabs.HelpId));
-            _pages.Opened("pile-types");
+            say(SelectSetting("Cover"));
             Assert.NotNull(_pages.Content.Tab(RebarXTabs.IssuesId));
+            Assert.DoesNotContain(RebarXTabs.IssuesId, PaneTabs(sent));
+            Assert.Contains(RebarXTabs.HelpId, PaneTabs(sent));
+            say(OpenPage("pile-types"));
+            Assert.Contains(RebarXTabs.IssuesId, PaneTabs(sent));
         }
 
         [Fact]
@@ -152,7 +278,7 @@ namespace RebarX.Pages.Tests
         [Fact]
         public void Settings_edits_and_undo_refresh_the_project_and_its_schedule()
         {
-            Open(null);
+            Open();
             _pages.Opened("settings");
             var record = Assert.IsType<RecordBody>(_pages.Body("settings"));
             var work = (RebarXProject)_project.Work;
@@ -161,12 +287,15 @@ namespace RebarX.Pages.Tests
             var row = Assert.Single(session.Rows);
             session.Type(1, row, "Cover", "60");
             Assert.NotSame(before, work.Read);
+            Assert.Equal(60, work.Read.Schedule.Types.Single().Cover);
             Assert.Contains("settings", _events);
             Assert.Equal("60", Cell(session, "Cover").Text);
             session.Type(2, row, "Cover", "");
+            Assert.True(double.IsNaN(work.Read.Schedule.Types.Single().Cover));
             Assert.True(_project.Edits.Current.Tables[record.Table.Schema.TableId].Rows.Single()["Cover"].IsBlank);
             Assert.Equal(EditStatus.Written, _project.Edits.Undo().Status);
             Assert.Equal("60", Cell(session, "Cover").Text);
+            Assert.Equal(60, work.Read.Schedule.Types.Single().Cover);
         }
     }
 }

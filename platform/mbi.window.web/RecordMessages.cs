@@ -35,6 +35,15 @@ namespace mbi.window.web
 
         internal string TableId => body.Table.Schema.TableId;
 
+        internal string ChangedLine(int row, string header, CellValue? previous)
+        {
+            if (!previous.HasValue) return null;
+            var choices = body.Topics.FirstOrDefault(t => t.Choices?.Header == header)?.Choices;
+            if (choices == null) return null;
+            var now = Values(row, out _)(header);
+            return choices.Items.FirstOrDefault(item => choices.Chosen(previous.Value, item.Id) != choices.Chosen(now, item.Id))?.Id;
+        }
+
         internal bool Switch(PageMessage message)
         {
             string topic = message.Text("topic"), line = message.Text("line");

@@ -176,13 +176,13 @@ test('A choice fault returns without a prior edit', async () => {
 
 test('Undo of a choice goes to its line', async () => {
   const data = structuredClone(choices), items = data.topics[1].choices.items;
-  const go = { t: 'go', v: 1, page: inputs.page, table: inputs.id, row: 7, column: 'Shown', edit: 10 };
+  data.topics[1].choices.column = 'Shown';
+  const go = { t: 'go', v: 1, page: inputs.page, table: inputs.id, row: 7, column: 'Shown', line: 'A-02', edit: 10 };
   const back = chosen => { items[1].chosen = chosen; return structuredClone(data); };
-  const { page, get, sent } = await start(1100, structuredClone(data));
+  const { page, get, sent } = await start(1100, back(2));
   const active = () => page.document.activeElement.getAttribute('aria-label');
   // From another topic, and from a group that does not hold the line.
   page.say({ t: 'topic', v: 1, page: inputs.page, topic: 'a' });
-  page.say(back(2));
   page.say(go);
   equal([get('h2').textContent, active()], ['Warnings', 'Speed']);
   await click(get('.dropdown'));

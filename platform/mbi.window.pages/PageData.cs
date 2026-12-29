@@ -237,6 +237,10 @@ namespace mbi.window.pages
 
         /// <summary>Whether the docked pane offers only this table's Help and findings.</summary>
         public bool OnlyRecordTabs { get; }
+
+        /// <summary>Keep the findings available until checks succeed with nothing to review.</summary>
+        public static bool ShowFindings(FindingSet set) =>
+            set.ChecksFailed || set.InputFingerprint == null || set.Findings.Count > 0;
     }
 
     /// <summary>Drawings the user looks at and picks from: scenes, sheets, or both, each one view of the page.</summary>

@@ -191,5 +191,5 @@ export interface BodyToPage {
   };
   /** Row 0 names the new-row line, or with an empty column no cell: the table gets the keyboard alone. With stay the keyboard is not
    * moved: the row was picked on a drawing. With edit, the number of the undo or redo that it answers, it waits for any open cell. */
-  go: { page: string; table: string; row: number; column: string; stay?: boolean; edit?: number; turn?: number };
+  go: { page: string; table: string; row: number; column: string; line?: string; stay?: boolean; edit?: number; turn?: number };
 }

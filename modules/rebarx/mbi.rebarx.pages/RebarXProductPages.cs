@@ -298,7 +298,7 @@ namespace mbi.rebarx.pages
             var page = Content.Page(pageId);
             bool isOther = page != _open;
             _open = page;
-            if (isOther) UpdateIssuesTab();
+            if (isOther) UpdateIssuesStatus();
             if (isOther) RefreshFacts();
             // The page Drawing has no cells: its sheet marks what was chosen on the page before it.
             if (pageId == RebarXPages.DrawingPage) return;
@@ -330,20 +330,15 @@ namespace mbi.rebarx.pages
         private void FindingsChanged(object sender, FindingsChanged change)
         {
             CountIssues();
-            UpdateIssuesTab();
+            UpdateIssuesStatus();
         }
 
-        private bool ShowIssues => _open?.Id != _settings.Id || _project.Findings.Current.ChecksFailed ||
-            _project.Findings.Current.InputFingerprint == null || _project.Findings.Current.Findings.Count > 0;
+        private bool ShowIssues => _open?.Id != _settings.Id || RecordBody.ShowFindings(_project.Findings.Current);
 
-        private void UpdateIssuesTab()
+        private void UpdateIssuesStatus()
         {
-            bool show = ShowIssues;
-            if (show == (Content.Tab(RebarXTabs.IssuesId) != null)) return;
-            var tabs = RebarXTabs.All.Where(t => show || t.Id != RebarXTabs.IssuesId)
-                .Select(t => new SideTab(t.Id, t.Title));
-            Content = new WindowContent(Content.Groups, tabs, Items(Content.Status("rebarx.saved")?.Text));
-            ContentChanged?.Invoke();
+            if (ShowIssues != (Content.Status(RebarXTabs.IssuesId) != null))
+                Saved(Content.Status("rebarx.saved")?.Text);
         }
 
         private void CountIssues()

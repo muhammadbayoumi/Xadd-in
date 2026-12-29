@@ -11,8 +11,9 @@ namespace mbi.window.pages
     public sealed class UndoAnswer
     {
         internal UndoAnswer(int? number, CellState? became, string words = null, EntityRef? place = null, RowRef row = null,
-            IReadOnlyList<RowDelete> gone = null, RowSnapshot removed = null)
+            IReadOnlyList<RowDelete> gone = null, RowSnapshot removed = null, CellValue? previous = null)
         {
+            Previous = previous;
             Removed = removed;
             Gone = gone ?? new RowDelete[0];
             Number = number;
@@ -33,6 +34,9 @@ namespace mbi.window.pages
 
         /// <summary>Where the written change can be seen, if known.</summary>
         public EntityRef? Place { get; }
+
+        /// <summary>Value before a change to a single-row record column.</summary>
+        public CellValue? Previous { get; }
 
         /// <summary>The precise row of a row or cell, including when several rows have no name.</summary>
         public RowRef Row { get; }
@@ -232,7 +236,8 @@ namespace mbi.window.pages
                 // A one-row settings table has an empty key without a missing-key finding.
                 if (_edits.Current.Tables.TryGetValue(set.TableId, out TableSnapshot table) && table.Rows.Count == 1 &&
                     table.Rows[0].Key.Length == 0 && !table.Problems.Any(p => p.Kind == TableProblemKind.MissingKey))
-                    return new UndoAnswer(step.Number, CellState.Written, words, TableEntities.Column(set.TableId, set.Header));
+                    return new UndoAnswer(step.Number, CellState.Written, words, TableEntities.Column(set.TableId, set.Header),
+                        previous: step.Before.Tables[set.TableId].Rows.FirstOrDefault()?[set.Header]);
                 // The batch addresses the row before its deletes.
                 var at = new RowRef(set.Row.Key, set.Row.SheetRow - batch.Deletes.Count(d => d.TableId == set.TableId && d.Row.SheetRow < set.Row.SheetRow));
                 RowSnapshot row = RowNow(step, set.TableId, at, cells.ToDictionary(s => TableHeaders.Normalize(s.Header), s => s.Value, TableHeaders.Comparer));

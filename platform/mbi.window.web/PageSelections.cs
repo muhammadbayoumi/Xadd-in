@@ -125,10 +125,12 @@ namespace mbi.window.web
             if (message.Has("fault") && message.Flag("fault") && frame.PageBody is RecordBody record &&
                 record.FaultsTab != null && owner.Pages.Content.Page(page)?.Selection.Current?.Column == column)
             {
-                // A note can combine several findings. Use the first one for this column in the list's own order.
-                var match = FindingRows.Ordered(owner.Project.Findings.Current).FirstOrDefault(f =>
-                    f.Severity != Severity.Info && TableEntities.TryRead(f.Subjects.FirstOrDefault(), out var id, out _, out var field)
-                    && id == table && field != null && record.Table.Schema.FindColumn(field)?.Header == column);
+                bool Matches(EntityRef subject) => TableEntities.TryRead(subject, out var id, out _, out var field)
+                    && id == table && field != null && record.Table.Schema.FindColumn(field)?.Header == column;
+                // Prefer a card that leads here, keeping the list's order within each group.
+                var findings = FindingRows.Ordered(owner.Project.Findings.Current).Where(f => f.Severity != Severity.Info);
+                var match = findings.FirstOrDefault(f => Matches(f.Subjects.FirstOrDefault()))
+                    ?? findings.FirstOrDefault(f => f.Subjects.Any(Matches));
                 if (match != null) AtFinding?.Invoke(owner, match);
             }
         }
@@ -161,6 +163,8 @@ namespace mbi.window.web
                 int sheet = followed.SheetRowOf(row);
                 var current = snapshot.Rows.FirstOrDefault(r => r.SheetRow == sheet);
                 if (current != null) selected = new PageSelection(table, current.Key, sheet, column);
+                else if (followed.Part.KeepsRow && snapshot.Rows.Count == 0)
+                    selected = new PageSelection(table, null, snapshot.HeaderRow + 1, column);
             }
             owner.Pages.Content.Page(page)?.Selection.Select(selected, source);
         }

@@ -1,5 +1,5 @@
 import { post, protocol, type ToPage } from '../../host';
-import type { Column, More, RecordRow, RecordTopic } from '../messages';
+import type { Column, More, RecordRow } from '../messages';
 import { fits, nextEdit, received, Unanswered } from '../table/edits';
 import { filtering, rowsOf, type Row, type Choice } from './filter';
 
@@ -14,8 +14,6 @@ type State = {
   none?: string;
   record: ToPage['record']; topic: string; data?: Data; chosen?: string; focus: number; column?: string;
   group?: string; query: string; changed: boolean; held?: Set<string>;
-  // The line whose option the last record changed.
-  turned?: { topic: string; id: string };
 };
 let current: State | null = null;
 const listeners = new Set<() => void>();
@@ -49,20 +47,11 @@ export function leaveRecord(open: ToPage['frame']['open']) {
   if (of && (open?.project !== of.project || open.page !== of.page)) show(null);
 }
 
-function turned(before: RecordTopic[], after: RecordTopic[]) {
-  for (const { id: topic, choices } of after) {
-    const old = new Map(before.find(t => t.id === topic)?.choices?.items.map(item => [item.id, item.chosen]));
-    const item = choices?.items.find(item => old.has(item.id) && old.get(item.id) !== item.chosen);
-    if (item) return { topic, id: item.id };
-  }
-}
-
 export function takeRecord(record: ToPage['record']) {
   const same = current?.record.page === record.page && current.record.id === record.id ? current : null;
   const previous = same?.topic ?? null;
   const topic = previous !== null && record.topics.some(t => t.id === previous) ? previous : record.opening;
-  show({ query: '', changed: false, focus: 0, ...same, record, topic, chosen: topic === previous ? same?.chosen : undefined,
-    turned: same ? turned(same.record.topics, record.topics) : undefined });
+  show({ query: '', changed: false, focus: 0, ...same, record, topic, chosen: topic === previous ? same?.chosen : undefined });
 }
 
 export function filter(query = '', changed = false) {
@@ -271,12 +260,11 @@ export function recordGo(place: ToPage['go']) {
   const { edit } = place, { pending, switches } = current.data;
   if (edit !== undefined && (changedDraft() || pending.typedSince(edit) || [...switches.values()].some(s => s.edit > edit))) return true;
   if (place.column) {
-    const { record: { topics }, turned } = current;
+    const { topics } = current.record;
     // Only undo knows which individual switch changed. An issue addresses the choices column.
-    const topic = topics.find(t => t.rows?.some(matches(place.column)) || t.choices?.column === place.column)
-      ?? (edit !== undefined && topics.find(t => t.id === turned?.topic && !t.choices?.column));
+    const topic = topics.find(t => t.rows?.some(matches(place.column)) || t.choices?.column === place.column);
     if (!topic) return true;
-    const row = topic.choices ? rowsOf(topic).find(r => edit === undefined || turned?.topic !== topic.id || r.id === turned.id)
+    const row = topic.choices ? rowsOf(topic).find(r => edit === undefined || r.id === place.line)
       : topic.rows?.find(matches(place.column));
     if (!row) return true;
     open(topic.id, row.id);
