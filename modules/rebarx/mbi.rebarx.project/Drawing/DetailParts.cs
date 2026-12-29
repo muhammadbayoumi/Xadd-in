@@ -127,6 +127,48 @@ namespace mbi.rebarx.ui.drawing
             }
         }
 
+        // A tall stack may show several more bar ends. Order their rows by the actual
+        // dots, leaving enough rows under each for the remainder. All slopes start at
+        // the face and end at the same bend, so they keep that order across the gap.
+        internal static IEnumerable<Primitive> OrderedCallouts(Paper paper, double face, double text, double first,
+                                                               double spare, IEnumerable<DetailCallout> callouts)
+        {
+            double row = first;
+            var dots = new List<(DetailCallout Name, double At)>();
+            foreach (var name in callouts)
+            {
+                double at = name.Places.Select(p => Math.Min(Math.Max(row, p.Low), p.High))
+                                .OrderByDescending(y => dots.All(d => Math.Abs(d.At - y) >= DotMm))
+                                .ThenBy(y => Math.Abs(y - row)).First();
+                dots.Add((name, at));
+                row -= name.Words.Split('\n').Length * RowMm;
+            }
+            row = first;
+            foreach (var level in dots.GroupBy(d => d.At).OrderByDescending(g => g.Key))
+            {
+                double dot = level.Key;
+                double drop = Math.Min(spare, Math.Max(0, row - dot));
+                row -= drop;
+                spare -= drop;
+                var left = level.OrderBy(d => d.Name.X).First().Name;
+                yield return new Marker(left.Entity, paper.P(left.X, dot), MarkerKind.Dot, DotMm, SizeUnit.Paper, PileRoles.Annotation);
+                yield return new Polyline(left.Entity, dot == row
+                    ? new[] { paper.P(left.X, dot), paper.P(text - LeaderShort, row) }
+                    : new[] { paper.P(left.X, dot), paper.P(face, dot), paper.P(text - Bend, row), paper.P(text - LeaderShort, row) }, false, Leader);
+                foreach (var item in level)
+                {
+                    var name = item.Name;
+                    if (name.X > left.X)
+                        yield return new Marker(name.Entity, paper.P(name.X, dot), MarkerKind.Dot, DotMm, SizeUnit.Paper, PileRoles.Annotation);
+                    foreach (string line in name.Words.Split('\n'))
+                    {
+                        yield return new Label(name.Entity, paper.P(text, row), line, TextMm, SizeUnit.Paper, LabelAlignment.MiddleLeft, 0, PileRoles.Annotation);
+                        row -= RowMm;
+                    }
+                }
+            }
+        }
+
         /// <summary>
         /// The spiral's stretches between two depths, mm, as true helixes about x = 0 with the cut-off at y = 0
         /// (<see cref="Helix"/>): each half turn that ends inside, its front at the bar's width at the scale and its back

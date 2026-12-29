@@ -670,6 +670,159 @@ namespace RebarX.UI.Tests.Drawing
             Assert.True(standard > 0);
         }
 
+        private static PileTypeSchedule Crowded(int diameter, double? cap, int[] ends, int[] counts, int[] sizes, int[] bundles)
+            => Type(diameter, ends.Last(), ends.Select((end, i) =>
+                new LongitudinalZoneRow(i, "P1", i == 0 ? 0 : ends[i - 1], end, counts[i], sizes[i], bundles[i] == 2 ? 2 : double.NaN)).ToArray(),
+                new[] { new SpiralZoneRow(0, "P1", 0, ends.Last(), 12, 150) }, cap, below: 100);
+
+        private static PileTypeSchedule Issue2875() => Crowded(2500, null,
+            new[] { 1000, 4000, 5500, 8000, 11500, 13500, 16500, 20000, 20500, 22000, 23500, 24500, 26000, 26500 },
+            new[] { 8, 24, 22, 16, 20, 18, 8, 10, 16, 20, 14, 20, 18, 24 },
+            new[] { 20, 32, 16, 25, 20, 16, 32, 20, 32, 12, 20, 16, 20, 25 },
+            new[] { 2, 1, 2, 2, 2, 1, 1, 1, 1, 1, 1, 1, 1, 2 });
+
+        /// <summary>The bundle names on the issue pile stay inside the elevation.</summary>
+        [Fact]
+        public void Sheet2_2875_BundleNamesFit()
+        {
+            var type = Issue2875();
+            var sheet = RebarXSheet2.Of(type, Title, Notes, 4, "v1");
+            CheckColumn(sheet);
+            AssertClear(type, sheet);
+        }
+
+        // Pile numbers are one-based. Replay the same inputs without building schedules
+        // for the skipped piles when pinning one failure from the random run.
+        private static IEnumerable<PileTypeSchedule> HardPiles(int count, int skip = 0)
+        {
+            var random = new Random(2875);
+            int[] bars = { 12, 16, 20, 25, 32 };
+            for (int pile = 0; pile < count; pile++)
+            {
+                int n = random.Next(8, 15), length = random.Next(36, 91);
+                var ends = Enumerable.Range(1, length - 1).OrderBy(_ => random.Next()).Take(n - 1)
+                    .OrderBy(depth => depth).Concat(new[] { length }).Select(depth => depth * 500).ToArray();
+                var counts = new int[n];
+                var sizes = new int[n];
+                var bundles = new int[n];
+                for (int i = 0; i < n; i++)
+                {
+                    do { counts[i] = 2 * random.Next(4, 13); } while (i > 0 && counts[i] == counts[i - 1]);
+                    sizes[i] = bars[random.Next(bars.Length)];
+                    bundles[i] = random.Next(3) == 0 ? 2 : 1;
+                }
+                int diameter = new[] { 1200, 1500, 1800, 2200, 2500, 3000 }[random.Next(6)];
+                double? cap = random.Next(2) == 0 ? null : 800;
+                if (pile >= skip) yield return Crowded(diameter, cap, ends, counts, sizes, bundles);
+            }
+        }
+
+        private static PileTypeSchedule HardPile(int number) => HardPiles(number, number - 1).Single();
+
+        /// <summary>Where the main bars take the column, the sheet keeps its reference and warns.</summary>
+        [Fact]
+        public void Sheet2_2875_NarrowColumn()
+        {
+            var type = HardPile(237);
+            var sheet = RebarXSheet2.Of(type, Title, Notes, 4, "v1");
+            CheckColumn(sheet);
+            Assert.Null(sheet.Find(RebarXSheet2.HeadDetailSlot));
+            Assert.Null(sheet.Find(RebarXSheet2.ToeDetailSlot));
+            AssertClear(type, sheet);
+            var elevation = sheet.Find(RebarXSheet2.ElevationId);
+            Assert.DoesNotContain(elevation.Scene.Layers, l => l.Id.StartsWith("detail-box.", StringComparison.Ordinal));
+            var paper = sheet.Viewports[0];
+            var reference = Assert.Single(paper.Scene.Layers.Single(l => l.Id == RebarXSheet2.SeeSectionsId).Primitives.OfType<Label>());
+            Assert.Contains("SEE SHEET 3", reference.Text.Replace('\n', ' '));
+            Assert.True(OnPaper(paper, reference, SheetFont.Read(out _)).MaxX < RebarXSheet2.BlocksColumn.MinX);
+            string warning = RebarXSheet2.ScaleWarning(type, sheet);
+            Assert.Contains("head and toe", warning);
+            Assert.Contains("main bars", warning);
+            Assert.Contains("Count and Bars per bundle", warning);
+            Assert.Contains("Diameter", warning);
+        }
+
+        /// <summary>A real collision still stops the drawing.</summary>
+        [Fact]
+        public void Sheet2_2875_Collision()
+        {
+            var type = HardPile(119);
+            Assert.True(type.BarsCollide);
+            Assert.Throws<ArgumentException>(() => RebarXSheet2.Of(type, Title, Notes, 4, "v1"));
+        }
+
+        /// <summary>Uneven counts, pairs, caps and short zones in a repeatable sample.</summary>
+        [Fact]
+        public void Sheet2_2875_UnevenCounts()
+        {
+            foreach (var type in HardPiles(16))
+            {
+                var sheet = RebarXSheet2.Of(type, Title, Notes, 4, "v1");
+                AssertClear(type, sheet);
+            }
+        }
+
+        private static void CheckColumn(PlatformSheet sheet)
+        {
+            var view = sheet.Find(RebarXSheet2.ElevationId);
+            var parts = view.Scene.Layers.Single(l => l.Id == "annotation").Primitives;
+            double end = CheckLeaders(parts);
+            var font = SheetFont.Read(out _);
+            var labels = parts.OfType<Label>().Where(l => l.Alignment == LabelAlignment.MiddleLeft && l.Anchor.X > end)
+                              .OrderBy(l => l.Anchor.Y).ToArray();
+            Assert.NotEmpty(labels);
+            foreach (var label in labels)
+            {
+                Assert.Equal(RebarXSheet2.TextMm, label.Size);
+                Assert.True(view.Paper.Contains(FontMeasure.OnPaper(label, view.Transform, font)), label.Text);
+            }
+            for (int i = 1; i < labels.Length; i++)
+                Assert.True(view.Transform.ToPaper(labels[i].Anchor).Y - view.Transform.ToPaper(labels[i - 1].Anchor).Y
+                            >= RebarXSheet2.TextMm + 0.125 - Tolerance);
+        }
+
+        /// <summary>The extra height must not leave crossing leaders or clipped lines.</summary>
+        [Theory]
+        [InlineData(8)]
+        [InlineData(48)]
+        [InlineData(65)]
+        [InlineData(443)]
+        public void Sheet2_2875_StackedDetails(int number)
+        {
+            var type = HardPile(number);
+            var sheet = RebarXSheet2.Of(type, Title, Notes, 4, "v1");
+            AssertClear(type, sheet);
+            CheckColumn(sheet);
+            var head = Assert.IsType<Viewport>(sheet.Find(RebarXSheet2.HeadDetailSlot));
+            var toe = Assert.IsType<Viewport>(sheet.Find(RebarXSheet2.ToeDetailSlot));
+            Assert.True(head.Paper.Height > 114.25 && toe.Paper.Height > 91);
+            Assert.True(head.Transform.Ratio <= 50);
+            Assert.Equal(head.Transform.Ratio, toe.Transform.Ratio);
+            foreach (var view in new[] { head, toe })
+            {
+                var font = SheetFont.Read(out _);
+                var parts = view.Scene.Layers.SelectMany(l => l.Primitives).ToArray();
+                foreach (var label in parts.OfType<Label>())
+                    Assert.True(view.Paper.Contains(FontMeasure.OnPaper(label, view.Transform, font)), label.Text);
+                CheckLeaders(parts);
+            }
+        }
+
+        // The slopes run between two common verticals. Their order at the dots
+        // must also be their order where they reach the words.
+        private static double CheckLeaders(IReadOnlyList<Primitive> parts)
+        {
+            var leaders = parts.Zip(parts.Skip(1), (a, b) => a is Marker ? b as Polyline : null)
+                               .Where(p => p != null).OrderByDescending(p => p.Points.Last().Y).ToArray();
+            Assert.NotEmpty(leaders);
+            for (int i = 1; i < leaders.Length; i++)
+            {
+                Assert.True(leaders[i - 1].Points.First().Y > leaders[i].Points.First().Y);
+                Assert.True(leaders[i - 1].Points.Last().Y > leaders[i].Points.Last().Y);
+            }
+            return leaders[0].Points.Last().X;
+        }
+
         private static PlatformSheet CheckUneven(int[] ends, int[] counts, int[] sizes)
         {
             var type = Type(2200, ends.Last(), ends.Select((end, i) =>
