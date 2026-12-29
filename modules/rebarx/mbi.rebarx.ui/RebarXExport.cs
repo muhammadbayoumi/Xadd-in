@@ -9,6 +9,7 @@ using mbi.platform;
 using mbi.platform.drawing;
 using mbi.platform.drawing.pdf;
 using mbi.platform.modules;
+using mbi.platform.validation;
 using mbi.rebarx.core;
 using mbi.rebarx.pages;
 using mbi.rebarx.ui.drawing;
@@ -50,37 +51,59 @@ namespace mbi.rebarx.ui
 
         private readonly IDialogs _dialogs;
         private readonly IModuleLog _log;
+        private readonly Func<IValidationScheduler> _background;
         private static readonly CadWarmup SharedWarmup = new CadWarmup(WarmCad);
         private readonly CadWarmup _warmup;
 
-        // One attempt per process. Keep even the JIT of the method referencing mbi.cad inside the worker's try.
+        /// <summary>
+        /// Loads the CAD library before the first export needs it (#2583): one attempt in a process, on the host's background, since a module queues no work of
+        /// its own (guard G13). Where the host gives none, and where the attempt fails, the export loads the library itself, as it did before.
+        /// </summary>
         internal sealed class CadWarmup
         {
-            private readonly Lazy<Task> _attempt;
+            private readonly Action _warm;
+            private readonly object _gate = new object();
+            private Task _attempt;
 
-            internal CadWarmup(Action warm)
+            internal CadWarmup(Action warm) => _warm = warm;
+
+            internal Task Start(IValidationScheduler background)
             {
-                _attempt = new Lazy<Task>(() => Task.Run(() =>
+                lock (_gate)
                 {
-                    try { warm(); }
-                    catch (Exception) { } // The real write still tries and reports its own errors.
-                }));
+                    if (_attempt != null || background == null) return _attempt ?? Task.CompletedTask;
+                    try
+                    {
+                        _attempt = background.Background(() =>
+                        {
+                            // The method that names mbi.cad is compiled at this call, so inside the try too.
+                            try { _warm(); }
+                            catch (Exception) { } // The real write still tries and reports its own errors.
+                            return Task.FromResult(true);
+                        });
+                    }
+                    catch (Exception)
+                    {
+                        // It could not be started.
+                        _attempt = Task.CompletedTask;
+                    }
+                    return _attempt;
+                }
             }
 
-            internal Task Start()
-            {
-                try { return _attempt.Value; }
-                catch (Exception) { return Task.CompletedTask; } // The worker could not be queued.
-            }
-
-            // Avoid racing the library's first use on an immediate press. A direct export never starts a worker.
+            // A press right after Drawing was shown: the library's first use is on its way, and two at once could meet in it. The window waits for the rest of
+            // that, which is never more than the loading that it would do here itself. The work needs nothing of the window's thread, so this ends.
             internal void FinishIfStarted()
             {
-                if (_attempt.IsValueCreated) _attempt.Value.GetAwaiter().GetResult();
+                Task attempt;
+                lock (_gate) attempt = _attempt;
+                attempt?.GetAwaiter().GetResult();
             }
         }
 
-        internal static void DrawingShown() => SharedWarmup.Start();
+        /// <summary>The native window shows Drawing: the CAD library can be loaded meanwhile.</summary>
+        /// <param name="background">The host's background; null for none.</param>
+        internal static void DrawingShown(IValidationScheduler background) => SharedWarmup.Start(background);
 
         private static void WarmCad()
         {
@@ -92,9 +115,11 @@ namespace mbi.rebarx.ui
 
         /// <param name="dialogs">The host dialogs, or null when there is no one to ask where to save.</param>
         /// <param name="log">Where a failure is written, with the exception's type and never its message, which may hold a path; null leaves it unwritten.</param>
+        /// <param name="background">Gives the host's background, asked for as Drawing is shown; null, or a null one, where the host has none.</param>
         /// <param name="warmup">The shared CAD warmup unless a test supplies its own.</param>
-        internal RebarXExport(IDialogs dialogs, IModuleLog log, CadWarmup warmup = null)
+        internal RebarXExport(IDialogs dialogs, IModuleLog log, Func<IValidationScheduler> background = null, CadWarmup warmup = null)
         {
+            _background = background;
             _dialogs = dialogs;
             _log = log;
             _warmup = warmup ?? SharedWarmup;
@@ -103,8 +128,8 @@ namespace mbi.rebarx.ui
         /// <summary>The export writes all of a type's sheets together: this is the split's condition.</summary>
         public bool Can(RebarXSheets sheets, string mark)
         {
-            // The web page calls Can only when showing Drawing. Native button queries also run at startup.
-            _warmup.Start();
+            // The web page calls Can only when showing Drawing. Native button queries also run at startup, and call CanExport.
+            _warmup.Start(_background?.Invoke());
             return CanExport(sheets, mark);
         }
 
@@ -234,7 +259,7 @@ namespace mbi.rebarx.ui
             // schedule PDF for a PDF export with bars; the warnings page, a few pages of text (#1839); and for the PDFs
             // the font read above once (Segoe UI, about 1 MB). The slowest measured, the CAD of a
             // type with 18 zones and all four sheets, took 2.9 to 4.2 s the first time in a process and 0.6 to 1.0 s after it, of
-            // which the schedule's sheet is 0.1 to 0.2 s (#2577's review). The platform has no background runner
+            // which the schedule's sheet is 0.1 to 0.2 s (#2577's review); the first is about halved once Drawing has been shown for a second (#2583). The platform has no background runner
             // yet (design-shell §12); this write moves onto it with Calculate's when it comes.
             try
             {

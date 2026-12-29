@@ -154,7 +154,7 @@ namespace mbi.rebarx.ui
         internal Control CreateBody(IReadOnlyDictionary<TableSchema, ReadResult> reads)
         {
             if (_context == null) throw new InvalidOperationException("RebarX makes its drawings only in a window.");
-            RebarXExport.DrawingShown();
+            RebarXExport.DrawingShown(_context.ValidationScheduler());
             // A pane that keeps its place when a canvas it partly shows is clicked (#1288).
             var body = new PlaceKeepingPanel { Dock = DockStyle.Fill };
             _body = body;

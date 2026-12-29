@@ -5,6 +5,7 @@ using System.Threading.Tasks;
 using mbi.platform.editing;
 using mbi.platform.hosting;
 using mbi.platform.modules;
+using mbi.platform.validation;
 using mbi.rebarx.pages;
 using mbi.rebarx.project;
 using mbi.window.core;
@@ -54,7 +55,15 @@ namespace mbi.rebarx.ui
         public IProduct Product => _host == null ? null : Paged.Product;
 
         // Made when a window asks for it, and not in Initialize: nothing of that window can then stop RebarX's own button.
-        private RebarXPaged Paged => _paged ?? (_paged = new RebarXPaged(_host.Log, SheetFontFile.Read, new RebarXExport(_host.Dialogs, _host.Log)));
+        private RebarXPaged Paged => _paged ?? (_paged = new RebarXPaged(_host.Log, SheetFontFile.Read, new RebarXExport(_host.Dialogs, _host.Log, Background)));
+
+        // The host's background, or null where it gives none.
+        private IValidationScheduler Background()
+        {
+            IValidationScheduler background;
+            _host.TryGetService(out background);
+            return background;
+        }
 
         /// <inheritdoc/>
         public IProductPages CreatePages(IProject project, IProductProject open)

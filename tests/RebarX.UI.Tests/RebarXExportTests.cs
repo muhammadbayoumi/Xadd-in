@@ -92,7 +92,7 @@ namespace RebarX.UI.Tests
                 System.Threading.Interlocked.Increment(ref calls);
                 throw new InvalidOperationException();
             });
-            var export = new RebarXExport(_dialogs, null, warm);
+            var export = new RebarXExport(_dialogs, null, () => new Pool(), warm);
             var sheets = Sheets(Example.Workbook());
             Assert.True(RebarXExport.CanExport(sheets, "P1"));
             Assert.False(entered.IsSet);
@@ -100,11 +100,44 @@ namespace RebarX.UI.Tests
             // Web Drawing asks Can when shown. The native tab starts the same work directly.
             Assert.True(export.Can(sheets, "P1"));
             Assert.True(entered.Wait(TimeSpan.FromSeconds(10)));
-            await warm.Start();
+            await warm.Start(new Pool());
             Assert.NotEqual(caller, worker);
             Assert.Equal(1, calls);
             Assert.NotNull(export.Run(true, sheets, "P1", "Bridge", null));
             Assert.Empty(_dialogs.Errors);
+        }
+
+        // The host's background, as the add-in's scheduler is.
+        private sealed class Pool : IValidationScheduler
+        {
+            public IDisposable After(TimeSpan delay, Action action) => throw new NotSupportedException();
+            public Task<T> Background<T>(Func<Task<T>> work) => Task.Run(work);
+        }
+
+        private sealed class Broken : IValidationScheduler
+        {
+            public IDisposable After(TimeSpan delay, Action action) => throw new NotSupportedException();
+            public Task<T> Background<T>(Func<Task<T>> work) => throw new InvalidOperationException();
+        }
+
+        [Theory]
+        [InlineData(false)]
+        [InlineData(true)]
+        public async Task AHostWithoutABackgroundWarmsNothingAndExports(bool isBroken)
+        {
+            int calls = 0;
+            var warm = new RebarXExport.CadWarmup(() => calls++);
+            var export = new RebarXExport(_dialogs, null, isBroken ? () => new Broken() : (Func<IValidationScheduler>)null, warm);
+            var sheets = Sheets(Example.Workbook());
+            Assert.True(export.Can(sheets, "P1"));
+            await warm.Start(null);
+            Assert.NotNull(export.Run(true, sheets, "P1", "Bridge", null));
+            Assert.Equal(0, calls);
+            Assert.Empty(_dialogs.Errors);
+
+            // One that comes later is still used, but not after an attempt that failed to start.
+            await warm.Start(new Pool());
+            Assert.Equal(isBroken ? 0 : 1, calls);
         }
 
         [Fact]
