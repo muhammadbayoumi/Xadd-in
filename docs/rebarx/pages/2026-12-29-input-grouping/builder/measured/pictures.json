@@ -1,0 +1,114 @@
+{
+ "today": {
+  "rows": [
+   13
+  ],
+  "top": 95,
+  "row": 0,
+  "cut": false,
+  "list": false
+ },
+ "names": {
+  "rows": [
+   12
+  ],
+  "top": 137,
+  "row": 42,
+  "cut": false,
+  "list": false
+ },
+ "title": {
+  "rows": [
+   12
+  ],
+  "top": 137,
+  "row": 42,
+  "cut": false,
+  "list": false
+ },
+ "names-first": {
+  "rows": [
+   4
+  ],
+  "top": 137,
+  "row": 42,
+  "cut": false,
+  "list": false
+ },
+ "names-last": {
+  "rows": [
+   12
+  ],
+  "top": 137,
+  "row": 42,
+  "cut": false,
+  "list": false
+ },
+ "names-issue": {
+  "rows": [
+   12
+  ],
+  "top": 137,
+  "row": 42,
+  "cut": false,
+  "list": false
+ },
+ "title-issue": {
+  "rows": [
+   12
+  ],
+  "top": 137,
+  "row": 42,
+  "cut": false,
+  "list": false
+ },
+ "stack": {
+  "rows": [
+   4,
+   7,
+   0
+  ],
+  "top": 95,
+  "row": 44,
+  "cut": false,
+  "list": false
+ },
+ "cage-together": {
+  "rows": [
+   3,
+   3,
+   0
+  ],
+  "top": 161,
+  "row": 66,
+  "cut": false,
+  "list": false
+ },
+ "cage-one": {
+  "rows": [
+   3
+  ],
+  "top": 197,
+  "row": 102,
+  "cut": false,
+  "list": false
+ },
+ "names-600": {
+  "rows": [
+   5
+  ],
+  "top": 137,
+  "row": 42,
+  "cut": false,
+  "list": false
+ },
+ "title-600": {
+  "rows": [
+   5
+  ],
+  "top": 137,
+  "row": 42,
+  "cut": false,
+  "list": false
+ }
+}
