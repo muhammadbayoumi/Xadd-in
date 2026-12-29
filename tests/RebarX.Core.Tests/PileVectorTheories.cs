@@ -37,7 +37,15 @@ namespace RebarX.Core.Tests
         public static IEnumerable<object[]> AllCaseIds() => Cases().Select(c => new object[] { (string)c["id"] });
 
         /// <summary>A case's schedule, for a check of its own over every case.</summary>
-        internal static PileSchedule Schedule(string id) => PileSchedule.Build(ReadInput((JObject)Cases().Single(c => (string)c["id"] == id)["input"]));
+        internal static PileSchedule Schedule(string id) => Build(Cases().Single(c => (string)c["id"] == id));
+
+        // A case that never ends fails by its name, and not as the whole job's time running out (#2191).
+        private static PileSchedule Build(JObject @case)
+        {
+            PileSchedule schedule = null;
+            LongLapTests.Ends(() => schedule = PileSchedule.Build(ReadInput((JObject)@case["input"])), () => "Case " + (string)@case["id"]);
+            return schedule;
+        }
 
         [Fact]
         public void The_vector_file_has_its_schema_and_cases()
@@ -52,7 +60,7 @@ namespace RebarX.Core.Tests
         public void The_core_reproduces_the_model(string id)
         {
             JObject @case = Cases().Single(c => (string)c["id"] == id);
-            PileSchedule schedule = PileSchedule.Build(ReadInput((JObject)@case["input"]));
+            PileSchedule schedule = Build(@case);
             Expect.Consistent(schedule);
 
             var check = new Check();
@@ -75,7 +83,7 @@ namespace RebarX.Core.Tests
             var expected = @case["expect"]["types"].Select(t => (string)t["type"] + ": " + string.Join(", ", t["laps"].Select(l =>
                 LapText((double)l["from"], (double)l["to"], (double?)l["bar"] ?? double.NaN, (int)l["lines"]))));
 
-            var actual = PileSchedule.Build(ReadInput((JObject)@case["input"])).Types.Select(t => t.Mark + ": " + string.Join(", ",
+            var actual = Build(@case).Types.Select(t => t.Mark + ": " + string.Join(", ",
                 t.Lines.SelectMany(line => line.Laps)
                  .GroupBy(l => (From: Math.Round(l.From, 6), To: Math.Round(l.To, 6), Bar: double.IsNaN(l.Bar) ? 0 : l.Bar))
                  .OrderBy(g => g.Key.From).ThenBy(g => g.Key.To).ThenBy(g => g.Key.Bar)
@@ -514,7 +522,7 @@ namespace RebarX.Core.Tests
             foreach (JObject @case in Cases())
             {
                 var check = new Check();
-                Compare(PileSchedule.Build(ReadInput((JObject)@case["input"])), (JObject)@case["expect"], check);
+                Compare(Build(@case), (JObject)@case["expect"], check);
                 actual.Add((string)@case["id"], check.Comparisons);
             }
 
