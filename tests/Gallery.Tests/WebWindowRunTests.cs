@@ -79,6 +79,7 @@ namespace mbiXaddin.PlatformBridge
         /// <summary>The file of the workbook in front; null for none.</summary>
         internal string Front;
         internal readonly List<ExcelBooks> Made = new List<ExcelBooks>();
+        internal ShellAccount Account { get; set; }
 
         internal ExcelBooks BooksOf(ProjectFormat format, IWorkbookTableStore store, IResultSheets results)
         {
@@ -109,7 +110,7 @@ namespace Gallery.Tests
                 using var second = new Form();
                 try
                 {
-                    var services = new ShellHostServices();
+                    var services = new ShellHostServices { Account = new ShellAccount("Sample user", "Premium") };
                     var owner = WebProduct.RebarX(services.Log);
                     int sources = 0;
                     ThemeSignalSource Signals()
@@ -205,7 +206,14 @@ namespace Gallery.Tests
                     Assert.DoesNotContain("The page's browser held the closing and was ended.", services.Log.Lines);
                     window = Assert.Single(Application.OpenForms.OfType<WebWindow>());
                     Until(() => window.Opacity > 0 && Core(window) != null);
+                    const string footer = "document.querySelector('.nav-foot')?.textContent";
+                    Until(() => Script(window, footer).Contains("Sample user"));
+                    Assert.Contains("Premium", Script(window, footer));
+                    // Check both states on the responsive browser. Without a licence the next frame shows the product.
+                    services.Account = null;
                     Press(second, "blank.xlsx", "xl/worksheets/sheet2.xml", "<t>P1</t>", "<t/>");
+                    Until(() => Script(window, footer).Contains(owner.Product.Name));
+                    Assert.DoesNotContain("Premium", Script(window, footer));
                     window.Close();
                     Until(() => first.WindowState == FormWindowState.Normal && second.WindowState == FormWindowState.Normal);
 

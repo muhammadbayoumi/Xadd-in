@@ -63,6 +63,9 @@ namespace Platform.Tests.DesignSystem
             Assert.Equal(field, variables["--color-field"]);
             Assert.Equal(blue, variables["--color-ring"]);
             Assert.Equal(border, variables["--color-border"]);
+            Assert.Equal(mode == WindowThemeChoice.Dark ? "#383838" : border, variables["--window-account-edge"]);
+            Assert.Equal("#197c67", variables["--window-avatar"]);
+            Assert.Equal("#ffffff", variables["--window-avatar-ink"]);
             Assert.Equal(Sorted(PackVariables.Contrast()).Select(pair => pair.Key), Sorted(variables).Select(pair => pair.Key));
         }
 
@@ -186,6 +189,22 @@ namespace Platform.Tests.DesignSystem
 
             Assert.Equal(made.OrderBy(pair => pair.Key, StringComparer.Ordinal), Sorted(PackVariables.Print()));
             Assert.DoesNotContain(PackVariables.Print(), pair => pair.Key.StartsWith("--color-", StringComparison.Ordinal));
+        }
+
+        [Fact]
+        public void The_account_uses_the_brand_and_keeps_the_Windows_contrast_pair()
+        {
+            foreach (var pack in PackRegistry.All)
+            {
+                var colours = PackVariables.Of(pack);
+                Assert.Equal(colours["--color-brand-default"], colours["--window-avatar"]);
+                Assert.Equal(colours["--color-border"], colours["--window-account-edge"]);
+                Assert.Equal(colours[pack.Id == "supabase.dark" ? "--color-background" : "--color-brand-fill-foreground"], colours["--window-avatar-ink"]);
+            }
+            var contrast = PackVariables.Contrast();
+            Assert.Equal("Canvas", contrast["--window-avatar"]);
+            Assert.Equal("CanvasText", contrast["--window-avatar-ink"]);
+            Assert.Equal("CanvasText", contrast["--window-account-edge"]);
         }
 
         [Fact]

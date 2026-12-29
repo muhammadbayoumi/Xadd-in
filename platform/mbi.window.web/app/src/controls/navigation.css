@@ -123,16 +123,20 @@
   outline-offset: -2px;                      /* icon button */
 }
 
-/* F0 foot and avatar. */
+/* The surrounding footer owns the separator and the space around the button. */
 .nav-foot {
   flex: none;
-  height: 40px;
+  height: 28px;
   gap: 8px;
-  padding: 0 14px;
-  border-top: 1px solid var(--color-border);
+  padding: 0 8px;
+  border-radius: var(--button-corner, 8px);
 }
 
-.nav-foot > svg { margin-left: auto; }
+.nav-foot > svg {
+  margin-left: auto;
+  color: var(--nav-quiet, var(--color-tertiary-foreground));
+  stroke-width: 2;
+}
 
 .nav-letter {
   flex: none;
@@ -145,6 +149,6 @@
   font-size: 11px;
   font-weight: 600;
   line-height: 1;
-  background: var(--color-card);
-  border: 1px solid var(--color-border);
+  background: var(--window-avatar, var(--color-card));
+  color: var(--window-avatar-ink, var(--color-foreground));
 }

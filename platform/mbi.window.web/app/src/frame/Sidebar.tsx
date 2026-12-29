@@ -77,13 +77,15 @@ function Project({ project, open, folds, fold }: { project: FrameProject; open: 
 }
 
 function Account({ account: { name, plan, letter, menu } }: { account: FrameAccount }) {
-  const words = plan === null ? name : `${name} · ${plan}`;
-  return <WithMenu name="Account" groups={menu} words={words} className="nav-foot"
-    placing={(button) => ({ side: 'over', inset: 8, width: () => button.offsetWidth - 16 })}>
-    <span className="nav-letter" aria-hidden="true">{letter}</span>
-    <Words>{name}{plan !== null && <span className="nav-muted"> · {plan}</span>}</Words>
-    <Icon name="chevron-down" />
-  </WithMenu>;
+  // Without a plan the name (or the product when signed out) already stands on the button.
+  return <div className="account">
+    <WithMenu name="Account" groups={menu} words={plan === null ? undefined : name} className="nav-foot"
+      placing={button => ({ side: 'over', gap: 6, width: () => Math.min(272, button.offsetWidth) })}>
+      <span className="nav-letter" aria-hidden="true">{letter}</span>
+      <Words>{name}{plan !== null && <span className="nav-muted"> · <bdi>{plan}</bdi></span>}</Words>
+      <Icon name="chevron-down" />
+    </WithMenu>
+  </div>;
 }
 
 function move(event: KeyboardEvent<HTMLElement>) {

@@ -47,6 +47,36 @@
   flex: 1;
 }
 
+.account {
+  flex: none;
+  padding: 8px;
+  border-top: 1px solid var(--color-border);
+}
+
+/* The account popup follows its button even when the sidebar is very narrow. */
+.account > .menu {
+  min-width: 0;
+  border-radius: calc(var(--button-corner, 8px) + 6px);
+  border-color: var(--window-account-edge, var(--color-border));
+  box-shadow: 0 3px 10px var(--menu-shadow), 0 8px 20px var(--menu-shadow);
+}
+
+.account .menu-words {
+  padding-block: 5px;
+  font: 600 14px/18px "Segoe UI Semibold", "Segoe UI", sans-serif;
+}
+
+.account .menu button > svg {
+  width: 18px;
+  height: 18px;
+  margin-inline: -28px 10px;
+  stroke-width: 2.2;
+}
+
+.account .menu button > kbd {
+  font: 600 13px/16px "Segoe UI Semibold", "Segoe UI", sans-serif;
+}
+
 .page {
   grid-area: page;
   display: flex;

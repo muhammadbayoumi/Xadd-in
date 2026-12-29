@@ -44,6 +44,12 @@ namespace mbi.platform.designsystem
             PageColours page = PageColours.From(pack);
             Color muted = Color.FromArgb(unchecked((int)(uint)pack.Colors.Muted));
             variables["--window-side"] = Css(Color.FromArgb((int)Math.Round(muted.A * .4), muted));
+            // The account has a separate edge over the raised dark menu. Keep the small initial legible on its fill.
+            bool mbi = pack.Id.StartsWith("mbi.", StringComparison.Ordinal);
+            variables["--window-account-edge"] = pack.Id == "mbi.dark" ? "#383838" : variables["--color-border"];
+            variables["--window-avatar"] = mbi ? "#197c67" : variables["--color-brand-default"];
+            variables["--window-avatar-ink"] = mbi ? "#ffffff" :
+                variables[pack.Id == "supabase.dark" ? "--color-background" : "--color-brand-fill-foreground"];
             variables["--window-shadow"] = "#00000029";
             variables["--window-tab-shadow"] = "#00000014";
             variables["--window-dim"] = "#00000066";
@@ -77,9 +83,9 @@ namespace mbi.platform.designsystem
             // No shadow and no dark layer there: an edge is what parts one thing from another.
             foreach (string name in new[] { "shadow", "tab-shadow", "dim" })
                 variables["--window-" + name] = "transparent";
-            foreach (string name in new[] { "side", "tip" })
+            foreach (string name in new[] { "side", "tip", "avatar" })
                 variables["--window-" + name] = "Canvas";
-            foreach (string name in new[] { "tip-words", "tip-quiet", "tip-edge" })
+            foreach (string name in new[] { "tip-words", "tip-quiet", "tip-edge", "avatar-ink", "account-edge" })
                 variables["--window-" + name] = "CanvasText";
             variables["--window-stop-hover"] = "HighlightText";
             return variables;

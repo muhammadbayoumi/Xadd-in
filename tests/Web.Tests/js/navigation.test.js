@@ -119,8 +119,8 @@ test('An open menu keeps the row lit', async () => {
 test('The foot keeps the letter and chevron', async () => {
   const { get, box, style, paint, over, away } = await sidebar();
   await paint();
-  equal([box('foot').height, style('foot').borderTopWidth, box('letter').x, box('letter').width, box('letter').height], [40, '1px', 14, 20, 20]);
-  equal([box('name').x, style('name').maskImage.includes('24px'), box('end').right], [42, true, 305]);
+  equal([box('foot').height, style('foot').borderTopWidth, box('letter').x, box('letter').width, box('letter').height], [28, '0px', 8, 20, 20]);
+  equal([box('name').x, style('name').maskImage.includes('24px'), box('end').right], [36, true, 311]);
   await over('foot');
   equal(style('foot').backgroundColor, accent);
   get('foot').setAttribute('aria-expanded', 'true');

@@ -1,3 +1,8 @@
+:root[data-theme="mbi.dark"] .account > .menu,
+:root[data-theme="mbi.dark"] .nav-foot:is(:hover, [aria-expanded="true"]) {
+  background: var(--color-field);
+}
+
 /* Highlight is both fills. The sibling icon button has its own foreground. */
 :root[data-theme="contrast"] :is(
   .nav-row:is(:hover, [aria-current="page"]),
@@ -14,4 +19,5 @@
 :root[data-theme="contrast"] .nav-letter {
   color: CanvasText;
   background: Canvas;
+  border: 1px solid CanvasText;
 }

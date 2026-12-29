@@ -121,8 +121,14 @@ namespace mbiXaddin.PlatformBridge
             try
             {
                 byte[] font = File.ReadAllBytes(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Fonts), "segoeui.ttf"));
+                // Read the ribbon's licence identity for each frame. Settings supplies the menu and the signed-out product name.
+                var places = new FramePlaces(account: () =>
+                {
+                    ShellAccount account = services.Account;
+                    return account == null ? null : new FrameAccount(account.Name, account.Plan, Array.Empty<FrameButton[]>());
+                });
                 _shown = new ProductWindow(api, NativeDpiApi.Instance, NativeWindowFrameApi.Instance, _engine, services.Settings, _log, owner.Product.Name, excel, owner.Product.Id,
-                                           theme().ThemeFor, owner.Product.Name, typeof(WebWindowRun).Assembly.GetName().Version.ToString(), NumberFormatInfo.CurrentInfo, font);
+                                           theme().ThemeFor, owner.Product.Name, typeof(WebWindowRun).Assembly.GetName().Version.ToString(), NumberFormatInfo.CurrentInfo, font, places);
                 _shown.Window.ShowMark(owner.Product.Glyph);
                 _down = new List<IntPtr>();
                 // After the window's own end, which lets go of the workbooks. The page has disposed its view. The browser process can still be using the folder as

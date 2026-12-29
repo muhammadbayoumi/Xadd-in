@@ -17,6 +17,7 @@ asks for a release. A release fails when its top heading is not its version. The
 
 ## Unreleased
 
+- The new window shows your account name and plan at the bottom of the sidebar when available. Open the compact account menu there for Settings.
 - In the new window, choose Same as Office, Light or Dark directly from the three Theme buttons in Settings under Appearance.
 - Open in Excel and Save now use icons in the top bar. Point to either icon for its name. Both commands still appear by name in the menu when space is tight.
 - The new window defaults to **mbi** and follows Office's light or dark mode. Your saved look is kept, and Clay and Mint remain available in Settings. Project names and tabs stay easier to read in narrow windows. Use Ctrl+B for navigation, Ctrl+\ for the side pane, and Alt+Left or Alt+Right for page history.
