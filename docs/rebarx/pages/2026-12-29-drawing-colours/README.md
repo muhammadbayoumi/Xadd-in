@@ -4,6 +4,10 @@ Open [index.html](index.html). It shows three options beside today, in the four 
 
 **Recommended: A.** Black main bars (white in a dark look), a grey spiral, rings in a deeper teal, laps as today.
 
+## The owner's answer, 2026-12-29
+
+None of the three: bars grey now, what is selected in the theme's colour, and a choice of colours in Settings (word for word on #2899). [grey.py](builder/grey.py) draws it: [Clay light](sheets/grey-clay-light.png), [Clay dark](sheets/grey-clay-dark.png), [Mint light](sheets/grey-mint-light.png), [Mint dark](sheets/grey-mint-dark.png). Each shows two ways to show the selected zone.
+
 | Picture | What it shows |
 |---|---|
 | [look-clay-light](sheets/look-clay-light.png), [look-clay-dark](sheets/look-clay-dark.png), [look-mint-light](sheets/look-mint-light.png), [look-mint-dark](sheets/look-mint-dark.png) | Four sections, spiral at 100 and 150 mm, as the pane fits it |
@@ -32,4 +36,4 @@ python -X utf8 docs/rebarx/pages/2026-12-29-drawing-colours/builder/print_check.
 python -X utf8 docs/rebarx/pages/2026-12-29-drawing-colours/builder/build.py <work>
 ```
 
-`print_check.py` changes `DrawingPalettes.cs` while it runs and puts it back. `build.py` stops when the code no longer says what the page says, and when a label is cut or lies over another.
+`grey.py` needs only the built `index.html`. `print_check.py` changes `DrawingPalettes.cs` while it runs and puts it back. `build.py` stops when the code no longer says what the page says, and when a label is cut or lies over another.
