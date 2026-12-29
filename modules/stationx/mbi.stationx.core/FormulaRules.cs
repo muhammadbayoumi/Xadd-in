@@ -78,13 +78,12 @@ namespace mbi.stationx.core
 
         /// <summary>
         /// Whether a formula's value can be written over it, as <see cref="CellChange"/> takes a value: null, a
-        /// string, or a number that is neither NaN nor infinity. An error value and a bool cannot.
+        /// string, or a number, which <see cref="InputTable"/> holds only when it is finite. An error value and a bool
+        /// cannot.
         /// </summary>
         private static bool CanBeWritten(object raw)
         {
-            if (raw == null || raw is string)
-                return true;
-            return raw is double number && !double.IsNaN(number) && !double.IsInfinity(number);
+            return raw == null || raw is string || raw is double;
         }
 
         /// <summary>The fix that selects a cell, where only the user knows the value.</summary>
