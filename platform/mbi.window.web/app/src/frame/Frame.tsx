@@ -148,7 +148,6 @@ let covered = false;
 
 // A window with one tab has no frame: only the pane draws.
 on('standalone', ({ project, tab, title }) => {
-  document.documentElement.setAttribute('data-standalone', '');
   document.title = title;
   showPane({ frame: { open: { project, tab, page: '' }, tabs: [{ id: tab, title }], standalone: true } });
 });
@@ -164,11 +163,13 @@ on('frame', (next) => {
   }
   frame = next;
   tellSidebar(next);
-  const inPane = document.activeElement?.closest('.pane-content');
+  const inPane = document.activeElement?.closest('.pane-content'), chooser = document.activeElement?.closest('.pane-tabs') && document.activeElement;
   showPane({ frame: next });
   // Another tab hides what had the focus.
   if (inPane?.closest('[hidden]')) openTab()?.focus();
   showTop({ frame: next });
+  // Its menu moved the tab to the title bar, and went with the pane's own tabs.
+  if (chooser && !chooser.isConnected) document.querySelector<HTMLElement>('.title-strip [aria-selected=true]')?.focus();
   showStatus({ frame: next });
   tellRoom(next);
   // They are of the body: while the page reads its data they stay with it, under the same cover.

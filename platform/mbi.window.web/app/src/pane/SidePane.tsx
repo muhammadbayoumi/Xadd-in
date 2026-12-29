@@ -12,7 +12,7 @@ import { leaveRecord } from '../body/record/record';
 import { Drawings } from './Drawings';
 import { Facts } from './Facts';
 import { Findings } from './Findings';
-import { detachTab } from './detach';
+import { detachTab, dropTab } from './detach';
 import { useTabDrag } from './tabDrag';
 import './pane.css';
 
@@ -64,8 +64,11 @@ function Move({ buttons, region, tab }: { buttons: FrameButton[]; region: Widths
         <Icon name={region.expanded ? 'check' : 'maximize-2'} /><span>{expand.label}</span>{expand.key && <kbd aria-hidden="true">{expand.key}</kbd>}
       </button>
       <hr />
+      <button role="menuitem" tabIndex={-1} onClick={() => dropTab(tab)}>
+        <Icon name="layers-2" /><span>Move to title bar</span>
+      </button>
       <button role="menuitem" tabIndex={-1} onClick={() => detachTab(tab)}>
-        <Icon name="copy" /><span>Move to new window</span>
+        <Icon name="app-window" /><span>Move to new window</span>
       </button>
     </div>
   </>;

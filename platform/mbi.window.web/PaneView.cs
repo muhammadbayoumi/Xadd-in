@@ -229,7 +229,7 @@ namespace mbi.window.web
                 var place = body.Picked(entity);
                 // Where the cursor stands there already it does not move, and nothing else would send them.
                 if (place == null || selections.IsAt(project, place)) Mark(false);
-                if (place != null) selections.Go(project, place, stay: !page);
+                if (place != null) selections.Go(project, place, stay: !page, detached: frame.Detached);
                 return FrameAnswer.Done;
             }
 
@@ -245,7 +245,7 @@ namespace mbi.window.web
                 case "note":
                     var note = body.Notes.FirstOrDefault(n => n.Text == value);
                     if (note?.GoTo == null) return FrameAnswer.Dropped;
-                    selections.Go(project, note.GoTo());
+                    selections.Go(project, note.GoTo(), detached: frame.Detached);
                     break;
                 default:
                     return FrameAnswer.Dropped;

@@ -340,6 +340,21 @@ test('Move to new window uses the active project and tab', async () => {
   equal([t, project, tab, button.ariaExpanded], ['detach', frame.open.project, 'issues', 'false']);
 });
 
+test('Move to title bar takes the focus with it', async () => {
+  const page = await open();
+  page.say({ ...frame, move, open: { ...frame.open, tab: 'issues' } });
+  page.document.querySelector('.pane button[aria-label=Move]').focus();
+  await press('ArrowUp');
+  await press('ArrowUp');
+  equal(page.document.activeElement.textContent, 'Move to title bar');
+  await press('Enter');
+  const { t, project, tab, action } = page.sent.at(-1);
+  equal([t, project, tab, action], ['pin', frame.open.project, 'issues', 'show']);
+  const pinned = [frame.tabs.find(t => t.id === 'issues')];
+  page.say({ ...frame, open: { ...frame.open, tab: 'issues' }, pinned });
+  equal(page.document.activeElement.closest('[role=tab]')?.textContent, pinned[0].title);
+});
+
 test('Backslash expands and returns the page focus', async () => {
   const page = await open();
   page.say({ ...frame, move });
@@ -524,7 +539,7 @@ test('Tabs with long titles keep Move and their keys', async () => {
   const row = page.document.querySelector('.pane-tabs').getBoundingClientRect();
   const end = page.document.querySelector('.pane button[aria-label=Move]').getBoundingClientRect().right;
   equal([row.height, end <= row.right, tabs(page).every(tab => tab.clientWidth > 40)], [45, true, true]);
-  equal([...page.document.querySelector('.pane .menu[aria-label=Move]').children].map(row => row.tagName), ['DIV', 'DIV', 'HR', 'BUTTON', 'HR', 'BUTTON']);
+  equal([...page.document.querySelector('.pane .menu[aria-label=Move]').children].map(row => row.tagName), ['DIV', 'DIV', 'HR', 'BUTTON', 'HR', 'BUTTON', 'BUTTON']);
   tabs(page)[0].focus();
   await until(() => page.document.querySelector('.tip')?.textContent === title);
   const at = async key => { await press(key); return tabs(page).indexOf(page.document.activeElement); };

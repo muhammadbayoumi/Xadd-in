@@ -357,6 +357,128 @@ namespace Window.Web.Tests
             }
         }
 
+        private DetachedTab DrawingTab(WindowTalk talk, List<string> child)
+        {
+            DetachedTab view = null;
+            talk.Detaching += tab =>
+            {
+                view = tab;
+                tab.Connect(child.Add, 1000, 720);
+                tab.Receive(PageMessage.Read(@"{""t"":""ready"",""v"":1,""protocol"":1}"));
+            };
+            talk.Receive(PageMessage.Read(WebMessages.Message("detach").Add("project", project.Key).Add("tab", "drawing").ToString()));
+            Run();
+            return view;
+        }
+
+        private WindowTalk WithDrawing(Func<DrawingBody, DrawingBody> make, FramePlaces places = null, Func<string> title = null)
+        {
+            project = DuctX.Sample(this);
+            ends.Add(project);
+            var pages = new DuctX().CreatePages(project, project.Open);
+            var drawing = (DrawingBody)pages.Body("drawing");
+            var product = new WithBody(pages, id => id == "drawing" ? make(drawing) : pages.Body(id));
+            ends.Add(product);
+            var talk = Talk(WindowSettings.Install.WithSidePaneAtStart(true), places);
+            talk.Add(new FrameProject(project, product, Array.Empty<string>(), title));
+            Ready(talk, Run);
+            return talk;
+        }
+
+        private PageMessage Choose(string what, string value) => PageMessage.Read(WebMessages.Message("choose")
+            .Add("project", project.Key).Add("page", "").Add("tab", "drawing").Add("what", what).Add("value", value).ToString());
+
+        private void ShowAnotherProject(WindowTalk talk)
+        {
+            var other = PumpX.Sample(this);
+            ends.Add(other);
+            IProductPages pages = new PumpX().CreatePages(other, other.Open);
+            ends.Add(pages);
+            talk.Add(new FrameProject(other, pages, Array.Empty<string>()));
+            Assert.True(talk.Show(other.Key));
+            Run();
+        }
+
+        [Theory]
+        [InlineData(false)]
+        [InlineData(true)]
+        public void A_link_in_a_separate_window_shows_its_own_project(bool behind)
+        {
+            var talk = WithDrawing(d => new DrawingBody(d.Views, d.Shown.Id, d.Show, notes: new[] { new BodyNote("See fittings", () => PagePlace.Of("fittings")) }));
+            var view = DrawingTab(talk, new List<string>());
+            if (behind) ShowAnotherProject(talk);
+            view.Receive(Choose("note", "See fittings"));
+            string frame = Run().Last(m => m.StartsWith("{\"t\":\"frame\""));
+            Assert.Contains("\"open\":{\"project\":\"" + project.Key + "\",\"page\":\"fittings\"", frame);
+        }
+
+        [Theory]
+        [InlineData(false)]
+        [InlineData(true)]
+        public void A_pick_in_a_separate_window_moves_its_own_projects_cursor(bool behind)
+        {
+            var talk = Ducts(WindowSettings.Install.WithSidePaneAtStart(true));
+            Ready(talk, Run);
+            var view = DrawingTab(talk, new List<string>());
+            if (behind) ShowAnotherProject(talk);
+            view.Receive(PageMessage.Read(WebMessages.Message("picked").Add("project", project.Key).Add("page", "").Add("tab", "drawing")
+                .Add("room", "side").Add("entity", "row:ducts/D-02").ToString()));
+            Assert.Contains(Run(), m => m.StartsWith("{\"t\":\"go\"") && m.Contains("\"table\":\"ducts\",\"row\":2"));
+        }
+
+        [Theory]
+        [InlineData(false)]
+        [InlineData(true)]
+        public void A_choice_is_dropped_while_a_button_works(bool separate)
+        {
+            int chosen = 0;
+            Action during = () => { };
+            var button = new FrameButton(new ButtonSlot(ButtonScope.Fixed, "job", null, new ButtonAction(() => during())), "Job");
+            var choice = new RowChoice("Pile", new[] { new ChoiceRowItem("A"), new ChoiceRowItem("B") }, "A", _ => chosen++);
+            var talk = WithDrawing(d => new DrawingBody(d.Views, d.Shown.Id, d.Show, choice), new FramePlaces(() => new[] { button }));
+            Say(talk, "ready", @",""protocol"":1");
+            string frame = Run().Last(m => m.StartsWith("{\"t\":\"frame\""));
+            var view = separate ? DrawingTab(talk, new List<string>()) : null;
+            void Pick()
+            {
+                if (separate) view.Receive(Choose("choice", "B"));
+                else talk.Receive(Choose("choice", "B"));
+            }
+            during = Pick;
+            int at = frame.IndexOf(",\"label\":\"Job\"", StringComparison.Ordinal);
+            string press = "\"press\":";
+            string id = frame.Substring(frame.LastIndexOf(press, at, StringComparison.Ordinal) + press.Length).Split(',')[0];
+            Say(talk, "press", @",""button"":" + id + @",""confirmed"":false");
+            Assert.Equal(0, chosen);
+            Run();
+            Pick();
+            Assert.Equal(1, chosen);
+        }
+
+        [Fact]
+        public void A_separate_windows_title_follows_the_projects_name()
+        {
+            string name = "Project 1";
+            var talk = WithDrawing(d => d, title: () => name);
+            var view = DrawingTab(talk, new List<string>());
+            Assert.Equal("Project 1 / Drawing", view.Title);
+            int told = 0;
+            view.TitleChanged += () => told++;
+            void Refresh(string page)
+            {
+                talk.Receive(PageMessage.Read(WebMessages.Message("open").Add("project", project.Key).Add("page", page).Add("tab", "").ToString()));
+                Run();
+            }
+            name = "Tower";
+            Refresh("fittings");
+            Refresh("ducts");
+            Assert.Equal(("Tower / Drawing", 1), (view.Title, told));
+            view.Dispose();
+            name = "Bridge";
+            Refresh("fittings");
+            Assert.Equal(("Tower / Drawing", 1), (view.Title, told));
+        }
+
         [Fact]
         public void Paste_stores_the_windows_number_and_answers_once()
         {

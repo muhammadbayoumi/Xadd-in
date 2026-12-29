@@ -234,7 +234,7 @@ namespace mbi.window.web
             {
                 var open = Detaching;
                 if (_ready && open != null)
-                    _frame.Detach(message, (project, id) => new DetachedTab(project, id, _later, _settings, _selections, _font), open);
+                    _frame.Detach(message, (project, id) => new DetachedTab(_frame, project, id, _later, _settings, _selections, _font), open);
             }
             else if (message.Name == WebMessages.Drag) Size(() => _regions.Drag(message), message.Text("state") == "moving");
             else

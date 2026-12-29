@@ -1,6 +1,8 @@
 using System;
+using System.Collections.Generic;
 using System.Drawing;
 using System.Globalization;
+using System.Linq;
 using System.Windows.Forms;
 using mbi.platform.designsystem;
 using mbi.platform.hosting;
@@ -48,6 +50,10 @@ namespace mbi.window.webview
 
         // One name for the main window and every detached tab, so that Windows keeps them on one taskbar button.
         private const string TaskbarIdentity = "mbi.window";
+
+        // The windows of tabs, while they are open, and the mark that they share with this one.
+        private readonly List<WebWindow> _tabs = new List<WebWindow>();
+        private string _glyph;
 
         /// <summary>The same, with a page of the caller's.</summary>
         internal ProductWindow(IShellWindowApi api, IDpiApi dpiApi, IWindowFrameApi frameApi, Func<WebWindow, WebPage> page, IShellSettingsStore store, IModuleLog log, string title,
@@ -213,6 +219,20 @@ namespace mbi.window.webview
 
         // An independent taskbar window, with Windows' own caption. Only the main window owns projects,
         // saves placement and asks about unsaved work. Both pages share the same browser environment.
+        /// <summary>Shows the product's mark on this window and on every window of a tab.</summary>
+        /// <param name="glyph">The mark's name among <see cref="LucideIcons"/>.</param>
+        public void ShowMark(string glyph)
+        {
+            Window.ShowMark(glyph);
+            _glyph = glyph;
+        }
+
+        /// <summary>Whether a window is this one or one of its tabs': the host gives the keyboard back from any of them.</summary>
+        /// <param name="handle">The window's handle.</param>
+        public bool Owns(IntPtr handle) => handle != IntPtr.Zero && (IsHandle(Window, handle) || _tabs.Any(tab => IsHandle(tab, handle)));
+
+        private static bool IsHandle(WebWindow window, IntPtr handle) => window.IsHandleCreated && window.Handle == handle;
+
         private void OpenTab(DetachedTab tab, IShellWindowApi api, IDpiApi dpiApi, IWindowFrameApi frameApi, Func<WebWindow, WebPage> make)
         {
             WebWindow window = null;
@@ -222,10 +242,16 @@ namespace mbi.window.webview
                 window.TakeTaskbarIdentity(frameApi, TaskbarIdentity);
                 void Close() => ModuleGuard.Run(_log, "Closing a detached tab", window.Dispose);
                 void Activate() => ModuleGuard.Run(_log, "Bringing a detached tab into sight", window.ComeInSight);
+                void Name() => window.Text = tab.Title;
+                if (_glyph != null) window.ShowMark(_glyph);
+                _tabs.Add(window);
+                tab.TitleChanged += Name;
                 tab.Closed += Close;
                 tab.Activated += Activate;
                 window.Disposed += (s, e) =>
                 {
+                    _tabs.Remove(window);
+                    tab.TitleChanged -= Name;
                     tab.Closed -= Close;
                     tab.Activated -= Activate;
                     if (!tab.IsClosed) ModuleGuard.Run(_log, "Returning a tab to the pane", tab.Dispose);

@@ -14,6 +14,8 @@ namespace mbi.window.web
         internal abstract bool BringUpToDate();
         internal abstract event Action<FrameProject, string, PageData> BodyShown;
         internal abstract event Action Settled;
+        // Whether the tab is in a window of its own, whose project the main window may not be showing.
+        internal virtual bool Detached => false;
         internal virtual string PageId => null;
         internal virtual PageData PageBody => null;
         internal virtual bool PageDue => false;
@@ -23,6 +25,8 @@ namespace mbi.window.web
     public sealed class DetachedTab : IDisposable
     {
         private readonly Feed feed;
+        private readonly TabSource main;
+        private readonly Func<string> title;
         private readonly SettingsView settings;
         private readonly PaneView drawing;
         private readonly FindingsView findings;
@@ -32,12 +36,15 @@ namespace mbi.window.web
         private int height;
         private bool ready;
 
-        internal DetachedTab(FrameProject project, string tab, Action<Action> later, SettingsView settings,
+        internal DetachedTab(TabSource main, FrameProject project, string tab, Action<Action> later, SettingsView settings,
                              PageSelections selections, TrueTypeFont font)
         {
             this.settings = settings;
             feed = new Feed(project, tab, later, Dispose);
-            Title = project.Title() + " / " + feed.Name;
+            this.main = main;
+            title = () => project.Title() + " / " + feed.Name;
+            Title = title();
+            main.Settled += Name;
             regions = new WindowRegions(WindowSizes.MinimumWidth, false, KeptParts.Install, _ => { });
             regions.Change(share => share.OpenFullPane());
             findings = new FindingsView(feed, selections, Send, later);
@@ -49,7 +56,9 @@ namespace mbi.window.web
         }
 
         /// <summary>Project name and tab caption for the native title bar.</summary>
-        public string Title { get; }
+        public string Title { get; private set; }
+        /// <summary>The project has another name, as after it is saved under one.</summary>
+        public event Action TitleChanged;
         /// <summary>True after the owner or the user has closed this view.</summary>
         public bool IsClosed { get; private set; }
         /// <summary>The owner closed this view, or the tab is no longer available.</summary>
@@ -57,6 +66,14 @@ namespace mbi.window.web
         /// <summary>The user followed a link to this tab in the main window.</summary>
         public event Action Activated;
         internal void Activate() => Activated?.Invoke();
+
+        private void Name()
+        {
+            string now = title();
+            if (IsClosed || now == Title) return;
+            Title = now;
+            TitleChanged?.Invoke();
+        }
 
         /// <summary>Attaches the new window's own page before it becomes ready.</summary>
         public void Connect(Action<string> send, int width, int height)
@@ -102,6 +119,8 @@ namespace mbi.window.web
             }
             if (!ready || (message.Name != WebMessages.Choose && message.Name != WebMessages.Picked)) return;
             if (message.Text("tab") != feed.TabId || message.Text("project") != feed.ProjectKey) return;
+            // While a button of the main window works, nothing else reaches the project, from either window.
+            if (!main.BringUpToDate() || IsClosed) return;
             if (findings.Receive(message) == FrameAnswer.NotMine) drawing.Receive(message);
         }
 
@@ -110,6 +129,7 @@ namespace mbi.window.web
         {
             if (IsClosed) return;
             IsClosed = true;
+            main.Settled -= Name;
             settings.ThemeChanged -= Send;
             settings.RangeChanged -= drawing.Changed;
             feed.Dispose();
@@ -118,6 +138,7 @@ namespace mbi.window.web
             drawing.Dispose();
             deliver = null;
             Activated = null;
+            TitleChanged = null;
             var close = Closed;
             Closed = null;
             close?.Invoke();
@@ -143,6 +164,7 @@ namespace mbi.window.web
 
             internal string Name { get; }
             internal override string ProjectKey => owner.Project.Key;
+            internal override bool Detached => true;
             internal override string TabId { get; }
             internal override event Action<FrameProject, string, PageData> BodyShown;
             internal override event Action Settled;

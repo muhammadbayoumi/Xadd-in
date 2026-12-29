@@ -197,7 +197,7 @@ namespace mbi.window.web
             PagePlace place = null;
             try { place = list.GoTo(finding); }
             catch (Exception problem) { Throw(problem); }
-            var outcome = selections.Go(project, place);
+            var outcome = selections.Go(project, place, detached: frame.Detached);
             note = null;
             try { if (outcome != TableGoTo.Shown) note = list.Unreached(finding, outcome); }
             catch (Exception problem) { Throw(problem); }

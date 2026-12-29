@@ -164,6 +164,7 @@ namespace Window.WebView.Tests
         {
             _store.Settings = WindowSettings.Install.WithSidePaneAtStart(true);
             ProductWindow main = Make();
+            main.ShowMark("rebarx");
             SampleProject project = Ducts(main);
             main.Open();
             Got(true);
@@ -180,10 +181,17 @@ namespace Window.WebView.Tests
                 Assert.True(tab.ShowInTaskbar);
                 Assert.Contains("Drawing", tab.Text);
                 Assert.Null(tab.Caption);
+                // Its mark, and the host gives the keyboard back from it too.
+                Assert.Throws<InvalidOperationException>(() => tab.ShowMark("rebarx"));
+                Assert.True(main.Owns(tab.Handle));
                 return tab;
             }
 
+            Assert.True(main.Owns(main.Window.Handle));
+            Assert.False(main.Owns(IntPtr.Zero));
             WebWindow first = Detach();
+            IntPtr gone = first.Handle;
+            Assert.False(main.Owns(new IntPtr(1)));
             var messages = Kinds(Got(true, first));
             Assert.Contains("theme", messages);
             Assert.Contains("standalone", messages);
@@ -201,6 +209,7 @@ namespace Window.WebView.Tests
             else first.Close();
             Pump(() => first.IsDisposed);
             Assert.True(first.IsDisposed);
+            Assert.False(main.Owns(gone));
             Assert.False(main.Window.IsDisposed);
             Assert.Equal(0, _store.Written);
 

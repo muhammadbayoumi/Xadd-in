@@ -17,8 +17,8 @@ function Overflow({ items, active }: Pick<Tabs, 'items' | 'active'>) {
   const trigger = useRef<HTMLButtonElement>(null), menu = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => putMenuOn(trigger.current!, menu.current!, { line: 'end' }), []);
   return <>
-    <button className="button title-overflow" data-kind="icon" ref={trigger} aria-label="All window tabs"><Icon name="chevron-down" /></button>
-    <div className="menu" ref={menu} role="menu" aria-label="All window tabs">
+    <button className="button title-overflow" data-kind="icon" ref={trigger} aria-label="All title bar tabs"><Icon name="chevron-down" /></button>
+    <div className="menu" ref={menu} role="menu" aria-label="All title bar tabs">
       {items.map(({ id, title }) => <button key={id} role="menuitemradio" aria-checked={id === active} tabIndex={-1}
         onClick={() => dropTab(id)}><Icon name="check" /><span dir="auto">{title}</span></button>)}
     </div>
@@ -71,7 +71,7 @@ export function TitleTabs({ project, items, active }: Tabs) {
   }
 
   return <div className="title-tabs" ref={host}>
-    <div className="title-strip" role="tablist" aria-label="Window tabs" ref={strip}>
+    <div className="title-strip" role="tablist" aria-label="Title bar tabs" ref={strip}>
       {items.map(({ id, title }, index) => <div className="title-tab" role="presentation" key={id} data-current={id === active || undefined}>
         <button role="tab" aria-selected={id === active} tabIndex={index === Math.max(0, selected) ? 0 : -1}
           aria-keyshortcuts="Delete" aria-description="Delete returns this tab to the side pane" {...drag(id)}
