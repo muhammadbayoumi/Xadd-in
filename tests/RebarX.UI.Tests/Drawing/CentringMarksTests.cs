@@ -81,9 +81,9 @@ namespace RebarX.UI.Tests.Drawing
                 Enumerable.Range(0, rings).Select(i => new RingZoneRow(i, "P1", cage * i / rings, cage * (i + 1) / rings, 20, 1500 + 250 * i)).ToArray());
         }
 
-        private static PlatformSheet Sheet3(PileTypeSchedule type)
+        private static PlatformSheet Sheet3(PileTypeSchedule type, int page = 0)
             => RebarXSheet3.Of(type, new TitleBlock("[Legal owner]", "[Project]", "[Client]", "[AB]", "[CD]", "[EF]", TitleBlock.DefaultStatus, "PRJ-RX", null),
-                               new[] { "NOTE" }, new Party[0], new Revision[0], new Reference[0], null, RebarXSheet3.SheetsOf(type), "v1");
+                               new[] { "NOTE" }, new Party[0], new Revision[0], new Reference[0], null, RebarXSheet3.SheetsOf(type), "v1", page: page);
 
         // The level words of the sheet's drawings that stand on a mark, measured in the PDF's font.
         private static IEnumerable<string> OnAMark(PlatformSheet sheet)
@@ -128,7 +128,7 @@ namespace RebarX.UI.Tests.Drawing
                         Assert.Empty(OnAMark(PileBottomTests.Sheet(type)));
                         if (!RebarXSheet3.Needed(type)) continue;
                         third++;
-                        Assert.Empty(OnAMark(Sheet3(type)));
+                        for (int page = 0; page < RebarXSheet3.Count(type); page++) Assert.Empty(OnAMark(Sheet3(type, page)));
                     }
             Assert.InRange(third, 12, 24);
         }

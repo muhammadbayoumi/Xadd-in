@@ -344,7 +344,7 @@ namespace RebarX.UI.Tests.Drawing
             Assert.All(dims, d => Near(3.5, d.Size));
             var texts = LayerOf(spiral, "details.texts").Primitives.Cast<Label>().ToArray();
             Assert.Equal("SCALE 1:20", texts.Last().Text);
-            Assert.Contains(texts, t => t.Text.Contains("B = 100"));
+            Assert.Contains(dims, d => d.Text == "B = 100");
             Assert.All(texts, t => Near(t.Text.StartsWith("SPIRAL") ? 5 : 3.5, t.Size));
 
             // The ring, 09 (A = 976): r = 24.4 mm, the lap 1 mm inside it and its text 9 mm outside, the label as far under
@@ -613,7 +613,8 @@ namespace RebarX.UI.Tests.Drawing
         // Every word of the type's spiral and ring details on sheet 2 ends inside its details' box, as the PDF prints it.
         private static void EndsInItsBoxes(PileTypeSchedule type, string pile)
         {
-            Viewport[] details = PileBottomTests.Sheet(type).Viewports.Where(v => v.Id.StartsWith("details-", StringComparison.Ordinal)).ToArray();
+            var pages = RebarXSheet3.Needed(type) ? RebarXSheet3.Pages(type) : new[] { RebarXSheet2.Layout.Of(type).Sections };
+            Viewport[] details = pages.SelectMany(p => p.Viewports(type, "test")).Where(v => v.Id.StartsWith("details-", StringComparison.Ordinal)).ToArray();
             Label[] titles = details.SelectMany(v => LayerOf(v.Scene, "details.texts").Primitives.Cast<Label>()).ToArray();
             Assert.Contains(titles, l => l.Text.StartsWith("SPIRAL", StringComparison.Ordinal));
             Assert.Contains(titles, l => l.Text.StartsWith("RING", StringComparison.Ordinal));
@@ -701,7 +702,8 @@ namespace RebarX.UI.Tests.Drawing
             PileTypeSchedule type = ShortColumn(cap);
             Assert.Null(RebarXSheet2.DetailsLeftOut(type));
             EndsInItsBoxes(type, cap ? "with a cap" : "without a cap");
-            Viewport[] details = PileBottomTests.Sheet(type).Viewports.Where(v => v.Id.StartsWith("details-", StringComparison.Ordinal)).ToArray();
+            var pages = RebarXSheet3.Needed(type) ? RebarXSheet3.Pages(type) : new[] { RebarXSheet2.Layout.Of(type).Sections };
+            Viewport[] details = pages.SelectMany(p => p.Viewports(type, "test")).Where(v => v.Id.StartsWith("details-", StringComparison.Ordinal)).ToArray();
             Assert.Equal(3, details.Length);
             Assert.All(details, v => Assert.NotEmpty(LayerOf(v.Scene, "details").Primitives.OfType<Arc>()));
             Viewport both = details[0];
@@ -750,7 +752,7 @@ namespace RebarX.UI.Tests.Drawing
             double s = DetailsScene.Height(type, new[] { spiral }, 10), r = DetailsScene.Height(type, new[] { ring }, 10);
             Near(s + 6 + r, DetailsScene.Height(type, new[] { spiral, ring }, 10));
             Near(Math.Max(s, r), DetailsScene.Height(type, new[] { spiral, ring.ToTheRight() }, 10));
-            Assert.True(ring.ToTheRight().With(3).Beside);
+            Assert.True(ring.ToTheRight().Beside);
             // With no detail to stand beside, it stands as it did, in a box one wide.
             Near(r, DetailsScene.Height(type, new[] { ring.ToTheRight() }, 10));
             Near(SectionUnits.DetailsWidth(type, 10), SectionUnits.DetailsWidth(type, 10, new[] { ring.ToTheRight() }));

@@ -23,6 +23,95 @@ namespace RebarX.UI.Tests.Drawing
     /// </summary>
     public class SectionsSheetTests
     {
+        [Fact]
+        public async System.Threading.Tasks.Task Stock_turns_on_the_sheet_match_the_printed_count()
+        {
+            double tallest = 0;
+            string tallestCase = null;
+            void Check(string name, PileTypeSchedule type)
+            {
+                var layouts = Layouts(type);
+                var items = layouts.SelectMany(p => p.AllDetails).Where(i => i.Kind == DetailKind.Spiral).ToArray();
+                var expected = RebarXSheet2.Assign(PileSections.CutsOf(type), type).SelectMany(r => r)
+                    .Where(i => i.Kind == DetailKind.Spiral).Select(i => (i.Zone.Row, i.Cage(type))).Distinct();
+                Assert.Equal(expected.OrderBy(k => k), items.SelectMany(i => i.Parts).Select(i => (i.Zone.Row, i.Cage(type))).Distinct().OrderBy(k => k));
+                int drawn = 0;
+                foreach (var layout in layouts)
+                foreach (var view in layout.Viewports(type, "test").Where(v => v.Id.StartsWith("details-") || v.Id.StartsWith("cage-")))
+                {
+                    Near(layout.Ratio, view.Transform.Ratio);
+                    var lines = view.Scene.Layers.Single(l => l.Id == "details").Primitives.OfType<Polyline>()
+                        .Where(p => p.Stroke.Role == PileRoles.Spiral).ToArray();
+                    int start = 0;
+                    foreach (var label in view.Scene.Layers.SelectMany(l => l.Primitives).OfType<Label>().Where(l => l.Text.Contains(" TURNS PER ")))
+                    {
+                        // Read the continuous stock path. The next bar's lap is a separate path.
+                        double Rise()
+                        {
+                            var first = lines[start++];
+                            int end = start;
+                            while (end < lines.Length && lines[end].Points.First().Equals(lines[end - 1].Points.Last())) end++;
+                            start = end;
+                            return 1000 * (first.Points.First().Y - lines[end - 1].Points.Last().Y);
+                        }
+                        var bar = type.Bars.Single(b => b.Mark == label.Entity.Key);
+                        Assert.Equal(bar.Mark, lines[start].Entity.Key);
+                        double rise = Rise();
+                        if (rise >= bar.B.Value)
+                            Assert.Contains(view.Scene.Layers.SelectMany(l => l.Primitives).OfType<Dimension>(),
+                                d => d.Entity.Key == bar.Mark && d.Text.StartsWith("B = ") && Math.Abs((d.From.Y - d.To.Y) * 1000 - bar.B.Value) < 1e-6);
+                        Assert.Equal(label.Text.Split(' ')[0], (rise / bar.B.Value).ToString("0.0000", CultureInfo.InvariantCulture));
+                        if (name != "stock" && name != "shared" && rise / layout.Ratio > tallest)
+                            (tallest, tallestCase) = (rise / layout.Ratio, name);
+                        if (DetailsScene.Geometry(type, items[drawn++]).Lap > 0) Rise();
+                    }
+                    Assert.Equal(lines.Length, start);
+                }
+                Assert.Equal(items.Length, drawn);
+                if (name == "stock" || name == "shared") Assert.All(layouts, l => Near(10, l.Ratio));
+                if (name == "01" || name == "09" || name.StartsWith("12-") || name == "16" || name == "stock" || name == "shared")
+                    WriteGallery(name, type);
+            }
+            Check("stock", TallStock());
+            Check("shared", FourCages());
+            for (int n = 1; n <= 27; n++)
+            foreach (var type in PileSchedule.Build(mbi.rebarx.ui.PileInput.Read(await SheetTextFitTests.Book(n)).Project).Types)
+                Check(n == 12 ? "12-" + type.Mark.Substring(1) : n.ToString("00"), type);
+            Assert.Equal("09", tallestCase);
+        }
+
+        private static void WriteGallery(string name, PileTypeSchedule type)
+        {
+            if (Environment.GetEnvironmentVariable("REBARX_GALLERY") != "3114") return;
+            string folder = Directory.CreateDirectory("../../3114/pictures").FullName;
+            int total = ProjectSheets.ScheduleOf(type);
+            var elevation = Sheet2(type, total);
+            var sheet = RebarXSheet3.Needed(type) ? Sheet3(type, total) : elevation;
+            string Svg(PlatformSheet page) => SheetSvg.Write(page, SheetFont.Read(out _), "pile-" + name)
+                .Replace("var(--drawing-ink)", "#000").Replace("><", ">\n<");
+            void Save(string file, string svg) => File.WriteAllText(Path.Combine(folder, file + ".svg"), svg);
+            Save(name + "-sheet", Svg(sheet));
+            if (sheet != elevation) Save(name + "-elevation", Svg(elevation));
+            var views = sheet.Viewports.Where(v => v.Id.StartsWith("section-") || v.Id.StartsWith("details-") || v.Id.StartsWith("cage-")).ToArray();
+            void CloseUp(string file, Viewport[] row)
+            {
+                double left = row.Min(v => v.Paper.MinX), top = row.Max(v => v.Paper.MaxY);
+                string box = FormattableString.Invariant($"viewBox=\"{left:0.###} {sheet.Size.Height - top:0.###} {row.Max(v => v.Paper.MaxX) - left:0.###} {top - row.Min(v => v.Paper.MinY):0.###}\"");
+                Save(file, Svg(new PlatformSheet(sheet.Size, row, sheet.Print)).Replace("viewBox=\"0 0 841 594\"", box));
+            }
+            CloseUp(name + "-after", views);
+            if (name != "shared") return;
+            var shared = SharedItems(type);
+            var column = RebarXSheet2.RingsToTheRight(new[] { (IReadOnlyList<DetailItem>)shared }).Single();
+            double height = SectionUnits.Measure(type, column, 10, true).Height;
+            double width = SectionUnits.Width(type, 10);
+            var layout = new SectionsLayout(10, 1, true);
+            double drop = SectionUnits.Measure(type, column, 10, true).Drop;
+            layout.Add(PileSections.CutsOf(type).Single(), new Bounds(20, 500 - height, 20 + width, 500 - drop), column,
+                new Bounds(26 + width, 500 - height, 26 + width + SectionUnits.DetailsWidth(type, 10, column), 500));
+            CloseUp("shared-counts", layout.Viewports(type, "test").ToArray());
+        }
+
         /// <summary>Section layout ratios on main, including the layouts of 13 and 18 whose 9 mm cages prevent export.</summary>
         [Fact]
         public async System.Threading.Tasks.Task Case_scales_never_shrink_to_fit_spirals()
@@ -53,12 +142,12 @@ namespace RebarX.UI.Tests.Drawing
                 var words = sheet.Find("details-" + cut).Scene.Layers.SelectMany(l => l.Primitives).OfType<Label>()
                     .Select(l => l.Text).Where(t => t.Contains("L = ") || t.Contains(" OF ") || t.StartsWith("SPIRAL ")
                         || t.StartsWith("RING ") || t.StartsWith("SCALE ")).ToArray();
-                Assert.Equal(new[] { stock, end, "SPIRAL · CAGE " + cage, "SCALE 1:10", count + " OF 14",
-                    "(08) · 14 H20 · L = 3125", "RING · CAGE " + cage, "SCALE 1:10" }, words);
+                Assert.Equal(new[] { stock, end, "SPIRAL · CAGE " + cage, "SCALE 1:10", count + " OF 13",
+                    "(08) · 13 H20 · L = 3125", "RING · CAGE " + cage, "SCALE 1:10" }, words);
             }
-            Check("A", "01", "(03) · 15 H16 · L = 12000", "(04) · 1 H16 · L = 4725", "6");
-            Check("B", "02", "(03) · 15 H16 · L = 12000", "(05) · 1 H16 · L = 7200", "5");
-            Check("C", "03", "(06) · 6 H12 · L = 12000", "(07) · 1 H12 · L = 1025", "3");
+            Check("A", "01", "(03) · 15 H16 · L = 12000", "(04) · 1 H16 · L = 4725", "5");
+            Check("B", "02", "(03) · 15 H16 · L = 12000", "(05) · 1 H16 · L = 7200", "6");
+            Check("C", "03", "(06) · 6 H12 · L = 12000", "(07) · 1 H12 · L = 1025", "2");
         }
 
         [Fact]
@@ -66,42 +155,60 @@ namespace RebarX.UI.Tests.Drawing
         {
             for (int n = 1; n <= 27; n++)
             foreach (var type in PileSchedule.Build(mbi.rebarx.ui.PileInput.Read(await SheetTextFitTests.Book(n)).Project).Types)
+                Check(type, Layouts(type).SelectMany(p => p.AllDetails), Layouts(type)[0].Ratio);
+            var shared = FourCages();
+            Check(shared, SharedItems(shared), 10);
+
+            void Check(PileTypeSchedule type, IEnumerable<DetailItem> items, double ratio)
             {
-                var layout = RebarXSheet3.Needed(type) ? RebarXSheet3.Layout(type) : RebarXSheet2.Layout.Of(type).Sections;
-                var counts = new Dictionary<(string Mark, string Cage, int Zone), int>();
-                foreach (var item in layout.Units.SelectMany(u => u.Details))
+                var counts = new Dictionary<(string Mark, int Cage, int Zone), int>();
+                foreach (var item in items)
                 {
-                    var words = DetailsScene.Draw(type, new[] { item }, layout.Ratio, "v1").Layers.SelectMany(l => l.Primitives)
+                    var words = DetailsScene.Draw(type, new[] { item }, ratio, "v1").Layers.SelectMany(l => l.Primitives)
                         .OfType<Label>().Select(l => l.Text).ToArray();
                     string title = words[words.Length - 2];
                     Assert.Contains(" · CAGE", title);
-                    Assert.Equal("SCALE " + SectionUnits.Scale(layout.Ratio), words.Last());
+                    Assert.Equal("SCALE " + SectionUnits.Scale(ratio), words.Last());
                     if (type.Cages.Count == 1) Assert.DoesNotContain(words, w => w.Contains(" OF "));
-                    for (int i = 0; i < words.Length; i++)
+                    int first = item.Cage(type), last = first;
+                    var shares = new Dictionary<int, int>();
+                    foreach (string line in words)
                     {
-                        var match = System.Text.RegularExpressions.Regex.Match(words[i], @"^(?:CAGE (\d+): |CAP )?\((\d+)\) · (\d+) .* L = ");
-                        if (!match.Success) continue;
-                        string cage = match.Groups[1].Success ? match.Groups[1].Value : title.Substring(title.Length - 2);
-                        int count = int.Parse(match.Groups[3].Value, CultureInfo.InvariantCulture);
-                        if (item.Kind == DetailKind.Ring && type.Cages.Count > 1 && !words[i].StartsWith("CAP "))
+                        var prefix = System.Text.RegularExpressions.Regex.Match(line, @"^CAGES? (\d+)(?:–(\d+))?: ");
+                        if (prefix.Success)
                         {
-                            Assert.EndsWith(" OF " + count, words[i - 1]);
-                            string fraction = words[i - 1].Split(':').Last().Trim();
-                            count = int.Parse(fraction.Split(' ')[0], CultureInfo.InvariantCulture);
+                            first = int.Parse(prefix.Groups[1].Value);
+                            last = prefix.Groups[2].Success ? int.Parse(prefix.Groups[2].Value) : first;
                         }
-                        // Several sections can repeat the same cage and spiral zone.
-                        var key = (match.Groups[2].Value, cage, item.Kind == DetailKind.Spiral ? item.Zone.Row : -1);
-                        if (counts.TryGetValue(key, out int repeated)) Assert.Equal(repeated, count);
-                        counts[key] = count;
+                        string value = line.Substring(prefix.Length);
+                        if (value.Contains(" OF ")) shares.Add(first, int.Parse(value.Split(' ')[0]));
+                        var match = System.Text.RegularExpressions.Regex.Match(value, @"^(?:CAP )?\((\d+)\) · (\d+) .* L = ");
+                        if (!match.Success) continue;
+                        int count = int.Parse(match.Groups[2].Value);
+                        void Record(int cage, int amount)
+                        {
+                            var key = (match.Groups[1].Value, cage, item.Kind == DetailKind.Spiral ? item.Zone.Row : -1);
+                            if (counts.TryGetValue(key, out int repeated)) Assert.Equal(repeated, amount);
+                            counts[key] = amount;
+                        }
+                        if (value.StartsWith("CAP ")) Record(0, count);
+                        else if (item.Kind == DetailKind.Ring && type.Cages.Count > 1)
+                        {
+                            Assert.NotEmpty(shares);
+                            foreach (var share in shares) Record(share.Key, share.Value);
+                            Assert.All(words.Where(w => w.Contains(" OF ")), w => Assert.EndsWith(" OF " + count, w));
+                            shares.Clear();
+                        }
+                        else for (int cage = first; cage <= last; cage++) Record(cage, count);
                     }
+                    Assert.Empty(shares);
                 }
                 foreach (var bar in type.Bars.Where(b => b.Role != BarRole.Longitudinal))
                     Assert.Equal(bar.PerPile, counts.Where(p => p.Key.Mark == BarLabels.Number(bar.Mark)).Sum(p => p.Value));
             }
         }
 
-        [Fact]
-        public void Matching_cages_share_a_drawing_only_after_the_breaks()
+        private static PileTypeSchedule FourCages()
         {
             const int length = 38000;
             var type = PileSchedule.Build(new PileProject(
@@ -110,19 +217,64 @@ namespace RebarX.UI.Tests.Drawing
                 new[] { new LongitudinalZoneRow(0, "P1", 0, length, 12, 25) },
                 new[] { new SpiralZoneRow(0, "P1", 0, length, 12, 150) },
                 new[] { new RingZoneRow(0, "P1", 0, length, 20, 2000) }, new PileRow[0])).Types.Single();
+            return type;
+        }
+
+        [Fact]
+        public async System.Threading.Tasks.Task Section_callouts_clear_all_dimension_lines()
+        {
+            var errors = new List<string>();
+            void Check(string name, PileTypeSchedule type)
+            {
+                foreach (var layout in Layouts(type))
+                foreach (var view in layout.Viewports(type, "test").Where(v => v.Id.StartsWith("section-")))
+                    SheetTextFitTests.CheckRow(name, view, errors);
+            }
+            Check("Shared", FourCages());
+            for (int n = 1; n <= 27; n++)
+            foreach (var type in PileSchedule.Build(mbi.rebarx.ui.PileInput.Read(await SheetTextFitTests.Book(n)).Project).Types)
+                Check(n + " " + type.Mark, type);
+            Assert.True(errors.Count == 0, string.Join("\n", errors));
+        }
+
+        private static IReadOnlyList<SectionsLayout> Layouts(PileTypeSchedule type)
+            => RebarXSheet3.Needed(type) ? RebarXSheet3.Pages(type) : new[] { RebarXSheet2.Layout.Of(type).Sections };
+
+        private static DetailItem[] SharedItems(PileTypeSchedule type)
+            => RebarXSheet2.Arrangements(type, RebarXSheet2.Assign(PileSections.CutsOf(type), type)).Last().Single().ToArray();
+
+        [Fact]
+        public void Four_cages_fit_in_the_free_space_under_the_section()
+        {
+            var type = FourCages();
             var sheet = Sheet2(type, 3);
-            var view = sheet.Find("details-A");
-            Near(10, view.Transform.Ratio);
-            var labels = view.Scene.Layers.SelectMany(l => l.Primitives).OfType<Label>().Select(l => l.Text).ToArray();
+            var views = sheet.Viewports.Where(v => v.Id.StartsWith("details-") || v.Id.StartsWith("cage-")).ToArray();
+            Assert.All(views, v => Near(10, v.Transform.Ratio));
+            Assert.Equal(8, views.SelectMany(DetailTitles).Count());
+            Assert.All(views.SelectMany(DetailTitles), t => Assert.Contains(" · CAGE ", t));
+            Near(15, sheet.Find(RebarXSheet2.HeadDetailSlot).Transform.Ratio);
+            Near(15, sheet.Find(RebarXSheet2.ToeDetailSlot).Transform.Ratio);
+            var failures = new List<string>();
+            SheetTextFitTests.Check("Four cages", sheet, failures);
+            Assert.Empty(failures);
+        }
+
+        [Fact]
+        public void Shared_lines_group_identical_cages_and_print_the_ring_mark_once()
+        {
+            var type = FourCages();
+            var scene = DetailsScene.Draw(type, SharedItems(type), 10, "shared");
+            var labels = scene.Layers.SelectMany(l => l.Primitives).OfType<Label>().Select(l => l.Text).ToArray();
             Assert.Contains("SPIRAL · CAGES 01–04", labels);
+            Assert.Equal(new[] { "CAGE 01: (03) · 20 H12 · L = 12000", "CAGES 02–03: (03) · 19 H12 · L = 12000",
+                "CAGE 04: (03) · 11 H12 · L = 12000" }, labels.Where(t => t.Contains("(03) ·")));
+            Assert.Single(labels, l => l == "(05) · 1 H12 · L = 1050");
+            Assert.Single(labels, l => l == "(07) · 20 H20 · L = 3850");
             Assert.Contains("RING · CAGES 01–04", labels);
-            Assert.Equal(new[] { 20, 19, 19, 11 }.Select((n, i) => $"CAGE {i + 1:00}: (03) · {n} H12 · L = 12000"),
-                labels.Where(t => t.Contains("(03) ·")));
             Assert.Equal(new[] { 6, 5, 5, 4 }.Select((n, i) => $"CAGE {i + 1:00}: {n} OF 20"),
                 labels.Where(t => t.Contains(" OF ")));
-            var failures = new List<string>();
-            SheetTextFitTests.Check("Shared", sheet, failures);
-            Assert.Empty(failures);
+            var counts = scene.Layers.SelectMany(l => l.Primitives).OfType<Label>().Where(l => l.Text.Contains(" OF ")).ToArray();
+            Near(5, (counts[0].Anchor.Y - counts[1].Anchor.Y) * 100);
         }
 
         private const double Tolerance = 1e-6;
@@ -522,16 +674,7 @@ namespace RebarX.UI.Tests.Drawing
                                       pitches.Select((pitch, i) => Spiral(i, cage / 3 * i, cage / 3 * (i + 1), pitch)).ToArray(), cap,
                                       rings ?? new[] { new RingZoneRow(0, "P1", 0, cage, 20, 2000) });
 
-        /// <summary>Break the stock bar before reducing the section scale.</summary>
-        [Fact]
-        public void Sheet2_Breaks_the_spiral_at_the_section_scale()
-        {
-            var sheet = Sheet2(ThreeZones(800, new[] { 300.0, 350.0, 300.0 }), 3);
-            Near(10, sheet.Find("section-A").Transform.Ratio);
-            var detail = sheet.Find("details-A");
-            Near(10, detail.Transform.Ratio);
-            Assert.Contains(detail.Scene.Layers.Single(l => l.Id == "details.dims").Primitives.OfType<Polyline>(), p => p.Points.Count == 6);
-        }
+        private static PileTypeSchedule TallStock() => ThreeZones(800, new[] { 300.0, 350.0, 300.0 });
 
         /// <summary>The spiral alone stands beside the section and needs no second column.</summary>
         [Fact]
@@ -591,18 +734,17 @@ namespace RebarX.UI.Tests.Drawing
             Assert.All(layout.Sections.Units, u => { Near(u.Section.MinY, u.DetailsBox.Value.MinY); Near(u.Section.MaxY, u.DetailsBox.Value.MaxY); });
         }
 
-        // The spirals take fewer turns in the one column too, before a detail is left out (#1374, #1670).
         [Fact]
-        public void Sheet2_OneColumnShortOfRoom_DrawsItsSpiralsInFewerTurns()
+        public void Tall_spirals_keep_the_section_scale()
         {
             PileTypeSchedule type = ThreeZones(1200, new[] { 250.0, 200.0, 250.0 });
             Assert.Null(RebarXSheet2.DetailsLeftOut(type));
             var full = RebarXSheet2.Assign(PileSections.CutsOf(type));
             double unit = SectionUnits.Height(type, 10);
             Assert.Null(SectionUnits.OneColumn(type, full, 10, RebarXSheet2.Size.Height - 10 - 3 * unit - 2 * SectionUnits.GapMm));
-            Viewport[] sections = Named(Sheet2(type, 3), "section-"), details = Named(Sheet2(type, 3), "details-");
-            Assert.All(sections, v => Near(unit, v.Paper.Height));
-            Assert.Equal(4, details.SelectMany(DetailTitles).Count());
+            var layouts = Layouts(type);
+            Assert.All(layouts, p => Near(10, p.Ratio));
+            Assert.Equal(3, layouts.SelectMany(p => p.AllDetails).Count(i => i.Kind == DetailKind.Spiral));
         }
 
         // Repeated cuts can share a detail where the column has no room.
@@ -621,13 +763,13 @@ namespace RebarX.UI.Tests.Drawing
         }
 
         [Fact]
-        public void Sheet2_At1To25_WithTooManyDetails_IsDrawnWithoutThem_AndSaysSo()
+        public void Overflow_keeps_all_details_at_one_to_twenty_five()
         {
             PileTypeSchedule type = ThreeZones(3000, new[] { 100.0, 150.0, 200.0 },
                 Enumerable.Range(0, 3).Select(i => new RingZoneRow(i, "P1", i * 6000, (i + 1) * 6000, new[] { 16, 20, 25 }[i], 2000)).ToArray());
-            Assert.Contains(" at 1:25 (", RebarXSheet2.DetailsLeftOut(type));
-            Assert.All(Named(Sheet2(type, 3), "section-"), v => Near(25, v.Transform.Ratio));
-            Assert.Empty(Named(Sheet2(type, 3), "details-"));
+            Assert.All(Layouts(type), p => Near(25, p.Ratio));
+            Assert.Equal(6, Layouts(type).Sum(p => p.AllDetails.Count()));
+            Assert.Null(RebarXSheet2.DetailsWarning(type));
         }
 
         [Fact]
@@ -659,53 +801,56 @@ namespace RebarX.UI.Tests.Drawing
                 Enumerable.Range(0, 6).Select(i => Spiral(i, 3000 * i, 3000 * i + 3000, i % 2 == 0 ? 1000 : 1100)).ToArray(), null,
                 ringSizes.Select((size, i) => new RingZoneRow(i, "P1", 18000.0 / ringSizes.Length * i, 18000.0 / ringSizes.Length * (i + 1), size, 2000)).ToArray());
 
-        // Six cuts print to 3000 mm. One ring size has every detail; of three, the last does not fit, and the user is told (#1839).
         [Theory]
         [InlineData(2700.0)]
         [InlineData(3000.0)]
-        public void Sheet3_SixCuts_AreDrawnAt1To25_AndADetailWithNoRoomIsLeftOutWithAWarning(double diameter)
+        public void Six_cuts_keep_all_bar_sizes_and_their_scale(double diameter)
         {
             string[] spirals = { "spiral 0-3000", "spiral 3000-6000", "spiral 6000-9000", "spiral 9000-12000", "spiral 12000-15000", "spiral 15000-18000" };
             foreach (bool three in new[] { false, true })
             {
                 PileTypeSchedule type = three ? Six(diameter, 16, 20, 25) : Six(diameter, 20);
-                PlatformSheet sheet = Sheet3(type);
-                Assert.Equal(new[] { "section-A", "section-B", "section-C", "section-D", "section-E", "section-F" }, Named(sheet, "section-").Select(v => v.Id));
-                Assert.All(Named(sheet, "section-").Concat(Named(sheet, "details-")), v => Near(25, v.Transform.Ratio));
-
-                List<DetailItem> drawn = RebarXSheet3.Layout(type).Units.SelectMany(u => u.Details).ToList();
+                var pages = SectionSheets(type);
+                var views = pages.SelectMany(p => p.Viewports.Skip(1)).ToArray();
+                Assert.Equal(new[] { "section-A", "section-B", "section-C", "section-D", "section-E", "section-F" }, views.Where(v => v.Id.StartsWith("section-")).Select(v => v.Id));
+                Assert.All(views, v => Near(25, v.Transform.Ratio));
+                var drawn = Layouts(type).SelectMany(p => p.AllDetails).ToList();
                 Assert.Equal(spirals, drawn.Where(d => d.Kind == DetailKind.Spiral).Select(d => d.ToString()));
-                Assert.Equal(three ? new[] { 16.0, 20 } : new[] { 20.0 }, drawn.Where(d => d.Kind == DetailKind.Ring).Select(d => d.Zone.Bar).OrderBy(b => b));
-                Assert.Equal(drawn.Count, Named(sheet, "details-").SelectMany(DetailTitles).Count());
-                Assert.Equal(three ? "Sheet 2 for pile type P1 omits the details of the H25 rings because they do not fit beside the sections." : null,
-                             RebarXSheet2.DetailsWarning(type));
+                Assert.Equal(three ? new[] { 16.0, 20, 25 } : new[] { 20.0 },
+                    drawn.Where(d => d.Kind == DetailKind.Ring).Select(d => d.Zone.Bar).Distinct().OrderBy(b => b));
+                Assert.Equal(drawn.Count, views.Where(v => v.Id.StartsWith("details-")).SelectMany(DetailTitles).Count());
+                Assert.Null(RebarXSheet2.DetailsWarning(type));
             }
         }
 
-        // Six ring sizes: as many as there is no room for are left out, each named, and the six sections and spirals still print.
+        private static PlatformSheet[] SectionSheets(PileTypeSchedule type)
+            => Enumerable.Range(0, RebarXSheet3.Count(type)).Select(i => RebarXSheet3.Of(type, Title, Notes, Array.Empty<Party>(),
+                Array.Empty<Revision>(), Array.Empty<Reference>(), null, ProjectSheets.ScheduleOf(type), "v1", page: i)).ToArray();
+
         [Fact]
-        public void Sheet3_WhereSeveralDetailsHaveNoRoom_EachIsNamed()
+        public void Additional_sections_sheets_precede_the_bar_schedule()
         {
             PileTypeSchedule type = Six(3000, 16, 20, 25, 28, 32, 40);
-            Assert.Equal(6, Named(Sheet3(type), "section-").Length);
-            DetailItem[] drawn = RebarXSheet3.Layout(type).Units.SelectMany(u => u.Details).ToArray();
+            var pages = SectionSheets(type);
+            Assert.True(pages.Length > 1);
+            Assert.Equal(6, pages.Sum(p => Named(p, "section-").Length));
+            Assert.Equal(2 + pages.Length, ProjectSheets.ScheduleOf(type));
+            Assert.Equal(9 + pages.Length, ProjectSheets.ScheduleOf(type, 8));
+            var drawn = Layouts(type).SelectMany(p => p.AllDetails).ToArray();
             Assert.Equal(6, drawn.Count(d => d.Kind == DetailKind.Spiral));
-            Assert.Equal(new[] { 16.0 }, drawn.Where(d => d.Kind == DetailKind.Ring).Select(d => d.Zone.Bar).OrderBy(b => b));
-            Assert.Equal("Sheet 2 for pile type P1 omits the details of the H20 rings, the H25 rings, the H28 rings, the H32 rings, the H40 rings because they do not fit beside the sections.",
-                         RebarXSheet2.DetailsWarning(type));
+            Assert.Equal(new[] { 16.0, 20, 25, 28, 32, 40 }, drawn.Where(d => d.Kind == DetailKind.Ring).Select(d => d.Zone.Bar).OrderBy(b => b));
+            Assert.Null(RebarXSheet2.DetailsWarning(type));
         }
 
-        // Both reasons on one sheet are both told: no room for the last ring, and a spiral zone like its neighbour.
         [Fact]
-        public void DetailsWarning_OnTheSectionsSheet_GivesBothReasons()
+        public void DetailsWarning_explains_identical_adjacent_zones()
         {
             double[] pitches = { 1000, 1000, 1100, 1000, 1100, 1000, 1100 };
             PileTypeSchedule type = RebarXSheet2Tests.Type(3000, 21000, new[] { new LongitudinalZoneRow(0, "P1", 0, 21000, 20, 25) },
                 pitches.Select((pitch, i) => Spiral(i, 3000 * i, 3000 * i + 3000, pitch)).ToArray(), null,
                 new[] { new RingZoneRow(0, "P1", 0, 9000, 16, 2000), new RingZoneRow(1, "P1", 9000, 15000, 20, 2000), new RingZoneRow(2, "P1", 15000, 21000, 25, 2000) });
             Assert.Equal(6, PileSections.CutsOf(type).Count);
-            Assert.Equal("Sheet 2 for pile type P1 omits the details of the H25 rings because they do not fit beside the sections. "
-                         + "Sheet 2 for pile type P1 has no detail of the spiral from 3000 to 6000 mm: the bar and pitch are the same as in the zone beside it, "
+            Assert.Equal("Sheet 2 for pile type P1 has no detail of the spiral from 3000 to 6000 mm: the bar and pitch are the same as in the zone beside it, "
                          + "whose section and detail stand for both.", RebarXSheet2.DetailsWarning(type));
         }
 
@@ -903,6 +1048,12 @@ namespace RebarX.UI.Tests.Drawing
             PileTypeSchedule type = RebarXSheet2Tests.Type(diameter, 18000, new[] { new LongitudinalZoneRow(0, "P1", 0, 18000, 20, 25) },
                                                            new[] { Spiral(0, 0, 3000, 100), Spiral(1, 3000, 15000, 150), Spiral(2, 15000, 18000, 100) }, cap);
             Assert.Null(RebarXSheet2.DetailsLeftOut(type));
+            if (RebarXSheet3.Needed(type))
+            {
+                Assert.All(Layouts(type), p => Near(ratio, p.Ratio));
+                Assert.Equal(3, Layouts(type).SelectMany(p => p.AllDetails).Count(i => i.Kind == DetailKind.Spiral));
+                return;
+            }
             PlatformSheet sheet = Sheet2(type, 3);
             Viewport[] sections = Named(sheet, "section-"), details = Named(sheet, "details-");
             Assert.All(sections.Concat(details), v => Near(ratio, v.Transform.Ratio));
@@ -949,25 +1100,16 @@ namespace RebarX.UI.Tests.Drawing
         }
 
         [Fact]
-        public void Sheet2_DetailsThatOverflowAt1To20_AreLeftOut_AndTheReasonNamesTheScale()
+        public void Three_ring_sizes_move_with_the_sections_at_one_to_twenty()
         {
-            // A 2400 mm pile of one run of main bars whose three cuts each show a spiral zone of their own, with rings of three
-            // sizes: their details go beside the last (Assign) and make that unit grow at 1:20, so the column with the details needs
-            // more than 574 mm, and they do not fit one column of their own either (#1670). Without them it needs 114.25 + 3 x (2 + 150.25) = 571 mm: the elevation sheet is drawn at 1:20 without them, and says so.
             PileTypeSchedule type = RebarXSheet2Tests.Type(2400, 18000, new[] { new LongitudinalZoneRow(0, "P1", 0, 18000, 20, 25) },
                                                            new[] { Spiral(0, 0, 3000, 100), Spiral(1, 3000, 15000, 150), Spiral(2, 15000, 18000, 100) }, null,
                                                            RebarXSheet2Tests.ThreeRingSizes());
             IReadOnlyList<IReadOnlyList<DetailItem>> details = RebarXSheet2.Assign(PileSections.CutsOf(type));
             Assert.All(details, row => Assert.Equal(2, row.Count));
-            double with = 114.25 + RebarXSheet2.With(details, 3).Sum(row => 2 + SectionUnits.HeightWith(type, row, 20));
-            Assert.Equal("The spiral and ring details do not fit the middle column at 1:20 (" + with.ToString("0.##", CultureInfo.InvariantCulture)
-                         + " of 574 mm); the elevation is drawn without them.", RebarXSheet2.DetailsLeftOut(type));
-
-            PlatformSheet sheet = Sheet2(type, 3);
-            Assert.Empty(Named(sheet, "details-"));
-            Assert.All(Named(sheet, "section-"), v => Near(20, v.Transform.Ratio));
-            Assert.Equal(new[] { "details-A", "details-B", "details-C" },
-                         RebarXSheet2.Slots(type).Select(s => s.Id).Where(id => id.StartsWith("details-", StringComparison.Ordinal)));
+            Assert.Empty(Named(Sheet2(type, ProjectSheets.ScheduleOf(type)), "section-"));
+            Assert.All(Layouts(type), p => Near(20, p.Ratio));
+            Assert.Equal(6, Layouts(type).Sum(p => p.AllDetails.Count()));
         }
 
         [Fact]
@@ -1212,7 +1354,7 @@ namespace RebarX.UI.Tests.Drawing
                     Point2 from = view.Transform.ToPaper(dims[0].From), to = view.Transform.ToPaper(dims[0].To);
                     Near(axis.X - r, from.X);
                     Near(axis.X + r, to.X);
-                    Near(r + 5, dims[0].Offset * 1000 / ratio);
+                    Near(r + 5, from.Y - axis.Y + dims[0].Offset * 1000 / ratio);
                     from = view.Transform.ToPaper(dims[1].From);
                     to = view.Transform.ToPaper(dims[1].To);
                     Near(axis.X - r, from.X);
@@ -1609,20 +1751,17 @@ namespace RebarX.UI.Tests.Drawing
             for (int i = 1; i < details.Length; i++) Near(details[i - 1].Paper.MinY - 2, details[i].Paper.MaxY);
         }
 
-        // Six cuts of a 2650 mm pile, whose spirals' details at three turns pass the sheet even at 1:20: the sections sheet draws them in fewer
-        // turns, as the elevation sheet does, and is not refused (#1892).
         [Fact]
-        public void Sheet3_ShortOfRoom_DrawsItsSpiralsInFewerTurns()
+        public void Six_cuts_keep_their_full_spirals_at_one_to_twenty()
         {
             PileTypeSchedule type = RebarXSheet2Tests.Type(2650, 18000,
                 Enumerable.Range(0, 6).Select(i => new LongitudinalZoneRow(i, "P1", i * 3000, (i + 1) * 3000, 40 - i, 25)).ToArray(),
                 new[] { Spiral(0, 0, 3000, 100), Spiral(1, 3000, 6000, 340), Spiral(2, 6000, 15000, 330), Spiral(3, 15000, 18000, 340) }, null,
                 Enumerable.Range(0, 3).Select(i => new RingZoneRow(i, "P1", i * 6000, (i + 1) * 6000, new[] { 16, 20, 25 }[i], 2000)).ToArray());
             Assert.Equal(6, PileSections.CutsOf(type).Count);
-            PlatformSheet sheet = Sheet3(type);
             Near(20, RebarXSheet3.SectionRatioOf(type));
-            var details = Named(sheet, "details-");
-            Assert.Equal(4, details.SelectMany(DetailTitles).Count(t => t.StartsWith("SPIRAL")));
+            var details = SectionSheets(type).SelectMany(p => Named(p, "details-")).ToArray();
+            Assert.Equal(4, Layouts(type).SelectMany(p => p.AllDetails).Where(i => i.Kind == DetailKind.Spiral).Select(i => i.Zone.Row).Distinct().Count());
             Assert.All(details, v => CheckScales(v, 20));
         }
 
@@ -1675,16 +1814,13 @@ namespace RebarX.UI.Tests.Drawing
             Assert.Equal(0, NamesOnSections(sheet, diameter));
         }
 
-        // At 1:40 the details go one at a time as at 1:25, with the warning that names them, before the sheet is refused.
         [Fact]
-        public void Sheet3_at_1_to_40_leaves_a_detail_out_before_it_is_refused()
+        public void Large_sections_have_continuation_sheets()
         {
             PileTypeSchedule type = Four(6500);
             Assert.Equal(40, RebarXSheet3.SectionRatioOf(type));
-            // As many as fit: the first two spirals', and the warning names the other two.
-            Assert.Equal("details-A details-B", string.Join(" ", Sheet3(type).Viewports.Where(v => v.Id.StartsWith("details-")).Select(v => v.Id)));
-            Assert.Equal("Sheet 2 for pile type P1 omits the details of the H20 rings, the spiral from 15000 to 18000 mm because they do not fit beside the sections.",
-                         RebarXSheet2.DetailsWarning(type));
+            Assert.Equal(4, SectionSheets(type).Sum(p => Named(p, "section-").Length));
+            Assert.Null(RebarXSheet2.DetailsWarning(type));
         }
 
         // Nine marks lap at this section and the bars leave their names no places a whole line apart: the names stand so, and their leaders bend to them.
@@ -1805,7 +1941,8 @@ namespace RebarX.UI.Tests.Drawing
                 Enumerable.Range(0, 8).Select(i => new LongitudinalZoneRow(i, "P1", i * 3750, (i + 1) * 3750, 32 - 2 * i, 32)).ToArray(),
                 new[] { Spiral(0, 0, 30000, 2000) }, below: 100, rings: new RingZoneRow[0]);
             Assert.Null(RebarXSheet2.DetailsWarning(type));
-            Assert.All(RebarXSheet3.Layout(type).Units, u => Assert.Equal(DetailKind.Spiral, Assert.Single(u.Details).Kind));
+            Assert.Equal(8, Layouts(type).Sum(p => p.Units.Count));
+            Assert.Equal(DetailKind.Spiral, Assert.Single(Layouts(type).SelectMany(p => p.AllDetails)).Kind);
         }
 
         // Keep the empty column's boxes unless their space is needed for the ring.

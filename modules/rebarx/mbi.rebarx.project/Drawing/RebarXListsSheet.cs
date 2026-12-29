@@ -38,7 +38,7 @@ namespace mbi.rebarx.ui.drawing
         /// <summary>Number of the bar schedule.</summary>
         public int Schedule { get; private set; }
         /// <summary>Number of the sheet showing the sections.</summary>
-        public int Sections => Schedule - 1;
+        public int Sections => Math.Min(First + 1, Schedule - 1);
 
         internal static RebarXListsSheet ForProject(PileTypeSchedule type, PileSchedule schedule, PileInput input,
             Func<string, double> width, int first, int digits)

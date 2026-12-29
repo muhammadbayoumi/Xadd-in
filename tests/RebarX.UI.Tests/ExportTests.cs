@@ -1142,28 +1142,22 @@ namespace RebarX.UI.Tests
         [Theory]
         [InlineData(false)]
         [InlineData(true)]
-        public void Export_WhenDetailsDoNotFit_WarnsOnceForTheAffectedType(bool cad)
+        public void Export_includes_the_additional_sections_sheet(bool cad)
         {
             var context = new Context { Answer = name => Path.Combine(_folder, name) };
             using (RebarXContent content = Content(context, Overflowing()))
+            using (var body = Assert.IsAssignableFrom<Panel>(content.CreateTabBody(RebarXDrawingTab.TabId)))
             {
-                // Export P1 without previewing P4. The warnings cover the whole project.
+                body.Controls.OfType<ComboBox>().Single().SelectedIndex = 1;
                 Assert.True(Slot(cad ? Export(content).Alternatives.Single() : Export(content)).Press());
                 Assert.Empty(context.Errors);
             }
-            Assert.True(File.Exists(Path.Combine(_folder, "Bridge - P1 - Sheet 1." + (cad ? "dwg" : "pdf"))));
-            string text = PdfText(Path.Combine(_folder, "Bridge - Warnings.pdf"));
-            string warning = Squeezed("Sheet 3 for pile type P4 omits the spiral and ring details because they do not fit beside the other drawings on this sheet. "
-                                      + "See the Bar schedule for each bar's A, B and Length. B is the spiral pitch or the ring lap.");
-            Assert.Contains(warning, text);
-            Assert.Equal(text.IndexOf(warning, StringComparison.Ordinal), text.LastIndexOf(warning, StringComparison.Ordinal));
-            Assert.DoesNotContain(Squeezed("Sheet 1 for pile type P1 omits"), text);
-            Assert.DoesNotContain(Squeezed("middle column"), text);
+            foreach (int sheet in new[] { 3, 4, 5 })
+                Assert.True(File.Exists(Path.Combine(_folder, "Bridge - P4 - Sheet " + sheet + (cad ? ".dwg" : ".pdf"))));
         }
 
-        // The sections sheet that leaves out one detail, and the spiral zone another stands for, are on the warnings page too (#1670, #2470).
         [Theory]
-        [InlineData(true, "Sheet 4 for pile type P4 omits the details of the H25 rings because they do not fit beside the sections.")]
+        [InlineData(true, null)]
         [InlineData(false, "Sheet 3 for pile type P4 has no detail of the spiral from 3000 to 9000 mm: the bar and pitch are the same as in the zone beside it, whose section and detail stand for both.")]
         public void Export_OfASheetThatLeavesOutADetail_SaysWhichAndWhy(bool six, string warning)
         {
@@ -1175,14 +1169,14 @@ namespace RebarX.UI.Tests
                 Assert.True(Slot(Export(content)).Press());
                 Assert.Empty(context.Errors);
             }
-            string text = PdfText(Path.Combine(_folder, "Bridge - Warnings.pdf"));
-            Assert.Contains(Squeezed(warning), text);
+            string path = Path.Combine(_folder, "Bridge - Warnings.pdf");
+            if (warning != null) Assert.Contains(Squeezed(warning), PdfText(path));
+            else if (File.Exists(path)) Assert.DoesNotContain(Squeezed("omits the details"), PdfText(path));
         }
 
         [Fact]
-        public void Sheet2_OfATypeWhoseDetailsDoNotFit_IsDrawnWithoutThem_AndTheTabSaysSoOnce()
+        public void Overflow_adds_a_sections_choice_without_an_omission_warning()
         {
-            // P4 is RebarXSheet2Tests' Sheet2_DetailsThatOverflowTheColumn_AreLeftOut_... type.
             var context = new Context();
             using (var content = Content(context, Overflowing()))
             using (var body = Assert.IsAssignableFrom<Panel>(content.CreateTabBody(RebarXDrawingTab.TabId)))
@@ -1199,8 +1193,8 @@ namespace RebarX.UI.Tests
                 // P4's sheet is drawn and can be exported; the log identifies the row without copying the type's name.
                 Assert.Single(body.Controls.OfType<DrawingCanvas>(), c => c.AccessibleName == "Sheet 3, P4");
                 Assert.Equal(ButtonState.Active, Slot(Export(content)).State);
-                Assert.Equal("Sheet 3 for Pile types, row 2 omits details.",
-                             Assert.Single(context.Warnings));
+                Assert.Contains(Choices(body), choice => choice.Text == "Sheet 4");
+                Assert.Empty(context.Warnings);
             }
         }
 

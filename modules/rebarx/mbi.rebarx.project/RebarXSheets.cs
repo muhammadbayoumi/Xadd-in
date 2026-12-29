@@ -23,7 +23,8 @@ namespace mbi.rebarx.ui
         internal string ElevationView(string mark) => View(Read.Numbers[mark]?.First) ?? "elevation sheet";
         /// <summary>The elevation sheet as its view is titled: a type with no number has a title too.</summary>
         internal string ElevationTitle(string mark) => View(Read.Numbers[mark]?.First) ?? "Elevation sheet";
-        internal string SectionsView(string mark) => View(Read.Numbers[mark]?.Sections);
+        internal string SectionsView(string mark, int page = 0) => View(Read.Numbers[mark]?.Sections + page);
+        internal int SectionPages(string mark) => Read.Numbers[mark] is RebarXListsSheet fit ? fit.Schedule - fit.First - 1 : 0;
         private static string View(int? number) => number.HasValue ? "Sheet " + number.Value.ToString(CultureInfo.InvariantCulture) : null;
 
         /// <summary>
@@ -274,10 +275,11 @@ namespace mbi.rebarx.ui
         // The type's sections sheet (#1521), or null with the reason where the sheet does not compose (RebarXSheet3.Of refuses
         // the type); null with no reason for a mark the schedule does not have, and for a type that needs no sections sheet. Kept for
         // the mark it was made of, as the elevation sheet is.
-        internal Sheet SectionsSheetOf(string mark, out string noSheet)
+        internal Sheet SectionsSheetOf(string mark, out string noSheet, int page = 0)
         {
             noSheet = null;
             if (mark == null) return null;
+            if (page > 0) return ComposeSections(Schedule.Types.Single(t => PileMarks.Comparer.Equals(t.Mark, mark)), out noSheet, page);
             if (_sectionsMark == mark)
             {
                 noSheet = _noSectionsSheet;
@@ -295,7 +297,7 @@ namespace mbi.rebarx.ui
         }
 
         // A type's sections sheet, or null with the reason where it does not compose.
-        private Sheet ComposeSections(PileTypeSchedule type, out string noSheet)
+        private Sheet ComposeSections(PileTypeSchedule type, out string noSheet, int page = 0)
         {
             noSheet = null;
             try
@@ -303,7 +305,7 @@ namespace mbi.rebarx.ui
                 var fit = Fit(type);
                 Made++;
                 Sheet sheet = RebarXSheet3.Of(type, Title, fit.Notes, Parties, Revisions, fit.References,
-                                              Schedule.KeyPlan(type), Read.Numbers.Total, Version, ProjectWidth(), fit.First);
+                                              Schedule.KeyPlan(type), Read.Numbers.Total, Version, ProjectWidth(), fit.First, page);
                 WarnOfDetails(type);
                 return sheet;
             }
@@ -311,7 +313,7 @@ namespace mbi.rebarx.ui
             {
                 // The type alone: a message may hold a cell's text.
                 _log?.Warning("RebarX has no sheet " + Fit(type).Sections + " for " + Location(type) + " (" + ex.GetType().Name + ").");
-                noSheet = NoSheetText(type.Mark, SectionsView(type.Mark), type, ex);
+                noSheet = NoSheetText(type.Mark, SectionsView(type.Mark, page), type, ex);
                 return null;
             }
         }

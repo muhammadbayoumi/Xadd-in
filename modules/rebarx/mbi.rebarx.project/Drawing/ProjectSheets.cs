@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using System.Linq;
 using mbi.rebarx.core;
 
 namespace mbi.rebarx.ui.drawing
@@ -13,7 +14,7 @@ namespace mbi.rebarx.ui.drawing
 
         internal Exception Failure(string mark) => _failures.TryGetValue(mark, out var error) ? error : null;
 
-        /// <summary>Count only drawings with a cage. Each can take at most four sheets.</summary>
+        /// <summary>Count only drawings with a cage.</summary>
         public ProjectSheets(PileSchedule schedule, PileInput input)
             : this(schedule, input, RebarXListsSheet.ForProject) { }
 
@@ -24,7 +25,7 @@ namespace mbi.rebarx.ui.drawing
         {
             var font = SheetFont.Read(out _);
             var width = font == null ? null : SheetFont.Width(font);
-            int digits = (4 * schedule.Types.Count).ToString(CultureInfo.InvariantCulture).Length;
+            int digits = schedule.Types.Sum(t => t.Zones.Count == 0 || PileScenes.Refusal(t) != null ? 0 : 3 + Math.Max(1, RebarXSheet3.Count(t))).ToString(CultureInfo.InvariantCulture).Length;
             foreach (var type in schedule.Types)
             {
                 if (type.Zones.Count == 0 || PileScenes.Refusal(type) != null) continue;
@@ -49,6 +50,6 @@ namespace mbi.rebarx.ui.drawing
         /// <summary>The type's sheets, or null when the type has none.</summary>
         public RebarXListsSheet this[string mark] => mark != null && _fits.TryGetValue(mark, out var fit) ? fit : null;
 
-        internal static int ScheduleOf(PileTypeSchedule type, int first = 1) => first + (RebarXSheet3.Needed(type) ? 2 : 1);
+        internal static int ScheduleOf(PileTypeSchedule type, int first = 1) => first + 1 + RebarXSheet3.Count(type);
     }
 }

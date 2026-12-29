@@ -395,32 +395,6 @@ namespace RebarX.UI.Tests.Drawing
             }
         }
 
-        // Compact steps retain the actual ends, including the splice and the full bar's dimensions.
-        [Theory]
-        [InlineData(6, 1200)]
-        [InlineData(4, 1200)]
-        [InlineData(3, 1200)]
-        [InlineData(6, 600)]
-        [InlineData(4, 600)]
-        [InlineData(3, 600)]
-        public void A_shortened_spiral_has_a_break_and_keeps_both_ends(int halves, double diameter)
-        {
-            PileTypeSchedule type = Type(9000, SpiralEndTurns.OneAndAHalf, diameter, 75, (0, 9000, 12, 150));
-            DetailItem[] items = { new DetailItem(DetailKind.Spiral, type.SpiralZones[0], 1000, halves) };
-            Scene scene = DetailsScene.Draw(type, items, 10, "v1");
-            Polyline[] lines = scene.Layers.Single(l => l.Id == "details").Primitives.Cast<Polyline>().ToArray();
-            var full = Details(type, 0, "details").Cast<Polyline>().ToArray();
-            Assert.Equal(full.First().Points.First().X, lines.First().Points.First().X, 9);
-            Assert.Equal(full.Last().Points.Last().X, lines.Last().Points.Last().X, 9);
-            var breaks = scene.Layers.Single(l => l.Id == "details.dims").Primitives.OfType<Polyline>().Where(l => l.Points.Count > 2);
-            Assert.Equal(halves == 6 ? 0 : 1, breaks.Count());
-            double drawn = lines.First().Points.First().Y - lines.Last().Points.Last().Y;
-            Assert.Equal(halves != 6, drawn < full.First().Points.First().Y - full.Last().Points.Last().Y - 1e-6);
-            var labels = scene.Layers.Single(l => l.Id == "details.texts").Primitives.OfType<Label>().ToArray();
-            Assert.Equal(Details(type, 0, "details.texts").Cast<Label>().First().Text, labels[0].Text);
-            Assert.Equal(DetailsScene.Height(type, items, 10), -labels.Last().Anchor.Y / 0.01, 6);
-        }
-
         // The bottom's own words stand under the cage's foot whatever the callouts do, so they are not callouts pushed there.
         [Theory]
         [InlineData(100.0)]
@@ -486,19 +460,18 @@ namespace RebarX.UI.Tests.Drawing
         }
 
         [Fact]
-        public void AShortColumn_DrawsTheSpiralsInFewerTurns_BeforeItLeavesAnyDetailOut()
+        public void Both_zones_keep_their_spirals_on_a_short_column()
         {
-            // A 1,500 mm pile with two spiral zones and a ring: at three turns the details pass the column.
             var project = new PileProject(new PilePreferences(12000, 60, 60, 30, 100, cover: 75, projection: 40, embedment: 75, bottomCover: 100),
                 new[] { new PileTypeRow(0, "P1", 1500, 75, 6000, 1) }, new[] { new LongitudinalZoneRow(0, "P1", 0, 6000, 20, 25) },
                 new[] { new SpiralZoneRow(0, "P1", 0, 3000, 12, 300), new SpiralZoneRow(1, "P1", 3000, 6000, 12, 350) },
                 new[] { new RingZoneRow(0, "P1", 0, 6000, 20, 2000) }, new PileRow[0]);
             PileTypeSchedule type = PileSchedule.Build(project).Types.Single();
             Assert.Null(RebarXSheet2.DetailsLeftOut(type));
-            var views = PileBottomTests.Sheet(type).Viewports.Where(v => v.Id.StartsWith("details-", StringComparison.Ordinal)).ToArray();
+            var layout = RebarXSheet3.Needed(type) ? RebarXSheet3.Layout(type) : RebarXSheet2.Layout.Of(type).Sections;
+            var views = layout.Viewports(type, "test").Where(v => v.Id.StartsWith("details-", StringComparison.Ordinal)).ToArray();
             Assert.Equal(2, views.SelectMany(v => v.Scene.Layers.Single(l => l.Id == "details").Primitives.OfType<Polyline>()).Select(l => l.Entity).Distinct().Count());
-            Assert.Contains(views.SelectMany(v => v.Scene.Layers.Single(l => l.Id == "details.dims").Primitives.OfType<Polyline>()),
-                            line => line.Points.Count > 2);
+            Assert.All(views, v => Assert.Equal(10, v.Transform.Ratio));
         }
     }
 }

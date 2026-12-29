@@ -19,8 +19,8 @@
 <path data-entity="bar:P1-01" fill="var(--drawing-bar-1,#000)" d="M274.38 376.275C274.38 375.585 273.82 375.025 273.13 375.025C272.44 375.025 271.88 375.585 271.88 376.275C271.88 376.965 272.44 377.525 273.13 377.525C273.82 377.525 274.38 376.965 274.38 376.275Z"/>
 <path data-entity="bar:P1-01" fill="var(--drawing-bar-1,#000)" d="M280.75 352.5C280.75 351.81 280.191 351.25 279.5 351.25C278.81 351.25 278.25 351.81 278.25 352.5C278.25 353.19 278.81 353.75 279.5 353.75C280.191 353.75 280.75 353.19 280.75 352.5Z"/>
 <path data-entity="bar:P1-01" fill="var(--drawing-bar-1,#000)" d="M298.155 335.095C298.155 334.405 297.595 333.845 296.905 333.845C296.215 333.845 295.655 334.405 295.655 335.095C295.655 335.786 296.215 336.345 296.905 336.345C297.595 336.345 298.155 335.786 298.155 335.095Z"/>
-<path data-entity="type:P1" stroke="var(--drawing-annotation,#000)" stroke-width="0.25" d="M260.68 375.746L260.68 309.688"/>
-<path data-entity="type:P1" stroke="var(--drawing-annotation,#000)" stroke-width="0.25" d="M380.68 375.746L380.68 309.688"/>
+<path data-entity="type:P1" stroke="var(--drawing-annotation,#000)" stroke-width="0.25" d="M260.68 315.746L260.68 309.688"/>
+<path data-entity="type:P1" stroke="var(--drawing-annotation,#000)" stroke-width="0.25" d="M380.68 315.746L380.68 309.688"/>
 <path data-entity="type:P1" stroke="var(--drawing-annotation,#000)" stroke-width="0.25" d="M260.68 311.275L380.68 311.275"/>
 <path data-entity="type:P1" stroke="var(--drawing-annotation,#000)" stroke-width="0.25" d="M259.622 312.333L261.738 310.217"/>
 <path data-entity="type:P1" stroke="var(--drawing-annotation,#000)" stroke-width="0.25" d="M379.622 312.333L381.738 310.217"/>

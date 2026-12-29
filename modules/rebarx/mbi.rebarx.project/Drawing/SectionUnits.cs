@@ -143,14 +143,10 @@ namespace mbi.rebarx.ui.drawing
         /// <summary>The box's width for one section's details: twice as wide, with a gap between, where they stand in two columns (#2081).</summary>
         internal static double DetailsWidth(PileTypeSchedule type, double ratio, IReadOnlyList<DetailItem> details)
             => DetailsWidth(DetailsWidth(type, ratio), details);
-
-        // Two long spiral lines or three ring count/mark pairs across.
-        internal const double CountWidth = 180;
-
         internal static double DetailsWidth(double one, IReadOnlyList<DetailItem> details)
         {
-            if (details.Any(i => i.Columns)) one = Math.Max(one, CountWidth);
-            return DetailsScene.Columns(details).Count > 1 ? 2 * one + DetailsGapMm : one;
+            double notes = details.Any(i => i.SideNotes) ? DetailsGapMm + Math.Max(90, one) : 0;
+            return (DetailsScene.Columns(details).Count > 1 ? 2 * one + DetailsGapMm : one) + notes;
         }
 
         /// <summary>
@@ -185,7 +181,7 @@ namespace mbi.rebarx.ui.drawing
 
         // The height some details need with their 3 mm above and below.
         private static double DetailsHeight(PileTypeSchedule type, IReadOnlyList<DetailItem> details, double ratio)
-            => DetailsScene.Height(type, details, ratio) + 2 * DetailsRoom;
+            => DetailsScene.Height(type, details, ratio) + (details.Any(i => i.Across) ? 4 : 2 * DetailsRoom);
 
         /// <summary>
         /// The details of every section in one column beside them (#1670), where the units keep their own height: each cut's box as
@@ -269,6 +265,10 @@ namespace mbi.rebarx.ui.drawing
         /// <summary>Each cut's place, in the cuts' order.</summary>
         internal IReadOnlyList<Unit> Units => _units;
 
+        // Further cages use the full width below a single section.
+        internal readonly List<(string Id, DetailItem Item, Bounds Box)> Below = new List<(string, DetailItem, Bounds)>();
+        internal IEnumerable<DetailItem> AllDetails => Units.SelectMany(u => u.Details).Concat(Below.Select(b => b.Item));
+
         /// <summary>
         /// Adds a cut's unit and its details' box, with the details drawn in it: none to keep the box empty, a slot. No box where the
         /// cut has no detail and the others' stand in one column (#1670).
@@ -286,7 +286,8 @@ namespace mbi.rebarx.ui.drawing
         /// </summary>
         internal IEnumerable<(string Id, Bounds Paper)> Drawn()
             => _units.Select(u => (RebarXSheet2.SectionId(u.Cut), u.Section))
-                     .Concat(_units.Where(u => u.Details.Count > 0).Select(u => (RebarXSheet2.DetailsSlotId(u.Cut), u.DetailsBox.Value)));
+                     .Concat(_units.Where(u => u.Details.Count > 0).Select(u => (RebarXSheet2.DetailsSlotId(u.Cut), u.DetailsBox.Value)))
+                     .Concat(Below.Select(b => (b.Id, b.Box)));
 
         /// <summary>The details box of each cut that draws no detail there, reserved and empty, in the cuts' order.</summary>
         internal IEnumerable<SheetSlot> Slots()
@@ -302,6 +303,7 @@ namespace mbi.rebarx.ui.drawing
             foreach (Unit u in _units)
                 layout.Add(u.Cut, new Bounds(u.Section.MinX, u.Section.MinY, u.Section.MaxX + wider, u.Section.MaxY), u.Details,
                            u.DetailsBox is Bounds box ? new Bounds(box.MinX + wider, box.MinY, box.MaxX + wider, box.MaxY) : (Bounds?)null);
+            layout.Below.AddRange(Below);
             return layout;
         }
 
@@ -331,6 +333,13 @@ namespace mbi.rebarx.ui.drawing
                 yield return RebarXSheet2.Holding(new Viewport(RebarXSheet2.DetailsSlotId(u.Cut), scene,
                                                                RebarXSheet2.Placed(box, Ratio, 1, origin)),
                                                   Sheet);
+            }
+            foreach (var cell in Below)
+            {
+                var items = new[] { cell.Item };
+                var scene = DetailsScene.Draw(type, items, Ratio, version);
+                var origin = SectionUnits.DetailsOrigin(cell.Box, type, items, Ratio);
+                yield return RebarXSheet2.Holding(new Viewport(cell.Id, scene, RebarXSheet2.Placed(cell.Box, Ratio, 1, origin)), Sheet);
             }
         }
 

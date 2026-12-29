@@ -345,7 +345,7 @@ namespace mbi.rebarx.ui.drawing
             double r = diameter / 2;
             var dimensions = new List<Dimension>
             {
-                new Dimension(pile, paper.M(-r, 0), paper.M(r, 0), r / 1000 + SectionUnits.DiameterOver * paper.Mm, "Ø" + DetailParts.Length(diameter),
+                new Dimension(pile, paper.M(-r, r), paper.M(r, r), SectionUnits.DiameterOver * paper.Mm, "Ø" + DetailParts.Length(diameter),
                               RebarXSheet2.TextMm, SizeUnit.Paper, null, PileRoles.Annotation, DimensionTextSide.Above),
             };
             if (cover > 0)

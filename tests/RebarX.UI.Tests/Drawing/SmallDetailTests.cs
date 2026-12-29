@@ -120,7 +120,8 @@ namespace RebarX.UI.Tests.Drawing
             Assert.Equal(DimensionTextSide.Below, a.TextSide);
             // On the sheet, the words end over the first mark's row.
             var font = new TrueTypeFont(File.ReadAllBytes(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Fonts), "segoeui.ttf")));
-            Viewport view = PileBottomTests.Sheet(type).Viewports.First(v => v.Id.StartsWith("details-", StringComparison.Ordinal));
+            var layout = RebarXSheet3.Needed(type) ? RebarXSheet3.Layout(type) : RebarXSheet2.Layout.Of(type).Sections;
+            Viewport view = layout.Viewports(type, "test").First(v => v.Id.StartsWith("details-", StringComparison.Ordinal));
             Primitive[] drawn = view.Scene.Layers.SelectMany(l => l.Primitives).ToArray();
             Label words = drawn.OfType<Dimension>().SelectMany(d => d.Parts(view.Transform.View)).OfType<Label>().First(l => l.Text.StartsWith("A = ", StringComparison.Ordinal));
             double row = drawn.OfType<Label>().Where(l => l.Text.StartsWith("(02)", StringComparison.Ordinal)).Max(l => RebarXSheet2Tests.OnPaper(view, l, font).MaxY);

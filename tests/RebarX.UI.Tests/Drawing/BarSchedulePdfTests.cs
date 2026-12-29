@@ -413,8 +413,7 @@ namespace RebarX.UI.Tests.Drawing
 
         /// <summary>
         /// 21 bars take one page and 22 take two; the second has its own page number, reference and total, and the headings again.
-        /// The type is a main bar and as many spiral zones of different pitches, which give it a sections sheet: its bar schedule is
-        /// the third sheet, so the second page's reference is 03 02.
+        /// The schedule follows all the sections sheets for the different spiral pitches.
         /// </summary>
         [Theory]
         [InlineData(21)]
@@ -440,7 +439,7 @@ namespace RebarX.UI.Tests.Drawing
                 return;
             }
             Assert.Contains("2 OF 2", last);
-            Assert.Contains("03 02", last);
+            Assert.Contains($"{2 + RebarXSheet3.Pages(type).Count:00} 02", last);
             // Its own total: the one row's weight, which is not the first page's total.
             Assert.Contains(forms[1].Total, last);
             Assert.Equal(forms[1].Rows[0][15], forms[1].Total);
