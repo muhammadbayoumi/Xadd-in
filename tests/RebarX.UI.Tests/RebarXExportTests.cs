@@ -289,7 +289,7 @@ namespace RebarX.UI.Tests
             var sheets = Sheets(Example.Workbook(tables.Concat(ExportTests.CaseTables(false, false)).ToArray()));
             _dialogs.Answer = name => Path.Combine(_folder, "chosen - Sheet 1.pdf");
             Assert.Equal("Saved chosen - Sheet 1.pdf.", _export.Run(false, sheets, "P1", null, () => true));
-            Assert.Equal(new[] { "chosen - Bar schedule.pdf", "chosen - Sheet 1.pdf", "chosen - Sheet 2.pdf", "chosen - Sheet 3.pdf" },
+            Assert.Equal(new[] { "chosen - Bar schedule.pdf", "chosen - Sheet 1.pdf", "chosen - Sheet 2.pdf", "chosen - Sheet 3.pdf", "chosen - Spiral detail.pdf" },
                 Directory.GetFiles(_folder).Select(Path.GetFileName).OrderBy(n => n));
         }
 
@@ -397,13 +397,14 @@ namespace RebarX.UI.Tests
         }
 
         /// <summary>
-        /// A long type's name in a long folder: where the sheets' own names fit under Windows' limit so does the A4 bar schedule's,
-        /// since " - BBS" is shorter than " - Sheet n" (#2635). One character less in the folder, and the full name fits.
+        /// The A4 spiral detail has one more character in its name than the bar schedule (#2635).
+        /// Shorten each independently once its path exceeds the limit.
         /// </summary>
         [Theory]
-        [InlineData(240, "Bar schedule")]
-        [InlineData(241, "BBS")]
-        public void LongTypeNameInALongFolder_ShortensOnlyWhereItMust(int length, string view)
+        [InlineData(239, "Bar schedule", "Spiral detail")]
+        [InlineData(240, "Bar schedule", "SP")]
+        [InlineData(241, "BBS", "SP")]
+        public void LongTypeNameInALongFolder_ShortensOnlyWhereItMust(int length, string view, string spiral)
         {
             string stem = "Bridge - " + new string('P', 60);
             // The folder that makes the path of "<stem> - Bar schedule.pdf" exactly as long as asked.
@@ -420,7 +421,7 @@ namespace RebarX.UI.Tests
             _dialogs.Answer = name => Path.Combine(deep, stem + " - Sheet 1.pdf");
             Assert.NotNull(_export.Run(false, Sheets(Example.Workbook()), "P1", "Bridge", () => true));
             Assert.Empty(_dialogs.Errors);
-            Assert.Equal(new[] { stem + " - " + view + ".pdf", stem + " - Sheet 1.pdf", stem + " - Sheet 2.pdf" },
+            Assert.Equal(new[] { stem + " - " + view + ".pdf", stem + " - Sheet 1.pdf", stem + " - Sheet 2.pdf", stem + " - " + spiral + ".pdf" },
                 Directory.GetFiles(deep, stem + "*").Select(Path.GetFileName).OrderBy(n => n));
         }
 
@@ -432,7 +433,7 @@ namespace RebarX.UI.Tests
             _dialogs.Answer = name => Path.Combine(deep, "s.pdf");
             Assert.NotNull(_export.Run(false, sheets, "P1", "Bridge", () => true));
             Assert.Equal("East_West - P1 - Sheet 1.pdf", Assert.Single(_dialogs.Asked));
-            Assert.Equal(new[] { "s - BBS.pdf", "s - Sheet 2.pdf", "s.pdf", "Warnings.pdf" },
+            Assert.Equal(new[] { "s - BBS.pdf", "s - Sheet 2.pdf", "s - SP.pdf", "s.pdf", "Warnings.pdf" },
                 Directory.GetFiles(deep).Select(Path.GetFileName).OrderBy(n => n, StringComparer.OrdinalIgnoreCase));
         }
 

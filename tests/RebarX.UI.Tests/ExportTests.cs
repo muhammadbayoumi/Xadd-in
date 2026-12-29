@@ -50,6 +50,12 @@ namespace RebarX.UI.Tests
             if (Directory.Exists(_folder)) Directory.Delete(_folder, true);
         }
 
+        private void CheckPdfFiles(string stem)
+        {
+            var expected = new[] { "Bar schedule", "Sheet 1", "Sheet 2", "Spiral detail" };
+            Assert.Equal(expected.Select(name => stem + " - " + name + ".pdf"), Directory.GetFiles(_folder).Select(Path.GetFileName).OrderBy(n => n));
+        }
+
         internal void CheckTurnedOff(WorkbookSnapshot book)
         {
             var reader = new Reader();
@@ -128,7 +134,7 @@ namespace RebarX.UI.Tests
                 Assert.Contains("*.pdf", filter);
 
                 string path = Path.Combine(_folder, fileName);
-                Assert.Equal(new[] { Path.Combine(_folder, "Tower A - P1 - Bar schedule.pdf"), path, Path.Combine(_folder, "Tower A - P1 - Sheet 2.pdf") }, Directory.GetFiles(_folder).OrderBy(p => p));
+                CheckPdfFiles("Tower A - P1");
                 using (PdfDocument pdf = PdfDocument.Open(File.ReadAllBytes(path)))
                 {
                     Assert.Equal(1, pdf.NumberOfPages);
@@ -174,7 +180,7 @@ namespace RebarX.UI.Tests
                 Assert.Contains("*.pdf", filter);
 
                 string path = Path.Combine(_folder, fileName);
-                Assert.Equal(new[] { Path.Combine(_folder, "Tower A - P1 - Bar schedule.pdf"), path, Path.Combine(_folder, "Tower A - P1 - Sheet 2.pdf") }, Directory.GetFiles(_folder).OrderBy(p => p));
+                CheckPdfFiles("Tower A - P1");
                 using (PdfDocument pdf = PdfDocument.Open(File.ReadAllBytes(path)))
                 {
                     Assert.Equal(1, pdf.NumberOfPages);
@@ -233,7 +239,7 @@ namespace RebarX.UI.Tests
                 Assert.Contains("*.pdf", filter);
 
                 string path = Path.Combine(_folder, fileName);
-                Assert.Equal(new[] { Path.Combine(_folder, "Tower A - P1 - Bar schedule.pdf"), path, Path.Combine(_folder, "Tower A - P1 - Sheet 2.pdf") }, Directory.GetFiles(_folder).OrderBy(p => p));
+                CheckPdfFiles("Tower A - P1");
                 using (PdfDocument pdf = PdfDocument.Open(File.ReadAllBytes(path)))
                 {
                     Assert.Equal(1, pdf.NumberOfPages);
@@ -261,7 +267,7 @@ namespace RebarX.UI.Tests
             {
                 Assert.True(Slot(Export(content)).Press());
                 Assert.Equal("Bridge - P1 - Sheet 1.pdf", Assert.Single(context.Asked).FileName);
-                Assert.Equal(new[] { Path.Combine(_folder, "Bridge - P1 - Bar schedule.pdf"), Path.Combine(_folder, "Bridge - P1 - Sheet 1.pdf"), Path.Combine(_folder, "Bridge - P1 - Sheet 2.pdf") }, Directory.GetFiles(_folder).OrderBy(p => p));
+                CheckPdfFiles("Bridge - P1");
             }
         }
 
@@ -273,7 +279,8 @@ namespace RebarX.UI.Tests
             string dwg = Path.Combine(_folder, "Bridge - P1 - Sheet 1.dwg");
             string dxf = Path.Combine(_folder, "Bridge - P1 - Sheet 1.dxf");
             string bars = Path.Combine(_folder, "Bridge - P1 - Bar schedule.pdf");
-            foreach (string old in new[] { bars, pdf, dwg, dxf }) File.WriteAllText(old, "old");
+            string spiral = Path.Combine(_folder, "Bridge - P1 - Spiral detail.pdf");
+            foreach (string old in new[] { bars, spiral, pdf, dwg, dxf }) File.WriteAllText(old, "old");
             var context = new Context { Answer = name => Path.Combine(_folder, name) };
             using (RebarXContent content = Content(context))
             {
@@ -282,8 +289,9 @@ namespace RebarX.UI.Tests
 
                 Assert.Empty(context.Errors);
                 Assert.Contains(Squeezed("P1-02 01"), PdfText(bars));
-                // The sheets and the bar schedule, with no temporary file or backup beside them.
-                Assert.Equal(new[] { bars, dwg, dxf, pdf, dwg.Replace("Sheet 1", "Sheet 2"), dxf.Replace("Sheet 1", "Sheet 2"), pdf.Replace("Sheet 1", "Sheet 2") }.OrderBy(p => p), Directory.GetFiles(_folder).OrderBy(p => p));
+                Assert.Contains("LAP", PdfText(spiral));
+                // The sheets and both A4 PDFs, with no temporary file or backup beside them.
+                Assert.Equal(new[] { bars, spiral, dwg, dxf, pdf, dwg.Replace("Sheet 1", "Sheet 2"), dxf.Replace("Sheet 1", "Sheet 2"), pdf.Replace("Sheet 1", "Sheet 2") }.OrderBy(p => p), Directory.GetFiles(_folder).OrderBy(p => p));
                 using (PdfDocument document = PdfDocument.Open(File.ReadAllBytes(pdf))) Assert.Equal(1, document.NumberOfPages);
                 Assert.NotEmpty(DwgReader.Read(dwg, null).Entities);
                 Assert.NotEmpty(DxfReader.Read(dxf, null).Entities);
@@ -391,7 +399,7 @@ namespace RebarX.UI.Tests
                 string two = Path.Combine(_folder, "Bridge - P5 - Sheet 3.pdf"), three = Path.Combine(_folder, "Bridge - P5 - Sheet 4.pdf");
                 string bars = Path.Combine(_folder, "Bridge - P5 - Bar schedule.pdf");
                 Assert.Contains(Squeezed("P5-05 01"), PdfText(bars));
-                Assert.Equal(new[] { bars, two, three, Path.Combine(_folder, "Bridge - P5 - Sheet 5.pdf") }, Directory.GetFiles(_folder).OrderBy(p => p));
+                Assert.Equal(new[] { bars, two, three, Path.Combine(_folder, "Bridge - P5 - Sheet 5.pdf"), Path.Combine(_folder, "Bridge - P5 - Spiral detail.pdf") }, Directory.GetFiles(_folder).OrderBy(p => p));
                 Assert.Contains(Squeezed("SECTIONS A TO D: SEE SHEET 4"), PdfText(two));
                 Assert.Contains(Squeezed("3 OF 5"), PdfText(two));
                 Assert.Contains(Squeezed("PILE TYPE P5"), PdfText(three));
@@ -400,7 +408,7 @@ namespace RebarX.UI.Tests
                 // Its CAD: a DWG and a DXF of each sheet.
                 Assert.True(Slot(Export(content).Alternatives.Single()).Press());
                 Assert.Empty(context.Errors);
-                Assert.Equal(10, Directory.GetFiles(_folder).Length);
+                Assert.Equal(11, Directory.GetFiles(_folder).Length);
                 Assert.True(File.Exists(Path.Combine(_folder, "Bridge - P5 - Sheet 4.dwg")));
                 Assert.True(File.Exists(Path.Combine(_folder, "Bridge - P5 - Sheet 4.dxf")));
                 // Each sheet's CAD holds that sheet: the elevation its number and the line that sends the reader on, the sections sheet its own
@@ -751,7 +759,7 @@ namespace RebarX.UI.Tests
             }
             var extensions = cad ? new[] { ".dwg", ".dxf" } : new[] { ".pdf" };
             var files = numbers.SelectMany(n => extensions.Select(e => "Bridge - P1 - Sheet " + n + e)).Concat(paired || lists ? new[] { "Bridge - Warnings.pdf" } : new string[0]);
-            if (!cad) files = files.Append("Bridge - P1 - Bar schedule.pdf");
+            if (!cad) files = files.Append("Bridge - P1 - Bar schedule.pdf").Append("Bridge - P1 - Spiral detail.pdf");
             Assert.Equal(files.OrderBy(f => f), Directory.GetFiles(_folder).Select(Path.GetFileName).OrderBy(f => f));
             if (!paired && !lists) return;      // nothing to warn of
             string text = PdfText(Path.Combine(_folder, "Bridge - Warnings.pdf"));
@@ -1347,7 +1355,7 @@ namespace RebarX.UI.Tests
                 string page = Path.Combine(_folder, "Bridge - Warnings.pdf");
                 string[] sheets = cad ? new[] { "Bridge - P1 - Sheet 1.dwg", "Bridge - P1 - Sheet 1.dxf" } : new[] { "Bridge - P1 - Sheet 1.pdf" };
                 var files = sheets.Concat(sheets.Select(s => s.Replace("Sheet 1", "Sheet 2"))).Append("Bridge - Warnings.pdf");
-                if (!cad) files = files.Append("Bridge - P1 - Bar schedule.pdf");
+                if (!cad) files = files.Append("Bridge - P1 - Bar schedule.pdf").Append("Bridge - P1 - Spiral detail.pdf");
                 Assert.Equal(files.OrderBy(n => n), Directory.GetFiles(_folder).Select(Path.GetFileName).OrderBy(n => n));
 
                 string text;
@@ -1463,7 +1471,7 @@ namespace RebarX.UI.Tests
                 Slot(Export(content)).Press();
 
                 Assert.Empty(context.Errors);
-                Assert.Equal(new[] { "s - BBS.pdf", "s - Sheet 2.pdf", "s.pdf", "Warnings.pdf" }, Directory.GetFiles(deep).Select(Path.GetFileName).OrderBy(n => n, StringComparer.OrdinalIgnoreCase));
+                Assert.Equal(new[] { "s - BBS.pdf", "s - Sheet 2.pdf", "s - SP.pdf", "s.pdf", "Warnings.pdf" }, Directory.GetFiles(deep).Select(Path.GetFileName).OrderBy(n => n, StringComparer.OrdinalIgnoreCase));
             }
         }
 
@@ -1591,21 +1599,78 @@ namespace RebarX.UI.Tests
                 PdfText(Path.Combine(_folder, "Bridge - P1 - Bar schedule.pdf")));
         }
 
-        /// <summary>A locked schedule rolls back the sheets and leaves the earlier file alone.</summary>
+        /// <summary>Two bar sizes share a single monochrome page of symbolic diagrams.</summary>
         [Fact]
-        public void ExportPdf_BarScheduleLocked_NamesItAndWritesNothing()
+        public void ExportPdf_OneSpiralDetailForAllCages()
         {
-            string bars = Path.Combine(_folder, "Bridge - P1 - Bar schedule.pdf");
-            File.WriteAllText(bars, "kept");
+            var reader = Reader.Example();
+            reader.Add(CaseTables(true, false));
+            var context = new Context { Answer = name => Path.Combine(_folder, "mine.pdf") };
+            using var content = Content(context, reader);
+            Assert.True(Slot(Export(content)).Press());
+            Assert.Empty(context.Errors);
+            string path = Assert.Single(Directory.GetFiles(_folder, "*Spiral detail*.pdf"));
+            Assert.Equal("mine - Spiral detail.pdf", Path.GetFileName(path));
+            using var pdf = PdfDocument.Open(File.ReadAllBytes(path));
+            var page = Assert.Single(pdf.GetPages());
+            Assert.Equal(297 * PointsPerMm, page.Width, 1);
+            Assert.Equal(210 * PointsPerMm, page.Height, 1);
+            var words = page.GetWords().Select(word => word.Text).ToArray();
+            Assert.Contains("A", words);
+            Assert.Contains("B", words);
+            string text = Squeezed(page.Text);
+            foreach (string caption in new[]
+            {
+                "SPIRAL BAR", "Turns per bar", "Centreline diameter", "LAP", "Lap angle", "Vertical rise over lap",
+                "ELEVATION", "LAP IN PLAN", "SPLICE IN CONTACT", "DEVELOPED LAP", "HEAD TURNS", "TOE TURNS",
+            })
+                Assert.Contains(Squeezed(caption), text, StringComparison.Ordinal);
+            Assert.DoesNotMatch(@"\d", page.Text);
+
+            // The exported diagrams stay vector paths and use only shades of gray, including their lettering.
+            Assert.Empty(page.GetImages());
+            Assert.NotEmpty(page.Paths);
+            var colours = page.Paths.Where(p => p.IsStroked).Select(p => p.StrokeColor)
+                .Concat(page.Paths.Where(p => p.IsFilled).Select(p => p.FillColor))
+                .Concat(page.Letters.Select(letter => letter.Color));
+            foreach (var colour in colours)
+            {
+                var (r, g, b) = colour.ToRGBValues();
+                Assert.Equal(r, g);
+                Assert.Equal(g, b);
+            }
+        }
+
+        [Fact]
+        public void ExportPdf_WithMainBarsAlone_OmitsSpiralDetail()
+        {
+            var reader = Reader.Example();
+            reader.Add(new[] { Sheet.Read(RebarXTables.SpiralZones), Sheet.Read(RebarXTables.RingZones) });
+            var context = new Context { Answer = name => Path.Combine(_folder, name) };
+            using var content = Content(context, reader);
+            Assert.True(Slot(Export(content)).Press());
+            Assert.Empty(context.Errors);
+            Assert.Single(Directory.GetFiles(_folder, "*Bar schedule.pdf"));
+            Assert.Empty(Directory.GetFiles(_folder, "*Spiral detail.pdf"));
+        }
+
+        /// <summary>A locked companion PDF rolls back the sheets and leaves the earlier file alone.</summary>
+        [Theory]
+        [InlineData("Bar schedule")]
+        [InlineData("Spiral detail")]
+        public void ExportPdf_CompanionLocked_NamesItAndWritesNothing(string name)
+        {
+            string locked = Path.Combine(_folder, "Bridge - P1 - " + name + ".pdf");
+            File.WriteAllText(locked, "kept");
             var context = new Context { Answer = name => Path.Combine(_folder, name) };
             using var content = Content(context);
-            using (new FileStream(bars, FileMode.Open, FileAccess.Read, FileShare.None))
+            using (new FileStream(locked, FileMode.Open, FileAccess.Read, FileShare.None))
             {
                 Slot(Export(content)).Press();
-                Assert.Contains(Path.GetFileName(bars), Assert.Single(context.Errors).Message);
-                Assert.Equal(new[] { bars }, Directory.GetFiles(_folder));
+                Assert.Contains(Path.GetFileName(locked), Assert.Single(context.Errors).Message);
+                Assert.Equal(new[] { locked }, Directory.GetFiles(_folder));
             }
-            Assert.Equal("kept", File.ReadAllText(bars));
+            Assert.Equal("kept", File.ReadAllText(locked));
         }
 
         [Fact]

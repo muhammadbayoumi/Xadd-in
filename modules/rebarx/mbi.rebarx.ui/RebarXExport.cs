@@ -18,9 +18,10 @@ using mbi.rebarx.ui.results;
 namespace mbi.rebarx.ui
 {
     /// <summary>
-    /// RebarX's export of a pile type's sheets (#1315, #1106 T6d): its elevation sheet as a PDF, or as a DWG with a DXF beside it, the
-    /// type's other sheets each in a file of its own beside it, with a PDF the type's A4 bar schedule too (#2635), and the
-    /// project's warnings page beside them where there is anything to warn of (#1839). The class has no window and no control: a window gives it the host's dialogs and the module's
+    /// Exports each sheet of a pile type as a PDF or as a DWG with a DXF beside it (#1315, #1106 T6d).
+    /// PDF exports also include the A4 bar schedule (#2635) and one spiral detail when applicable.
+    /// Both formats include the project's warnings page where there is anything to warn of (#1839).
+    /// The class has no window and no control. A window gives it the host's dialogs and the module's
     /// log, and asks it through <see cref="ISheetExport"/> for the type its page shows. Today's Drawing tab
     /// (<see cref="RebarXDrawingTab"/>) does, and the web window after it (#1969 phase 3), so both write the same files. It stays
     /// in this assembly, since <c>mbi.cad</c> writes the DWG, and neither the pages nor the project half may see it.
@@ -213,6 +214,17 @@ namespace mbi.rebarx.ui
             }
             else
             {
+                string SupplementPath(string name, string shortName)
+                {
+                    string full = SheetPath(path, name);
+                    return full.Length > MaxPdfPath ? SheetPath(path, shortName) : full;
+                }
+
+                PileTypeSchedule type = sheets.Schedule.Types.First(t => PileMarks.Comparer.Equals(t.Mark, mark));
+                Sheet spiral = SpiralDetailSheet.Of(type, sheets.Version);
+                if (spiral != null)
+                    files.Add(new KeyValuePair<string, Sheet>(SupplementPath("Spiral detail", "SP"), spiral));
+
                 foreach (KeyValuePair<string, Sheet> one in files)
                 {
                     Sheet drawn = one.Value;
@@ -223,11 +235,9 @@ namespace mbi.rebarx.ui
                     }));
                 }
 
-                PileTypeSchedule type = sheets.Schedule.Types.First(t => PileMarks.Comparer.Equals(t.Mark, mark));
                 if (type.Bars.Count > 0)
                 {
-                    string bars = SheetPath(path, "Bar schedule");
-                    if (bars.Length > MaxPdfPath) bars = SheetPath(path, "BBS");
+                    string bars = SupplementPath("Bar schedule", "BBS");
                     targets.Add(new KeyValuePair<string, Action<Stream>>(bars, stream =>
                     {
                         byte[] bytes = BarSchedulePdf.Write(type, sheets.Schedule.Preferences, sheets.Title, sheets.Revisions, font, sheets.Read.Input.Issues, sheets.Read.Numbers[mark].Schedule);
@@ -247,8 +257,8 @@ namespace mbi.rebarx.ui
 
             // Runs on the window's thread, by the owner's word on #1327 (architecture SHOULD-2, 2026-12-21: «Name the bound,
             // merge»). Its bound: four sheets at most, the elevation sheet, schedule and any sections and lists sheets; for each a PDF,
-            // or a DWG and a DXF, of a few MB, written to the folder the user has just picked in the save dialog; one A4 bar
-            // schedule PDF for a PDF export with bars; the warnings page, a few pages of text (#1839); and for the PDFs
+            // or a DWG and a DXF, of a few MB, written to the folder the user has just picked in the save dialog; up to two
+            // A4 PDFs for the bar schedule and spiral detail; the warnings page, a few pages of text (#1839); and for the PDFs
             // the font read above once (Segoe UI, about 1 MB). The slowest measured, the CAD of a
             // type with 18 zones and all four sheets, took 2.9 to 4.2 s the first time in a process and 0.6 to 1.0 s after it, of
             // which the schedule's sheet is 0.1 to 0.2 s (#2577's review); the first is about halved once Drawing has been shown for a second (#2583). The platform has no background runner
