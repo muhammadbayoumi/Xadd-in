@@ -1,0 +1,137 @@
+{
+  "1255": [
+    {
+      "point": "ShowText reads code points with its own surrogate loop, a second copy of the FontSubset.Of reader",
+      "verdict": "small",
+      "why": "ShowText still joins a surrogate pair in its own loop, beside the same loop in FontSubset.Of, SheetPdf, SheetSvg and VisualText. No shared reader exists, and no user meets it.",
+      "file": "platform/mbi.drawing.core/Pdf/PdfContent.cs",
+      "line": 229,
+      "quote": "if (char.IsHighSurrogate(text[i]) && i + 1 < text.Length && char.IsLowSurrogate(text[i + 1]))"
+    },
+    {
+      "point": "A lone surrogate given to ShowText is refused as a code point the subset lacks, not as a lone surrogate",
+      "verdict": "small",
+      "why": "ShowText still takes a lone surrogate as its own code point and refuses it as a subset made without U+D800. No user reads it: SheetPdf.Write cuts the subset from the text of the sheet first, and FontSubset.Of refuses a lone surrogate there.",
+      "file": "platform/mbi.drawing.core/Pdf/PdfContent.cs",
+      "line": 234,
+      "quote": "\"The font subset was made without U+\" + codePoint.ToString(\"X4\", CultureInfo.InvariantCulture) + \".\", nameof(text));"
+    },
+    {
+      "point": "No test can tell the Em rounding from half to even on Segoe UI; the limit is to be recorded",
+      "verdict": "small",
+      "why": "Em still rounds half away from zero, and nothing records that Segoe UI cannot show the mode: the comment names the mode only. A test would need a crafted font, which the tests rule out, so the comment is the line to change.",
+      "file": "platform/mbi.drawing.core/Pdf/PdfFile.cs",
+      "line": 160,
+      "quote": "// A font unit of the font as thousandths of an em, rounded half away from zero."
+    },
+    {
+      "point": "A loop in the Unicode-copy test runs after an Equal on the whole CMap, so it cannot fail",
+      "verdict": "small",
+      "why": "The_text_can_be_copied_as_unicode still runs its in-order IndexOf loop after Assert.Equal on the whole CMap text, with no comment saying it restates the Equal. Neither fix was made, and no user meets it.",
+      "file": "tests/Drawing.Core.Tests/Pdf/PdfTextTests.cs",
+      "line": 139,
+      "quote": "int next = cmap.IndexOf(line, at, StringComparison.Ordinal);"
+    }
+  ],
+  "1331": [
+    {
+      "point": "Isolate characters are dropped as X9 says, which is false: X9 keeps them, and P2 then reads the text inside",
+      "verdict": "user",
+      "why": "ClassOf still classes U+2066 to U+2069 as BN, so an isolate is dropped, the summary still says X9 removes them, and P2 reads the first strong letter inside it. A user with an isolate before Latin text and then an Arabic word gets the two swapped in the PDF.",
+      "file": "platform/mbi.drawing.core/VisualText.cs",
+      "line": 273,
+      "quote": "if ((point >= 0x200B && point <= 0x200D) || (point >= 0x202A && point <= 0x202E) || (point >= 0x2060 && point <= 0x2069)"
+    },
+    {
+      "point": "Joining treats only marks as transparent, where ArabicShaping makes other format characters transparent too",
+      "verdict": "user",
+      "why": "Neighbour still skips only combining marks. A user who types an Arabic word with a soft hyphen or a right-to-left mark inside it gets its letters printed unjoined, as two isolated forms instead of one joined word.",
+      "file": "platform/mbi.drawing.core/VisualText.cs",
+      "line": 228,
+      "quote": "if (!IsMark(points[k])) return k;"
+    },
+    {
+      "point": "No test holds the tab branch of L1; the test named for L1 passes without it",
+      "verdict": "small",
+      "why": "No test gives VisualText.Of a line with a tab, so the branch that gives a segment separator the level of the paragraph is held by nothing. The trailing-space test still passes with L1 off, since N2 already gives that space the level.",
+      "file": "platform/mbi.drawing.core/VisualText.cs",
+      "line": 396,
+      "quote": "if (original[i] == BidiClass.S)"
+    },
+    {
+      "point": "No test has a line with Arabic digits and no right-to-left letter",
+      "verdict": "small",
+      "why": "The only test with Arabic digits has Arabic letters before them, and the fast-path theory holds none, so removing AN from the right-to-left check still fails no test.",
+      "file": "platform/mbi.drawing.core/VisualText.cs",
+      "line": 139,
+      "quote": "if (type == BidiClass.R || type == BidiClass.AL || type == BidiClass.AN) rightToLeft = true;"
+    },
+    {
+      "point": "The Latin byte-for-byte pin reports Passed without asserting on a machine with another Segoe UI",
+      "verdict": "small",
+      "why": "The test still returns in silence when the hash of the font on the machine differs, so it reports Passed having checked nothing, where a skip would say so. No user meets it.",
+      "file": "tests/Drawing.Core.Tests/Pdf/SheetPdfArabicTests.cs",
+      "line": 106,
+      "quote": "if (Sha256(SegoeUIBytes) != MeasuredSegoeUI) return;"
+    },
+    {
+      "point": "Dual-joining Arabic letters missing from the forms table, such as veh, are not shaped and break the joining of their neighbours",
+      "verdict": "user",
+      "why": "A letter with no row in Forms is still written as it is and counts as non-joining for the letters beside it. A user who types a name with a veh, U+06A4, used for v in Gulf names, gets it isolated and the letter after it in the wrong form.",
+      "file": "platform/mbi.drawing.core/VisualText.cs",
+      "line": 201,
+      "quote": "if (!FormsOf.TryGetValue(point, out int[] forms))"
+    },
+    {
+      "point": "Mirrors is public and backed by a plain Dictionary that any caller can change",
+      "verdict": "small",
+      "why": "Mirrors is still a public IReadOnlyDictionary over a plain Dictionary, so a cast changes the table that every export reads. It is neither private nor wrapped in a ReadOnlyDictionary, and no user meets it.",
+      "file": "platform/mbi.drawing.core/VisualText.cs",
+      "line": 99,
+      "quote": "public static readonly IReadOnlyDictionary<int, int> Mirrors = new Dictionary<int, int>"
+    },
+    {
+      "point": "Harakat are drawn at the left edge of their letter, not over its centre",
+      "verdict": "user",
+      "why": "The PDF writer shifts no mark over its letter, and the doc comment still says the marks sit over their letters, recording no limit. A user who types a name with harakat gets each mark about a third of a letter left of the middle of its letter in the PDF.",
+      "file": "platform/mbi.drawing.core/VisualText.cs",
+      "line": 22,
+      "quote": "L3 is not applied: a mark is reversed with the run, so it comes before its letter"
+    }
+  ],
+  "1354": [
+    {
+      "point": "The lap length text stands about 1.75 mm right of where it stands on the page of the owner",
+      "verdict": "unclear",
+      "why": "The code still centres the lap text on 6.2 mm right of the line, as the task wrote, where the page of the owner stands its bottom there. The issue leaves the place to the lead: that page, or the answer of the owner, would tell.",
+      "file": "modules/rebarx/mbi.rebarx.project/Drawing/MainBarsScene.cs",
+      "line": 150,
+      "quote": "column.LapMm, SizeUnit.Paper, LabelAlignment.Centre, Reading, PileRoles.Annotation));"
+    },
+    {
+      "point": "The decision-4 citation pairs issue 1230 with the comment id that belongs to 1313, in BarLabels and its test",
+      "verdict": "small",
+      "why": "BarLabels and the test comment still cite 1230 with the comment id that other files pair with 1313, and the page gives another id for that note. The s2:111 citation for T is gone since the steel letter became H.",
+      "file": "modules/rebarx/mbi.rebarx.project/Drawing/BarLabels.cs",
+      "line": 10,
+      "quote": "one label form (#1230 -7905884133, round 2, note 4):"
+    },
+    {
+      "point": "The extent bounds in Pieces have no test case that needs them",
+      "verdict": "done",
+      "why": "The bounds are gone, with the mark filter they narrowed: Runs now takes the pieces of a run by the run number the core gives each stock bar, so there is no extent check left to test.",
+      "gone": "WithinMm",
+      "file": "modules/rebarx/mbi.rebarx.project/Drawing/MainBarsScene.cs",
+      "line": 494,
+      "quote": "return type.Lines.SelectMany(line => line.Bars).GroupBy(piece => piece.Run).OrderBy(run => run.Key)"
+    },
+    {
+      "point": "The layer role of the bar lines and the role of each line are unguarded on a type with two bar sizes",
+      "verdict": "small",
+      "why": "Fixtures with two sizes now exist and the size filter is gone, but both role asserts are still on P1, all H25. Nothing checks that the layer takes the role of the first run and each line the role of its own size on such a type.",
+      "file": "modules/rebarx/mbi.rebarx.project/Drawing/MainBarsScene.cs",
+      "line": 123,
+      "quote": "linesRole = linesRole ?? role;"
+    }
+  ]
+}
