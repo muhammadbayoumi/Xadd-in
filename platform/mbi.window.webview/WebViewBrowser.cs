@@ -25,7 +25,8 @@ namespace mbi.window.webview
         private static readonly TimeSpan LongestEnd = TimeSpan.FromSeconds(5);
 
         // How long the window's thread may have no turn before the browser is asked from another one. Its turns come each second (WebPage), and
-        // the browser has five more to answer: our own numbers, for a hold that ends within ten.
+        // the browser has five more to answer: our own numbers, for a hold that ends within ten. One that has missed turns before the hold has
+        // what is left of the five (#2924).
         private static readonly TimeSpan LongestTurn = TimeSpan.FromSeconds(2);
 
         // "The requested resource is in use": the data folder is still held by a browser that has ended.
@@ -88,7 +89,6 @@ namespace mbi.window.webview
         public void Ask()
         {
             if (_process == null) return;
-            _turns.Turn(_view.Handle);
             if (_question != null && _question.IsCompleted)
             {
                 // An answer that is an error is an answer too; reading it keeps it from being an unobserved one.
@@ -98,6 +98,8 @@ namespace mbi.window.webview
             }
 
             _silent++;
+            // The turns come a second apart, and the one that asks owes nothing yet.
+            _turns.Turn(_view.Handle, TimeSpan.FromSeconds(_silent - 1));
             if (_question == null) Question();
         }
 
@@ -245,7 +247,7 @@ namespace mbi.window.webview
                     Kill(process);
                 });
                 // The first one now: the browser can hang before the page's next turn.
-                _turns.Turn(_view.Handle);
+                _turns.Turn(_view.Handle, TimeSpan.Zero);
             }
             catch (Exception ended) when (ended is ArgumentException || ended is InvalidOperationException || ended is Win32Exception)
             {

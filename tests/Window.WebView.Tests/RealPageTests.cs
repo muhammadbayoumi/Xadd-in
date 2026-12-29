@@ -530,14 +530,43 @@ namespace Window.WebView.Tests
                         Assert.InRange(Held(() => false, 3200), 0, 500);
                         var clock = Stopwatch.StartNew();
                         window.ComeInSight();
-                        // As Excel does next: Windows gives the keyboard to the window behind it.
-                        ShowWindow(program.Handle, 6);
                         Assert.InRange(clock.ElapsedMilliseconds, 0, 500);
                         Assert.InRange(Held(() => ready[0] == 2, 30000), 0, 1500);
                         Assert.Equal(2, ready[0]);
-                        // Ended for the window that waits, and not by this test. Windows brings none in front on a hidden desktop.
+                        // Ended for the window that waits, and not by this test.
                         Assert.False(rescued());
                         Assert.False(window.WaitsForBrowser);
+                    }
+                }
+            });
+        }
+
+        // Windows makes the window the active one as another goes, or the user goes to it. That waits for the browser before any message
+        // reaches the window, so only the browser's end shortens it (#2924): it was 6.1 s.
+        [RealBrowserFact]
+        public void Windows_making_it_active_holds_the_thread_no_longer_than_a_silent_browser_has_left()
+        {
+            Run(() =>
+            {
+                using (var program = new Form { Text = "Program", StartPosition = FormStartPosition.Manual, Location = new Point(900, 40) })
+                using (WebWindow window = Waiting(out int[] ready, out _, 30000))
+                {
+                    Until(() => ready[0] == 1);
+                    program.Show();
+                    program.Activate();
+                    Held(() => false, 1500);
+                    using (Process browser = BrowserOf(window))
+                    using (Rescue(browser, out Func<bool> rescued))
+                    {
+                        Assert.Equal(0, NtSuspendProcess(browser.Handle));
+                        Assert.InRange(Held(() => false, 3200), 0, 500);
+                        var clock = Stopwatch.StartNew();
+                        SetActiveWindow(window.Handle);
+                        Assert.InRange(clock.ElapsedMilliseconds, 0, 3500);
+                        Assert.Equal(window.Handle, GetActiveWindow());
+                        Held(() => ready[0] == 2, 30000);
+                        Assert.Equal(2, ready[0]);
+                        Assert.False(rescued());
                     }
                 }
             });
@@ -787,6 +816,7 @@ namespace Window.WebView.Tests
 
         [DllImport("user32.dll")] private static extern IntPtr SendMessage(IntPtr window, int message, IntPtr wParam, IntPtr lParam);
         [DllImport("user32.dll")] private static extern IntPtr GetActiveWindow();
+        [DllImport("user32.dll")] private static extern IntPtr SetActiveWindow(IntPtr window);
         [DllImport("user32.dll")] private static extern bool ShowWindow(IntPtr window, int how);
         [DllImport("ntdll.dll")] private static extern int NtSuspendProcess(IntPtr process);
         [DllImport("ntdll.dll")] private static extern int NtResumeProcess(IntPtr process);

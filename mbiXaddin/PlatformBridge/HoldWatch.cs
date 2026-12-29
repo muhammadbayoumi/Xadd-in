@@ -32,6 +32,7 @@ namespace mbiXaddin.PlatformBridge
             private readonly int _browser;
             private IntPtr _control;
             private int _turns;
+            private TimeSpan _silent;
             private bool _ended;
 
             public Followed(int browser, TimeSpan most, TimeSpan answer, Action hangs)
@@ -40,11 +41,12 @@ namespace mbiXaddin.PlatformBridge
                 new Thread(() => Watch(most, answer, hangs)) { IsBackground = true, Name = "mbi thread watch" }.Start();
             }
 
-            public void Turn(IntPtr control)
+            public void Turn(IntPtr control, TimeSpan silent)
             {
                 lock (_gate)
                 {
                     _control = control;
+                    _silent = silent;
                     _turns++;
                     Monitor.Pulse(_gate);
                 }
@@ -65,17 +67,28 @@ namespace mbiXaddin.PlatformBridge
                 {
                     int seen;
                     IntPtr control;
+                    TimeSpan ask;
                     lock (_gate)
                     {
                         while (!_ended && _turns == 0) Monitor.Wait(_gate);
                         if (_ended) return;
                         seen = _turns;
-                        if (Monitor.Wait(_gate, most)) continue;
+                        TimeSpan wait = most;
+                        ask = answer;
+                        if (_silent > TimeSpan.Zero)
+                        {
+                            // It has what is left of its time. The turns come a second apart, so a shorter wait would take each of them for a hold.
+                            TimeSpan left = answer - _silent;
+                            ask = Longer(left - most, LeastAsk);
+                            wait = Longer(left - ask, LeastWait);
+                        }
+
+                        if (Monitor.Wait(_gate, wait)) continue;
                         control = _control;
                     }
 
                     // Outside the lock: the thread may have its turn, or end the watch, while the browser is asked.
-                    if (Answers(control, answer)) continue;
+                    if (Answers(control, ask)) continue;
                     lock (_gate)
                     {
                         if (_ended) return;
@@ -109,6 +122,8 @@ namespace mbiXaddin.PlatformBridge
                 return found;
             }
 
+            private static readonly TimeSpan LeastWait = TimeSpan.FromSeconds(1.5), LeastAsk = TimeSpan.FromSeconds(0.5);
+            private static TimeSpan Longer(TimeSpan one, TimeSpan other) => one > other ? one : other;
             private const int RanOut = 1460;
 
             private delegate bool EachWindow(IntPtr window, IntPtr value);
