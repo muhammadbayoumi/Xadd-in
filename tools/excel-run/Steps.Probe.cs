@@ -33,6 +33,8 @@ namespace mbi.excelrun
                 HiddenExcel excel = null;
                 try
                 {
+                    // The Excel before this one may have been ended: its lines would bring a dialog to this one.
+                    Traces.See(new Traces.OfExcel(), copies, Program.MayClear, report.Note);
                     excel = HiddenExcel.Start(starter, copies);
                     int number = excels;
                     excel.MustBeSafe(starter, seen => { if (number == 1) report.Note("Safe mode, by what is loaded in the process: " + seen); });

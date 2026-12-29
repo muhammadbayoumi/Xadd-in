@@ -348,6 +348,12 @@ namespace mbi.excelrun
                 catch (StopException stop) { words = stop.Message; }
                 Say("the watch on a program that comes to: " + one.Item1, words.Contains(one.Item2), words);
             }
+            string choice = Traces.Wrong(copies);
+            Say("the choice of the lines that an ended Excel leaves, on made-up ones", choice == null, choice ?? "ours alone, and none where one of the user's stands beside them");
+            var lines = new Traces.OfExcel().Lines();
+            Line("       Excel's files to recover now: " + lines.Count(l => Traces.IsOurs(l, copies)) + " line(s) of these copies, " + lines.Count(l => !Traces.IsOurs(l, copies)) + " of others. Only counted, nothing was changed.");
+            Line("       Excel's add-ins now: " + Traces.AddIns(out string starts) + ". " + starts + ".");
+
             // The proof of safe mode, on a program with .NET in it, which is this one, and on one of Windows without it.
             string own = SafeMode.Wrong(System.Diagnostics.Process.GetCurrentProcess().Id, out _);
             Say("the proof of safe mode, on a program with .NET", own != null, own ?? "nothing was found in it");

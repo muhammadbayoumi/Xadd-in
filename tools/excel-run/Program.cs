@@ -19,15 +19,21 @@ namespace mbi.excelrun
             + "excel-run check <copies> <build>                  tries all that needs no Excel: the libraries, the add-in's own classes, the copies\n"
             + "excel-run run <step> <copies> <build>             one step: 0 to 7, 23, or probe\n"
             + "excel-run run all <copies> <build>                0 to 7. Step 23 comes last of the whole list, by itself\n"
+            + "With --clear-traces at the end, 'run' takes the lines of its own copies, and no other, from Excel's files to recover.\n"
             + "<build> is the folder of mbiXaddin.dll, as mbiXaddin\\bin\\Debug. 'run' belongs on a hidden desktop: see README.md.\n"
             + "The exit code: 0 for as expected, 1 where something is not, 2 for a wrong command, 3 where the run was stopped.";
 
         internal static string Build { get; private set; }
 
+        /// <summary>Whether the lines of this run's own copies may go from Excel's files to recover (<see cref="Traces"/>).</summary>
+        internal static bool MayClear { get; private set; }
+
         [STAThread]
         private static int Main(string[] args)
         {
             Console.OutputEncoding = new System.Text.UTF8Encoding(false);
+            MayClear = args.LastOrDefault() == "--clear-traces";
+            if (MayClear) args = args.Take(args.Length - 1).ToArray();
             string command = args.FirstOrDefault()?.ToLowerInvariant();
             if (command == "fake" && args.Length == 2) return Fake(args[1]);
             bool isPrepare = command == "prepare" && (args.Length == 3 || args.Length == 4), isCheck = command == "check" && args.Length == 3,

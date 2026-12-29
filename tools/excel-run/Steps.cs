@@ -48,16 +48,41 @@ namespace mbi.excelrun
             Home.MustBeMine(copies, asked.SelectMany(s => s.Needs).Concat(new[] { Path.Combine(Prepare.Made, Prepare.Starter) }).ToArray());
             var report = new Report(copies, step);
             Console.WriteLine(report.File_);
-            if (step == "probe")
+            string addins = Traces.AddIns(out string starts);
+            report.Note("Excel's add-ins before: " + addins + ". " + starts + ".");
+            int answer = 3;
+            try
             {
-                int answer = RunProbe(copies, report);
-                report.Note(report.Failed + " call(s) without an answer.");
-                return answer;
+                if (step == "probe")
+                {
+                    answer = RunProbe(copies, report);
+                    report.Note(report.Failed + " call(s) without an answer.");
+                }
+                else answer = RunSteps(asked.Select(s => (s.Name, s.Seconds, s.Do)).ToArray(), copies, report);
             }
+            finally
+            {
+                string after = Traces.AddIns(out starts);
+                report.Note("Excel's add-ins after: " + (after == addins ? "as before" : "**CHANGED**: " + after) + ". " + starts + ".");
+                if (after != addins)
+                {
+                    Console.Error.WriteLine("STOPPED. This run changed how Excel loads its add-ins. Start no other step.");
+                    answer = 3;
+                }
+                // An Excel that was ended leaves its lines: they go before the user's next one.
+                try { Traces.See(new Traces.OfExcel(), copies, Program.MayClear, report.Note); }
+                catch (StopException stop) { report.Note("After the run: " + stop.Message); }
+            }
+            return answer;
+        }
+
+        private static int RunSteps((string Name, int Seconds, Action<Steps> Do)[] asked, string copies, Report report)
+        {
             HiddenExcel excel = null;
             try
             {
                 string starter = Path.Combine(copies, Prepare.Made, Prepare.Starter);
+                Traces.See(new Traces.OfExcel(), copies, Program.MayClear, report.Note);
                 excel = HiddenExcel.Start(starter, copies);
                 excel.MustBeSafe(starter, seen => report.Note("Safe mode, by what is loaded in the process: " + seen));
                 string version = excel.App.Version, build = Convert.ToString((object)excel.App.Build, CultureInfo.InvariantCulture);

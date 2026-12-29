@@ -42,6 +42,15 @@ The result is `result-<step>-<time>.md` in the folder of copies: what was expect
 - **It leaves the clipboard alone.** Step 1 writes its block by the call that a paste comes to, and says so.
 - **It deletes nothing** but the clones that `prepare` itself makes of a case and saves under another name. Each case has a copy of its own under `work`.
 
+## What it leaves
+An Excel that is ended while it holds a workbook keeps a line for it under `Resiliency\DocumentRecovery` in its settings, and the next Excel in safe mode shows a dialog for these lines. So the program looks at them before each start and after each run:
+- **A line that names anything outside the folder of copies is the user's own unsaved work.** The program stops, and takes nothing away.
+- The lines of its own copies stop it too, unless `run.ps1` has `-ClearTraces`: then those lines go, each kept first in `work\traces-….txt`, and the result says which. Taking them away changes Excel's settings, so it is asked of the owner first.
+- What Excel has turned off (`DisabledItems`) and how each add-in is set to load are read before and after. A change is written in the result, and the exit code is 3.
+- It never looks for or touches the recovered files themselves, under the user's profile.
+
+Windows gives the programs of a packaged app, as the one that starts these runs, a copy of the user's settings of its own. There the lines are in that copy, and the user's own Excel does not see them (looked at on 2026-12-29).
+
 ## What it cannot say
 - Step 2's times are from outside Excel, where every call goes between two processes: inside the add-in it is shorter.
 - Step 5 compares how many pages Excel's PDF has, and where Excel says that each begins. It does not read the PDF's own words page by page.
