@@ -648,6 +648,23 @@ namespace Window.WebView.Tests
             Assert.Equal(new[] { "open", "hung", "dispose" }, _made[0].Did);
         }
 
+        // One that loads has no script yet to answer with, and is not a page that hangs.
+        [Fact]
+        public void A_page_that_is_not_ready_is_not_asked_whether_it_lives()
+        {
+            _window.Open();
+            _page.Open();
+            bool silent = false;
+            _page.WhenSilent(() => silent = true);
+            Assert.Equal(0, _made[0].PageAsked);
+            PumpFor(6000);
+            Assert.False(silent);
+            _made[0].Send(Ready);
+            Pump();
+            _page.WhenSilent(() => silent = true);
+            Assert.Equal(1, _made[0].PageAsked);
+        }
+
         // WebView2 tells it late on a busy computer, as late as a minute after (#2773). What it says then is of a browser nobody has.
         [Fact]
         public void A_browser_that_has_gone_is_replaced_before_anybody_tells_it()

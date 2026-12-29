@@ -609,6 +609,27 @@ namespace Window.WebView.Tests
             });
         }
 
+        // The page has not run it, so nothing says that it lives.
+        [RealBrowserFact]
+        public void A_question_to_the_page_that_fails_is_no_answer()
+        {
+            Run(() =>
+            {
+                WebViewBrowser asked;
+                using (WebWindow window = Waiting(out int[] ready, out Func<WebViewBrowser> held, 30000))
+                {
+                    Until(() => ready[0] == 1);
+                    asked = held();
+                    asked.AskPage();
+                    Until(() => asked.PageAnswered);
+                }
+
+                asked.AskPage();
+                Held(() => false, 500);
+                Assert.False(asked.PageAnswered);
+            });
+        }
+
         // The window sees it before Windows has let the folder go, and before WebView2 tells it (#2773).
         [RealBrowserFact]
         public void The_folder_of_a_browser_that_has_just_gone_is_not_used_again()
