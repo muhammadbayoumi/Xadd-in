@@ -51,6 +51,7 @@ namespace mbi.rebarx.pages
             }
             Dimension(cage, 118, y, y + 90);
             cage.Add(Text(130, y + (bars ? 45 : 74), guide.Name(RebarXTables.Length, 116)));
+            if (bars) cage.Add(Text(130, y + 14, guide.Name(PileTables.RaiseLapBy, 116)));      // at the zone's end, where the lap is
             if (!bars)
             {
                 Dimension(cage, 47, y + 9, y + 27);

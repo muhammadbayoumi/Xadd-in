@@ -113,6 +113,41 @@ namespace RebarX.Core.Tests
             var pinned = new Dictionary<string, int>(StringComparer.Ordinal)
             {
                 { "project-name-overflow", 4 },
+                { "raise-lap-after-a-lap-that-runs-up", 289 },
+                { "raise-lap-as-suggested", 331 },
+                { "raise-lap-automatic-projection", 297 },
+                { "raise-lap-bars-added-below", 329 },
+                { "raise-lap-bars-added-one-lap-above", 343 },
+                { "raise-lap-beside-bars-that-stop", 334 },
+                { "raise-lap-beside-three", 209 },
+                { "raise-lap-beside-three-past-its-zone", 231 },
+                { "raise-lap-blank-and-0", 306 },
+                { "raise-lap-both-laps", 303 },
+                { "raise-lap-count-between-bars", 261 },
+                { "raise-lap-filled-size", 308 },
+                { "raise-lap-from-the-bottom", 260 },
+                { "raise-lap-last-zone", 307 },
+                { "raise-lap-lower-bars-run-up", 261 },
+                { "raise-lap-negative", 307 },
+                { "raise-lap-no-size-change", 240 },
+                { "raise-lap-part-of-the-way", 384 },
+                { "raise-lap-past-the-whole-lap", 261 },
+                { "raise-lap-past-the-whole-lap-beside-three", 210 },
+                { "raise-lap-past-the-whole-lap-clear-of-three", 209 },
+                { "raise-lap-room-from-the-lap-above", 328 },
+                { "raise-lap-runs-through", 247 },
+                { "raise-lap-smaller-bars-run-down", 260 },
+                { "raise-lap-smaller-bars-whole-lap", 260 },
+                { "raise-lap-suggestion-above-added-bars", 323 },
+                { "raise-lap-suggestion-past-the-start", 349 },
+                { "raise-lap-to-the-cut-off", 297 },
+                { "raise-lap-two-changes", 283 },
+                { "raise-lap-under-a-lap-of-bars-that-return", 362 },
+                { "raise-lap-under-a-lap-of-bars-that-stopped", 340 },
+                { "raise-lap-under-a-lap-with-no-room", 318 },
+                { "raise-lap-under-another-lap", 318 },
+                { "raise-lap-under-another-raised-lap", 318 },
+                { "raise-lap-whole-lap", 260 },
                 { "workbook-spiral", 103 },
                 { "example-p1", 262 },
                 { "example-p1-one-lap", 263 },     // #1500: the study example as before #1494, #670's case
@@ -630,7 +665,7 @@ namespace RebarX.Core.Tests
                                                                                 testPile: (bool?)t["testPile"] == true ? TestPile.Yes : TestPile.No));
             var longitudinal = Rows(input, "longitudinal").Select((z, i) =>
                 new LongitudinalZoneRow(i, (string)z["type"], (double)z["from"], (double)z["to"], (double)z["count"], (double)z["bar"],
-                                        Blank(z["bundle"]) ? double.NaN : (double)z["bundle"]));
+                                        Blank(z["bundle"]) ? double.NaN : (double)z["bundle"], (double?)z["raise"]));
             var spiral = Rows(input, "spiral").Select((z, i) =>
                 new SpiralZoneRow(i, (string)z["type"], (double)z["from"], (double)z["to"], (double)z["bar"], (double)z["pitch"]));
             var rings = Rows(input, "ring").Select((z, i) =>

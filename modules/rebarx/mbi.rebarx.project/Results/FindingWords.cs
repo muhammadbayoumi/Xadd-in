@@ -566,6 +566,7 @@ namespace mbi.rebarx.ui.results
         private static string NoneOf(string field)
             => field == PileTables.LapLongitudinal || field == PileTables.LapSpiral || field == PileTables.LapRing ? "the code's lap"
              : field == PileTables.SpiralIntoCapLength ? "the default height"
+             : field == PileTables.RaiseLapBy ? "Settings"
              : field == PileTables.MaxLiftedCageLength ? "the stock length" : "none";
 
         // V-01 on where a zone starts or ends, which no table holds: both come from the Lengths, its own and those above it.
