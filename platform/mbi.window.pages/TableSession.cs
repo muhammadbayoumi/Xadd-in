@@ -249,9 +249,12 @@ namespace mbi.window.pages
         /// row that is not shown too; and a row that is not saved yet, awaits its first name after Add, or waits to be deleted. A window that lets such a session go
         /// loses it.
         /// </summary>
-        public bool HoldsTyped => _open != null && _drafts.ContainsKey(_open.Row) || _lines.Any(line => line.Id == _open?.Row || line.Row.IsNew ||
+        public bool HoldsTyped => _open != null && _drafts.ContainsKey(_open.Row) || _lines.Any(line => line.Id == _open?.Row || line.Row.IsNew && !IsKeptEmpty(line) ||
             line.Row.CopiedFrom != null && line.Row.Key.Length == 0 ||
             line.Delete != null || line.Typed.Values.Any(cell => cell.Open.Count > 0 || cell.Reason != null));
+
+        // The row of a record that has nothing filled in: the page needs it for the first value, and the project reads none (#2974).
+        private bool IsKeptEmpty(Line line) => Part.KeepsRow && line.State == RowState.New && !HoldsValue(line);
 
         private bool Unwritten(Line line) => line.Row.IsNew && line.Sent && line.Row.Values.Any(v =>
             !v.Value.IsBlank && !_cells.WorkedOut(v.Key) && !line.Began.Filled.Contains(v.Key, TableHeaders.Comparer) &&
@@ -458,7 +461,7 @@ namespace mbi.window.pages
             if (off != null || _cells.WorkedOut(column))
             {
                 // The user goes on in a row of Add before its answers come, and would not see a text of it go.
-                if (line != null && line.Delete == null && (line.Asked || line.State == RowState.New) && ReadOnlyWords != null && !_cells.WorkedOut(column) && !string.IsNullOrWhiteSpace(text))
+                if (line != null && !Part.KeepsRow && line.Delete == null && (line.Asked || line.State == RowState.New) && ReadOnlyWords != null && !_cells.WorkedOut(column) && !string.IsNullOrWhiteSpace(text))
                 {
                     Typing lost = TypingOf(line, column);
                     lost.Newest = number;
@@ -1051,6 +1054,7 @@ namespace mbi.window.pages
 
         private bool DropEmpty(Line line)
         {
+            if (Part.KeepsRow) return false;
             // Add stays until deleted. A previously saved row stays only until the cursor leaves.
             if (line.Asked && (line.Row.Read == null || line.Id == _cursor) && Part.Schema.KeyHeaders.Count > 0) return false;
             if (line.State != RowState.New || line.Typed.Values.Any(c => c.Refused != null) || HoldsValue(line)) return false;
@@ -1817,7 +1821,7 @@ namespace mbi.window.pages
             if (!_edits.Current.Tables.TryGetValue(Part.Schema.TableId, out TableSnapshot table))
             {
                 foreach (Line lost in _lines.Where(l => !l.Row.IsNew)) Retire(lost.Id);
-                _lines = _lines.Where(l => l.Row.IsNew).ToList();
+                _lines = _lines.Where(l => l.Row.IsNew && !IsKeptEmpty(l)).ToList();
                 _problems = new TableProblem[0];
                 CopiedColumns = new string[0];
                 _bodyRows = 0;
@@ -1830,17 +1834,19 @@ namespace mbi.window.pages
             bool moved = false;
             TableEditorRow[] same = TableRows.Match(Part.Schema, table, _bodyRows, held.Keys.ToList(), (row, header) => Waits(held[row], header));
             // Undo can bring back the row that a clear left blank. Bind it once, with its local id.
-            Line empty = _lines.FirstOrDefault(l => l.State == RowState.New && l.Row.Read != null && !HoldsValue(l));
+            Line empty = _lines.FirstOrDefault(l => l.State == RowState.New && (Part.KeepsRow || l.Row.Read != null && !HoldsValue(l)));
             var lines = new List<Line>(table.Rows.Count);
             for (int i = 0; i < table.Rows.Count; i++)
             {
                 RowSnapshot read = table.Rows[i];
                 Line line = same[i] != null ? held[same[i]] :
-                    empty?.Row.Read.SheetRow == read.SheetRow && Part.Schema.Columns.All(c => empty.Row.Read[c.Header] == read[c.Header]) ? empty
-                    : new Line(++_lastId, new TableEditorRow(read.Key ?? string.Empty, read.SheetRow, new Dictionary<string, CellValue>(TableHeaders.Comparer)));
+                    empty != null && Part.KeepsRow ? i == 0 ? empty : null :
+                    empty?.Row.Read.SheetRow == read.SheetRow && Part.Schema.Columns.All(c => empty.Row.Read[c.Header] == read[c.Header]) ? empty : null;
+                line = line ?? new Line(++_lastId, new TableEditorRow(read.Key ?? string.Empty, read.SheetRow, new Dictionary<string, CellValue>(TableHeaders.Comparer)));
                 moved |= !line.Row.IsNew && line.Row.SheetRow != read.SheetRow;
                 held.Remove(line.Row);
                 line.EmptyAt = 0;
+                if (line == empty) line.Reason = null;
                 line.Row.Key = read.Key ?? string.Empty;
                 line.Row.SheetRow = read.SheetRow;
                 foreach (ColumnSpec column in Part.Schema.Columns)
@@ -1858,6 +1864,14 @@ namespace mbi.window.pages
             }
             foreach (Line lost in held.Values.Where(l => !l.Row.IsNew))
             {
+                if (Part.KeepsRow && lines.Count == 0 && !_lines.Any(l => l.Row.IsNew))
+                {
+                    // Emptied, or undone: it goes on as the same row, with nothing but what still waits in it.
+                    KeepEmpty(lost);
+                    foreach (ColumnSpec column in Part.Schema.Columns)
+                        lost.Row.Set(column.Header, lost.Typed.TryGetValue(column.Header, out Typing cell) ? cell.Value : CellValue.Empty);
+                    continue;
+                }
                 if (lost.Id != _cursor || lost.Delete != null || Part.Schema.KeyHeaders.Count == 0 ||
                     lost.Row.Values.Values.Any(v => !v.IsBlank))
                 {
@@ -1873,6 +1887,7 @@ namespace mbi.window.pages
                 else lines.Insert(before, local);
             }
             _lines = lines;
+            if (Part.KeepsRow && lines.Count == 0) Begin(++_lastId);
             _problems = table.Problems;
             _bodyRows = table.BodyRowCount;
             if (moved) Moved?.Invoke(this, EventArgs.Empty);
