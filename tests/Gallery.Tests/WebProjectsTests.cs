@@ -247,7 +247,7 @@ namespace Gallery.Tests
             page.Click(cell);
             page.Press(diameter.Select(c => c.ToString()).ToArray());
             Wait(page, $"document.querySelector('.table-editor input')?.value === '{diameter}'");
-            Wait(page, "[...document.querySelectorAll('button')].some(b => b.innerText.trim() === 'Save' && !b.disabled && b.getAttribute('aria-disabled') !== 'true')");
+            Wait(page, "[...document.querySelectorAll('button')].some(b => (b.ariaLabel ?? b.innerText.trim()) === 'Save' && !b.disabled && b.getAttribute('aria-disabled') !== 'true')");
         }
 
         private static void Saved(PilesPage page)
