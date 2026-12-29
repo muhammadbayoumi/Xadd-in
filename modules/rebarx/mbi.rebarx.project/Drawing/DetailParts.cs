@@ -287,9 +287,11 @@ namespace mbi.rebarx.ui.drawing
                 }
                 if (places.Count > 0)
                 {
-                    // The bar at the end shown, the first at the head and the last at the toe, and its extra turns on the same line (the owner, 2026-12-29, #3126).
+                    // The elevation names all cage bars, but omits the cap spiral. Only the head can name it there.
+                    bool toe = from > 0 && to >= type.Row.CageLength - BarCutting.Tolerance;
+                    var names = bar.InCap ? marks : new[] { toe ? marks.Last() : marks.First() };
                     string extra = turns ? SpiralWinding.Within(type, bar, from, to, shown) : null;
-                    callouts.Add(new DetailCallout(entity, BarLabels.Of(new[] { from > 0 && to >= type.Row.CageLength - BarCutting.Tolerance ? marks.Last() : marks.First() }, null, bar.Bar.Bar, type.ShapeReference, pitch, null) + (extra == null ? "" : " " + extra),
+                    callouts.Add(new DetailCallout(entity, BarLabels.Of(names, null, bar.Bar.Bar, type.ShapeReference, pitch, null) + (extra == null ? "" : " " + extra),
                                                    dot / paper.Ratio, places));
                 }
             }
@@ -478,16 +480,19 @@ namespace mbi.rebarx.ui.drawing
         {
             int turns = Width <= width ? -1 : Words.IndexOf(" +", StringComparison.Ordinal);
             if (turns < 0) return this;
+            var under = new DetailCallout(Entity, Words.Substring(0, turns) + "\n" + Words.Substring(turns + 1), X, Places);
             const string separator = " \u00B7 ";
             int size = Words.IndexOf(separator, StringComparison.Ordinal);
             if (size > 0 && size < turns)
             {
+                // Keep the cap spiral's shared size and pitch beside both marks when the turns wrap.
+                if (Words.IndexOf(',', 0, size) >= 0 && under.Width <= width) return under;
                 string first = Words.Substring(0, size) + Words.Substring(turns);
                 string second = Words.Substring(size + separator.Length, turns - size - separator.Length);
                 var stacked = new DetailCallout(Entity, first + "\n" + second, X, Places);
                 if (stacked.Width <= width) return stacked;
             }
-            return new DetailCallout(Entity, Words.Substring(0, turns) + "\n" + Words.Substring(turns + 1), X, Places);
+            return under;
         }
 
         internal double X { get; }

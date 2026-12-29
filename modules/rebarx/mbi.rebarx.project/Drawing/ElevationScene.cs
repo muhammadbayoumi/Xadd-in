@@ -984,7 +984,7 @@ namespace mbi.rebarx.ui.drawing
             string[] bottom = PileBottom.Words(type, (reach - type.Row.Diameter / 2) / across - CutBandMm - CalloutTextInMm);
             if (shown?.BottomCover != null && bottom?.First() == "BOTTOM COVER " + shown.BottomCover) bottom = null;
             // The toe's level stands over its line, right of the pile: the last line keeps clear of it.
-            var toeLevels = ToeLevels(type);
+            var toeLevels = ToeMarkLevels(type);
             double limit = toeLevels.HasValue
                 ? toe - (8.5 + (toeLevels.Value.High != toeLevels.Value.Low ? 7 : 0)) * down
                 : toe + (nameDown ? OverDiameterMm : OverLeaderMm) * down;
@@ -1597,18 +1597,22 @@ namespace mbi.rebarx.ui.drawing
             };
         }
 
+        // The shaft is drawn no shorter than the cage. Its foot cannot mark a higher toe.
+        private static (string High, string Low)? ToeMarkLevels(PileTypeSchedule type)
+            => type.Toe != null && type.CutOff.HasValue && type.Toe.Least > type.CutOff.Value - type.Row.CageLength / 1000 + 1e-9
+                ? null : ToeLevels(type);
+
         // Leave the mark at the cage bottom. When a short shaft puts the two
         // levels close together, stack the words above the toe's last line.
         private static double? CageLevelAt(PileTypeSchedule type, EndNotes shown, double toe, double down)
         {
             double cage = type.Row.CageLength;
             if (shown?.Levels.Contains("CAGE BOTTOM " + Level(type, cage)) == true) return null;
-            var levels = ToeLevels(type);
+            var levels = ToeMarkLevels(type);
             if (!levels.HasValue) return cage;
             // A standalone elevation with a shared cut-off and a short shaft
             // already gives the toe level and its distance below the cage.
-            if (shown == null && type.CutOff.HasValue && !PileBottom.Broken(type)
-                && type.Toe.Least <= type.CutOff.Value - cage / 1000 + 1e-9) return null;
+            if (shown == null && type.CutOff.HasValue && !PileBottom.Broken(type)) return null;
             return Math.Min(cage, toe - (levels.Value.High == levels.Value.Low ? 7 : 14) * down);
         }
 
@@ -1628,8 +1632,9 @@ namespace mbi.rebarx.ui.drawing
             double cage = type.Row.CageLength;
             if (CageLevelAt(type, shown, toe, down) is double cageLevel)
                 levels = levels.Concat(Level("CAGE BOTTOM " + Lines(type, cage), cage, start + 2.6 * across, cageLevel));
-            if (type.Toe == null) return levels;
-            var (high, low) = ToeLevels(type).Value;
+            var toeLevels = ToeMarkLevels(type);
+            if (!toeLevels.HasValue) return levels;
+            var (high, low) = toeLevels.Value;
             return levels.Concat(Level("TOE " + high + (high == low ? "" : "\nTO " + low), toe, start + (PileBottom.Broken(type) ? 4.2 : 2.6) * across));
         }
 

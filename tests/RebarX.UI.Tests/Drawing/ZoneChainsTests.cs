@@ -416,7 +416,7 @@ namespace RebarX.UI.Tests.Drawing
             if (id == "unknown" || id == "high")
             {
                 Assert.Contains(sheet.Find("detail-pile-toe").Scene.Layers.SelectMany(l => l.Primitives).OfType<Label>(), l => l.Text == "CAGE BOTTOM −11.000");
-                Assert.Equal(id == "high", texts.Contains("TOE −10.500"));
+                Assert.DoesNotContain(texts, s => s.StartsWith("TOE", StringComparison.Ordinal));
             }
             if (id == "range")
                 Assert.Contains("TOE −15.000\nTO −16.500", texts);

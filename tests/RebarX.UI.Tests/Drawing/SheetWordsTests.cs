@@ -189,7 +189,7 @@ namespace RebarX.UI.Tests.Drawing
                         }
 
                     var words = view.Scene.Layers.SelectMany(l => l.Primitives)
-                        .Select(p => p is Label l ? l.Text : p is Dimension d ? d.Text : null)
+                        .Select(p => p is Label l ? l.Text : p is Dimension d ? d.Text : p is ArcDimension arc ? arc.Text : null)
                         .Where(w => w != null).Select(w => w.Replace("\n", "/")).OrderBy(w => w, StringComparer.Ordinal);
                     if (!expected.OrderBy(w => w, StringComparer.Ordinal).SequenceEqual(words))
                         problems.Add(id + string.Join("|", words));

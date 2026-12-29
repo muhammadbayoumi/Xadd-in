@@ -69,7 +69,7 @@ namespace RebarX.UI.Tests.Drawing
         // Nearer the toe than the cover (P-05): drawn as typed, and no cover written that is not there.
         [InlineData(50.0, -9.05, "TOE \u221211.050")]
         [InlineData(0.0, -9.0, "TOE \u221211.000")]
-        [InlineData(-500.0, -9.0, "TOE −10.500")]
+        [InlineData(-500.0, -9.0, "")]
         // The levels not known: the type's bottom cover, and no level of the toe.
         [InlineData(null, -9.1, "")]
         public void AShortShaft_IsDrawnUnderTheCage_AtItsOwnLength(double? below, double toe, string words)
@@ -78,7 +78,7 @@ namespace RebarX.UI.Tests.Drawing
             Polygon pile = Assert.Single(Concrete(view));
             Assert.Equal(toe, Lowest(pile.Outer), 9);
             Assert.Equal(words, string.Join("|", Words(view)));
-            if (below == null) Assert.Contains("CAGE BOTTOM −11.000", Words(Sheet(Type(new[] { below })).Find(RebarXSheet2.ToeDetailSlot)));
+            if (below == null || below < 0) Assert.Contains("CAGE BOTTOM −11.000", ToeWords(Type(new[] { below })));
             AssertNoBarUnderTheCage(view, 9000);
             // The toe stands where the cage's foot stood, whatever is under the cage: 554 mm under the frame's top.
             Assert.Equal(RebarXSheet2.Inside.MaxY - 554, view.Transform.ToPaper(new Point2(0, toe)).Y, 6);

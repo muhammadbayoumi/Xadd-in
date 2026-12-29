@@ -1295,16 +1295,26 @@ namespace RebarX.UI.Tests.Drawing
             Assert.Equal(new[] { 67.5, 165, 225, 285, 345, 405, 465, 525, 585, 645 }, PileSections.CutsOf(type).Select(c => c.At));
             string[] Column(Scene scene) => scene.Layers.Single(l => l.Id == "annotation").Primitives.OfType<Label>()
                 .Where(l => l.Alignment == LabelAlignment.MiddleLeft && l.Text.Length > 1).Select(l => l.Text).ToArray();
-            string[] shortColumn = Column(Sheet2(type, 3).Find(RebarXSheet2.ElevationId).Scene);
+            var sheet = Sheet2(type, 3);
+            string[] shortColumn = Column(sheet.Find(RebarXSheet2.ElevationId).Scene);
             Assert.Equal(10, shortColumn.Count(t => t.Contains(" H12 @")));
-            Assert.DoesNotContain(shortColumn, t => t.Contains("TURNS"));
+            // Both details can show the entire short cage. Check the bar at the named end.
+            void Turns(string end, string slot, string bar)
+            {
+                if (shortColumn.Contains("+1.5 TURNS AT " + end)) return;
+                var names = sheet.Find(slot).Scene.Layers.SelectMany(l => l.Primitives).OfType<Label>()
+                    .Select(l => l.Text.Replace('\n', ' ')).ToArray();
+                Assert.Contains(bar + " +1.5 TURNS", names);
+            }
+            Turns("TOP", RebarXSheet2.HeadDetailSlot, "(02) · H12 @100");
+            Turns("TOE", RebarXSheet2.ToeDetailSlot, "(05) · H12 @120");
             // Twice the paper height admits all nine starts, from 135 to 615 mm.
             string[] tall = Column(ElevationScene.Draw(type, "v1", exaggeration, null, ratio / 2));
             Assert.Equal(23, tall.Length);
             // Counts go before starts. With room each repeated middle mark names one bar.
             // The end bars have their own extra turns.
             Assert.Equal(8, tall.Count(t => t.Contains(" 1 H12 @")));
-            Assert.Equal(shortColumn.OrderBy(t => t), tall.Where(t => !t.Contains("TURNS") && !t.StartsWith("COVER") && !t.StartsWith("TOP ", StringComparison.Ordinal))
+            Assert.Equal(shortColumn.Where(t => !t.Contains("TURNS")).OrderBy(t => t), tall.Where(t => !t.Contains("TURNS") && !t.StartsWith("COVER") && !t.StartsWith("TOP ", StringComparison.Ordinal))
                 .Select(t => t.Replace(" 1 H12 @", " H12 @")).OrderBy(t => t));
             Assert.Equal(zones.Skip(1).Select(z => FormattableString.Invariant($"TOP {z.From / 1000:0.000}")),
                          tall.Where(t => t.StartsWith("TOP ", StringComparison.Ordinal)));
