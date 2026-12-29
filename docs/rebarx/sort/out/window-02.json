@@ -1,0 +1,230 @@
+{
+  "638": [
+    {
+      "point": "Platform interface IResultSheets through IModuleHost.TryGetService: writes a ResultSheetSet, returns a platform result, no COM object",
+      "verdict": "done",
+      "why": "The interface sits beside IModuleHost, takes the workbook, the set, the input fingerprint and the agreements, and returns ResultSheetsWrite, with the four endings Written, Refused, Blocked and Failed; no parameter or result member is a COM type.",
+      "file": "platform/mbi.platform/Modules/IResultSheets.cs",
+      "line": 26,
+      "quote": "ResultSheetsWrite Write(WorkbookRef workbook, ResultSheetSet set, string inputFingerprint, ResultSheetAgreements agreed);"
+    },
+    {
+      "point": "The host's implementation of IResultSheets over ExcelResultWriter.Write, on Excel's thread, registered with the module host's services",
+      "verdict": "done",
+      "why": "ExcelResultSheets.Write refuses a call from another thread, calls ExcelResultWriter.Write and maps its result through ResultSheetsMap; ModuleBridge registers it as the IResultSheets service.",
+      "file": "mbiXaddin/PlatformBridge/ExcelResultSheets.cs",
+      "line": 68,
+      "quote": "ExcelResultWriteResult result = ExcelResultWriter.Write(book, set, inputFingerprint, services.Hasher, agreed);"
+    },
+    {
+      "point": "The message after a cut-off write says what the user should do with the sheet",
+      "verdict": "done",
+      "why": "The stamp is written last and the next press may refuse TablesMoved, which no agreement lifts; the dialog after a cut-off write now shows the owner's words: calculate again, and if the sheet is then refused, delete it or put its tables back.",
+      "file": "platform/mbi.project.core/Modules/ResultSheetsWrite.cs",
+      "line": 334,
+      "quote": "then refuses the sheet, delete it or put its tables back as"
+    },
+    {
+      "point": "Tests through a fake host: the module's side against an IResultSheets fake, and the mapping from each ExcelResultWriteStatus",
+      "verdict": "done",
+      "why": "ResultSheetsTests reach the service through a fake host and a recording fake, and CalculateTests run RebarX's press against one; this test walks every status of the writer's enum and asserts the platform ending each maps to.",
+      "file": "tests/Modules.Tests/ResultSheetsMapTests.cs",
+      "line": 93,
+      "quote": "public void Every_writer_status_maps_to_the_platform_ending_it_names()"
+    }
+  ],
+  "799": [
+    {
+      "point": "The native renderer's summary for the whole-pixel rule sits above Least, and Whole has none",
+      "verdict": "done",
+      "why": "Each method now has its own summary: Least's tells of a slanted straight stroke, and the summary of whole device pixels and the 2 px floor for curves sits above Whole.",
+      "file": "platform/mbi.platform/Drawing/SceneRenderer.cs",
+      "line": 598,
+      "quote": "A stroke's width in whole device pixels, so a snapped stroke has no half-inked edge (#677). The least is 1 DIP, so a"
+    },
+    {
+      "point": "Axis-aligned is decided two ways: Snap allows 0.01 device px of lean, Leans asks for exact world equality",
+      "verdict": "native",
+      "why": "Snap still uses AxisSlack while Leans still compares world coordinates exactly, so an area edge that leans a hair is drawn as a curve at 2 px and snapped as straight; the SVG strokes every outline alike.",
+      "file": "platform/mbi.platform/Drawing/SceneRenderer.cs",
+      "line": 664,
+      "quote": "if (a.X != b.X && a.Y != b.Y) return true;",
+      "web": {
+        "file": "platform/mbi.drawing.core/Pdf/SheetPdf.cs",
+        "line": 343,
+        "quote": "foreach (IReadOnlyList<Point2> loop in loops) Lines(loop, true, area.Stroke.Value, paper, window);"
+      }
+    },
+    {
+      "point": "A label the renderer leaves out, too small or too large, is still picked at its anchor",
+      "verdict": "done",
+      "why": "Pick now skips a label that LabelSizes.Drawn says is not drawn, the same rule the renderer's Text uses before drawing, so a click no longer picks it; PickTests holds it.",
+      "file": "platform/mbi.drawing.core/HitTesting.cs",
+      "line": 100,
+      "quote": "if (shape is Label label && !LabelSizes.Drawn(view.PixelsOf(label.Em, label.Unit), view.Dpi)) continue;"
+    },
+    {
+      "point": "A label's across offset is worked out and then cancelled against the format's alignment, so x is always the label's own offset",
+      "verdict": "native",
+      "why": "Text still takes the box's across share from BoxCorner and adds the box's width back by the format's alignment, so only a label's own offset is left in x; reading the alignment's name is gone, as Format and BoxCorner both use Label.BoxOffset.",
+      "file": "platform/mbi.platform/Drawing/SceneRenderer.cs",
+      "line": 480,
+      "quote": "float x = format.Alignment == StringAlignment.Near ? dx : format.Alignment == StringAlignment.Far ? dx + box.Width : dx + box.Width / 2;",
+      "web": {
+        "file": "platform/mbi.drawing.core/Pdf/SheetPdf.cs",
+        "line": 452,
+        "quote": "Words(label.Text, at, paper.PaperLength(label.Em, label.Unit), paper.ToPaperAngle(label.Angle), label.Alignment,"
+      }
+    },
+    {
+      "point": "The width rule (snapped or curved: whole pixels, else least) is still written in three places in the renderer",
+      "verdict": "native",
+      "why": "Piece, a highlighted area's edge and an area's outline each write the rule again, in three shapes; the long outline line that measured the stroke twice is gone, but no one method holds the rule.",
+      "file": "platform/mbi.platform/Drawing/SceneRenderer.cs",
+      "line": 299,
+      "quote": "double width = Snap(points, closed, whole) ? Widened(whole, raw, view.Dpi, curved) : curved ? Whole(raw, view.Dpi, curved) : Least(raw, view.Dpi);",
+      "web": {
+        "file": "platform/mbi.drawing.core/Pdf/SheetPdf.cs",
+        "line": 571,
+        "quote": "content.LineWidth(mm);"
+      }
+    },
+    {
+      "point": "An arc's chords are snapped like straight lines, though Snap's doc says curved segments keep their place",
+      "verdict": "native",
+      "why": "Snap is still asked first for every piece, arcs included (they come as curved), so a chord within 0.01 px of level is moved onto the grid; the SVG writes each chord where the flattening put it.",
+      "file": "platform/mbi.platform/Drawing/SceneRenderer.cs",
+      "line": 299,
+      "quote": "double width = Snap(points, closed, whole) ? Widened(whole, raw, view.Dpi, curved) : curved ? Whole(raw, view.Dpi, curved) : Least(raw, view.Dpi);",
+      "web": {
+        "file": "platform/mbi.drawing.core/Pdf/SheetPdf.cs",
+        "line": 302,
+        "quote": "Lines(chords, full, mm, arc.Stroke.Kind, role, paper, window);"
+      }
+    },
+    {
+      "point": "Two thresholds in the renderer name no source: the 0.25 px chord tolerance and the font cache's cap of 256",
+      "verdict": "native",
+      "why": "Tolerance's comment says what it is but not where the number comes from, and the font cache's cap of 256 names none either; AxisSlack beside them says it is the session's own.",
+      "file": "platform/mbi.platform/Drawing/SceneRenderer.cs",
+      "line": 55,
+      "quote": "private const double Tolerance = 0.25; // device pixels a chord may stray from its arc",
+      "web": {
+        "file": "platform/mbi.drawing.core/Pdf/SheetPdf.cs",
+        "line": 42,
+        "quote": "public const double ChordToleranceMm = Flattening.SmallestTolerance;"
+      }
+    },
+    {
+      "point": "Highlight skips a null shape silently, and its doc still says only that an argument is null",
+      "verdict": "native",
+      "why": "Paint still filters out a null entry of the shapes it is given, and the two Highlight summaries still say nothing about it, so a bug can hide behind a shape that is never drawn.",
+      "file": "platform/mbi.platform/Drawing/SceneRenderer.cs",
+      "line": 174,
+      "quote": ".Where(primitive => primitive != null",
+      "web": "none"
+    },
+    {
+      "point": "No test holds the dash-dot pattern, so swapping it for the dashed one survived",
+      "verdict": "done",
+      "why": "The patterns now live once in the core, and this test pins dash-dot to 8, 3, 2, 3 DIP; the phantom line is a kind of its own, also pinned here. No test reads a dash-dot line's pixels from a bitmap.",
+      "file": "tests/Platform.Tests/Drawing/SceneRendererTests.cs",
+      "line": 559,
+      "quote": "Assert.Equal(new[] { 8.0, 3, 2, 3 }, LinePattern.Dip(LineKind.DashDot));"
+    },
+    {
+      "point": "Missing tests: a blank role name in the palette, and the renderer's refusals, empty measure, disposed state, empty scene and 120 DPI",
+      "verdict": "small",
+      "why": "The palette now refuses a blank role name, but no test gives one. The renderer's null graphics or view, NaN widen, empty Measure, calls after Dispose, scene with no layers and 120 DPI width are untested too (a negative widen and a null list are); those go with the native window.",
+      "file": "platform/mbi.drawing.core/DrawingPalette.cs",
+      "line": 42,
+      "quote": "if (string.IsNullOrWhiteSpace(role.Key))"
+    },
+    {
+      "point": "Zoomed-out polylines are still drawn point by point: no point is dropped for sharing a pixel with the last kept one",
+      "verdict": "native",
+      "why": "Device still makes a PointF for every scene point and Piece passes them all to GDI+, so a spiral zoomed out costs a frame for ink it never shows; the SVG walk keeps every point too.",
+      "file": "platform/mbi.platform/Drawing/SceneRenderer.cs",
+      "line": 672,
+      "quote": "var device = new PointF[points.Count];",
+      "web": "none"
+    },
+    {
+      "point": "Every closed piece still copies its whole point list once more per frame to drop its last point",
+      "verdict": "native",
+      "why": "Piece still makes a list of all points but the last for every closed piece, and Snap still allocates its two flag arrays; the SVG walk copies a whole circle's chords the same way.",
+      "file": "platform/mbi.platform/Drawing/SceneRenderer.cs",
+      "line": 293,
+      "quote": "PointF[] points = Device(view, closed ? piece.Take(piece.Count - 1).ToList() : piece);",
+      "web": "none"
+    },
+    {
+      "point": "Each label still builds two StringFormats per frame, one in Measure and one in Text",
+      "verdict": "native",
+      "why": "Text still calls Measure, which builds a StringFormat, and then builds a second of its own; the nine formats are not kept. The three Enum.ToString calls a frame are gone, since Format reads Label.BoxOffset.",
+      "file": "platform/mbi.platform/Drawing/SceneRenderer.cs",
+      "line": 476,
+      "quote": "using (StringFormat format = Format(label.Alignment))",
+      "web": {
+        "file": "platform/mbi.drawing.core/Pdf/SheetPdf.cs",
+        "line": 465,
+        "quote": "private void Words(string text, Point2 at, double em, double angle, LabelAlignment alignment, double offsetAcross, double offsetUp,"
+      }
+    },
+    {
+      "point": "The canvas should keep the drawn scene in a back buffer and redraw only the hover and selection over it",
+      "verdict": "done",
+      "why": "The native canvas keeps one back buffer, painted again only when the scene, its version, the view, the palette, the DPI or the size changes, and draws the hover and the selection over it on every paint.",
+      "file": "platform/mbi.platform/Drawing/DrawingCanvas.cs",
+      "line": 704,
+      "quote": "if (buffer != null && bufferKey != null && key.SequenceEqual(bufferKey)) return;"
+    },
+    {
+      "point": "The doc comment for the round-3 rules is attached above Least instead of Whole",
+      "verdict": "done",
+      "why": "The summary that tells of whole device pixels and the 2 px floor for curves now sits above Whole, and Least has a summary of its own.",
+      "file": "platform/mbi.platform/Drawing/SceneRenderer.cs",
+      "line": 598,
+      "quote": "A stroke's width in whole device pixels, so a snapped stroke has no half-inked edge (#677). The least is 1 DIP, so a"
+    },
+    {
+      "point": "Snap rounds each end of a near-level segment to the grid on its own, so it can lean a whole pixel",
+      "verdict": "native",
+      "why": "Each end is still put on the grid separately, so ends 0.009 px apart can land a pixel apart and the snapped segment is anti-aliased; the SVG writes each end where the paper puts it.",
+      "file": "platform/mbi.platform/Drawing/SceneRenderer.cs",
+      "line": 648,
+      "quote": "if (snapX[i]) points[i].X = OnGrid(points[i].X, odd);",
+      "web": {
+        "file": "platform/mbi.drawing.core/Pdf/SheetPdf.cs",
+        "line": 561,
+        "quote": "content.MoveTo(points[0].X, points[0].Y);"
+      }
+    },
+    {
+      "point": "The palette still accepts a transparent ink, paper or role and an ink equal to the paper, and does not say role names match as written",
+      "verdict": "small",
+      "why": "The constructor now refuses a blank role name, but still stores any colour, transparent or equal to the paper, and its doc still does not say that role names match as written; the palettes the code builds are opaque.",
+      "file": "platform/mbi.drawing.core/DrawingPalette.cs",
+      "line": 47,
+      "quote": "Background = background;"
+    }
+  ],
+  "1242": [
+    {
+      "point": "No test gives two schemas whose ids differ only in case, with rows for one of them",
+      "verdict": "small",
+      "why": "The copy of the starting rows is still keyed as written, but no test plans schemas a and A with rows for A alone and asks that RowsFor(a) be empty, so a copy that ignores case still passes.",
+      "file": "platform/mbi.project.core/Editing/TableCreationPlan.cs",
+      "line": 149,
+      "quote": "var copy = new Dictionary<string, IReadOnlyList<IReadOnlyDictionary<string, CellValue>>>(StringComparer.Ordinal);"
+    },
+    {
+      "point": "TableSheetDraft.For lets a null header key through and silently drops its value",
+      "verdict": "small",
+      "why": "The check still takes the first key that is not a header and throws only when it is not null, so a null key passes and its value is never written; only a caller that bypasses the planner meets it.",
+      "file": "platform/mbi.project.core/Editing/TableSheetDraft.cs",
+      "line": 185,
+      "quote": "string unknown = row.Keys.FirstOrDefault(h => !headers.Contains(h));"
+    }
+  ]
+}
