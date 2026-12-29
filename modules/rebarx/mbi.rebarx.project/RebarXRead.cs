@@ -32,6 +32,12 @@ namespace mbi.rebarx.ui
         // The project's findings Checks counts or tells, each with its issues and types; read at the first count.
         private List<(Finding Finding, IReadOnlyList<Issue> Issues, ISet<string> Types)> _told;
 
+        private drawing.ProjectSheets _numbers;
+        internal drawing.ProjectSheets Numbers => NumberSheets(drawing.RebarXListsSheet.ForProject);
+
+        internal drawing.ProjectSheets NumberSheets(drawing.ProjectSheets.FitType fit) =>
+            _numbers ?? (_numbers = new drawing.ProjectSheets(Schedule, Input, fit));
+
         private RebarXRead(IReadOnlyDictionary<TableSchema, ReadResult> reads, WorkbookSnapshot snapshot, PileInput input, PileSchedule schedule,
                            bool complete)
         {

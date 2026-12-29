@@ -224,9 +224,9 @@ namespace Gallery.Tests
             {
                 string key = name.Split('+').Last();
                 int modifiers = name.StartsWith("Ctrl+") ? 2 : name.StartsWith("Shift+") ? 8 : 0;
-                string code = key == "-" ? "Minus" : key == "." ? "Period" : key.Length > 1 ? key :
+                string code = key == "-" ? "Minus" : key == "." ? "Period" : key == "," ? "Comma" : key.Length > 1 ? key :
                     char.IsDigit(key[0]) ? "Digit" + key : "Key" + key.ToUpperInvariant();
-                int windowsVirtualKeyCode = key == "-" ? 189 : key == "." ? 190 : key.Length == 1 ? char.ToUpperInvariant(key[0]) :
+                int windowsVirtualKeyCode = key == "-" ? 189 : key == "." ? 190 : key == "," ? 188 : key.Length == 1 ? char.ToUpperInvariant(key[0]) :
                     (int)Enum.Parse(typeof(System.Windows.Forms.Keys), key.Replace("Arrow", ""));
                 string text = modifiers == 2 ? null : key.Length == 1 ? key : key == "Enter" ? "\r" : null;
                 Task Dispatch(string type, string value) => Core(Window).CallDevToolsProtocolMethodAsync("Input.dispatchKeyEvent",

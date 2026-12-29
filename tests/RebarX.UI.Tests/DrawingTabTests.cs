@@ -387,11 +387,11 @@ namespace RebarX.UI.Tests
         [Fact]
         public void Inside_a_held_press_the_export_and_the_click_ask_about_the_type_the_body_shows() => OnSta(() =>
         {
-            // A press on Sheet 2 in the order Windows makes it (#1574): the view takes the focus with the button down, a value
+            // A press on the elevation sheet in the order Windows makes it (#1574): the view takes the focus with the button down, a value
             // left open is confirmed and the reads change, the view takes the capture, the click checks it, and the capture
             // ends. The change leaves P2 out, the type shown. Until the press is over the body shows P2, so the export and the
-            // click ask for P2's sheet in the reads that draw it, and no "no sheet 2" is logged (#1605's gate). Then P1, on
-            // Sheet 2.
+            // click ask for P2's sheet in the reads that draw it, and no "no elevation sheet" is logged (#1605's gate). Then P1, on
+            // The elevation sheet.
             var reader = Reader.Of(TwoTypes());
             var context = new Context();
             using (var content = Content(context, reader))
@@ -432,10 +432,10 @@ namespace RebarX.UI.Tests
             }
         });
 
-        // A press on Sheet 3 holds a change as a press on Sheet 2 does (#1574's hold, #1521's view). The change leaves P2 out,
-        // the type shown, whose sections sheet the view shows. Until the press is over the body shows P2 and its view of Sheet 3;
-        // then P1, which has no sections sheet, on its Sheet 2 in its place.
-        // The bar schedule's view, Sheet 4 of P2, holds it too, and stays chosen as Sheet 3 of P1 (#2549).
+        // A press on the sections sheet holds a change as a press on the elevation sheet does (#1574's hold, #1521's view). The change leaves P2 out,
+        // the type shown, whose sections sheet the view shows. Until the press is over the body shows P2 and its view of the sections sheet;
+        // then P1, which has no sections sheet, on its elevation sheet in its place.
+        // The bar schedule's view, for P2 holds it too, and stays chosen for P1 (#2549).
         [Theory]
         [InlineData(2)]
         [InlineData(3)]
@@ -452,7 +452,7 @@ namespace RebarX.UI.Tests
                 ComboBox picker = Picker(body);
                 picker.SelectedItem = "P2";
                 RadioButton view = Views(body)[pressed];
-                Assert.Equal(pressed == 2 ? RebarXDrawingTab.SectionsSheetView : "Sheet 4", view.Text);
+                Assert.Equal(pressed == 2 ? "Sheet 4" : "Sheet 5", view.Text);
                 try
                 {
                     LeftButton(down: true);
@@ -479,8 +479,8 @@ namespace RebarX.UI.Tests
             }
         });
 
-        // A press on Sheet 3 whose change keeps the type's sections sheet ends on Sheet 3 (#1574's hold, #1521's view; #1597's
-        // requirements review): the views are kept, Sheet 3 stays chosen, and once the press is over the body shows the
+        // A press on the sections sheet whose change keeps the type's sections sheet ends on the sections sheet (#1574's hold, #1521's view; #1597's
+        // requirements review): the views are kept, the sections sheet stays chosen, and once the press is over the body shows the
         // sections sheet of the reads the change brought.
         [Fact]
         public void A_press_on_Sheet_3_ends_on_it_where_the_change_keeps_the_sections_sheet() => OnSta(() =>
@@ -523,7 +523,7 @@ namespace RebarX.UI.Tests
             }
         });
 
-        // A refill with Sheet 3 chosen, whose change keeps the type's sections sheet, stays on Sheet 3 and shows the sections
+        // A refill with the sections sheet chosen, whose change keeps the type's sections sheet, stays on the sections sheet and shows the sections
         // sheet of the new reads (#1574's kept views, #1521's view; #1597's requirements review).
         [Fact]
         public void A_refill_on_Sheet_3_stays_on_it_where_the_change_keeps_the_sections_sheet() => OnSta(() =>
@@ -899,7 +899,7 @@ namespace RebarX.UI.Tests
 
         private static ComboBox Picker(Panel body) => Assert.Single(body.Controls.OfType<ComboBox>());
 
-        // The views, «Elevation and sections» then «Sheet 2», and «Sheet 3» after them while the type shown has a sections sheet.
+        // The views, «Elevation and sections» then the elevation sheet, and the sections sheet after them while the type shown has a sections sheet.
         private static RadioButton[] Views(Panel body) =>
             body.Controls.Cast<Control>().Single(c => c.AccessibleName == "View").Controls.OfType<RadioButton>().ToArray();
 
@@ -935,10 +935,10 @@ namespace RebarX.UI.Tests
             Assert.Equal(expected.Layers.Select(l => (l.Role, l.Primitives.Count)), actual.Layers.Select(l => (l.Role, l.Primitives.Count)));
         }
 
-        // The sections sheet the body shows: the canvas of sheet 3 of P2.
-        private static Scene Sheet3Shown(Panel body) => Canvases(body).Single(c => c.AccessibleName == "Sheet 3, P2").Scene;
+        // The sections sheet the body shows: the canvas of the sections sheet of P2.
+        private static Scene Sheet3Shown(Panel body) => Canvases(body).Single(c => c.AccessibleName == "Sheet 4, P2").Scene;
 
-        // Sheet 3 of P2 as a tab of its own draws it from these reads, with Sheet 3 chosen.
+        // The sections sheet of P2 as a tab of its own draws it from these reads, with the sections sheet chosen.
         private static Scene Sheet3OfP2(IEnumerable<TableSnapshot> tables)
         {
             using (var content = Content(new Context(), Reader.Of(tables)))

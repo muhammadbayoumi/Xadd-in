@@ -37,8 +37,8 @@ namespace RebarX.UI.Tests.Drawing
 
         /// <summary>The drawing number follows the sections where present.</summary>
         [Theory]
-        [InlineData("01-simple-pile", 3, "P1-03", "3 OF 3")]
-        [InlineData("11-four-sections", 4, "P1-04", "4 OF 4")]
+        [InlineData("01-simple-pile", 2, "P1-02", "2 OF 2")]
+        [InlineData("11-four-sections", 3, "P1-03", "3 OF 3")]
         public void NumberAndTitle(string name, int number, string drawing, string count)
         {
             var sheets = Case(name);
@@ -57,7 +57,7 @@ namespace RebarX.UI.Tests.Drawing
             var original = RebarXScheduleSheet.Of(type, sheets.Title, sheets.Notes, sheets.Parties,
                 Array.Empty<Revision>(), sheets.References, null, number, sheets.Version);
             Assert.Equal(cutting + ".", CuttingLine(original).Text);
-            if (number == 4) Assert.Contains("3 OF 4", Title(sheets.SectionsSheetOf("P1", out _)));
+            if (number == 3) Assert.Contains("2 OF 3", Title(sheets.SectionsSheetOf("P1", out _)));
             Assert.Throws<ArgumentOutOfRangeException>(() => RebarXScheduleSheet.Of(type, sheets.Title, sheets.Notes,
                 sheets.Parties, sheets.Revisions, sheets.References, null, number - 1, sheets.Version));
         }
@@ -79,14 +79,14 @@ namespace RebarX.UI.Tests.Drawing
             var sheet = RebarXScheduleSheet.Of(sheets.Schedule.Types.Single(), title, sheets.Notes,
                 sheets.Parties, revisions, sheets.References, null, 3, sheets.Version, width);
             var line = CuttingLine(sheet);
-            Assert.Equal("FOR CUTTING AND BENDING: THE A4 SCHEDULE, " + title.DrawingNumber("P1", 3) + " 01 B.", line.Text);
+            Assert.Equal("FOR CUTTING AND BENDING: THE A4 SCHEDULE, " + title.DrawingNumber("P1", 2) + " 01 B.", line.Text);
             var table = sheet.Viewports[0].Scene.Layers.Single(l => l.Id == "schedule.bars");
             double available = table.Primitives[0].Bounds.Width;
             double normal = table.Primitives.OfType<Label>().First().Size;
             Assert.Equal(Math.Min(normal, available * Label.CapHeightPerEm / width(line.Text)), line.Size, 8);
         }
 
-        // Sheet 2 alone points to the sections. The schedule adds its own layers after the common paper.
+        // The elevation sheet alone points to the sections. The schedule adds its own layers after the common paper.
         internal static int SamePaper(Viewport two, Viewport other, bool schedule = false)
         {
             var paper = two.Scene.Layers.Where(l => l.Id != RebarXSheet2.SeeSectionsId).ToArray();
