@@ -438,6 +438,16 @@ namespace Window.WebView.Tests
             Assert.Contains("Version 1.2.3", Assert.Single(Got()));
             Assert.Equal(WindowSettings.Install.WithTheme(WindowThemeChoice.Dark), _store.Settings);
 
+            // The drawing's colours come with the look, dark in the pane and light on the white sheet, and nothing is drawn anew.
+            Choose("bar-colour", "ochre");
+            string[] coloured = Got();
+            Assert.Equal(new[] { "theme", "settings" }, Kinds(coloured));
+            Assert.Contains(@"""--drawing-bar-1"":""#e0b040""", coloured[0]);
+            Assert.Contains(@"""--sheet-bar-1"":""#80600a""", coloured[0]);
+            Assert.Equal(DrawingColour.Ochre, _store.Settings.Drawing.Bars);
+            Choose("bar-colour", "standard");
+            Got();
+
             // It cannot be kept, as where another program holds the file: the window shows the choice all the same.
             _store.Held = true;
             Choose("theme", "light");

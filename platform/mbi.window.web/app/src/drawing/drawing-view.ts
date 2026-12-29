@@ -322,7 +322,8 @@ export class DrawingView {
     this.fromWindow = !!this.picked;
     if (pressed || !this.marks.length) return;
     // A later part can have scrolled the first one away even at Fit.
-    const stack = band && this.box.closest('.drawings')?.getBoundingClientRect();
+    // Drawings in groups stay where the user is reading.
+    const stack = band && this.box.closest('.drawings:not([data-grouped])')?.getBoundingClientRect();
     if (stack) {
       const area = this.marks[0].getBoundingClientRect();
       // Only where less than half of it shows, or a page in a short window would open below the drawing's top.

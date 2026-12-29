@@ -8,13 +8,14 @@ import { smallControls } from './small-controls.js';
  * @param {HTMLButtonElement} button
  * @param {HTMLElement} list
  * @param {(value: string) => void} choose
+ * @param {boolean} again Whether the list may choose what is chosen already.
  */
-export function putChoiceOn(host, row, button, list, choose) {
+export function putChoiceOn(host, row, button, list, choose, again = false) {
   const options = Array.from(row.querySelectorAll('button'));
   const texts = options.map(item => item.textContent ?? '');
   const selected = options.findIndex(item => item.ariaChecked === 'true');
   const take = (/** @type {number} */ index) => {
-    if (index >= 0 && index !== selected) choose(options[index].value);
+    if (index >= 0 && (again || index !== selected)) choose(options[index].value);
   };
   const undo = smallControls(host);
   const changed = (/** @type {Event} */ event) => {

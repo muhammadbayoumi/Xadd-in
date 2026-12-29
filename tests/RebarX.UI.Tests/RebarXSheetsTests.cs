@@ -696,24 +696,46 @@ namespace RebarX.UI.Tests
         }
 
         [Fact]
-        public void SheetOf_WithASmallerHeadDetail_KeepsTheScaleWarning()
+        public void SheetOf_WhenBothDetailsFitAtOneToTwenty_DropsTheScaleWarning()
         {
-            // The tables of ExportTests' export with a smaller head detail: P1 is 2000 mm across with a 9000 mm cage.
-            var log = new Log();
-            RebarXSheets sheets = Of(log,
+            var sheets = Of(
                 Sheet.Read(RebarXTables.PileTypes, Sheet.Row("P1", 2000, 75, 9000, 1)),
                 Sheet.Read(RebarXTables.LongitudinalZones, Sheet.Row("P1", 1, 2500, 24, 32), Sheet.Row("P1", 2, 500, 24, 25),
                     Sheet.Row("P1", 3, 500, 20, 25), Sheet.Row("P1", 4, 2500, 16, 25), Sheet.Row("P1", 5, 3000, 12, 25)),
                 Sheet.Read(RebarXTables.SpiralZones, Sheet.Row("P1", 1, 9000, 12, 150)),
                 Sheet.Read(RebarXTables.RingZones, Sheet.Row("P1", 1, 9000, 20, 2000)),
                 Sheet.Read(RebarXTables.Piles, Sheet.Row("Q1", "P1", 1000, 2000, -2.5, -11.6)));
+            var sheet = sheets.SheetOf("P1", out string noSheet);
+            Assert.Null(noSheet);
+            Assert.Equal(20, sheet.Find(RebarXSheet2.HeadDetailSlot).Transform.Ratio);
+            Assert.Equal(20, sheet.Find(RebarXSheet2.ToeDetailSlot).Transform.Ratio);
+            Assert.Empty(sheets.ScaleWarnings);
+        }
+
+        // Fifteen runs leave too little width even at the elevation's 1:22.7.
+        internal static TableSnapshot[] SmallerDetails()
+            => new[]
+            {
+                Sheet.Read(RebarXTables.PileTypes, Sheet.Row("P1", 2000, 75, 60000, 1)),
+                Sheet.Read(RebarXTables.LongitudinalZones,
+                    Enumerable.Range(1, 15).Select(i => Sheet.Row("P1", i, 4000, 44 - 2 * i, 25)).ToArray()),
+                Sheet.Read(RebarXTables.SpiralZones, Sheet.Row("P1", 1, 60000, 12, 150)),
+                Sheet.Read(RebarXTables.RingZones, Sheet.Row("P1", 1, 60000, 20, 2000)),
+                Sheet.Read(RebarXTables.Piles, Sheet.Row("Q1", "P1", 1000, 2000, -2.5, -62.6))
+            };
+
+        [Fact]
+        public void SheetOf_WithASmallerHeadDetail_KeepsTheScaleWarning()
+        {
+            var log = new Log();
+            RebarXSheets sheets = Of(log, SmallerDetails());
 
             Assert.NotNull(sheets.SheetOf("P1", out string noSheet));
             Assert.Null(noSheet);
 
             KeyValuePair<string, string> warning = Assert.Single(sheets.ScaleWarnings);
             Assert.Equal("P1", warning.Key);
-            Assert.Contains("head detail at 1:25", warning.Value);
+            Assert.Contains("head detail at 1:50", warning.Value);
             Assert.Equal(new[] { "Pile types, row 1, Diameter. " + warning.Value }, log.Warnings);
         }
 
