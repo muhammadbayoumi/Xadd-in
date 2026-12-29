@@ -302,6 +302,7 @@ namespace RebarX.Pages.Tests
                 ["Type"] = CellValue.FromText("P4"), ["Diameter"] = CellValue.FromNumber(800),
                 ["Cover"] = CellValue.FromNumber(75), ["Cage length"] = CellValue.FromNumber(9000)
             }));
+            Change("Piles", "Type", CellValue.FromText("P4"));
             SelectType("P4", SelectionSource.Opened);
             string Checks() => Details.Sections.Single().Facts.Single(f => f.Name == "Checks").Value;
             Assert.Equal("Cage not entered yet", Checks());

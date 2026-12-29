@@ -19,18 +19,18 @@ using static mbi.rebarx.ui.RebarXTables;
 
 namespace RebarX.Pages.Tests
 {
-    public class RebarXDetailsTests
+    public class RebarXPropertiesTests
     {
         private static readonly NumberFormatInfo Numbers = NumberFormatInfo.InvariantInfo;
 
         internal static RebarXReads Case(int number, Action<RebarXReads, EditService> check = null)
         {
-            string name = typeof(RebarXDetailsTests).Assembly.GetManifestResourceNames().Single(n => n.StartsWith($"Cases/{number:00}-"));
+            string name = typeof(RebarXPropertiesTests).Assembly.GetManifestResourceNames().Single(n => n.StartsWith($"Cases/{number:00}-"));
             string path = Path.Combine(Path.GetTempPath(), Guid.NewGuid() + ".xlsx");
             var host = new NoHost();
             try
             {
-                using (var from = typeof(RebarXDetailsTests).Assembly.GetManifestResourceStream(name))
+                using (var from = typeof(RebarXPropertiesTests).Assembly.GetManifestResourceStream(name))
                 using (var to = File.Create(path)) from.CopyTo(to);
                 var product = new RebarXProduct(() => DateTimeOffset.Now, SheetFontOfWindows.Read);
                 using var projects = new Projects(new[] { product }, new ProjectFiles(), TextHasher.Instance, host, host, () => DateTimeOffset.Now, TimeSpan.Zero);
@@ -51,7 +51,7 @@ namespace RebarX.Pages.Tests
         private static FactsBody Show(RebarXRead read, TableSchema schema, int index = 0, NumberFormatInfo numbers = null)
         {
             var row = read.Reads[schema].Snapshot.Rows[index];
-            var body = RebarXDetails.Of(read, Page(schema), new PageSelection(schema.TableId, row.Key, row.SheetRow), numbers ?? Numbers);
+            var body = RebarXProperties.Of(read, Page(schema), new PageSelection(schema.TableId, row.Key, row.SheetRow), numbers ?? Numbers);
             Assert.Equal(FactsLook.Values, body.Look);
             var section = Assert.Single(body.Sections);
             Assert.Empty(section.Sketches);
@@ -186,7 +186,7 @@ namespace RebarX.Pages.Tests
             Assert.Equal("#N/A|-2.00 m|-20.00 m|#N/A", Values(Show(read, Piles, 1)));
             Assert.Equal("PC9", Values(Show(read, Piles, 2)));
             Assert.Equal("Pile", Show(read, Piles, 4).Title);
-            var bare = RebarXDetails.Of(read, "piles", new PageSelection(Piles.TableId, "C", read.Reads[Piles].Snapshot.Rows[3].SheetRow), Numbers);
+            var bare = RebarXProperties.Of(read, "piles", new PageSelection(Piles.TableId, "C", read.Reads[Piles].Snapshot.Rows[3].SheetRow), Numbers);
             // A row with a mark alone has no values yet.
             Assert.Equal(("Pile C", "This row has no values yet."), (bare.Title, bare.Sections[0].Note));
             Assert.Empty(bare.Sections[0].Facts);
@@ -227,7 +227,7 @@ namespace RebarX.Pages.Tests
             })
             {
                 // A row that was just removed, and no read at all.
-                foreach (var body in new[] { RebarXDetails.Of(read, page, gone, Numbers), RebarXDetails.Of(null, page, null, Numbers) })
+                foreach (var body in new[] { RebarXProperties.Of(read, page, gone, Numbers), RebarXProperties.Of(null, page, null, Numbers) })
                 {
                     Assert.Equal(("Properties", words), (body.Title, body.None));
                     Assert.Equal(FactsLook.Values, body.Look);
@@ -235,10 +235,10 @@ namespace RebarX.Pages.Tests
                 }
             }
             // The New line, and a row of a table that is not the page in front's.
-            Assert.Equal("Select a pile to see its properties.", RebarXDetails.Of(read, "piles", new PageSelection(Piles.TableId, "new"), Numbers).None);
-            Assert.Equal("Select a pile to see its properties.", RebarXDetails.Of(read, "piles", null, Numbers).None);
+            Assert.Equal("Select a pile to see its properties.", RebarXProperties.Of(read, "piles", new PageSelection(Piles.TableId, "new"), Numbers).None);
+            Assert.Equal("Select a pile to see its properties.", RebarXProperties.Of(read, "piles", null, Numbers).None);
             Assert.Equal("Select a pile type to see its properties.",
-                RebarXDetails.Of(read, "pile-types", new PageSelection(Piles.TableId, "P-01", 5), Numbers).None);
+                RebarXProperties.Of(read, "pile-types", new PageSelection(Piles.TableId, "P-01", 5), Numbers).None);
         }
 
         [Fact]
@@ -284,7 +284,7 @@ namespace RebarX.Pages.Tests
         {
             var read = Case(12).Current;
             var rows = read.Reads[Piles].Snapshot.Rows;
-            string At(string key, int place) => RebarXDetails.Of(read, "piles", new PageSelection(Piles.TableId, key, rows[place].SheetRow), Numbers).Title;
+            string At(string key, int place) => RebarXProperties.Of(read, "piles", new PageSelection(Piles.TableId, key, rows[place].SheetRow), Numbers).Title;
             Assert.Equal("Pile " + rows[0].Key, At(rows[0].Key, 0));
             Assert.Equal("Pile " + rows[0].Key, At(rows[0].Key, 1)); // A row was added above it.
             Assert.Equal("Properties", At("gone", 1));
@@ -301,7 +301,7 @@ namespace RebarX.Pages.Tests
             string At(TableSchema schema, int index)
             {
                 var rows = read.Reads[schema].Snapshot.Rows;
-                var body = RebarXDetails.Of(read, Page(schema), new PageSelection(schema.TableId, rows[1].Key, rows[index].SheetRow), Numbers);
+                var body = RebarXProperties.Of(read, Page(schema), new PageSelection(schema.TableId, rows[1].Key, rows[index].SheetRow), Numbers);
                 return NumbersOf(body).First().Value;
             }
             Assert.Equal(new[] { "1200 mm", "900 mm" }, new[] { At(PileTypes, 0), At(PileTypes, 1) });
@@ -350,8 +350,8 @@ namespace RebarX.Pages.Tests
                 names.Add("CSL tube count");
                 values.Add("4");
             }
-            names.AddRange(new[] { "Pile count", "Mass per pile", "Mass" });
-            values.AddRange(new[] { "4", "700.0 kg", "2800.0 kg" });
+            names.AddRange(new[] { "Pile count", "Mass per pile", "Mass", "Checks" });
+            values.AddRange(new[] { "4", "700.0 kg", "2800.0 kg", "OK" });
             Assert.Equal("Pile type P1", body.Title);
             Assert.Equal(names, NumbersOf(body).Select(f => f.Name));
             Assert.Equal(values, NumbersOf(body).Select(f => f.Value));

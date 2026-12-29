@@ -129,7 +129,7 @@ namespace mbi.rebarx.pages
         public PageData Body(string pageOrTabId)
         {
             if (pageOrTabId == RebarXTabs.DetailsId)
-                return RebarXDetails.Of(_work.Read, _open?.Id, _open?.Selection.Current, NumberFormatInfo.CurrentInfo);
+                return RebarXProperties.Of(_work.Read, _open?.Id, _open?.Selection.Current, NumberFormatInfo.CurrentInfo);
             if (pageOrTabId == RebarXTabs.HelpId)
             {
                 var selection = _open?.Selection.Current;

@@ -28,7 +28,7 @@ namespace RebarX.Pages.Tests
         private static FactsBody Properties(RebarXRead read)
         {
             var row = read.Reads[Piles].Snapshot.Rows[0];
-            return RebarXDetails.Of(read, "piles", new PageSelection(Piles.TableId, row.Key, row.SheetRow), NumberFormatInfo.InvariantInfo);
+            return RebarXProperties.Of(read, "piles", new PageSelection(Piles.TableId, row.Key, row.SheetRow), NumberFormatInfo.InvariantInfo);
         }
 
         internal static IEnumerable<Label> Labels(FactsBody body) => body.Sections.Last().Sketches
@@ -50,7 +50,7 @@ namespace RebarX.Pages.Tests
         {
             var cells = Sheet.Row(mark, "P1", east, 2000, cut, toe, platform, null, mark).ToList();
             if (!ShowsUnreadInputs) cells.RemoveAt(6);
-            return RebarXDetailsTests.Typed(null, null, (Piles, new[] { cells.ToArray() }));
+            return RebarXPropertiesTests.Typed(null, null, (Piles, new[] { cells.ToArray() }));
         }
 
         private static FactsBody Pile(object cut, object toe, object platform, object east = null, string mark = "A") =>
@@ -59,7 +59,7 @@ namespace RebarX.Pages.Tests
         [Fact]
         public void Simple_pile()
         {
-            var read = RebarXDetailsTests.Case(1).Current;
+            var read = RebarXPropertiesTests.Case(1).Current;
             var body = Show(read);
             Assert.Equal(new[] { "Plan · P-01", "Section · P-01" }, body.Sections.Last().Sketches.Select(s => s.Caption));
             var texts = Labels(body).Select(l => l.Text).ToArray();
@@ -152,7 +152,7 @@ namespace RebarX.Pages.Tests
         {
             var row = Sheet.Row("A", "P1", 1234567.891, 9876543.219, -2, -10, 1, null, null).ToList();
             if (!ShowsUnreadInputs) row.RemoveAt(6);
-            var body = Show(RebarXDetailsTests.Typed(null, null, (Piles, new[] { row.ToArray() })));
+            var body = Show(RebarXPropertiesTests.Typed(null, null, (Piles, new[] { row.ToArray() })));
             var texts = Labels(body).Select(l => l.Text).ToArray();
             Assert.Contains("Easting 1234567.891 m", texts);
             Assert.Contains("9876543.219 m", texts);
@@ -166,7 +166,7 @@ namespace RebarX.Pages.Tests
         public void Help_keeps_the_sketches_and_the_words_with_no_row_and_with_one(bool row)
         {
             object[][] piles = row ? new[] { Sheet.Row("A", "P1", 10, 20, -2, -10, null, null, null) } : Array.Empty<object[]>();
-            var read = RebarXDetailsTests.Typed(null, null, (Piles, piles));
+            var read = RebarXPropertiesTests.Typed(null, null, (Piles, piles));
             var help = Show(read, row ? 0 : -1);
             Assert.Equal(2, help.Sections.Count);
             var words = help.Sections.Last();
@@ -180,7 +180,7 @@ namespace RebarX.Pages.Tests
             Fits(help);
             // Properties, with a row and without, holds nothing of them: the row's values alone, or the words for no row.
             var properties = row ? Properties(read)
-                : RebarXDetails.Of(read, "piles", new PageSelection(Piles.TableId, "new"), NumberFormatInfo.InvariantInfo);
+                : RebarXProperties.Of(read, "piles", new PageSelection(Piles.TableId, "new"), NumberFormatInfo.InvariantInfo);
             Assert.Equal(FactsLook.Values, properties.Look);
             Assert.Empty(properties.Sections.SelectMany(s => s.Sketches));
             Assert.All(properties.Sections, s => Assert.Null(s.Title));
@@ -193,7 +193,7 @@ namespace RebarX.Pages.Tests
         {
             foreach (int number in Enumerable.Range(1, 21))
             {
-                var read = RebarXDetailsTests.Case(number).Current;
+                var read = RebarXPropertiesTests.Case(number).Current;
                 for (int i = 0; i < read.Reads[Piles].Snapshot.Rows.Count; i++) Fits(Show(read, i));
             }
         }

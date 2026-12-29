@@ -18,7 +18,7 @@ namespace mbi.rebarx.ui
     /// The values of the row the user is on, in the tables' units. The guide sketches and the words of the columns are
     /// Help's alone (#2959).
     /// </summary>
-    internal static class RebarXDetails
+    internal static class RebarXProperties
     {
         // What a row that holds nothing to show says.
         private const string NoValues = "This row has no values yet.";
