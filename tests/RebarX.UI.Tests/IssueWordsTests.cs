@@ -287,6 +287,10 @@ namespace RebarX.UI.Tests
         // Where to type the number (#1628).
         private const string Enter500 = " Enter 500 in Raise lap by, in Longitudinal zones.";
 
+        [Fact]
+        public void A_suggestion_over_a_raise_already_typed_names_both()
+            => Assert.Contains(" bars by 500 mm instead of 200 mm, so that it runs from 9,500 to 11,000 mm (", Detail(HalfLap(CuttingKeys.Raised, "200")));
+
         [Theory]
         [InlineData("-99.78275044577413", "−99.8")]
         [InlineData("24.078874338117203", "+24.1")]

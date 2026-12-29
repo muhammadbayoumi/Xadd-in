@@ -229,10 +229,14 @@ namespace mbi.rebarx.ui.results
                                                : "Settings runs the lower bars up past the change of bar size, so the lap is already above it. Clear " + name + ".";
                         return true;
                     }
-                    title = data.Text("type") + "'s lap at " + at + " is raised by " + used + " mm. You entered " + data.Typed("typed") + " mm.";
+                    bool raised = data.Number("used") > 0;
+                    title = data.Text("type") + "'s lap at " + at + (raised ? " is raised by " + used + " mm" : " is not raised")
+                            + ". You entered " + data.Typed("typed") + " mm.";
                     detail = (why == "lap" ? "A lap can rise by its whole length at most."
+                              : why == "lapAbove" ? "A higher lap would shorten the lap above it, at " + data.Typed("change") + " mm."
                                            : "The bars it joins start " + used + " mm above the change of bar size, so the lap cannot start higher.")
-                             + " Enter " + used + " or less in " + name + ", in " + RebarXTables.Words(PileTables.Longitudinal) + ".";
+                             + (raised ? " Enter " + used + " or less in " + name + ", in " + RebarXTables.Words(PileTables.Longitudinal) + "."
+                                       : " Clear " + name + ".");
                     return true;
                 }
                 case PileRules.RingLapRounded:

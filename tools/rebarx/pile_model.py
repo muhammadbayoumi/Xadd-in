@@ -900,11 +900,13 @@ def size_change_lap(s, lap_of, above, below, up=None):
 def raised_laps(zones, s, mark, over=None):
     """#1628: how far each longitudinal zone, as laid, raises the lap at its end, mm, and K-18 for a zone's own `raise` that is
     not used as typed. Only the upper bars' run down past the change can rise (the owner, #1447 -7965792946): by the whole
-    lap at most, and never above the lowest start of the bars it joins, which would shorten it. `over`, (k, mm), is typed on
-    zone k in place of its own: the build that prices K-04's suggestion."""
+    lap at most, never above the lowest start of the bars it joins, which would shorten it, and never so far that the bars
+    end inside the lap above theirs. `over`, (k, mm), is typed on zone k in place of its own: the build that prices K-04's
+    suggestion."""
     lap_of = MainLaps(s, zones)
     entered = [z.get("entered", z) for z in zones]
     ups, found, starts = [0.0] * len(zones), [], {}
+    reach = {}          # where the bar above each line's own ends, and the change of size it laps it at
 
     def note(z, typed, used, reason, **data):
         found.append(issue("K-18", "Warning", type=mark, typed=typed, used=used, reason=reason, to=z["to"], **data))
@@ -917,10 +919,13 @@ def raised_laps(zones, s, mark, over=None):
             elif i < above["count"] and z["bar"] != above["bar"]:
                 if runs_on(s, above["bar"], z["bar"]) == "upper":
                     starts[i] = z["from"] - ups[j - 1]
+                    reach[i] = (starts[i] + size_change_lap(s, lap_of, above, z, ups[j - 1]), z["from"])
                 else:
                     starts[i] = max(0.0, z["from"] - size_change_lap(s, lap_of, above, z))
+                    reach.pop(i, None)
             elif i >= above["count"] and i not in zones[j - 1].get("through", ()):
                 starts[i] = max(0.0, z["from"] - lap_of.zone(z)) if s.get("addedBarsStart") == "OneLapAbove" else z["from"]
+                reach.pop(i, None)
         typed = over[1] if over and over[0] == j else z.get("raise") or 0.0
         if typed <= 0:
             continue
@@ -931,13 +936,23 @@ def raised_laps(zones, s, mark, over=None):
         if runs_on(s, z["bar"], below["bar"]) != "upper":
             note(z, typed, 0.0, "above")
             continue
-        room = z["to"] - max(starts[i] for i in range(int(min(z["count"], below["count"]))))
-        up = min(typed, room)
-        while up > size_change_lap(s, lap_of, z, below, up) + TOL:      # a lap can be shorter clear of a bundle of three
-            up = size_change_lap(s, lap_of, z, below, up)
+        joined = range(int(min(z["count"], below["count"])))
+        room = z["to"] - max(starts[i] for i in joined)
+        end, change = max((reach[i] for i in joined if i in reach), default=(-math.inf, 0.0))
+        bar = max(z["bar"], below["bar"])
+        for lap in (lap_of.beside_three(bar), lap_of(bar)):             # the longer one where it stands beside three bars
+            fits = max(0.0, z["to"] + lap - end)
+            up = min(typed, room, lap, fits)
+            if size_change_lap(s, lap_of, z, below, up) > lap - TOL:
+                break
         ups[j] = up
         if up < typed - TOL:
-            note(z, typed, up, "start" if up > room - TOL else "lap")
+            if up > lap - TOL:
+                note(z, typed, up, "lap")
+            elif up > room - TOL:
+                note(z, typed, up, "start")
+            else:
+                note(z, typed, up, "lapAbove", change=change)
     return ups, found
 
 
@@ -1874,6 +1889,8 @@ def lap_rise(case, t, zones, chains, ends, blocked, kg_pile, run, level):
     longer.sort(key=lambda g: (max(0.0, g[0]), -g[1], -g[2], ("stop", "size", "bottom").index(g[3]), g[4], g[5], g[6]))
     data = dict(nextBar=zones[k + 1]["bar"], rise=rise, raisedFrom=to - rise, raisedTo=to + lap - rise,
                 raisedBars=len(cut) - 1, kg=priced["kgPerPile"] - kg_pile, longer=len(longer))
+    if typed > 0:
+        data["raised"] = typed
     for j, (a, b, bar, how, zone, held, bars, lines) in enumerate(longer, 1):
         data.update({"longerBar%d" % j: bar, "longerLines%d" % j: lines, "longerRun%d" % j: b - a,
                      "longerZone%d" % j: zone + 1, "longerEnd%d" % j: how, "longerHeld%d" % j: held,
@@ -3939,12 +3956,14 @@ def raised_cases():
              pile_1447(zones=((0.0, 10000.0, 20, 20.0), (10000.0, 30000.0, 20, 25.0))), (500, None)),
             ("smaller-bars-run-down", "The same with the smaller bars running on: the T20 lap of 1,500 is raised 500.",
              pile_1447(zones=((0.0, 10000.0, 20, 20.0), (10000.0, 30000.0, 20, 25.0)), past_size="Smaller"), (500, None)),
+            ("smaller-bars-whole-lap", "The same lap is the T25's, 1,500, so the T20 bars rise by 1,400 as typed, over their own 1,200.",
+             pile_1447(zones=((0.0, 10000.0, 20, 20.0), (10000.0, 30000.0, 20, 25.0)), past_size="Smaller"), (1400, None)),
             ("bars-added-below", "Eight T25 bars start at 10,000, 1,000 above the change: raised by 1,000, not 1,400, or their lap would be short (K-18).",
              pile_1447(zones=short, **{"added": "AtZoneTop"}), (None, 1400, None)),
             ("bars-added-one-lap-above", "The same bars start one lap above their zone, at 8,500: 1,400 is used as typed.", pile_1447(zones=short), (None, 1400, None)),
             ("two-changes", "The T20 bars start at 9,500, raised with the T25 lap, so theirs can rise by its whole 1,200 (K-18 on 1,600).",
              pile_1447(zones=((0.0, 10000.0, 20, 25.0), (10000.0, 11000.0, 20, 20.0), (11000.0, 30000.0, 20, 16.0))), (500, 1600, None)),
-            ("room-from-the-lap-above", "The T20 bars start 300 above their change, which holds their lap to 300; K-04 prices its 500 with the 800 that then gives.",
+            ("room-from-the-lap-above", "The T20 bars end where the T25 lap does, so theirs is not raised (K-18); K-04 prices its 500 with the 500 that then gives them.",
              pile_1447(zones=((0.0, 10000.0, 20, 25.0), (10000.0, 10300.0, 20, 20.0), (10300.0, 30000.0, 20, 16.0))), (None, 1200, None)),
             ("to-the-cut-off", "The top zone is 1,000 long: raised by 1,000, not 1,400 (K-18), and the T20 bars then go into the cap.",
              pile_1447(zones=((0.0, 1000.0, 20, 25.0), (1000.0, 30000.0, 20, 20.0))), (1400, None)),
@@ -3952,7 +3971,29 @@ def raised_cases():
             ("runs-through", "Four T25 bars run through the short second zone, so the third's lap can rise past where it starts.",
              pile_1447(zones=((0.0, 9000.0, 20, 25.0), (9000.0, 9600.0, 16, 25.0), (9600.0, 10200.0, 20, 25.0), (10200.0, 30000.0, 20, 20.0)),
                        **{"added": "AtZoneTop"}), (None, None, 1200, None)),
-            ("beside-three", "Raised to where three T25 stand together, the lap is 20 % longer.", threes_over_singles(), (600, None))):
+            ("beside-three", "Raised to where three T25 stand together, the lap is 20 % longer.", threes_over_singles(), (600, None)),
+            ("beside-three-past-its-zone", "The same, and the longer lap ends below the 500 mm zone its T20 bars stop in: Z-10 names the 1,800.",
+             threes_over_singles(((8000.0, 8500.0, 12, 20.0), (8500.0, 20000.0, 6, 20.0))), (600, None, None)),
+            ("count-between-bars", "A count of 19.5 goes up to 20, and the lap still rises.",
+             pile_1447(zones=((0.0, 10000.0, 19.5, 25.0), (10000.0, 30000.0, 20, 20.0))), (500, None)),
+            ("filled-size", "The short T12 zone is laid in T20 as the zone below it, so no size changes at its end: not used (K-18).",
+             pile_1447(zones=((0.0, 10000.0, 20, 25.0), (10000.0, 10500.0, 20, 12.0), (10500.0, 30000.0, 20, 20.0))), (None, 500, None)),
+            ("after-a-lap-that-runs-up", "The T25 bars start one lap above their 1,000 mm zone, so the lap below them rises by 1,400 as typed.",
+             pile_1447(zones=((0.0, 10000.0, 20, 20.0), (10000.0, 11000.0, 20, 25.0), (11000.0, 30000.0, 20, 20.0))), (None, 1400, None)),
+            ("beside-bars-that-stop", "Eight T25 bars start 1,000 above the change and stop there: they lap nothing, so 1,400 is used as typed.",
+             pile_1447(zones=((0.0, 10000.0, 12, 25.0), (10000.0, 11000.0, 20, 25.0), (11000.0, 30000.0, 12, 20.0)), **{"added": "AtZoneTop"}),
+             (None, 1400, None)),
+            ("suggestion-past-the-start", "490 would do and 500 is its step, but the added bars leave 495: K-04 suggests nothing.",
+             pile_1447(zones=((0.0, 9495.0, 12, 25.0), (9495.0, 9990.0, 20, 25.0), (9990.0, 30000.0, 20, 20.0)), **{"added": "AtZoneTop"}),
+             (None, None, None)),
+            ("under-another-lap", "The T25 bars end at 6,500, so the T20 bars keep reaching it: raised by 700, not 1,000 (K-18).",
+             pile_1447(zones=((0.0, 5000.0, 12, 25.0), (5000.0, 6000.0, 12, 20.0), (6000.0, 30000.0, 12, 16.0))), (None, 1000, None)),
+            ("under-another-raised-lap", "The T25 lap is raised 200, so the T20 lap below it has 900.",
+             pile_1447(zones=((0.0, 5000.0, 12, 25.0), (5000.0, 6000.0, 12, 20.0), (6000.0, 30000.0, 12, 16.0))), (200, 1000, None)),
+            ("under-a-lap-with-no-room", "A 100 mm zone: the T20 bars end inside the T25 lap already, so their lap is not raised (K-18).",
+             pile_1447(zones=((0.0, 5000.0, 12, 25.0), (5000.0, 5100.0, 12, 20.0), (5100.0, 30000.0, 12, 16.0))), (None, 500, None)),
+            ("past-the-whole-lap-beside-three", "5,000 is raised by 1,800, the whole of the lap that stands beside three bars (K-18).",
+             three_over_two(), (None, 5000, None))):
         for z, up in zip(pile["longitudinal"], raises):
             if up is not None:
                 z["raise"] = up
@@ -3963,10 +4004,18 @@ def raised_cases():
     yield dict(id="raise-lap-automatic-projection", note="#1628: two sizes stand at the cut-off, so the projection worked out is the longer one.", input=head)
 
 
-def threes_over_singles():
+def threes_over_singles(below=((8000.0, 20000.0, 12, 20.0),)):
     """36 T25 in threes to 8,000 over 12 T20: the T25 lap below the change is a single bar's (#1580)."""
-    pile = pile_1447(zones=((0.0, 8000.0, 36, 25.0), (8000.0, 20000.0, 12, 20.0)), cage=20000.0, lap_long=None)
+    pile = pile_1447(zones=((0.0, 8000.0, 36, 25.0),) + below, cage=20000.0, lap_long=None)
     pile["longitudinal"][0]["bundle"] = 3
+    return pile
+
+
+def three_over_two():
+    """12 T25 to 7,000, 36 in threes to 8,000, then 12 T20: a lap raised far enough stands clear of the threes (#1628)."""
+    pile = pile_1447(zones=((0.0, 7000.0, 12, 25.0), (7000.0, 8000.0, 36, 25.0), (8000.0, 20000.0, 12, 20.0)), cage=20000.0,
+                     lap_long=None, **{"added": "AtZoneTop"})
+    pile["longitudinal"][1]["bundle"] = 3
     return pile
 
 

@@ -346,6 +346,24 @@ namespace RebarX.UI.Tests
             Assert.Equal(why, detail);
         }
 
+        /// <summary>The bars of a zone must still reach the end of the lap above theirs (#1628).</summary>
+        [Theory]
+        [InlineData(6000, "P1's lap at 6,000 mm is raised by 700 mm. You entered 1,000 mm.",
+                    "A higher lap would shorten the lap above it, at 5,000 mm. Enter 700 or less in Raise lap by, in Longitudinal zones.")]
+        [InlineData(5100, "P1's lap at 5,100 mm is not raised. You entered 1,000 mm.",
+                    "A higher lap would shorten the lap above it, at 5,000 mm. Clear Raise lap by.")]
+        public void A_raise_that_would_shorten_the_lap_above_says_so(double end, string expected, string why)
+        {
+            var project = new PileProject(new PilePreferences(12000, 60, 48, 48, 100, bottomCover: 75), new[] { new PileTypeRow(0, "P1", 1200, 75, 30000, 1) },
+                new[] { new LongitudinalZoneRow(0, "P1", 0, 5000, 12, 25), new LongitudinalZoneRow(1, "P1", 5000, end, 12, 20, raiseLapBy: 1000),
+                        new LongitudinalZoneRow(2, "P1", end, 30000, 12, 16) },
+                new[] { new SpiralZoneRow(0, "P1", 0, 30000, 12, 150) }, new[] { new RingZoneRow(0, "P1", 0, 30000, 16, 2000) }, new PileRow[0]);
+            Issue issue = Assert.Single(PileSchedule.Build(project).Issues, i => i.RuleId == PileRules.LapNotRaised);
+            Assert.True(IssueWords.TryWord(issue, BarShapeReference.Bs8666Of2020, out string title, out string detail));
+            Assert.Equal(expected, title);
+            Assert.Equal(why, detail);
+        }
+
         [Theory]
         [InlineData(-100.0, "Raise lap by is −100 mm; Settings is used, as for a blank cell. | It must be 0 to 200,000 mm. Correct Raise lap by in Longitudinal zones.")]
         [InlineData("half", "Raise lap by needs a number, not the text 'half'; Settings is used. | Correct it in Longitudinal zones.")]

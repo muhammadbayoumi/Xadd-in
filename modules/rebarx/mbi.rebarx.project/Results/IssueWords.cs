@@ -229,7 +229,8 @@ namespace mbi.rebarx.ui.results
             if (bars < 1) data.Fail();
             var words = new StringBuilder(" To cut them as " + (bars == 1 ? "one bar" : Spelled(bars) + " bars")
                                           + ", raise their lap with the " + data.Bar(CuttingKeys.NextBar, reference)
-                                          + " bars by " + data.Mm(CuttingKeys.Rise) + " mm, so that it runs from "
+                                          + " bars by " + data.Mm(CuttingKeys.Rise) + " mm"
+                                          + (data.Has(CuttingKeys.Raised) ? " instead of " + data.Mm(CuttingKeys.Raised) + " mm" : "") + ", so that it runs from "
                                           + data.Mm(CuttingKeys.RaisedFrom) + " to " + data.Mm(CuttingKeys.RaisedTo) + " mm ("
                                           + data.Kg(CuttingKeys.Kg) + " kg a pile).");
             int longer = data.Count(CuttingKeys.Longer);

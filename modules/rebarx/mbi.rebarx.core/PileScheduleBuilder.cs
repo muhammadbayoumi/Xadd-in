@@ -2545,13 +2545,15 @@ namespace mbi.rebarx.core
         /// <summary>
         /// How far each of the type's zones raises the lap at its end (#1628), mm, by its Raise lap by, or by the build that
         /// prices K-04's suggestion. Only the upper bars' run down past the change can rise (the owner, #1447 -7965792946): by
-        /// the whole lap at most, and never above the lowest start of the bars it joins, which would shorten it. K-18 where it is not raised as typed. A bar line keeps its
-        /// start <paramref name="through"/> a zone it runs on in.
+        /// the whole lap at most, never above the lowest start of the bars it joins, which would shorten it, and never so far
+        /// that the bars end inside the lap above theirs. K-18 where it is not raised as typed. A bar line keeps its start
+        /// <paramref name="through"/> a zone it runs on in.
         /// </summary>
         private double[] Raises(TypeState type, List<PileZoneRow> zones, HashSet<(int Zone, int Line)> through)
         {
             var raises = new double[zones.Count];
             var starts = new List<double>();        // where the bar of each line, by its place, starts
+            var reach = new List<(double End, double Change)>();    // where the bar above it ends, and the change they lap at
             for (int j = 0; j < zones.Count; j++)
             {
                 var zone = (LongitudinalZoneRow)zones[j];
@@ -2559,11 +2561,23 @@ namespace mbi.rebarx.core
                 for (int i = 0; i < zone.Count; i++)
                 {
                     bool added = above == null || i >= above.Count;
-                    if (i == starts.Count) starts.Add(0);
-                    if (added && above != null && !through.Contains((j - 1, i))) starts[i] = AddedStart(zone);
+                    if (i == starts.Count)
+                    {
+                        starts.Add(0);
+                        reach.Add(NoReach);
+                    }
+                    if (added && above != null && !through.Contains((j - 1, i)))
+                    {
+                        starts[i] = AddedStart(zone);
+                        reach[i] = NoReach;
+                    }
                     else if (!added && zone.Bar != above.Bar)
-                        starts[i] = UpperRunsOn(above.Bar, zone.Bar) ? zone.From - raises[j - 1]
-                                                                     : Math.Max(0, zone.From - SizeChangeLap(above, zone, 0));
+                    {
+                        bool down = UpperRunsOn(above.Bar, zone.Bar);
+                        double raised = raises[j - 1], lapped = SizeChangeLap(above, zone, raised);
+                        starts[i] = down ? zone.From - raised : Math.Max(0, zone.From - lapped);
+                        reach[i] = down ? (starts[i] + lapped, zone.From) : NoReach;
+                    }
                 }
                 double typed = j == _riseAt ? _rise : zone.RaiseLapBy ?? 0;
                 if (typed <= 0) continue;
@@ -2572,21 +2586,34 @@ namespace mbi.rebarx.core
                 else if (!UpperRunsOn(zone.Bar, below.Bar)) RaiseFinding(type, zone, typed, 0, "above");
                 else
                 {
-                    double room = zone.To - starts.Take((int)Math.Min(zone.Count, below.Count)).Max();
-                    double raise = Math.Min(typed, room), lap;
-                    while (raise > (lap = SizeChangeLap(zone, below, raise)) + Tol) raise = lap;     // a lap can be shorter clear of a bundle of three
+                    int joined = (int)Math.Min(zone.Count, below.Count);
+                    double room = zone.To - starts.Take(joined).Max();
+                    var (end, change) = reach.Take(joined).OrderByDescending(r => r.End).First();
+                    double larger = Math.Max(zone.Bar, below.Bar);
+                    double single = LapLength(BarRole.Longitudinal, larger), lap = single * BundleFactor(3, larger);
+                    double raise = Highest(lap);
+                    if (SizeChangeLap(zone, below, raise) < lap - Tol) raise = Highest(lap = single);      // clear of a bundle of three
                     raises[j] = raise;
-                    if (raise < typed - Tol) RaiseFinding(type, zone, typed, raise, raise > room - Tol ? "start" : "lap");
+                    if (raise < typed - Tol)
+                        RaiseFinding(type, zone, typed, raise, raise > lap - Tol ? "lap" : raise > room - Tol ? "start" : "lapAbove", change);
+
+                    double Highest(double length) => Math.Max(0, Math.Min(Math.Min(typed, room), Math.Min(length, zone.To + length - end)));
                 }
             }
             return raises;
         }
 
-        private void RaiseFinding(TypeState type, PileZoneRow zone, double typed, double used, string reason)
+        private static readonly (double End, double Change) NoReach = (double.NegativeInfinity, 0);
+
+        private void RaiseFinding(TypeState type, PileZoneRow zone, double typed, double used, string reason, double change = 0)
         {
-            Add(PileRules.LapNotRaised, IssueSeverity.Warning, Cells(Cell(zone.Table, zone.Row, PileTables.RaiseLapBy)), null,
-                new[] { IssueText.Pair("type", type.Mark), IssueText.Pair("typed", typed), IssueText.Computed("used", used),
-                        IssueText.Pair("reason", reason), IssueText.Pair("to", zone.To) });
+            var data = new List<KeyValuePair<string, string>>
+            {
+                IssueText.Pair("type", type.Mark), IssueText.Pair("typed", typed), IssueText.Computed("used", used),
+                IssueText.Pair("reason", reason), IssueText.Pair("to", zone.To),
+            };
+            if (reason == "lapAbove") data.Add(IssueText.Pair("change", change));
+            Add(PileRules.LapNotRaised, IssueSeverity.Warning, Cells(Cell(zone.Table, zone.Row, PileTables.RaiseLapBy)), null, data);
         }
 
         /// <summary>
@@ -3365,6 +3392,7 @@ namespace mbi.rebarx.core
                 IssueText.Pair(CuttingKeys.RaisedBars, (long)(pieces.Count - 1)),
                 IssueText.Pair(CuttingKeys.Kg, after.KgPerPile - kgPerPile), IssueText.Pair(CuttingKeys.Longer, (long)longer.Count),
             };
+            if (typed > 0) data.Add(IssueText.Pair(CuttingKeys.Raised, typed));
             for (int j = 1; j <= longer.Count; j++)
             {
                 Longer l = longer[j - 1];
