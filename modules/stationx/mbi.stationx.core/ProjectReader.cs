@@ -9,11 +9,11 @@ namespace mbi.stationx.core
     /// project's settings, the alignment's start and the table layout version, with the issues found on the way. It
     /// then reads T2, the alignment's elements, through <see cref="AlignmentReader"/>, whatever T1 gave. For T1,
     /// <see cref="TableLocator"/> finds the table and says what is wrong with it and with its headers, and its issues
-    /// come first; <see cref="FormulaRules"/> then says, as C-05, which cells StationX reads hold a formula
-    /// whose value may be stale. Then each row is matched to a setting of the layout by its Setting cell, trimmed and without case, and each setting's
-    /// Value cell is read: T-03 for a setting on two rows or more, T-04 for a setting the layout does not have, C-01
-    /// to C-03 through <see cref="ValueRules"/>, G-01 for the matching tolerance and H-01 for a start that is not
-    /// complete.
+    /// come first; <see cref="FormulaRules"/> then says, as C-05, which cells StationX reads hold a formula when
+    /// formula values may be stale. Then each row is matched to a setting of the layout by its Setting cell, trimmed
+    /// and without case, and each setting's Value cell is read: T-03 for a setting on two rows or more, T-04 for a
+    /// setting the layout does not have, C-01 to C-03 through <see cref="ValueRules"/>, G-01 for the matching tolerance
+    /// and H-01 for a start that is not complete.
     /// </summary>
     public static class ProjectReader
     {
@@ -31,19 +31,19 @@ namespace mbi.stationx.core
             { new OutputKey(OutputKind.Editing, null), new OutputKey(OutputKind.Calculation, null) };
 
         /// <summary>
-        /// Reads T1, then T2. T1 is read as if it were alone. When its table is missing, or has no Setting column or
-        /// no Value column, no row is read and the locator's issues are the only ones of T1: the texts are null, the
-        /// matching tolerance is the layout's default, the start is null and the version is 0, and no formula is
-        /// looked for. Otherwise a setting on two rows or more is T-03 and none of its values is read; a setting with
-        /// one row is read through <see cref="ValueRules"/>, and one with no row gives no value: G-01 for the
-        /// matching tolerance and H-01 for each setting of the start, and no issue for the others. A formula is read
-        /// through its value, as any cell is, and it hides no other issue: <see cref="FormulaRules"/> gives C-05 for
-        /// the cells StationX reads that hold one. T2 is then read the same whatever T1 gave, as
-        /// <see cref="AlignmentReader"/> reads it: its elements are the project's even when the start is missing.
+        /// Reads T1, then T2. T1 is read as if it were alone. When its table is missing, or has no Setting column or no
+        /// Value column, no row is read and the locator's issues are the only ones of T1: the texts are null, the
+        /// matching tolerance is the layout's default, the start is null and the version is 0, and no formula is looked
+        /// for. Otherwise a setting on two rows or more is T-03 and none of its values is read; a setting with one row
+        /// is read through <see cref="ValueRules"/>, and one with no row gives no value: G-01 for the matching
+        /// tolerance and H-01 for each setting of the start, and no issue for the others. A formula is read through its
+        /// value, as any cell is, and it hides no other issue: <see cref="FormulaRules"/> gives C-05 for the cells
+        /// StationX reads that hold one, when formula values may be stale. T2 is then read the same whatever T1 gave,
+        /// as <see cref="AlignmentReader"/> reads it: its elements are the project's even when the start is missing.
         /// The issues come in this order: every issue of T1's, then every issue of T2's. T1's are the locator's, then
-        /// C-05 for the formulas, then the rows' in the sheet's order, then the settings' in the layout's order. T2's
-        /// are the locator's, then C-05, then the rows' in the sheet's order, then H-05 for the No. cells that are
-        /// blank or shared, then H-06 when there is no element row.
+        /// C-05 if any, then the rows' in the sheet's order, then the settings' in the layout's order. T2's are the
+        /// locator's, then C-05 if any, then the rows' in the sheet's order, then H-05 for the No. cells that are blank
+        /// or shared, then H-06 when there is no element row.
         /// </summary>
         /// <param name="tables">Every table of the workbook that was read, StationX's and the user's, by name.</param>
         /// <param name="frame">The frame T1 and T2 are written in: it turns the start azimuth into the core's
@@ -80,11 +80,12 @@ namespace mbi.stationx.core
         /// column or no Value column, no row is read and the locator's issues are the only ones: the texts are null,
         /// the matching tolerance is the layout's default, the start is null and the version is 0, and no formula is
         /// looked for. Otherwise a setting on two rows or more is T-03 and none of its values is read; a setting with
-        /// one row is read through <see cref="ValueRules"/>, and one with no row gives no value: G-01 for the
-        /// matching tolerance and H-01 for each setting of the start, and no issue for the others. A formula is read
-        /// through its value, as any cell is, and it hides no other issue: <see cref="FormulaRules"/> gives C-05 for
-        /// the cells StationX reads that hold one. The issues come in this order: the locator's, then C-05 for the
-        /// formulas, then the rows' in the sheet's order, then the settings' in the layout's order.
+        /// one row is read through <see cref="ValueRules"/>, and one with no row gives no value: G-01 for the matching
+        /// tolerance and H-01 for each setting of the start, and no issue for the others. A formula is read through its
+        /// value, as any cell is, and it hides no other issue: <see cref="FormulaRules"/> gives C-05 for the cells
+        /// StationX reads that hold one, when formula values may be stale. The issues come in this order: the
+        /// locator's, then C-05 for the formulas, then the rows' in the sheet's order, then the settings' in the
+        /// layout's order.
         /// </summary>
         /// <param name="tables">Every table of the workbook that was read, StationX's and the user's, by name.</param>
         /// <param name="frame">The frame T1 is written in: it turns the start azimuth into the core's heading.</param>

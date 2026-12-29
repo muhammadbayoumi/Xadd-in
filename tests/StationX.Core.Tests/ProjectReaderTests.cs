@@ -638,7 +638,8 @@ namespace StationX.Core.Tests
                                      new[] { "setting", Start[3].Name }, GoTo));
         }
 
-        // C-05: a formula in a cell StationX reads. Its value is read as any cell's is, and no other issue is hidden.
+        // C-05: a formula in a cell StationX reads while formula values may be stale. Its value is read as any cell's is,
+        // and no other issue is hidden.
 
         [Fact]
         public void A_formula_in_a_value_cell_is_C05_whose_fix_writes_the_number_and_every_value_is_read()

@@ -703,6 +703,10 @@ namespace StationX.Core.Tests
                                      new[] { "reason", "shared", "number", "1" }, Renumber(0, 1)));
             // The first row's No. is shared and the second's has an Error, so neither gives an element.
             Assert.Empty(outcome.Input.Elements);
+
+            // With values that are not stale only C-05 is gone, though other issues come before it and after it.
+            ReadOutcome current = ReadWorkbook(false, Project(t1), Sheet(sheet, rows, null, (0, Headers[Length])));
+            Assert.Equal(new[] { "H-01", "T-04", "H-03", "H-05" }, current.Issues.Select(issue => issue.RuleId));
         }
 
         [Fact]

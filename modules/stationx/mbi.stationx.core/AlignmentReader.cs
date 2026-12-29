@@ -9,7 +9,7 @@ namespace mbi.stationx.core
     /// the rows that are complete, in the core's math frame, with the issues found on the way.
     /// <see cref="TableLocator"/> finds the table and says what is wrong with it and with its headers, and its issues
     /// come first; when the table is missing or lacks a column every row must give, nothing more is read. Otherwise
-    /// <see cref="FormulaRules"/> says, as C-05, which cells StationX reads hold a formula whose value may be stale.
+    /// <see cref="FormulaRules"/> says, as C-05, which cells StationX reads hold a formula when values may be stale.
     /// Then every row whose cells are not all blank is an element row: its cells are checked in the layout's order through
     /// <see cref="ValueRules"/> (C-01 to C-03, C-06), with H-03 for a length of 0 or less and C-04 for a radius that
     /// is not possible, and H-02 says when its Type, its radii and its Turn do not fit together. After the last row,
