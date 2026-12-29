@@ -1,7 +1,16 @@
 diff --git a/platform/mbi.window.web/SettingsView.cs b/platform/mbi.window.web/SettingsView.cs
-index 962e1d55f..ed007d8a9 100644
+index 962e1d55f..43aa1c089 100644
 --- a/platform/mbi.window.web/SettingsView.cs
 +++ b/platform/mbi.window.web/SettingsView.cs
+@@ -24,7 +24,7 @@ namespace mbi.window.web
+         private static readonly (bool Is, string Value, string Text)[] Press = { (true, "", "Reset window settings") };
+ 
+         private static readonly (bool Is, string Value, string Text)[] Zones =
+-            { (true, "bars", "Coloured bars"), (false, "band", "Light band") };
++            { (true, "bars", "Theme colour"), (false, "band", "Light band") };
+ 
+         internal bool ColouredBars => settings.ColouredBars;
+         internal event Action RangeChanged;
 @@ -147,9 +147,7 @@ namespace mbi.window.web
          private void Show(bool open) => send(WebMessages.Message(WebMessages.Settings).Add("open", open).Add("sections", new[]
          {
@@ -26,11 +35,11 @@ index 962e1d55f..ed007d8a9 100644
 +            {
 +                var zone = List("zone", "Selected zone in the drawing", null, Zones, bars);
 +                if (Environment.GetEnvironmentVariable("MOCK2920") == "B")
-+                    return new[] { One("m1", "Bar colours in the drawing", null, "Coloured", "Grey", "Coloured"), zone };
++                    return new[] { One("m1", "Bar colours in the drawing", "On the screen. The PDF and CAD files keep theirs.", "Coloured", "Grey", "Coloured"), zone };
 +                return new[]
 +                {
-+                    One("m1", "Main bars in the drawing", null, "Standard", Colours), One("m2", "Spiral in the drawing", null, "Magenta", Colours),
-+                    One("m3", "Rings in the drawing", null, "Teal", Colours), One("m4", "Laps in the drawing", null, "Standard", Colours), zone,
++                    One("m1", "Main bars in the drawing", "On the screen. The PDF and CAD files keep theirs.", "Ochre", Colours), One("m2", "Spiral in the drawing", null, "Teal", Colours),
++                    One("m3", "Rings in the drawing", null, "Magenta", Colours), zone,
 +                };
 +            }
 +        }
@@ -39,10 +48,10 @@ index 962e1d55f..ed007d8a9 100644
              .Add("id", id).Add("title", title).Add("glyph", glyph).Text("note", note).Add("rows", rows);
  
 diff --git a/tests/Gallery.Tests/CagePageTests.cs b/tests/Gallery.Tests/CagePageTests.cs
-index d9478ae4b..cd37a8a23 100644
+index d9478ae4b..50e176dff 100644
 --- a/tests/Gallery.Tests/CagePageTests.cs
 +++ b/tests/Gallery.Tests/CagePageTests.cs
-@@ -44,6 +44,57 @@ namespace Gallery.Tests
+@@ -44,6 +44,63 @@ namespace Gallery.Tests
              finally { root.Delete(true); }
          }
  
@@ -62,7 +71,6 @@ index d9478ae4b..cd37a8a23 100644
 +            const string First = "document.querySelector('.drawing-first')";
 +            Until(() => p.Is(First + "?.querySelector('.mark.ink path') != null"));
 +            void Var(string role, string value) => p.Read("document.documentElement.style.setProperty('--drawing-" + role + "','" + value + "','important')");
-+            if (mbi) Var("lap", ochre);
 +            void Shot(string name, double x, double y, double width, double height, double times)
 +            {
 +                p.Picture();
@@ -71,22 +79,29 @@ index d9478ae4b..cd37a8a23 100644
 +                Until(() => shot.IsCompleted);
 +                File.WriteAllBytes(@"<shots>/" + theme + "-" + name + ".png", Convert.FromBase64String((string)Newtonsoft.Json.Linq.JObject.Parse(shot.GetAwaiter().GetResult())["data"]));
 +            }
-+            if (set == "A") Shot("grey", 950, 225, 180, 300, 3);
-+            if (set == "A" && mbi) { Var("lap", blue); Shot("bluelap", 950, 225, 180, 300, 3); Var("lap", ochre); }
-+            Var("spiral", set == "C" ? (dark ? "#4a4a20" : "#ffe94d") : magenta); Var("ring", teal);
-+            if (set == "C") Var("lap", dark ? "#d97757" : "#ae5630");
-+            Shot(set, 950, 225, 180, 300, 3);
++            void Two(string name)
++            {
++                Shot(name, 950, 225, 180, 300, 3);
++                p.Read("{ const s = document.createElement('style'); s.id = 'plain'; s.textContent = '.mark{display:none}'; document.head.append(s); }");
++                Shot(name + "-plain", 950, 225, 180, 300, 3);
++                p.Read("document.getElementById('plain').remove()");
++            }
++            if (set == "A") Two("grey");
++            string yellow = dark ? "#4a4a20" : "#ffe94d", picked = dark ? "#d97757" : "#ae5630";
++            if (set == "A") foreach (string bar in new[] { "bar", "bar-1", "bar-2", "bar-3", "bar-4" }) Var(bar, ochre);
++            Var("spiral", set == "A" ? teal : set == "B" ? magenta : yellow); Var("ring", set == "A" ? magenta : set == "B" ? teal : picked);
++            Two(set);
 +            p.Read("document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key: ',', code: 'Comma', keyCode: 188, ctrlKey: true, bubbles: true, cancelable: true }))");
 +            Until(() => p.Is("document.querySelector('.settings[open]') != null"));
 +            p.Read("(() => { const d = document.querySelectorAll('.settings-row .dropdown span'); d[0].textContent = '" + (mbi ? "mbi" : theme.StartsWith("clay") ? "Clay" : "Mint") + "'; d[1].textContent = '" + (dark ? "Dark" : "Light") + "'; })()");
 +            string colours = "{Ochre:'" + ochre + "',Teal:'" + teal + "',Magenta:'" + magenta + "'}";
-+            p.Read("(() => { const of = " + colours + ", std = {'Laps':'" + (mbi ? ochre : blue) + "'}; const css = getComputedStyle(document.documentElement);"
++            p.Read("(() => { const of = " + colours + ", std = {'Laps':'" + blue + "'}; const css = getComputedStyle(document.documentElement);"
 +                + "const grey = r => css.getPropertyValue('--drawing-' + r);"
 +                + "const base = {'Main bars': grey('bar'), 'Spiral': '" + (dark ? "#737169" : "#76756f") + "', 'Rings': css.getPropertyValue('--color-tertiary-foreground'), 'Laps': std.Laps};"
 +                + "window.chip = (el, c) => { const s = document.createElement('i'); s.style.cssText = 'display:inline-block;width:12px;height:12px;border-radius:3px;margin-inline-end:8px;vertical-align:-1px;background:' + c; el.prepend(s); };"
 +                + "window.chipOf = (row, text) => of[text] ?? base[row];"
 +                + "if ('" + set + "' !== 'B') for (const r of document.querySelectorAll('.settings-row')) { const t = r.querySelector('.settings-words div').textContent.replace(' in the drawing', ''), b = r.querySelector('.dropdown span'); if (!(t in base)) continue;"
-+                + "if ('" + set + "' === 'C') { const c = {'Main bars': '#3D3D3A', 'Spiral': '" + (dark ? "#4A4A20" : "#FFE94D") + "', 'Rings': '" + teal.ToUpper() + "', 'Laps': '" + (dark ? "#D97757" : "#AE5630") + "'}[t]; b.textContent = c; chip(b, c); } else chip(b, chipOf(t, b.textContent)); } })()");
++                + "if ('" + set + "' === 'C') { const c = {'Main bars': '#3D3D3A', 'Spiral': '" + (dark ? "#4A4A20" : "#FFE94D") + "', 'Rings': '" + picked.ToUpper() + "'}[t]; b.textContent = c; chip(b, c); } else chip(b, chipOf(t, b.textContent)); } })()");
 +            Shot(set + "-card", 0, 0, 1200, 720, 1.5);
 +            if (set == "A" && theme.StartsWith("clay"))
 +            {
