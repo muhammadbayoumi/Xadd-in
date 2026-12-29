@@ -325,10 +325,9 @@ export class DrawingView {
     const stack = band && this.box.closest('.drawings')?.getBoundingClientRect();
     if (stack) {
       const area = this.marks[0].getBoundingClientRect();
-      // One taller than the pane moves it only where none of it is in sight, or the page would open below the drawing's top.
-      const out = area.height > stack.height ? area.bottom <= stack.top || area.top >= stack.bottom
-        : area.top < stack.top || area.bottom > stack.bottom;
-      if (out) this.marks[0].scrollIntoView({ block: 'center', inline: 'nearest' });
+      // Only where less than half of it shows, or a page in a short window would open below the drawing's top.
+      const shown = Math.min(area.bottom, stack.bottom) - Math.max(area.top, stack.top);
+      if (shown < Math.min(area.height, stack.height) / 2) this.marks[0].scrollIntoView({ block: 'center', inline: 'nearest' });
     }
     if (!this.place) return;
     const box = this.box.getBoundingClientRect(), ink = this.marks.at(-1)!.getBoundingClientRect();

@@ -531,6 +531,25 @@ test('A range taller than the pane leaves its top shown', async () => {
   equal(drawings(page)[0].querySelector('.band').getBoundingClientRect().bottom > room.getBoundingClientRect().top, true);
 });
 
+test('A range mostly in sight leaves the drawing still', async () => {
+  const page = await open();
+  draw(page, part('First', 2000, paper('60 400')));
+  const room = page.document.querySelector('.pane .drawings');
+  const top = room.getBoundingClientRect().top;
+  const scale = drawings(page)[0].getBoundingClientRect().height / 400;
+  const height = room.clientHeight / scale / 2;
+  const say = share => {
+    room.scrollTop = 0;
+    const y = room.clientHeight / scale - height * share;
+    page.say({ t: 'marked', v: 1, room: 'side', entities: ['a:1'], band: { x: '0', y: String(y), width: '60', height: String(height) } });
+    return room.scrollTop;
+  };
+  equal(say(0.8), 0);
+  equal(say(0.2) > 0, true);
+  const rect = drawings(page)[0].querySelector('.band').getBoundingClientRect();
+  equal(rect.top >= top && rect.bottom <= room.getBoundingClientRect().bottom, true);
+});
+
 test('A new last label stands over the range', async () => {
   const page = await open();
   const at = words => paper().replace('<path', '<path fill-opacity="0.2" d="M0 0h60v40H0Z"/><path')
