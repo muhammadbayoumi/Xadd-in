@@ -5,7 +5,7 @@ import type { Choice } from '../pane/messages';
 // the window refuses a list, an object, and a message over 100,000 characters.
 export interface FrameToWindow {
   // The row action asks for the cursor's values by key or menu.
-  press: { button: number; confirmed: boolean; rowKey?: boolean; turn?: number };
+  press: { button: number; confirmed: boolean; rowKey?: boolean; turn?: number; paneActive?: boolean };
   open: { project: string; page: string; tab: string };
   drag: { edge: 'sidebar' | 'pane'; state: 'moving' | 'done'; width: number } | { edge: 'sidebar' | 'pane'; state: 'restored' };
   setting: { id: string; value: string };
@@ -90,7 +90,8 @@ export interface SettingsRow {
   help: string | null;
   kind: 'list' | 'switch' | 'button' | 'words';
   value: string;
-  choices: { value: string; text: string }[];
+  // colour is the name of a variable of the theme: a patch of it stands before the words.
+  choices: { value: string; text: string; colour?: string }[];
 }
 
 // The note is shown only while a Windows contrast theme is on.

@@ -20,6 +20,27 @@ namespace mbi.platform.editing
             Redo,
         }
 
+        /// <summary>
+        /// Tells the steps which names in a table can be another row's by now, as a join with another program's work leaves them (#2415). A step
+        /// finds its rows by name, so one that has such a name is refused from here on, as over any other change: it could write in that other row.
+        /// </summary>
+        /// <param name="tableId">The table.</param>
+        /// <param name="names">Those names.</param>
+        /// <param name="isSame">Whether the table holds what it held, its rows in their places.</param>
+        internal void NamesAnother(string tableId, ICollection<string> names, bool isSame)
+        {
+            foreach (List<Step> steps in new[] { _undo, _redo })
+            {
+                // The last step goes first, and can give its row a name that other rows have too: in the steps before it, that name tells no row any more.
+                var repeated = new HashSet<string>(TableReading.KeyComparer);
+                foreach (TableStep part in Enumerable.Reverse(steps).SelectMany(s => s.Tables).Where(t => t.TableId == tableId))
+                {
+                    if (part.Sets.Select(s => s.Row.Row.Key).Concat(part.Inserted.SelectMany(g => g.Keys)).Any(n => names.Contains(n) || repeated.Contains(n))) part.IsOfAnother = true;
+                    if (!isSame) repeated.UnionWith(part.SharedKeys);
+                }
+            }
+        }
+
         /// <summary>One gesture to undo or redo: what its batch wrote in each table.</summary>
         private sealed class Step
         {
@@ -38,13 +59,15 @@ namespace mbi.platform.editing
 
             public List<TableStep> Tables { get; }
 
+            public string PrimaryTable { get; set; }
+
             /// <summary>
             /// The batch that takes the step back, addressed as the tables stand after it: each set cell back to its value
             /// before, each inserted row deleted, and each deleted row inserted again where it was, with every value it had.
             /// </summary>
             public EditBatch Inverse()
             {
-                var batch = new EditBatch(Description);
+                var batch = new EditBatch(Description) { PrimaryTable = PrimaryTable };
                 foreach (TableStep table in Tables)
                 {
                     foreach (StepSet set in table.Sets) batch.Set(table.TableId, set.Row.Row, set.Header, set.Before);
@@ -89,6 +112,9 @@ namespace mbi.platform.editing
 
             /// <summary>The rows inserted, by group, at the group's body position in the table after the deletes.</summary>
             public List<StepGroup> Inserted { get; } = new List<StepGroup>();
+
+            /// <summary>Whether a name it has for a row can be another row's by now (<see cref="NamesAnother"/>).</summary>
+            public bool IsOfAnother { get; set; }
 
             /// <summary>The body's row count once the batch was written.</summary>
             public int BodyCount { get; set; }

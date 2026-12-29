@@ -25,10 +25,12 @@ namespace mbi.rebarx.ui.drawing
         /// <param name="title">The project's title block.</param>
         /// <param name="revisions">The type's revisions, the newest last.</param>
         /// <param name="font">The font, Segoe UI.</param>
+        /// <param name="issues">The issues kept, which give each line its Rev (#1652); null for none.</param>
         /// <returns>The PDF's bytes; null where the type has no bar, as it has no page.</returns>
         /// <exception cref="ArgumentNullException">An argument is null.</exception>
+        /// <param name="number">Project sheet of the bar schedule.</param>
         public static byte[] Write(PileTypeSchedule type, PilePreferences preferences, TitleBlock title,
-                                   IReadOnlyList<Revision> revisions, TrueTypeFont font)
+                                   IReadOnlyList<Revision> revisions, TrueTypeFont font, ScheduleIssues issues = null, int? number = null)
         {
             if (type == null) throw new ArgumentNullException(nameof(type));
             if (preferences == null) throw new ArgumentNullException(nameof(preferences));
@@ -37,7 +39,7 @@ namespace mbi.rebarx.ui.drawing
             if (font == null) throw new ArgumentNullException(nameof(font));
             if (type.Bars.Count == 0) return null;
             IReadOnlyList<BarScheduleForm> forms =
-                BarScheduleForm.Of(type, preferences, title, revisions, RebarXScheduleSheet.NumberOf(type));
+                BarScheduleForm.Of(type, preferences, title, revisions, number ?? ProjectSheets.ScheduleOf(type), issues);
             var pages = new Pages(font);
             foreach (BarScheduleForm form in forms) pages.Add(form);
             return pages.ToBytes();
@@ -45,7 +47,7 @@ namespace mbi.rebarx.ui.drawing
 
         // Capitals in millimetres: ISO 3098's least size, the one the sheets take (#1469), and the firm's name's own.
         private const double Cap = 1.8, FirmCap = 2.5, Em = Cap / Label.CapHeightPerEm;
-        private const double Black = 0, Gray = 0.55, Thick = 0.5, Thin = 0.25;
+        private const double Black = 0, Gray = 0.55;
 
         // Places in millimetres from the page's upper left corner, y down to the text's baseline.
         private const double Frame = 5, Floor = 292;
@@ -130,15 +132,15 @@ namespace mbi.rebarx.ui.drawing
                     Line(Edge, Frame, Edge, Floor), Line(Frame, Band, Edge, Band), Line(Frame, FirstRow, Edge, FirstRow),
                     Line(Frame, LastRow, Edge, LastRow)
                 };
-                page.Add(c => Trace(c.StrokeGray(Black).LineWidth(Thick), thick));
+                page.Add(c => Trace(c.StrokeGray(Black).LineWidth(RebarXPrint.BorderMm), thick));
                 var grid = new List<(double X1, double Y1, double X2, double Y2)>();
                 for (int i = 1; i < BarScheduleForm.Columns.Count; i++) grid.Add(Line(Start(i), Band, Start(i), LastRow));
                 for (double y = FirstRow + Row; y < LastRow; y += Row) grid.Add(Line(Frame, y, Edge, y));
-                page.Add(c => Trace(c.StrokeGray(Gray).LineWidth(Thin), grid));
+                page.Add(c => Trace(c.StrokeGray(Gray).LineWidth(RebarXPrint.RuleMm), grid));
                 // Each box's lower left corner, in the PDF's y: its top is 10.6 mm down the page, the next 5 mm lower.
                 page.Add(c =>
                 {
-                    PdfContent boxes = c.StrokeGray(Black).LineWidth(Thin);
+                    PdfContent boxes = c.StrokeGray(Black).LineWidth(RebarXPrint.RuleMm);
                     for (int i = 0; i < Boxes; i++)
                         boxes.Rectangle(BoxX, WarningsPdf.Height - BoxTop - BoxHeight - BoxPitch * i, BoxWidth, BoxHeight);
                     boxes.Stroke();

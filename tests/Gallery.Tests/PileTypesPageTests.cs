@@ -1,5 +1,7 @@
 using System;
 using System.Collections.Generic;
+using System.Drawing;
+using System.Drawing.Imaging;
 using System.IO;
 using System.Linq;
 using System.Reflection;
@@ -94,6 +96,28 @@ namespace Gallery.Tests
         });
 
         [RealBrowserTheory]
+        [InlineData("clay.light")]
+        [InlineData("clay.dark")]
+        public void Removed_type_warns_at_the_bin(string look) => Run(Tower, p =>
+        {
+            Open(p);
+            p.Click("document.querySelectorAll('tr[data-row] .table-action button')[1]");
+            Until(() => Types(p).Rows.Count == 2);
+            Until(() => p.Is("document.body.innerText.includes('P2 is removed. 2 piles in Piles still use it. Give them another type.')"));
+            string folder = Environment.GetEnvironmentVariable("MBI_WRITE_PICTURES");
+            if (!string.IsNullOrEmpty(folder))
+            {
+                // CapturePreview includes the display scale. Keep the page's logical size for review.
+                using var stream = new MemoryStream(p.Picture());
+                using var capture = new Bitmap(stream);
+                using var picture = new Bitmap(capture, 1100, 640);
+                picture.Save(Path.Combine(Directory.CreateDirectory(folder).FullName, look + ".png"), ImageFormat.Png);
+            }
+            p.Click("document.querySelector('.banner-actions button')");
+            Until(() => p.Is("document.querySelector('tr[data-current]')?.textContent.includes('A-03')"));
+        }, look);
+
+        [RealBrowserTheory]
         [InlineData("01-simple-pile.xlsx", "P1")]
         [InlineData("11-four-sections.xlsx", "P1")]
         [InlineData("12-three-types.xlsx", "P1")]
@@ -155,6 +179,26 @@ namespace Gallery.Tests
         private static IEnumerable<string> Faults(PilesPage page, string state, string look = "clay.light", int width = 1100) =>
             (IEnumerable<string>)typeof(PilesPageTests).GetMethod("Faults", BindingFlags.NonPublic | BindingFlags.Static)
                 .Invoke(null, new object[] { page, state, look, width });
+
+        [RealBrowserTheory]
+        [InlineData("clay.light")]
+        [InlineData("clay.dark")]
+        [InlineData("supabase.light")]
+        [InlineData("supabase.dark")]
+        public void Value_key_beside_Drawing(string look) => Run("01-simple-pile.xlsx", p =>
+        {
+            Open(p);
+            p.Click("document.querySelector('.top [aria-label=\"Side pane\"]')");
+            Until(() => p.Is("!!document.querySelector('.drawing svg')"));
+            Assert.True(p.Is("[...document.querySelectorAll('td[data-kind=derived]')].some(c => c.textContent === 'OK' && !c.querySelector('svg'))"));
+            foreach (int width in new[] { 1100, 600, 1600 })
+            {
+                p.Size(width, width == 600 ? 400 : 640);
+                Until(() => p.Is("document.querySelector('.table-kinds').hidden") == (width == 600));
+                Assert.Empty(Faults(p, "kinds", look, width));
+                File.WriteAllBytes(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, $"kinds-{look}-{width}.png"), p.Picture());
+            }
+        }, look);
 
         [RealBrowserFact]
         public void Last_type() => Run(Tower, p =>

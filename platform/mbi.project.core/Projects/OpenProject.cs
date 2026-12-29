@@ -632,7 +632,7 @@ namespace mbi.platform.projects
             var told = new List<Joined>();
             IReadOnlyDictionary<string, IReadOnlyDictionary<string, string>> names;
             SaveJoin join = Again(kept, new SaveSide(_now.Values.ToList(), _questions), NamesOf, told, out names);
-            PutIn(new Incoming(join.Side, names, told) { BookNames = _book == null ? null : Through(_book, join.Joined), WroteNames = _wrote == null ? null : Through(_wrote, join.Joined) });
+            PutIn(new Incoming(join, names, told) { BookNames = _book == null ? null : Through(_book, join.Joined), WroteNames = _wrote == null ? null : Through(_wrote, join.Joined) });
         }
 
         private void TellChange()
@@ -647,6 +647,12 @@ namespace mbi.platform.projects
             _incoming = incoming;
             SaveSide side = incoming.Side;
             TableContent[] others = side.Tables.Where(t => !ReferenceEquals(t, _now[t.TableId])).ToArray();
+            foreach (TableContent table in side.Tables)
+            {
+                TableContent was = _now[table.TableId];
+                bool isSame = HoldsTheSame(table, was);
+                Edits.NamesAnother(table.TableId, incoming.Join.Joined.Others(table.TableId, KeysOf(table.TableId, was), isSame, incoming.RenamedOf(table.TableId)), isSame);
+            }
             _tables.Put(others);
             foreach (TableContent table in others) Edits.MarkChanged(ChangeOrigin.Manual, table.TableId);
             try
@@ -811,14 +817,22 @@ namespace mbi.platform.projects
         // The window's tables joined with what came, on their way into them.
         private sealed class Incoming
         {
-            internal Incoming(SaveSide side, IReadOnlyDictionary<string, IReadOnlyDictionary<string, string>> names, IReadOnlyList<Joined> told)
+            internal Incoming(SaveJoin join, IReadOnlyDictionary<string, IReadOnlyDictionary<string, string>> names, IReadOnlyList<Joined> told)
             {
-                Side = side;
+                Join = join;
                 Names = names;
                 Told = told;
             }
 
-            internal SaveSide Side { get; }
+            // What comes in, its rows by the names they had here before it.
+            internal SaveJoin Join { get; }
+
+            internal SaveSide Side => Join.Side;
+
+            /// <summary>What the workbook's formulas made of the tables before the join; null for a save.</summary>
+            internal IReadOnlyDictionary<string, WorkedOut> Worked { get; set; }
+
+            internal IReadOnlyDictionary<string, string> RenamedOf(string tableId) => Worked != null && Worked.TryGetValue(tableId, out WorkedOut table) && table.HasRenamed ? table.Renamed : null;
 
             // What the rows of the file are called now.
             internal IReadOnlyDictionary<string, IReadOnlyDictionary<string, string>> Names { get; }

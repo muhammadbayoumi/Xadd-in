@@ -11,7 +11,7 @@ import { Edge } from './Edge';
 import { hearKeyboard, openPage } from './keyboard';
 import type { FrameToPage, Widths } from './messages';
 import { Banners, changesBody, InPlaceOfBody, tellRoom } from './PageRoom';
-import { pressButton } from './press';
+import { pressButton, rememberPane } from './press';
 import { Settings } from './Settings';
 import { hearShortcuts } from './shortcuts';
 import { showSidebar, Sidebar, tellSidebar } from './Sidebar';
@@ -97,9 +97,19 @@ let frame: FrameToPage['frame'] | null = null;
 let returnTo: HTMLElement | null = null;
 let over = false;
 let asked = false;
+// What has the focus once the sidebar over the page is gone, where it is not the sidebar's button.
+let after: (() => void) | undefined;
 const inSidebar = (target: EventTarget | null) => target instanceof Element && target.closest('.side') !== null;
 const openTab = () => document.querySelector<HTMLElement>('.pane [role=tab][aria-selected=true]');
 const toggle = () => document.querySelector<HTMLElement>('.top-side > button');
+
+function noteWork({ target }: Event) {
+  if (!(target instanceof Element) || target.closest('.edge')) return;
+  if (target.closest('.pane')) rememberPane(frame?.sidebar);
+  else if (target.closest('.page')) rememberPane();
+}
+document.addEventListener('focusin', noteWork, true);
+document.addEventListener('pointerdown', noteWork, true);
 
 let drags = false;
 on('caption', (caption) => {
@@ -111,6 +121,7 @@ on('caption', (caption) => {
 
 on('widths', ({ sidebar, pane }) => {
   const widths = { sidebar, pane }, had = inSidebar(document.activeElement);
+  if (!pane.width) rememberPane();
   over = sidebar.over && sidebar.width > 0;
   asked = false;
   const active = document.activeElement;
@@ -124,10 +135,14 @@ on('widths', ({ sidebar, pane }) => {
     if (!document.activeElement?.closest('.side, .top')) returnTo.focus();
     returnTo = null;
   }
-  showSidebar(sidebar.width > 0);
+  showSidebar(sidebar.width > 0, closeOver);
   showTop({ widths });
   // The browser leaves the focus on nothing when the sidebar goes with it.
-  if (had && sidebar.width === 0) toggle()?.focus();
+  if (had && sidebar.width === 0) {
+    if (after) after();
+    else toggle()?.focus();
+  }
+  after = undefined;
 });
 
 // Whether the pane lay over the page, with its tabs drawn, at the last frame.
@@ -137,6 +152,10 @@ let covered = false;
 on('frame', (next) => {
   rowFrame(next, changesBody(next));
   const opening = frame === null;
+  // The user may be in the pane still, and no new focus says so.
+  if (frame?.open?.project !== next.open?.project || frame?.open?.page !== next.open?.page) {
+    rememberPane(document.activeElement?.closest('.pane') ? next.sidebar : undefined);
+  }
   frame = next;
   tellSidebar(next);
   const inPane = document.activeElement?.closest('.pane-content');
@@ -161,9 +180,10 @@ on('frame', (next) => {
 
 // A sidebar that lies over the page closes by a press outside it and by Escape. It asks once until the widths come: a second
 // press of the same button would open it again.
-function closeOver() {
+function closeOver(then?: () => void) {
   if (!over || asked || !frame?.sidebar.on) return;
   asked = true;
+  after = then;
   pressButton(frame.sidebar);
 }
 // The click too: Enter, Space and a screen reader press with no mouse.

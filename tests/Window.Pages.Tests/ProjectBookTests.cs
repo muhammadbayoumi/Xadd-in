@@ -64,6 +64,32 @@ namespace Window.Pages.Tests
 
         // ---- Open in Excel
 
+        [Theory]
+        [InlineData(false)]
+        [InlineData(true)]
+        public void Open_in_Excel_keeps_the_table_at_the_press_even_when_the_page_changes_during_save(bool firstSave)
+        {
+            if (firstSave)
+            {
+                _one = _places.Of(_rig.Projects.New(_rig.PileX));
+                _one.Project.Add("P7");
+            }
+            _window.TableName = "PileX_Types";
+            _window.Typing = _one.Project;
+            _window.Ending = () => _window.TableName = "PileX_Settings";
+            Press(_one.OpenThere);
+            Assert.Equal("PileX_Types", Book.ShownTable);
+            Assert.Equal("PileX_Settings", _window.TableName);
+
+            // Reuse the open workbook, then open it from a page with no table.
+            Press(_one.OpenThere);
+            Assert.Equal("PileX_Settings", Book.ShownTable);
+            _window.TableName = null;
+            Press(_one.OpenThere);
+            Assert.Null(Book.ShownTable);
+            Assert.Equal(3, Book.Shown);
+        }
+
         [Fact]
         public void Open_in_Excel_writes_what_is_unsaved_into_the_workbook_and_saves_nothing()
         {
@@ -122,6 +148,7 @@ namespace Window.Pages.Tests
         [InlineData(WriteOutcome.Busy, "Excel is busy. Finish the cell that is being edited there, or close its dialog. Then press Open in Excel again.")]
         [InlineData(WriteOutcome.Locked, "The sheet Types is protected in Excel. Unprotect it. Then press Open in Excel again.")]
         [InlineData(WriteOutcome.NoColumn, "Excel could not add a column to Types. Make room to the right of the table, or finish the cell that is being edited there. Then press Open in Excel again.")]
+        [InlineData(WriteOutcome.RowsHidden, "Types has rows that are hidden in Excel while its sheet is filtered, so not all of it could be written there. Clear the filters on that sheet. Then press Open in Excel again.")]
         [InlineData(WriteOutcome.Moved, "Excel changed Types just now. Press Open in Excel again.")]
         [InlineData(WriteOutcome.Failed, "Excel refused it in Types. The reason is in the Log Viewer. Press Open in Excel again.")]
         public void A_table_that_is_refused_is_named_and_the_window_stays(WriteOutcome refusal, string says)

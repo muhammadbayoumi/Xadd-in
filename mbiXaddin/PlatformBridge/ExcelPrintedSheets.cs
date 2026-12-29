@@ -146,7 +146,7 @@ namespace mbiXaddin.PlatformBridge
                 object active = _workbook.ActiveSheet;
                 try
                 {
-                    _sheet = WorksheetRenderer.AddSheetAtEnd(_workbook, name);
+                    _sheet = WorksheetRenderer.AddProjectSheet(_workbook, name);
                     _added = name;
                 }
                 finally
@@ -187,6 +187,7 @@ namespace mbiXaddin.PlatformBridge
             void IPrintedSteps.Line(string address, PrintedSide side, PrintedBorder weight) =>
                 With(_sheet, address, r => Edge(r, side, weight));
             void IPrintedSteps.Page() => Page(_sheet, _form);
+            void IPrintedSteps.PrintSize() => PrintSize(_sheet, _form);
             void IPrintedSteps.Breaks() => Breaks(_sheet, _form);
             void IPrintedSteps.SetMark(string mark) => SetMark(_sheet, mark);
             void IPrintedSteps.Delete() => _sheet.Delete();
@@ -303,12 +304,24 @@ namespace mbiXaddin.PlatformBridge
                     page.TopMargin = form.TopMm * 72 / 25.4;
                     page.RightMargin = page.BottomMargin = 0;
                     page.HeaderMargin = page.FooterMargin = 0;
-                    page.Zoom = 100;
+                    page.Zoom = form.PrintPercent;
                     page.PrintArea = Area(form);
                 }
                 finally { app.PrintCommunication = true; }
             }
             finally { ComInterop.Release(page, app); }
+        }
+
+        // Only from 100%: another size is the user's own.
+        private static void PrintSize(Excel.Worksheet sheet, PrintedSheet form)
+        {
+            Excel.PageSetup page = null;
+            try
+            {
+                page = sheet.PageSetup;
+                if (page.Zoom is double zoom && zoom == 100) page.Zoom = form.PrintPercent;
+            }
+            finally { ComInterop.Release(page); }
         }
 
         private static void Breaks(Excel.Worksheet sheet, PrintedSheet form)

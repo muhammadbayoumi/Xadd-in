@@ -1140,7 +1140,8 @@ namespace mbi.rebarx.ui
             if (part?.AfterDelete != null) afterDelete = deleted => PartOf(view, schema)?.AfterDelete?.Invoke(deleted);
             IDisposable attached = TableEdits.Attach(view, _edits, schema.TableId, fill, afterDelete,
                 part == null ? KeyFaults.Refused : part.RefusalWords,
-                part?.RowsBeside == null ? null : _copyBanner.Announcing(part, () => Content?.Page(PileTypesPage), () => _context?.Redraw()));
+                part?.RowsBeside == null ? null : _copyBanner.Announcing(part, () => Content?.Page(PileTypesPage), () => _context?.Redraw()),
+                part?.Related);
             _attached.Add(attached);
             view.Disposed += (s, e) =>
             {
@@ -1596,7 +1597,7 @@ namespace mbi.rebarx.ui
         /// The host's store as the service sees it, keeping what each read gave, so a table the store could not read still
         /// says why without a second read. Writes pass through.
         /// </summary>
-        private sealed class KeptReads : ITableStore
+        private sealed class KeptReads : ITableStore, IRowGate
         {
             private readonly ITableStore _store;
             private readonly Dictionary<string, ReadResult> _last = new Dictionary<string, ReadResult>(StringComparer.Ordinal);
@@ -1619,6 +1620,8 @@ namespace mbi.rebarx.ui
                 _last[schema.TableId] = read;
                 return read;
             }
+
+            public WriteResult CanChangeRows(TableSchema schema, bool isAtEnd) => _store is IRowGate gate ? gate.CanChangeRows(schema, isAtEnd) : WriteResult.Written;
 
             public WriteResult Write(TableSchema schema, IReadOnlyList<CellWrite> writes) => _store.Write(schema, writes);
 

@@ -87,7 +87,7 @@ namespace RebarX.UI.Tests.Drawing
             var fit = RebarXListsSheet.Fit(Type, notes, Notes(0), Revisions, Docs(0), Plan, SheetFont.Width(Font));
             int left = fit.ProjectNotesLeft;
             Assert.InRange(left, 2, project.Length - 1);
-            Assert.Equal(" AND " + left + " MORE PROJECT NOTES: SEE SHEET 5.", fit.Notes.Last());
+            Assert.Equal(" AND " + left + " MORE PROJECT NOTES: SEE SHEET 4.", fit.Notes.Last());
             Assert.Equal(string.Join(" ", project.Take(project.Length - left)),
                 string.Join(" ", fit.Notes.Take(fit.Notes.Count - 1).SkipWhile(s => s != " PROJECT NOTES:").Skip(1).Select(s => s.Trim())));
             var extra = RebarXListsSheet.Of(fit, Title, Parties, "v");
@@ -122,9 +122,9 @@ namespace RebarX.UI.Tests.Drawing
             var width = SheetFont.Width(Font);
             var fit = RebarXListsSheet.Fit(Type, Notes(0), Notes(0), revisions, Docs(60), Plan, width);
             var sheets = new[] {
-                RebarXSheet2.Of(Type, Title, fit.Notes, Parties, revisions, fit.References, Plan, 5, "v", width),
-                RebarXSheet3.Of(Type, Title, fit.Notes, Parties, revisions, fit.References, Plan, 5, "v", width),
-                RebarXScheduleSheet.Of(Type, Title, fit.Notes, Parties, revisions, fit.References, Plan, 5, "v", width),
+                RebarXSheet2.Of(Type, Title, fit.Notes, Parties, revisions, fit.References, Plan, 4, "v", width),
+                RebarXSheet3.Of(Type, Title, fit.Notes, Parties, revisions, fit.References, Plan, 4, "v", width),
+                RebarXScheduleSheet.Of(Type, Title, fit.Notes, Parties, revisions, fit.References, Plan, 4, "v", width),
                 RebarXListsSheet.Of(fit, Title, Parties, "v", width).Sheet };
             string[] shows = { "ELEVATION", "SECTIONS, SPIRAL AND RING DETAILS", "BAR SCHEDULE AND SUMMARY", "NOTES AND REFERENCES" };
             for (int i = 0; i < sheets.Length; i++)
@@ -136,13 +136,13 @@ namespace RebarX.UI.Tests.Drawing
                 var expected = new[] { "LEGAL OWNER", "[Owner]", "DOCUMENT TYPE", "REINFORCEMENT SHOP DRAWING",
                     "DRAWING TITLE", "PILE TYPE TP1", "4 PILES \u00B7 DIAMETER 1000 \u00B7 " + shows[i],
                     "DRAWN", "AB", "REVIEWED", "CD", "APPROVED", "EF", "SCALE", "AS SHOWN", "SHEET SIZE", sheet.Size.Name,
-                    "UNITS", "mm / m", "SHEET", (i + 2) + " OF 5", "DRAWING NO.", "PRJ-RX-TP1-0" + (i + 2), "REV." };
+                    "UNITS", "mm / m", "SHEET", (i + 1) + " OF 4", "DRAWING NO.", "PRJ-RX-0" + (i + 1) + (dated ? "-B" : ""), "REV." };
                 Assert.Equal(expected.Concat(dated ? new[] { "B", "DATE", "2026-12-02" } : new[] { "DATE" }),
                     RebarXScheduleSheetTests.Title(sheet));
             }
         }
 
-        /// <summary>One extra document moves the full list to sheet 5. All four sheets keep the minimum capital height.</summary>
+        /// <summary>One extra document moves the full list to sheet 4. All four sheets keep the minimum capital height.</summary>
         [Fact]
         public void MeasuredDocumentLimit()
         {
@@ -150,17 +150,17 @@ namespace RebarX.UI.Tests.Drawing
             var notes = Notes(0);
             RebarXListsSheet Fit(int n) => RebarXListsSheet.Fit(Type, notes, notes, Revisions, Docs(n), Plan, width);
             int rows = Capacity(Fit(0).Notes.Count, 37);
-            Assert.Equal(4, Fit(rows).Sheets);
+            Assert.Equal(3, Fit(rows).Sheets);
             var fit = Fit(rows + 1);
-            Assert.Equal(5, fit.Sheets);
+            Assert.Equal(4, fit.Sheets);
             var lists = RebarXListsSheet.Of(fit, Title, Parties, "v", width).Sheet;
             Assert.Equal(Docs(rows + 1).Select(r => r.Document), lists.Viewports[0].Scene.Layers
                 .Where(l => l.Id.StartsWith("lists.references.")).SelectMany(l => l.Primitives).OfType<Label>()
                 .Where(l => l.Text.StartsWith("D-")).Select(l => l.Text));
             var sheets = new[] {
-                RebarXSheet2.Of(Type, Title, fit.Notes, Parties, Revisions, fit.References, Plan, 5, "v", width),
-                RebarXSheet3.Of(Type, Title, fit.Notes, Parties, Revisions, fit.References, Plan, 5, "v", width),
-                RebarXScheduleSheet.Of(Type, Title, fit.Notes, Parties, Revisions, fit.References, Plan, 5, "v", width),
+                RebarXSheet2.Of(Type, Title, fit.Notes, Parties, Revisions, fit.References, Plan, 4, "v", width),
+                RebarXSheet3.Of(Type, Title, fit.Notes, Parties, Revisions, fit.References, Plan, 4, "v", width),
+                RebarXScheduleSheet.Of(Type, Title, fit.Notes, Parties, Revisions, fit.References, Plan, 4, "v", width),
                 lists };
             var common = new[] { "NTS", "REV", "CHK", "APP", "NO." };
             string[] Symbols(PlatformSheet sheet) => sheet.Viewports[0].Scene.Layers.Single(l => l.Id == "block.legend")
@@ -229,15 +229,15 @@ namespace RebarX.UI.Tests.Drawing
             int keep = Capacity(fit.Notes.Count, 37) - 1;
             Assert.Equal(38 - keep, fit.DocumentsLeft);
             Assert.Equal("AND " + (38 - keep) + " MORE DOCUMENTS", fit.References.Last().Type);
-            Assert.Equal("SEE SHEET 5", fit.References.Last().Document);
+            Assert.Equal("SEE SHEET 4", fit.References.Last().Document);
             var two = RebarXSheet2.Of(Type, Title, fit.Notes, Parties, Revisions, fit.References, Plan, fit.Sheets, "v");
             var three = RebarXSheet3.Of(Type, Title, fit.Notes, Parties, Revisions, fit.References, Plan, fit.Sheets, "v");
             var extra = RebarXListsSheet.Of(fit, Title, Parties, "v").Sheet;
             Assert.Equal(Column(two), Column(three));
             Assert.Equal(Column(two), Column(extra));
-            Assert.Contains(Words(two), l => l.Text == "2 OF 5");
-            Assert.Contains(Words(three), l => l.Text == "3 OF 5");
-            Assert.Contains(Words(extra), l => l.Text == "5 OF 5");
+            Assert.Contains(Words(two), l => l.Text == "1 OF 4");
+            Assert.Contains(Words(three), l => l.Text == "2 OF 4");
+            Assert.Contains(Words(extra), l => l.Text == "4 OF 4");
             Assert.Contains(Words(extra), l => l.Text == "PILE TYPE TP1");
             CheckText(extra);
         }
@@ -275,7 +275,7 @@ namespace RebarX.UI.Tests.Drawing
                     Assert.Equal(n == 1 ? 0 : n, fit.DocumentsLeft);
                     if (n > 1) Assert.Equal("ALL " + n + " DOCUMENTS", fit.References.Single().Type);
                     int left = fit.ProjectNotesLeft;
-                    Assert.Equal(" AND " + left + " MORE PROJECT NOTE" + (left == 1 ? "" : "S") + ": SEE SHEET 5.", fit.Notes.Last());
+                    Assert.Equal(" AND " + left + " MORE PROJECT NOTE" + (left == 1 ? "" : "S") + ": SEE SHEET 4.", fit.Notes.Last());
                 }
                 else
                 {
@@ -286,7 +286,7 @@ namespace RebarX.UI.Tests.Drawing
                 {
                     Assert.Same(notes, fit.Notes);
                     Assert.Same(docs, fit.References);
-                    Assert.Equal(4, fit.Sheets);
+                    Assert.Equal(3, fit.Sheets);
                     continue;
                 }
                 var result = RebarXListsSheet.Of(fit, Title, Parties, "v");
@@ -310,9 +310,9 @@ namespace RebarX.UI.Tests.Drawing
             int rows = Capacity(notes.Count, piles ? 51 : SheetBlocks.LabelBandMm);
             var fit = RebarXListsSheet.Fit(type, notes, notes, Revisions, Docs(rows + 1), plan);
             Assert.Equal(2, fit.DocumentsLeft);
-            Assert.Equal("SEE SHEET 4", fit.References.Last().Document);
+            Assert.Equal("SEE SHEET 3", fit.References.Last().Document);
             var extra = RebarXListsSheet.Of(fit, Title, Parties, "v").Sheet;
-            Assert.Contains(Words(extra), l => l.Text == "4 OF 4");
+            Assert.Contains(Words(extra), l => l.Text == "3 OF 3");
             Assert.Equal(plan.Count, extra.Viewports[0].Scene.Layers.SelectMany(l => l.Primitives).OfType<Marker>().Count());
         }
 
@@ -330,7 +330,7 @@ namespace RebarX.UI.Tests.Drawing
                 PlatformSheet Draw(IReadOnlyList<string> lines, IReadOnlyList<Reference> refs, int total) => sections
                     ? RebarXSheet3.Of(Type, Title, lines, Parties, Revisions, refs, Plan, total, "v")
                     : RebarXSheet2.Of(Type, Title, lines, Parties, Revisions, refs, Plan, total, "v");
-                Assert.Equal(SheetPdf.Write(Draw(notes, docs, 4), Font), SheetPdf.Write(Draw(fit.Notes, fit.References, fit.Sheets), Font));
+                Assert.Equal(SheetPdf.Write(Draw(notes, docs, 3), Font), SheetPdf.Write(Draw(fit.Notes, fit.References, fit.Sheets), Font));
             }
         }
 
@@ -344,7 +344,7 @@ namespace RebarX.UI.Tests.Drawing
             var fit = RebarXListsSheet.Fit(Type, lines, Notes(0), Revisions, Docs(0), Plan);
             Assert.Equal(1, fit.ProjectNotesLeft);
             Assert.Equal(lines.Take(Notes(0).Count + 1 + before), fit.Notes.Take(fit.Notes.Count - 1));
-            Assert.Equal(before == 0 ? " ALL 1 PROJECT NOTE: SEE SHEET 5." : " AND 1 MORE PROJECT NOTE: SEE SHEET 5.", fit.Notes.Last());
+            Assert.Equal(before == 0 ? " ALL 1 PROJECT NOTE: SEE SHEET 4." : " AND 1 MORE PROJECT NOTE: SEE SHEET 4.", fit.Notes.Last());
         }
 
         /// <summary>Notes continue too, leaving two columns for documents and the warning.</summary>

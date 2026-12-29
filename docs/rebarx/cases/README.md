@@ -14,9 +14,9 @@ One folder for each situation RebarX handles, or still gets wrong. Each holds a 
 | [08-no-cap](08-no-cap/README.md) | No pile cap | Schedule right |
 | [09-diameter-700](09-diameter-700/README.md) | A Ø700 pile | Schedule and sheet right |
 | [10-diameter-2000](10-diameter-2000/README.md) | A Ø2000 pile | Schedule and sheet right, with a warning of too little main steel (D-02, #1522) |
-| [11-four-sections](11-four-sections/README.md) | Four sections, which adds sheet 3 | Schedule right, the laps of the spirals included; the sheets do not show those laps (#1214) |
+| [11-four-sections](11-four-sections/README.md) | Four sections, which adds a sections sheet | Schedule right, the laps of the spirals included; the sheets do not show those laps (#1214) |
 | [12-three-types](12-three-types/README.md) | Three pile types in one project | Schedule and sheets right |
-| [13-wrong-input](13-wrong-input/README.md) | A cage length typed in metres | Case 01’s full schedule with V-06 and Z-01. Sheet 2 cannot fit the 9 mm cage (#1839) |
+| [13-wrong-input](13-wrong-input/README.md) | A cage length typed in metres | Case 01’s full schedule with V-06 and Z-01. The elevation sheet cannot fit the 9 mm cage (#1839) |
 | [14-thin-cap](14-thin-cap/README.md) | A cap thinner than the bars' projection | Schedule right, with the warning that the cap has no room for the bars (C-05, #1747) |
 | [15-even-rings](15-even-rings/README.md) | Rings spread evenly | Schedule and sheet right |
 | [16-bundled-bars](16-bundled-bars/README.md) | Main bars in pairs, in three cages: a pair laps level at a joint | Schedule and sheet right |

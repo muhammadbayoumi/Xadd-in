@@ -2007,6 +2007,49 @@ namespace RebarX.UI.Tests
                 new[] { new RingZoneRow(0, "P1", 0, 9000, 20, spacing) }, toe: -11.575, ringDistribution: distribution));
         }
 
+        /// <summary>
+        /// Where the turns end too near the middle rings at the right, a ring's dot stands on a near ring at the pile's axis, clear of the
+        /// turns that cross there, and not on a far one with its leader down the main bars (#1735).
+        /// </summary>
+        [Theory]
+        [InlineData(1800, true)]
+        [InlineData(2600, false)]
+        public void On_paper_a_ring_is_named_near_its_words(double diameter, bool cap)
+        {
+            var type = PileSchedule.Build(new PileProject(new PilePreferences(12000, 60, 48, 48, 100, cover: 75, projection: 40, embedment: 75, bottomCover: 100),
+                new[] { new PileTypeRow(0, "P1", diameter, null, 12000, 4) }, new[] { new LongitudinalZoneRow(0, "P1", 0, 12000, 24, 32) },
+                Enumerable.Range(0, 3).Select(i => new SpiralZoneRow(i, "P1", 4000 * i, 4000 * (i + 1), 12, i == 1 ? 200 : 150)).ToArray(),
+                new[] { new RingZoneRow(0, "P1", 0, 12000, 20, 2000) }, new[] { new PileRow(0, "A", "P1", 0, 0, -2, -14.1, cap: cap ? "C" : null) },
+                cap ? new[] { new PileCapRow(0, "C", 1500) } : null)).Types.Single();
+            double ratio = RebarXSheet2.ElevationRatioOf(type), exaggeration = RebarXSheet2.ElevationExaggeration(type), down = 1000 * exaggeration / ratio;
+            Scene paper = ElevationScene.Draw(type, "v1", exaggeration, null, ratio);
+            var ring = type.Bars.First(b => b.Role == BarRole.Ring).Mark;
+            var parts = paper.Layers.SelectMany(l => l.Primitives).ToArray();
+            var named = parts.Zip(parts.Skip(1), (a, b) => (Dot: a as Marker, Leader: b as Polyline)).Where(p => p.Dot != null && p.Leader != null && p.Dot.Entity.Key == ring).ToArray();
+            Assert.Contains(named, p => p.Dot.Point.X == 0);        // one of them has no near ring clear at its end
+            // Where each half turn of the spiral crosses the axis.
+            double[] crossings = Lines(paper, "spiral").SelectMany(t => t.Points.Zip(t.Points.Skip(1), (p, q) => (P: p, Q: q)))
+                .Where(e => e.P.X * e.Q.X <= 0 && e.P.X != e.Q.X).Select(e => e.P.Y - e.P.X * (e.Q.Y - e.P.Y) / (e.Q.X - e.P.X)).ToArray();
+            Assert.All(named.Where(p => p.Dot.Point.X == 0), p => Assert.True(crossings.Min(y => Math.Abs(y - p.Dot.Point.Y)) * down >= 0.9, "A turn runs through the ring's dot."));
+            foreach (var (dot, leader) in named)
+            {
+                Assert.Contains(type.Rings, r => Math.Abs(r.At + dot.Point.Y * 1000) < 1e-6);
+                Assert.InRange(Math.Abs(leader.Points.First().Y - leader.Points.Last().Y) * down, 0, 40);
+                // From the axis it follows its ring to the end, then slopes.
+                if (leader.Points.Count == 4)
+                {
+                    Assert.Equal(leader.Points[0].Y, leader.Points[1].Y);
+                    Assert.Equal(type.Rings.First(r => Math.Abs(r.At + dot.Point.Y * 1000) < 1e-6).Diameter / 2000, leader.Points[1].X, 9);
+                }
+                // It crosses the leader of no other name.
+                double Side(Point2 a, Point2 b, Point2 q) => (b.X - a.X) * (q.Y - a.Y) - (b.Y - a.Y) * (q.X - a.X);
+                foreach (var other in parts.Zip(parts.Skip(1), (a, b) => a is Marker ? b as Polyline : null).Where(l => l != null && l != leader))
+                    foreach (var (a, b) in leader.Points.Zip(leader.Points.Skip(1), (a, b) => (a, b)))
+                        foreach (var (e, f) in other.Points.Zip(other.Points.Skip(1), (e, f) => (e, f)))
+                            Assert.False(Side(a, b, e) * Side(a, b, f) < -1e-12 && Side(e, f, a) * Side(e, f, b) < -1e-12, "The ring's leader crosses another's.");
+            }
+        }
+
         [Fact]
         public void On_paper_every_ring_zone_is_called_out_two_of_one_bar_too_and_a_leader_slopes_where_none_can_run_level()
         {

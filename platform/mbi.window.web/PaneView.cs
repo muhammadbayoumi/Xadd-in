@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Globalization;
 using mbi.platform;
 using mbi.platform.drawing;
 using mbi.platform.drawing.pdf;
@@ -26,13 +27,18 @@ namespace mbi.window.web
         private DrawingView written;
         // The project and the tab it was written for: the page sends them back with a pick.
         private (FrameProject Project, string Tab) writtenFor;
+        private readonly Func<bool> colouredBars;
+        private PaperTransform mainPaper;
+        private int mainIndex, fittedHeight;
+        private Bounds? markedRange;
         private string[] marks = Array.Empty<string>();
         private int width, high;
         private Dictionary<string, EntityRef> entities;
 
         internal PaneView(WindowFrame frame, WindowRegions regions, TrueTypeFont font, Action<string> send,
-                          PageSelections selections, bool page, Func<int> availableHeight)
+                          PageSelections selections, bool page, Func<int> availableHeight, Func<bool> colouredBars = null)
         {
+            this.colouredBars = colouredBars;
             this.frame = frame;
             this.selections = selections;
             this.page = page;
@@ -74,6 +80,7 @@ namespace mbi.window.web
             entities = null;
             written = null;
             marks = Array.Empty<string>();
+            markedRange = null;
             last = null;
             body = null;
         }
@@ -101,19 +108,20 @@ namespace mbi.window.web
             // pane.css divides an expanded drawing between its first part and the remaining column.
             if (!page && regions.Expanded && across >= 700 && view.Parts.Count > 1 && view.Parts.Any(p => p.Layout != null))
                 across /= 2;
-            // The annotated first part uses the available height both above and beside the others.
-            var first = !page && view.Parts.Count > 1 ? view.Parts[0] : null;
+            int index = view.Parts.TakeWhile(p => p != body.MainPart).Count();
+            var mainPart = !page && view.Parts.Count > 1 ? body.MainPart : null;
             int target = 0;
-            if (first?.Layout != null && first.Height > 0)
+            if (mainPart?.Layout != null && mainPart.Height > 0)
             {
                 // The choice row adds its own padding and control above the tools. Reserve the
                 // scrollable notes' full allowance, since their wrapping depends on the browser.
-                int room = availableHeight() - (body.Choice == null ? 0 : 44) - (body.Notes.Count == 0 ? 0 : 60);
-                target = Math.Min(first.Height, Math.Max(1, room));
+                int room = availableHeight() - (body.Choice == null ? 0 : 44) - (body.Notes.Count == 0 ? 0 : 60)
+                    - (view.Parts.Any(p => p.Group != null) ? 36 : 0); // The groups' buttons: 28, and 8 under them.
+                target = Math.Min(mainPart.Height, Math.Max(1, room));
             }
-            int left = view.Parts.Any(part => part.Height == 0) ? availableHeight() : target;
+            int left = view.Parts.Any(part => part.Scene != null && part.Height == 0) ? availableHeight() : target;
             if (written != null && writtenFor == (project, tab) && width == across && high == left && written.Sheet == view.Sheet &&
-                written.Parts.Count == view.Parts.Count &&
+                mainIndex == index && fittedHeight == target && written.Parts.Count == view.Parts.Count &&
                 written.Parts.Zip(view.Parts, Same).All(same => same))
             {
                 Mark(false);
@@ -127,13 +135,31 @@ namespace mbi.window.web
                 parts.Add(WebMessages.Part(view.Title, SheetSvg.Write(view.Sheet, font, page ? "page" : "pane"), 0, null));
                 foreach (var viewport in view.Sheet.Viewports) Remember(viewport.Scene, next);
             }
+            mainPaper = null;
+            mainIndex = index;
+            fittedHeight = target;
             foreach (var part in view.Parts)
             {
-                int height = parts.Count == 0 && target > 0 ? target : part.Height;
-                var (scene, paper) = height < part.Height ? ShortFit.Of(part.Scene, across, ref height, part.Height, measure, font, part.Layout)
-                    : SceneSvg.Fit(part.Scene, across, height == 0 ? left : height, measure, part.Layout);
-                parts.Add(WebMessages.Part(part.Caption, SceneSvg.Write(scene, paper, font), height, part.Hidden));
-                Remember(scene, next);
+                bool main = parts.Count == index;
+                int height = main && target > 0 ? target : part.Height;
+                string svg = "";
+                if (part.Words == null)
+                {
+                    var (scene, paper) = part.Viewport != null ? (part.Viewport.Scene, part.Viewport.Transform)
+                        : height < part.Height ? ShortFit.Of(part.Scene, across, ref height, part.Height, measure, font, part.Layout)
+                        : SceneSvg.Fit(part.Scene, across, height == 0 ? left : height, measure, part.Layout);
+                    if (main) mainPaper = paper;
+                    svg = SceneSvg.Write(scene, paper, font, part.Print);
+                    Remember(scene, next);
+                }
+                var item = WebMessages.Part(part.Caption, svg, height, part.Hidden);
+                if (part.Group != null) item.Add("groupId", part.Group).Add("groupTitle", part.GroupTitle);
+                if (part.Words != null) item.Add("words", part.Words);
+                if (part.SecondColumn) item.Add("secondColumn", true);
+                if (main && index != 0) item.Add("main", true);
+                if (part.Viewport != null)
+                    item.Add("ratio", FormattableString.Invariant($"{part.Viewport.Paper.Width:R} / {part.Viewport.Paper.Height:R}"));
+                parts.Add(item);
             }
             send(WebMessages.DrawingText(Room, parts));
             entities = next;
@@ -147,13 +173,25 @@ namespace mbi.window.web
         private void Mark(bool redrawn)
         {
             var next = body.Marked.Select(entity => entity.ToString()).ToArray();
-            if (marks.SequenceEqual(next) && (!redrawn || next.Length == 0)) return;
-            send(WebMessages.Message(WebMessages.Marked).Add("room", Room).Add("entities", next).ToString());
+            var range = mainPaper != null && colouredBars?.Invoke() != true ? body.Range : null;
+            if (markedRange == range && marks.SequenceEqual(next) && (!redrawn || (next.Length == 0 && !range.HasValue))) return;
+            var message = WebMessages.Message(WebMessages.Marked).Add("room", Room).Add("entities", next);
+            if (range.HasValue)
+            {
+                var area = range.Value;
+                var corner = mainPaper.ToPaper(new Point2(area.MinX, area.MaxY));
+                string Number(double value) => value.ToString("R", CultureInfo.InvariantCulture);
+                message.Add("band", new JsonText().Add("x", Number(corner.X)).Add("y", Number(mainPaper.Paper.MaxY - corner.Y))
+                    .Add("width", Number(area.Width * mainPaper.Scale)).Add("height", Number(area.Height * mainPaper.ScaleUp)));
+            }
+            send(message.ToString());
+            markedRange = range;
             marks = next;
         }
 
         private static bool Same(DrawingPart a, DrawingPart b)
-            => a.Scene == b.Scene && a.Layout == b.Layout && a.Caption == b.Caption && a.Height == b.Height && a.Hidden == b.Hidden;
+            => a.Scene == b.Scene && a.Print == b.Print && a.Layout == b.Layout && a.Caption == b.Caption && a.Height == b.Height && a.Hidden == b.Hidden
+                && a.Viewport == b.Viewport && a.Words == b.Words && a.Group == b.Group && a.GroupTitle == b.GroupTitle && a.SecondColumn == b.SecondColumn;
 
         private static void Remember(Scene scene, Dictionary<string, EntityRef> next)
         {
@@ -180,6 +218,7 @@ namespace mbi.window.web
             {
                 string key = message.Text("entity");
                 // The page cleared its marks on the press. A move will publish the destination's marks.
+                markedRange = null;
                 marks = Array.Empty<string>();
                 if (key.Length == 0 || body.Picked == null || entities == null || !entities.TryGetValue(key, out var entity))
                 {

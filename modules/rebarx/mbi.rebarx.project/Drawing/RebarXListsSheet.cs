@@ -30,20 +30,36 @@ namespace mbi.rebarx.ui.drawing
         /// <summary>Fits the lists for a drawing composed with the given font.</summary>
         public static RebarXListsSheet Fit(PileTypeSchedule type, PileSchedule schedule, PileInput input, mbi.platform.drawing.pdf.TrueTypeFont font)
         {
-            int number = RebarXScheduleSheet.NumberOf(type);
-            var own = SheetNotes.Lines(type, schedule.Preferences, Array.Empty<string>(), number);
-            var notes = SheetNotes.Lines(type, schedule.Preferences, input.ProjectNotes, number);
-            return Fit(type, notes, own, input.Revisions, input.References, schedule.KeyPlan(type), SheetFont.Width(font));
+            return ForProject(type, schedule, input, SheetFont.Width(font), 1, 1);
+        }
+
+        /// <summary>Number of the elevation.</summary>
+        public int First { get; private set; }
+        /// <summary>Number of the bar schedule.</summary>
+        public int Schedule { get; private set; }
+        /// <summary>Number of the sheet showing the sections.</summary>
+        public int Sections => Schedule - 1;
+
+        internal static RebarXListsSheet ForProject(PileTypeSchedule type, PileSchedule schedule, PileInput input,
+            Func<string, double> width, int first, int digits)
+        {
+            int number = ProjectSheets.ScheduleOf(type, first);
+            var own = SheetNotes.Lines(type, schedule.Preferences, Array.Empty<string>(), number, first);
+            var notes = input.ProjectNotes.Count == 0 ? own : SheetNotes.Lines(type, schedule.Preferences, input.ProjectNotes, number, first);
+            return Fit(type, notes, own, input.Revisions, input.References, schedule.KeyPlan(type), width, first, digits);
         }
 
         internal static RebarXListsSheet Fit(PileTypeSchedule type, IReadOnlyList<string> notes, IReadOnlyList<string> own,
                                               IReadOnlyList<Revision> revisions, IReadOnlyList<Reference> references,
-                                              IReadOnlyList<KeyPlanPile> keyPlan, Func<string, double> widthAtOne = null)
+                                              IReadOnlyList<KeyPlanPile> keyPlan, Func<string, double> widthAtOne = null, int first = 1, int digits = 1)
         {
             if (widthAtOne != null)
             {
                 int heading = own.Count;
-                own = Wrap(own, 0, "", widthAtOne);
+                // Reserve the maximum digit count only in generated notes. Keep the actual words.
+                string widest = new string('8', digits);
+                own = Wrap(own, 0, "", text => widthAtOne(System.Text.RegularExpressions.Regex.Replace(text,
+                    @"(?<=SHEET )\d+|^\d+(?= DRAWS)", widest)));
                 notes = notes.Count == heading ? own : own.Concat(new[] { notes[heading] })
                     .Concat(Wrap(notes, heading + 1, " ", widthAtOne)).ToArray();
             }
@@ -57,7 +73,8 @@ namespace mbi.rebarx.ui.drawing
             var fit = new RebarXListsSheet
             {
                 type = type, allNotes = notes, allReferences = references, revisions = revisions, keyPlan = keyPlan,
-                Notes = notes, References = references, Sheets = RebarXSheet3.SheetsOf(type),
+                Notes = notes, References = references, First = first,
+                Schedule = ProjectSheets.ScheduleOf(type, first), Sheets = ProjectSheets.ScheduleOf(type, first),
                 // SheetNotes prefixes project lines with one space, under a heading. A note is cut only where it starts.
                 starts = Enumerable.Range(own.Count + 1, Math.Max(0, notes.Count - own.Count - 1))
                     .Where(i => !notes[i].StartsWith("  ", StringComparison.Ordinal)).ToArray()
@@ -125,7 +142,7 @@ namespace mbi.rebarx.ui.drawing
         /// counts them, since no list stops a drawing (#1839).
         /// </summary>
         internal static (Sheet Sheet, int Unprinted, int UnprintedNotes) Of(RebarXListsSheet fit, TitleBlock titleBlock, IReadOnlyList<Party> parties,
-                                                       string version, Func<string, double> projectWidth = null)
+                                                       string version, Func<string, double> projectWidth = null, int? total = null)
         {
             if (fit.DocumentsLeft == 0 && fit.ProjectNotesLeft == 0)
                 throw new ArgumentException("The lists fit the drawing sheets.", nameof(fit));
@@ -133,7 +150,7 @@ namespace mbi.rebarx.ui.drawing
             var size = RebarXSheet2.Size;
             var heading = new RebarXSheet2.SheetTitle("NOTES AND REFERENCES", fit.Sheets);
             var paper = RebarXSheet2.Paper(fit.type, heading, titleBlock, fit.Notes, parties, fit.revisions, fit.References,
-                                           fit.keyPlan, fit.Sheets, version, size, projectWidth, Array.Empty<Scene>());
+                                           fit.keyPlan, total ?? fit.Sheets, version, size, projectWidth, Array.Empty<Scene>());
             var layers = paper.Layers.ToList();
             var boxes = new List<(SheetBlock, Bounds)>();
             Bounds room = RebarXSheet3.Room;
@@ -177,7 +194,7 @@ namespace mbi.rebarx.ui.drawing
             }
             layers.Add(SheetBlocks.Frames("lists.frames", boxes));
             var scene = new Scene(paper.LocalOrigin, layers, 1, version);
-            return (new Sheet(size, new[] { Viewport.PaperSpace(RebarXSheet2.PaperId, scene, size) }), unprinted, unprintedNotes);
+            return (RebarXPrint.Sheet(size, new[] { Viewport.PaperSpace(RebarXSheet2.PaperId, scene, size) }), unprinted, unprintedNotes);
         }
     }
 }

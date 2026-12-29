@@ -320,7 +320,9 @@ namespace Window.WebView.Tests
         {
             Run(() =>
             {
-                // The page's own turns, which ask again, are 20 s apart here.
+                // The page's own turns, which ask again, are 20 s apart here. The watch takes them to come each second, so it follows nothing.
+                _engine.Dispose();
+                _engine = new WebEngine(_root, new Told { Follows = false });
                 using (WebWindow window = Waiting(out int[] ready, out Func<WebViewBrowser> held, 600000))
                 {
                     Until(() => ready[0] == 1);
@@ -335,8 +337,6 @@ namespace Window.WebView.Tests
                         var clock = Stopwatch.StartNew();
                         SendMessage(window.Handle, 0x0112, new IntPtr(0xF060), IntPtr.Zero);
                         Assert.InRange(clock.ElapsedMilliseconds, 0, 1000);
-                        // A turn of the page, or the watch over the thread could end the browser before the wait after the X does.
-                        held().Ask();
                         Assert.InRange(Held(() => window.IsDisposed, 30000), 0, 1000);
                         Assert.True(window.IsDisposed);
                         Assert.False(rescued());
@@ -530,14 +530,108 @@ namespace Window.WebView.Tests
                         Assert.InRange(Held(() => false, 3200), 0, 500);
                         var clock = Stopwatch.StartNew();
                         window.ComeInSight();
-                        // As Excel does next: Windows gives the keyboard to the window behind it.
-                        ShowWindow(program.Handle, 6);
                         Assert.InRange(clock.ElapsedMilliseconds, 0, 500);
                         Assert.InRange(Held(() => ready[0] == 2, 30000), 0, 1500);
                         Assert.Equal(2, ready[0]);
-                        // Ended for the window that waits, and not by this test. Windows brings none in front on a hidden desktop.
+                        // Ended for the window that waits, and not by this test.
                         Assert.False(rescued());
                         Assert.False(window.WaitsForBrowser);
+                    }
+                }
+            });
+        }
+
+        // Windows makes the window the active one as another goes, or the user goes to it. That waits for the browser before any message
+        // reaches the window, so only the browser's end shortens it (#2924): it was 6.1 s.
+        [RealBrowserFact]
+        public void Windows_making_it_active_holds_the_thread_no_longer_than_a_silent_browser_has_left()
+        {
+            Run(() =>
+            {
+                using (var program = new Form { Text = "Program", StartPosition = FormStartPosition.Manual, Location = new Point(900, 40) })
+                using (WebWindow window = Waiting(out int[] ready, out _, 30000))
+                {
+                    Until(() => ready[0] == 1);
+                    program.Show();
+                    program.Activate();
+                    Held(() => false, 1500);
+                    using (Process browser = BrowserOf(window))
+                    using (Rescue(browser, out Func<bool> rescued))
+                    {
+                        Assert.Equal(0, NtSuspendProcess(browser.Handle));
+                        Assert.InRange(Held(() => false, 3200), 0, 500);
+                        var clock = Stopwatch.StartNew();
+                        SetActiveWindow(window.Handle);
+                        Assert.InRange(clock.ElapsedMilliseconds, 0, 4500);
+                        Assert.Equal(window.Handle, GetActiveWindow());
+                        Held(() => ready[0] == 2, 30000);
+                        Assert.Equal(2, ready[0]);
+                        Assert.False(rescued());
+                    }
+                }
+            });
+        }
+
+        /// <summary>The host's watch, and what it was told last.</summary>
+        private sealed class Told : IHoldWatch, IThreadTurns
+        {
+            private IThreadTurns _turns;
+            public TimeSpan Silent;
+            public bool Follows = true;
+            public IDisposable Start(TimeSpan most, Action late) => HoldWatch.Instance.Start(most, late);
+
+            public IThreadTurns Follow(int browser, TimeSpan most, TimeSpan answer, Action hangs)
+            {
+                if (Follows) _turns = HoldWatch.Instance.Follow(browser, most, answer, hangs);
+                return this;
+            }
+
+            public void Turn(IntPtr control, TimeSpan silent)
+            {
+                Silent = silent;
+                _turns?.Turn(control, silent);
+            }
+
+            public void Dispose() => _turns?.Dispose();
+        }
+
+        // The watch hears what the browser owes: a second for each turn it missed, as the close asks it anew too, and nothing from the moment
+        // it answers.
+        [RealBrowserFact]
+        public void The_watch_is_told_what_the_browser_owes_and_of_its_answer_as_it_comes()
+        {
+            Run(() =>
+            {
+                var watch = new Told { Follows = false };
+                _engine.Dispose();
+                _engine = new WebEngine(_root, watch);
+                // The page's own turns are 20 s apart here, so each of these is the test's.
+                using (WebWindow window = Waiting(out int[] ready, out Func<WebViewBrowser> held, 600000))
+                {
+                    Until(() => ready[0] == 1);
+                    using (Process browser = BrowserOf(window))
+                    using (Rescue(browser, out Func<bool> rescued))
+                    {
+                        Until(() => held().Answered);
+                        held().Ask();
+                        Until(() => held().Answered);
+                        Assert.Equal(0, NtSuspendProcess(browser.Handle));
+                        for (int missed = 0; missed < 3; missed++)
+                        {
+                            held().Ask();
+                            Assert.Equal(TimeSpan.FromSeconds(missed), watch.Silent);
+                        }
+
+                        watch.Silent = TimeSpan.Zero;
+                        held().AskAnew();
+                        Assert.Equal(TimeSpan.FromSeconds(2), watch.Silent);
+                        NtResumeProcess(browser.Handle);
+                        Until(() => held().Answered);
+                        Assert.Equal(TimeSpan.Zero, watch.Silent);
+                        watch.Silent = TimeSpan.FromSeconds(9);
+                        held().AskAnew();
+                        Assert.Equal(TimeSpan.Zero, watch.Silent);
+                        Assert.False(rescued());
                     }
                 }
             });
@@ -787,6 +881,7 @@ namespace Window.WebView.Tests
 
         [DllImport("user32.dll")] private static extern IntPtr SendMessage(IntPtr window, int message, IntPtr wParam, IntPtr lParam);
         [DllImport("user32.dll")] private static extern IntPtr GetActiveWindow();
+        [DllImport("user32.dll")] private static extern IntPtr SetActiveWindow(IntPtr window);
         [DllImport("user32.dll")] private static extern bool ShowWindow(IntPtr window, int how);
         [DllImport("ntdll.dll")] private static extern int NtSuspendProcess(IntPtr process);
         [DllImport("ntdll.dll")] private static extern int NtResumeProcess(IntPtr process);

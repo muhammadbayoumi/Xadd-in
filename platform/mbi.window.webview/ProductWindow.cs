@@ -81,7 +81,7 @@ namespace mbi.window.webview
                 edge = theme(settings).Edge;
                 // A choice is kept after the page has got its look: the file can keep its writer waiting.
                 _talk = new WindowTalk(_page.Send, Later, log, inside.Width, inside.Height, settings, store.ReadParts() ?? KeptParts.Install, store.ChangeParts,
-                                       now => Message(Look(now)), change => Later(() => store.ChangeWindowSettings(change)), product, version, separators, font, places,
+                                       now => Message(Look(now), now.Drawing), change => Later(() => store.ChangeWindowSettings(change)), product, version, separators, font, places,
                                        clipboard == null ? null : new QuietClipboard(clipboard, _page));
                 later = Later;
             }
@@ -207,9 +207,9 @@ namespace mbi.window.webview
         /// <summary>Takes a project out. Whoever opened it closes it after this. False where it is not open.</summary>
         public bool Remove(string key) => _talk.Remove(key);
 
-        private static string Message(WindowTheme theme) => theme.IsContrast
+        private static string Message(WindowTheme theme, DrawingColours drawing) => theme.IsContrast
             ? WebMessages.ThemeText("contrast", theme.IsDark, true, PackVariables.Contrast())
-            : WebMessages.ThemeText(theme.Pack.Id, theme.IsDark, false, PackVariables.Of(theme.Pack));
+            : WebMessages.ThemeText(theme.Pack.Id, theme.IsDark, false, PackVariables.Of(theme.Pack, drawing));
 
         // In logical pixels, by the scale the page is drawn at: the window's DPI and Windows' text size (#2336). By the DPI
         // alone a bigger text gave the page half the room the window counted.

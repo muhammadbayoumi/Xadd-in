@@ -43,8 +43,7 @@ namespace mbi.rebarx.core
         // K-03: the shortest lap, mm (PilePreferences.MinimumLap).
         private const double MinLap = PilePreferences.MinimumLap;
 
-        // The two ranges a gate reads apart from V-01: the bar sizes, gathered before the zones are read, and the counts
-        // CountRises compares. V-01 reads the same two, so the gates cannot drift from it.
+        // The bar sizes are gathered before the zones are read. V-01 reads the same range, so the gate cannot drift from it.
         private static readonly ValueRange BarRange = new ValueRange(0, true, PileTables.MaxBar, false);
         private static readonly ValueRange MadeBarRange = new ValueRange(PileTables.MinBar, false, PileTables.MaxBar, false);
         private static readonly ValueRange CoverRange = new ValueRange(0, false, MaxCover, false);
@@ -1333,8 +1332,8 @@ namespace mbi.rebarx.core
             PileZoneRow worst = over.OrderByDescending(typed).First();
             var data = new List<KeyValuePair<string, string>>
             {
-                IssueText.Pair("type", type.Mark), IssueText.Pair("role", RoleName(role)), IssueText.Pair("lap", typed(worst)),
-                IssueText.Pair("stock", _preferences.StockLength),
+                IssueText.Pair("type", type.Mark), IssueText.Pair("role", RoleName(role)), IssueText.Pair("bar", worst.Bar),
+                IssueText.Pair("lap", typed(worst)), IssueText.Pair("stock", _preferences.StockLength),
             };
             bool cut = over.All(z => Cuts(ZoneLap(role, z)));
             double used = ZoneLap(role, worst);
@@ -2152,7 +2151,7 @@ namespace mbi.rebarx.core
         /// top, save by the projection into the pile cap of the runs that start there (<see cref="PilePreferences.Projection"/>), or ends past the bottom; bar
         /// lines of one run and size are one group (#231 issuecomment-7517656844). Each bar line keeps its runs, for S-01 at
         /// its laps; a bar added where one stopped stands in its place, on its line (#231 issuecomment-7564656022). Where a
-        /// zone bundles its bars, bar line i stands in the bundle at place i modulo the zone's places, the bundle's bar of
+        /// zone as laid bundles its bars, bar line i stands in the bundle at place i modulo the zone's places, the bundle's bar of
         /// rank i over them, and a run of a bar of rank 1 or more is cut with its laps a stagger or more from those of the
         /// bars before it in its bundle (#1501, #1624).
         /// </summary>
@@ -2171,7 +2170,8 @@ namespace mbi.rebarx.core
             {
                 var zone = (LongitudinalZoneRow)zones[j];
                 int count = (int)zone.Count;
-                int places = count / BarsPerBundle(zone);
+                var laid = (LongitudinalZoneRow)type.Laid[j];
+                int places = (int)laid.Count / BarsPerBundle(laid);      // a bar laid single is no bundle's second bar (#3014)
                 double start = 0;
                 if (j > 0)
                 {
@@ -2255,7 +2255,7 @@ namespace mbi.rebarx.core
             Outside(zones, additions, stops, outside);
             List<double> feet = cages.Take(Math.Max(0, cages.Count - 1)).Select(c => c.To).ToList();
             if (FromBottom) AnchorAtFeet(every);
-            List<PlacedRun> split = InCutLevels(() => SplitAtJoints(ended, every, cages, zones.Any(z => BarsPerBundle((LongitudinalZoneRow)z) > 1)));
+            List<PlacedRun> split = InCutLevels(() => SplitAtJoints(ended, every, cages, zones, type.Laid.Any(z => BarsPerBundle((LongitudinalZoneRow)z) > 1)));
             List<Group> groups = GroupRuns(split, feet);
             // Parted at a joint, or its first bar cut short for the stagger, a run is cut from levels the check above did not see (#2190).
             if (_threes.Count > 0)
@@ -2455,10 +2455,10 @@ namespace mbi.rebarx.core
         /// In the levels of the cut, no bar crosses a joint between two <paramref name="cages"/> (#1222): a run that starts above a joint and ends below it,
         /// and has no stock lap there already, ends at the upper cage's foot, and its line goes on in the next run from one lap
         /// above it. One that starts within that lap is the lower cage's, whole: its part above the foot would be all lap.
-        /// In a type with bundles (<paramref name="bundled"/>) a run that also laps inside a cage is parted at a stock lap at the joint too: staggering its laps
+        /// In a type laid with bundles (<paramref name="bundled"/>) a run that also laps inside a cage is parted at a stock lap at the joint too: staggering its laps
         /// would move it. The runs in the order they <paramref name="ended"/>, each with its parts in its place.
         /// </summary>
-        private List<PlacedRun> SplitAtJoints(List<PlacedRun> ended, List<Line> lines, List<Piece> cages, bool bundled)
+        private List<PlacedRun> SplitAtJoints(List<PlacedRun> ended, List<Line> lines, List<Piece> cages, List<PileZoneRow> zones, bool bundled)
         {
             if (cages.Count < 2) return ended;
             List<double> joints = cages.Take(cages.Count - 1).Select(cage => cage.To).OrderBy(to => to).ToList();
@@ -2477,8 +2477,8 @@ namespace mbi.rebarx.core
                         List<Piece> cut = CutRun(run, double.NaN).ToList();
                         bool inner = bundled && cut.Take(cut.Count - 1).Any(p => !Holds(joints, p.To));
                         if (!inner && cut.Any(p => Math.Abs(p.To - foot) <= Tol)) continue;
-                        if (FromBottom) line.SplitRun(r, 0 - next, 0 - foot, true);
-                        else line.SplitRun(r, foot, next, false);
+                        double end = FromBottom ? 0 - next : foot;      // where the upper part ends, down the pile
+                        line.SplitRun(r, end, FromBottom ? 0 - foot : next, zones.First(zone => end <= zone.To + Tol), FromBottom);
                         of.Insert(r + 1, of[r]);
                         if (!FromBottom) r++;
                     }
@@ -3266,7 +3266,8 @@ namespace mbi.rebarx.core
                         if (bars != held - 1) return none;
                         continue;
                     }
-                    bool atTheLap = line.Ends[r] == RunEnd.SizeChange && line.Zones[r] == zones[k];
+                    // By row: the two builds each make their own copy of a zone V-01 repaired (#3014).
+                    bool atTheLap = line.Ends[r] == RunEnd.SizeChange && line.Zones[r].Row == zones[k].Row;
                     if (atTheLap && Whole(nowCut) < Whole(wasCut)) return none;
                     if (bars <= held) continue;
                     Longer same = longer.FirstOrDefault(l => l.Alike(line.Runs[r], line.Ends[r], line.Zones[r], held, bars));
@@ -3564,6 +3565,7 @@ namespace mbi.rebarx.core
             return laps;
         }
 
+        // These joints are in the cages' order, and nothing sorts them: each is looked at, where Holds needs them sorted.
         private static bool AtJoint(List<double> joints, double level) => joints.Any(j => Math.Abs(j - level) <= Tol);
 
         /// <summary>
@@ -4050,11 +4052,6 @@ namespace mbi.rebarx.core
             return BarRange.Contains(bar);
         }
 
-        private static bool IsValidCount(double count)
-        {
-            return CountRange.Contains(count);
-        }
-
         private void Add(string rule, IssueSeverity severity, IEnumerable<SourceRef> cells, IEnumerable<OutputKey> blocks,
                          IEnumerable<KeyValuePair<string, string>> data)
         {
@@ -4321,7 +4318,7 @@ namespace mbi.rebarx.core
 
             /// <summary>
             /// The zone its first bar line's run ended in: the zone above where a line stops short of the cage bottom or the
-            /// size changes, else the last (#1547). Its To moves the run's end, so the cutting notices cite it; K-04's
+            /// size changes, the zone a cage joint is in where it ends there (#1922), else the last (#1547). Its To moves the run's end, so the cutting notices cite it; K-04's
             /// suggestion raises the lap below it and leaves it as typed (#1447). Each line keeps its own run's zone
             /// (<see cref="Line.Zones"/>), for lines that end in other zones can join the run.
             /// </summary>
@@ -4459,9 +4456,10 @@ namespace mbi.rebarx.core
 
             /// <summary>
             /// Cuts run <paramref name="r"/> at a cage's <paramref name="foot"/> (#1222): it ends there, and the next run, of the
-            /// same bar in the same place, starts at <paramref name="start"/> and ends as it did.
+            /// same bar in the same place, starts at <paramref name="start"/> and ends as it did. The upper part ends in
+            /// <paramref name="zone"/>, the zone the joint is in, which a notice on it then cites (#1922).
             /// </summary>
-            internal void SplitRun(int r, double foot, double start, bool fromBottom)
+            internal void SplitRun(int r, double foot, double start, PileZoneRow zone, bool fromBottom)
             {
                 Piece run = Runs[r];
                 Runs[r] = new Piece(run.From, foot, run.Bar);
@@ -4473,8 +4471,8 @@ namespace mbi.rebarx.core
                 Places.Insert(r + 1, Places[r]);
                 LapBars.Insert(r + 1, run.Bar);
                 Ends.Insert(r, RunEnd.Joint);
-                Zones.Insert(r, Zones[r]);
-                EndedIn.Insert(r, EndedIn[r]);
+                Zones.Insert(r, zone);
+                EndedIn.Insert(r, zone);
             }
         }
 

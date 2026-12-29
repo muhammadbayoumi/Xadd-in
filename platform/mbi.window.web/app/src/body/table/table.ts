@@ -1,9 +1,9 @@
 // One table on the page, with no React: the header, the rows in view and the look of the new-row line. It keeps what the window
 // sent, and works out only where things stand. Text goes in as text.
-import type { BodyToPage, Column, RowStatus, More } from '../messages';
+import { openTab, type BodyToPage, type Column, type RowStatus, type More } from '../messages';
 import { shapes } from '../../lucide';
 import { Selection } from './selection';
-import { copy, copiedColumns } from './clipboard';
+import { copy, copiedColumns, textOf } from './clipboard';
 import type { Cell as Spot } from './selection';
 import { Editor, startsTyping } from './cell';
 import { choices, opensList } from './choice';
@@ -16,6 +16,7 @@ type Operation = 'paste' | 'fill' | 'clear';
 const added = 'New, not saved yet'; // As the window says it: TableEditorWords.AddedRow.
 const early = 'The new row is still being added. Copy it again in a moment.';
 const fewer = 'Choose fewer rows: 10,000 at most at once.';
+const copiedFor = 2000; // How long the Copy button reads that the table is copied.
 
 interface Send {
   range(name: Operation, rows: number[], columns: string[]): boolean;
@@ -27,6 +28,10 @@ interface Send {
   /** A cell that was open is not any more. What it took is sent after this. */
   closed(): void;
   drawn(): void;
+  /** The Copy button was pressed: the whole table's text goes to the clipboard. It refuses where the browser does. */
+  copy(text: string): Promise<void>;
+  /** The page's own line says words, which stand there until they are closed. */
+  line(words: string): void;
 }
 
 const rowHeight = 34; // v26. Always the same, so a row stands at its number times this, and nothing is measured.
@@ -34,12 +39,14 @@ const minimumView = 2 * rowHeight; // The heading and one whole row.
 const around = 8; // Rows kept in the page above and below those in view.
 const pad = 16; // A cell's two sides.
 const spare = 4; // What each cell gives up of them where the columns lack room, for no scrollbar or for more in sight beside it: table.css, data-tight.
+const closer = [8, 7, 6]; // And where that is still not enough, the most that brings one more column whole into sight (issue 2543).
 const signRoom = 20; // The sign, and what is free before it.
 const arrowRoom = (column: Column) => choices(column) ? 23 : 0; // Up to the arrow, which is 28 wide and stands 3 in from the cell's edge.
 // A number stands at the right, and its sign in the free room before it. Every other sign stands after its text.
 const signBefore = (column: Column, side: string = column.side) => side === 'right' && !choices(column);
 const leastWidth = 40;
 const leftWidth = 34; // The narrow column with the new row's star.
+const closeLeft = 18, closeBin = 24; // It, and the bin's, where the columns stand closer: the star is 16, and a press needs 24.
 const nameShare = 0.3; // Most of the width that the first column keeps while the others scroll: today's window (issue 1850).
 const still = 4; // How far a hand moves in a click that is no drag: Windows' own SM_CXDRAG at 100 %.
 const dragTime = 50; // Between two steps of a drag that has left the table.
@@ -128,7 +135,7 @@ export class Table {
   private head!: Head;
   private readonly problems: Problems;
   private pressedBin?: HTMLButtonElement;
-  private get actionWidth() { return this.head.deletes ? rowHeight : 0; }
+  private get actionWidth() { return this.head.deletes ? (this.nearer ? closeBin : rowHeight) : 0; }
 
   private readonly caption: HTMLElement;
   private readonly lists: HTMLElement[] = [];
@@ -165,6 +172,9 @@ export class Table {
   private titleRoom = 0;
   private fitted = '';
   private sides = pad;
+  // The columns stand closer than data-tight has them, with a long title on two lines. That one's least width, for each column.
+  private nearer = false;
+  private folded: number[] = [];
   private readonly picked = new Selection();
   private id = '';
   private error = false;
@@ -193,7 +203,12 @@ export class Table {
   private readonly arrow = make('button', 'dropdown-chevron');
   private readonly add = make('button', 'button');
   private readonly addWords = document.createTextNode('');
+  // The Copy button over the table, where the window gives its words. It reads that the table is copied until copyTimer ends.
+  private readonly copyAll = make('button', 'button');
+  private readonly copyWords = document.createTextNode('');
+  private copyTimer = 0;
   private readonly heading = document.createTextNode('');
+  private kinds?: HTMLElement;
   private readonly pending = new Unanswered();
   private readonly status: HTMLElement;
   private readonly events = new AbortController();
@@ -215,6 +230,8 @@ export class Table {
       this.flush();
       this.addRow();
     });
+    this.copyAll.append(this.copyWords);
+    this.copyAll.addEventListener('click', () => this.copyWhole());
     this.card = make('div', 'table-card', root);
     this.words = make('div', 'table-words', root);
     // A screen reader has them from the cell.
@@ -281,6 +298,7 @@ export class Table {
   }
 
   private sized() {
+    this.fitKinds();
     this.listStops();
     // While a pane over the whole window hides the card, it has no size. What was in sight before counts when it is back.
     if (!this.grid || !this.card.clientHeight) return;
@@ -307,6 +325,7 @@ export class Table {
     this.stopDrag();
     cancelAnimationFrame(this.sizing);
     cancelAnimationFrame(this.telling);
+    clearTimeout(this.copyTimer);
     this.sizes.disconnect();
     this.root.replaceChildren();
   }
@@ -349,8 +368,22 @@ export class Table {
   private captionLine(head: BodyToPage['table']['head']) {
     this.notes(head);
     const showAdd = head.add && head.none === undefined;
-    this.caption.hidden = !head.caption && !showAdd;
+    this.caption.hidden = !head.caption && !showAdd && !head.copy;
     this.heading.data = head.caption ?? '';
+    if (!showAdd || !head.kinds) {
+      this.kinds?.remove();
+      this.kinds = undefined;
+    } else if (!this.kinds) {
+      const key = this.kinds = make('span', 'table-kinds');
+      for (const [kind, words] of [['typed', 'Typed'], ['inherited', 'Inherited ↓'], ['derived', 'Derived']]) {
+        if (key.childElementCount) key.append(' · ');
+        const label = make('span', '', key);
+        label.dataset.kind = kind;
+        label.textContent = words;
+      }
+      this.heading.after(key);
+    }
+    this.copyLine(head.copy);
     // One button for good: a press on it takes the open cell's text, and the table that answers can come before the release.
     const { add } = this;
     if (!showAdd) return add.remove();
@@ -358,6 +391,72 @@ export class Table {
     say(add, head.addOff);
     set(add, 'aria-disabled', head.addOff && 'true');
     if (!add.isConnected) this.caption.append(add);
+    this.fitKinds();
+  }
+
+  private fitKinds() {
+    if (!this.kinds) return;
+    // Leave one button height between the last word and Add.
+    this.kinds.hidden = false;
+    const button = this.add.getBoundingClientRect();
+    this.kinds.hidden = this.kinds.getBoundingClientRect().right + button.height + button.width > this.caption.getBoundingClientRect().right;
+  }
+
+  // The Copy button over the table with the window's words. While the button reads that the table is copied, its own words wait.
+  private copyLine(copy: BodyToPage['table']['head']['copy']) {
+    if (!copy) {
+      clearTimeout(this.copyTimer);
+      this.copyTimer = 0;
+      return this.copyAll.remove();
+    }
+    if (!this.copyTimer) {
+      this.copyWords.data = copy.label;
+      this.copyAll.setAttribute('aria-label', copy.name);
+    }
+    if (!this.copyAll.isConnected) this.caption.append(this.copyAll);
+  }
+
+  // What a cell gives the clipboard: a typed one the text it opens with, as a number's whole digits, and any other its own.
+  private readonly cellText = (row: number, at: number) => {
+    const cell = this.rows.get(row)!.cells[at];
+    return this.kindOf(cell, at) === 'typed' ? cell.open ?? cell.text : cell.text;
+  };
+
+  /** The whole table as Ctrl+A and then Ctrl+C give it: every row the page holds, also those out of sight, in the sheet's columns. */
+  private wholeText() {
+    return textOf(this.order, this.head.copied ?? [], this.columns.map(column => column.name), this.cellText, this.head.extra);
+  }
+
+  // A press on the Copy button. The selection, the scroll and the cursor are not touched, and the button keeps the keyboard.
+  private copyWhole() {
+    const words = this.head.copy;
+    if (!words) return;
+    this.send.copy(this.wholeText()).then(() => this.copied(words), () => {
+      // Of a table that has gone nothing is said, and the button no longer tells of the copy before.
+      if (!this.copyAll.isConnected) return;
+      clearTimeout(this.copyTimer);
+      this.copyEnds();
+      this.send.line(words.refused);
+    });
+  }
+
+  private copied(words: NonNullable<BodyToPage['table']['head']['copy']>) {
+    // The table can have gone, or lost its button, while the browser answered.
+    if (!this.copyAll.isConnected) return;
+    this.copyWords.data = words.done;
+    this.copyAll.setAttribute('aria-label', words.done);
+    // Said once, by the table's own status: the button's new words are not said by themselves.
+    this.status.replaceChildren(words.done);
+    clearTimeout(this.copyTimer);
+    this.copyTimer = window.setTimeout(() => this.copyEnds(), copiedFor);
+  }
+
+  private copyEnds() {
+    this.copyTimer = 0;
+    const words = this.head.copy;
+    if (!words || !this.copyAll.isConnected) return;
+    this.copyWords.data = words.label;
+    this.copyAll.setAttribute('aria-label', words.name);
   }
 
   // The row is here at once, as one typed on the new-row line is, so the keys that come before the window's answer are its own. The
@@ -604,10 +703,7 @@ export class Table {
       // What Add copied into it is not here yet.
       if (rows.some((row) => this.pending.adding(row))) return this.notice(early);
       copy(event.clipboardData, this.id, whole, rows, whole ? this.head.copied ?? [] : columns,
-        this.columns.map(column => column.name), (row, at) => {
-          const cell = this.rows.get(row)!.cells[at];
-          return this.kindOf(cell, at) === 'typed' ? cell.open ?? cell.text : cell.text;
-        }, this.head.extra);
+        this.columns.map(column => column.name), this.cellText, this.head.extra);
     });
     grid.addEventListener('paste', event => {
       if (this.editing) return;
@@ -630,7 +726,24 @@ export class Table {
       make('span', '', cell).textContent = column.title;
       if (column.mark) cell.append(sign(column.mark));
       say(cell, column.note ?? column.tip);
+      if (head.about) cell.dataset.about = '';
       return cell;
+    });
+    row.addEventListener('mousedown', event => {
+      if (event.button !== 0) return;
+      // Default focus would report the old column, even on a heading with no action.
+      event.preventDefault();
+      const cell = event.target instanceof Element && event.target.closest('th');
+      if (!head.about || !cell) return;
+      const at = this.heads.indexOf(cell);
+      if (at < 0) return;
+      if (this.picked.cursor) {
+        this.picked.go(this.picked.index, at);
+        this.focusCell();
+        this.reveal();
+        this.flush();
+      }
+      openTab(head.about);
     });
     if (head.deletes) make('th', 'table-action', row).setAttribute('aria-hidden', 'true');
     this.body = make('tbody', '', grid);
@@ -716,6 +829,11 @@ export class Table {
   private measure() {
     this.widths.clear();
     this.titles = this.columns.map(({ title }) => Math.max(leastWidth, Math.ceil(this.widthOf(title, this.fonts.head)) + 1 + pad));
+    this.folded = this.columns.map(({ title }) => {
+      const words = title.split(' '), wide = (part: string[]) => this.widthOf(part.join(' '), this.fonts.head);
+      const least = Math.min(wide(words), ...words.slice(1).map((_, at) => Math.max(wide(words.slice(0, at + 1)), wide(words.slice(at + 1)))));
+      return Math.max(leastWidth, Math.ceil(least) + 1 + pad);
+    });
     this.least = this.columns.map(() => 0);
     this.signed = this.columns.map(({ mark }) => mark !== undefined);
     for (const row of this.rows.values()) {
@@ -733,8 +851,8 @@ export class Table {
   }
 
   // The title takes no room for a sign or an arrow that only the cells have, where it and they stand at different sides.
-  private wide(at: number, text: number) {
-    const column = this.columns[at], body = text > pad + 1 ? text : leastWidth, room = (this.signed[at] ? signRoom : 0) + arrowRoom(column), title = this.titles[at];
+  private wide(at: number, text: number, titles = this.titles) {
+    const column = this.columns[at], body = text > pad + 1 ? text : leastWidth, room = (this.signed[at] ? signRoom : 0) + arrowRoom(column), title = titles[at];
     return signBefore(column) || (column.side === 'left' && choices(column)) ? Math.max(title + (column.mark ? signRoom : 0), body + room) : Math.max(title, body) + room;
   }
 
@@ -753,11 +871,39 @@ export class Table {
   }
 
   private fitColumns() {
-    const left = this.numbered ? leftWidth : 0, room = this.card.clientWidth - left - this.actionWidth;
-    const least = this.least.map((width, at) => this.wide(at, width));
-    const full = least.reduce((sum, width) => sum + width, 0), tight = full > room;
-    if (tight) least.forEach((width, at) => (least[at] = width - spare));
-    const all = tight ? full - spare * least.length : full;
+    const sumOf = (widths: number[]) => widths.reduce((sum, width) => sum + width, 0), view = this.card.clientWidth, bin = this.head.deletes ? rowHeight : 0;
+    let left = this.numbered ? leftWidth : 0, room = view - left - bin, least = this.least.map((width, at) => this.wide(at, width)), sides = pad;
+    const tight = sumOf(least) > room;
+    if (tight) {
+      least = least.map((width) => width - spare);
+      sides = pad - spare;
+    }
+    // How many columns are whole in sight before any scroll.
+    const whole = (widths: number[], free: number) => {
+      const first = Math.min(widths[0], Math.floor(view * nameShare));
+      let count = 0;
+      for (let end = first; end <= free && count < widths.length; end += widths[++count] ?? 0);
+      return count;
+    };
+    this.nearer = false;
+    // Only where a heading with its unit, 'Cut-off (m)', takes room that it gives back on two lines: every other table stays as it is.
+    if (tight && sumOf(least) > room && this.least.some((width, at) => / \(.+\)$/.test(this.columns[at].title) && this.wide(at, width, this.folded) < this.wide(at, width))) {
+      const near = view - (left && closeLeft) - (bin && closeBin);
+      let most = whole(least, room);
+      for (const each of closer) {
+        const widths = this.least.map((width, at) => this.wide(at, width, this.folded) - pad + each), count = whole(widths, near);
+        if (count <= most) continue;
+        most = count;
+        least = widths;
+        sides = each;
+        this.nearer = true;
+      }
+      if (this.nearer) {
+        left &&= closeLeft;
+        room = near;
+      }
+    }
+    const all = sumOf(least);
     // The first column stays while the others scroll, so it keeps to its share where they do.
     const most = Math.floor(this.card.clientWidth * nameShare), cut = all > room && least[0] > most;
     if (cut) least[0] = most;
@@ -770,18 +916,19 @@ export class Table {
       end = Math.round((share / sum) * free);
       return end - start;
     });
-    const widths = [...(this.numbered ? [leftWidth] : []), ...(cut ? [most] : []), ...wide];
+    const widths = [...(left ? [left] : []), ...(cut ? [most] : []), ...wide];
     this.grid!.style.setProperty('--view', `${this.card.clientWidth}px`);
     // Only consecutive keys from the left stay. Even when the widths do not change, the card may cross the halfway point.
     const starts = widths.slice(left ? 1 : 0).reduce((all, width) => [...all, all.at(-1)! + width], [left]);
     let keys = 0;
     while (keys < this.columns.length && this.head.keys?.includes(keys)) keys++;
     const fixed = keys > 1 && starts[keys] <= this.card.clientWidth / 2 ? keys : 1;
-    const now = `${widths.join()}|${this.signed.join()}|${cut}|${tight}|${fixed}`;
+    const now = `${widths.join()}|${this.signed.join()}|${cut}|${sides}|${this.nearer}|${fixed}`;
     if (now === this.fitted && this.cols[0]?.style.width) return;
     this.fitted = now;
-    this.sides = tight ? pad - spare : pad;
-    this.card.toggleAttribute('data-tight', tight);
+    this.sides = sides;
+    set(this.card, 'data-tight', this.nearer ? 'more' : tight ? '' : undefined);
+    this.card.style.setProperty('--cell', this.nearer ? `${sides / 2}px` : '');
     this.starts = starts;
     if (this.actionWidth) widths.push(this.actionWidth);
     widths.forEach((width, index) => (this.cols[index].style.width = `${width}px`));
@@ -908,8 +1055,9 @@ export class Table {
   // Whether a cell's sign is whole in sight, with room for the mark beside it where the number has one. Its places are table.css's.
   private signShows(cell: Cell, at: number, left: number, right: number, mark = 0) {
     const column = this.columns[at], from = this.starts[at], to = this.starts[at + 1] - (document.documentElement.dataset.theme === 'contrast' ? 1 : 0);
-    if (signBefore(column, cell.side ?? column.side)) return from + 7 >= left && from + 24 + mark + 1 <= right;
-    const sign = to - (choices(column) ? 31 : 8) - 16;
+    const lean = this.nearer ? 3 : 0;
+    if (signBefore(column, cell.side ?? column.side)) return from + 7 - lean >= left && from + 24 - lean + mark + 1 <= right;
+    const sign = to - (choices(column) ? 31 : 8) + lean - 16;
     return sign - 4 - mark >= left && sign + 16 <= right;
   }
 

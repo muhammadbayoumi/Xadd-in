@@ -20,6 +20,23 @@ async function open(width = 1100, height = 640, side = 0) {
   return { page, get: selector => page.document.querySelector(selector) };
 }
 
+test('Only the sheet keeps light colours in a dark look', async () => {
+  const { page, get } = await open(1100, 640, 332);
+  page.say(body);
+  draw(page);
+  const values = {};
+  const roles = ['bar', 'bar-1', 'bar-2', 'bar-3', 'bar-4', 'ring', 'spiral', 'concrete', 'concrete-area', 'lap', 'alignment'];
+  for (const role of roles) {
+    values['--drawing-' + role] = 'dark';
+    values['--sheet-' + role] = 'light';
+  }
+  page.say({ t: 'theme', v: 1, id: 'clay.dark', dark: true, contrast: false, values });
+  const value = (room, role) => page.getComputedStyle(get(room + ' .drawing svg')).getPropertyValue('--drawing-' + role).trim();
+  for (const role of roles) equal([value('main', role), value('.pane', role)], ['light', 'dark']);
+  page.say({ t: 'theme', v: 1, id: 'contrast', dark: false, contrast: true, values: { '--drawing-ring': 'CanvasText' } });
+  equal(value('main', 'ring'), 'CanvasText');
+});
+
 test('A1 fits whole and centred without scrolling', async () => {
   const { page, get } = await open();
   page.say(body);
@@ -115,6 +132,27 @@ test('Twenty types fold and notes scroll after two', async () => {
   await until(() => get('main .choice-row .dropdown').checkVisibility());
   equal(list.clientHeight, 2 * list.firstChild.offsetHeight);
   equal([list.scrollHeight > list.clientHeight, get('main .drawing').clientHeight >= 200], [true, true]);
+});
+
+test('The reason in the middle takes click and keys', async () => {
+  const { page, get } = await open(1100, 640, 300);
+  const text = 'A reason', notes = [{ text, go: true }, { text: 'Count', go: true }];
+  page.say({ ...body, none: text, notes });
+  page.say({ ...pane, none: text, notes });
+  equal(get('main .pane-notes').innerText, 'Count');
+  equal(get('.pane .pane-notes button').textContent, text);
+  const link = get('main .pane-none button');
+  equal([link.textContent, link.tabIndex], [text, 0]);
+  const box = link.getBoundingClientRect(), area = get('main .drawing-body').getBoundingClientRect();
+  near(box.left + box.right, area.left + area.right);
+  equal(box.top > area.top + area.height / 3 && box.bottom < area.bottom - area.height / 3, true);
+  link.focus();
+  for (const key of [null, 'Enter', ' ']) {
+    const count = page.sent.length;
+    if (key) await press(key);
+    else link.click();
+    equal(page.sent.slice(count), [{ t: 'choose', v: 1, project: frame.open.project, page: frame.open.page, tab: '', what: 'note', value: text }]);
+  }
 });
 
 test('No sheet keeps the labelled choices and waits', async () => {

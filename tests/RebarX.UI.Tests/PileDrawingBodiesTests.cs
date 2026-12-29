@@ -194,7 +194,7 @@ namespace RebarX.UI.Tests
                 {
                     string mark = type.Mark;
                     var body = _bodies.Sheets(sheets, mark, null, _ => { }, _ => { });
-                    Assert.Equal(RebarXSheets.SheetView, body.Shown.Title);
+                    Assert.Equal(sheets.ElevationView(mark), body.Shown.Title);
                     Assert.Same(sheets.SheetOf(mark, out string why), body.Shown.Sheet);
                     Assert.Equal(why, body.Shown.WhyNone);
                     if (sheets.ScheduleSheetView(mark) != null)
@@ -206,7 +206,7 @@ namespace RebarX.UI.Tests
                     }
                     if (sheets.NeedsSectionsSheet(mark))
                     {
-                        var sections = body.Views.Single(v => v.Title == RebarXSheets.SectionsSheetView);
+                        var sections = body.Views.Single(v => v.Title == sheets.SectionsView(mark));
                         Assert.Same(sheets.SectionsSheetOf(mark, out why), sections.Sheet);
                         Assert.Equal(why, sections.WhyNone);
                     }
@@ -233,7 +233,7 @@ namespace RebarX.UI.Tests
         {
             private readonly string _folder = Directory.CreateDirectory(Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"))).FullName;
 
-            public string SaveFile(string title, string fileName, string filter) => Path.Combine(_folder, "Example - Sheet 2.pdf");
+            public string SaveFile(string title, string fileName, string filter) => Path.Combine(_folder, "Example - " + fileName.Substring(fileName.LastIndexOf("Sheet ", StringComparison.Ordinal)));
             public string[] Titles() => Directory.GetFiles(_folder, "Example - Sheet *.pdf")
                 .Select(path => Path.GetFileNameWithoutExtension(path).Substring("Example - ".Length))
                 .OrderBy(title => int.Parse(title.Substring("Sheet ".Length))).ToArray();
@@ -252,68 +252,75 @@ namespace RebarX.UI.Tests
             var simple = Sheets();
             var trial = Sheets(ExportTests.CaseTables(true, false));
             var body = _bodies.Sheets(simple, "P1", "Schedule", _ => { }, _ => { });
-            Assert.Equal("Sheet 3", body.Shown.Title);
+            Assert.Equal("Sheet 2", body.Shown.Title);
             body = _bodies.Sheets(trial, "P1", body.Shown.Id, _ => { }, _ => { });
-            Assert.Equal("Sheet 4", body.Shown.Title);
+            Assert.Equal("Sheet 3", body.Shown.Title);
             Assert.Same(trial.ScheduleSheetOf("P1", out _), body.Shown.Sheet);
             var empty = Sheets(Sheet.Read(RebarXTables.PileTypes, Sheet.Row("P2", 1200, 75, 18000, 4)));
             body = _bodies.Sheets(empty, "P2", body.Shown.Id, _ => { }, _ => { });
-            Assert.Equal("Sheet 2", Assert.Single(body.Views).Title);
+            Assert.Equal("Elevation sheet", Assert.Single(body.Views).Title);
             Assert.NotNull(body.Shown.WhyNone);
+        }
+
+        [Theory]
+        [InlineData(false, "P1 has 1 error. The export adds a page that lists it.")]
+        [InlineData(true, "P1 has 2 errors. The export adds a page that lists them.")]
+        public void Export_counts_errors_on_piles(bool two, string words)
+        {
+            var piles = Example.Rows()[PileTables.Piles];
+            piles[0][0] = piles[1][0];
+            if (two) piles[2][0] = piles[3][0];
+            var sheets = Sheets(Sheet.Read(RebarXTables.Piles, piles));
+            var body = _bodies.Sheets(sheets, "P1", null, _ => { }, _ => { });
+            Assert.True(RebarXExport.CanExport(sheets, "P1"));
+            Assert.Equal(words, Assert.Single(body.Notes).Text);
         }
 
         [Fact]
         public void Rounded_pitch_links_to_checks()
         {
             var sheets = Sheets(Sheet.Read(RebarXTables.SpiralZones, Sheet.Row("P1", 1, 18000, 12, 148)));
-            var body = _bodies.Sheets(sheets, "P1", "Sheet 2", _ => { }, _ => { });
+            var body = _bodies.Sheets(sheets, "P1", "Elevation", _ => { }, _ => { });
             var note = Assert.Single(body.Notes);
-            Assert.Equal("P1 has 1 warning. The export adds a page that lists them.", note.Text);
+            Assert.Equal("P1 has 1 warning. The export adds a page that lists it.", note.Text);
             Assert.Equal(TableEntities.Cell(PileTables.Types, "P1", "Checks"), note.GoTo().Entity);
         }
 
         [Fact]
         public void The_sheets_own_warnings_are_counted_and_told_with_no_press()
         {
-            // The tables of RebarXSheetsTests' smaller head detail.
-            var sheets = Sheets(
-                Sheet.Read(RebarXTables.PileTypes, Sheet.Row("P1", 2000, 75, 9000, 1)),
-                Sheet.Read(RebarXTables.LongitudinalZones, Sheet.Row("P1", 1, 2500, 24, 32), Sheet.Row("P1", 2, 500, 24, 25),
-                    Sheet.Row("P1", 3, 500, 20, 25), Sheet.Row("P1", 4, 2500, 16, 25), Sheet.Row("P1", 5, 3000, 12, 25)),
-                Sheet.Read(RebarXTables.SpiralZones, Sheet.Row("P1", 1, 9000, 12, 150)),
-                Sheet.Read(RebarXTables.RingZones, Sheet.Row("P1", 1, 9000, 20, 2000)),
-                Sheet.Read(RebarXTables.Piles, Sheet.Row("Q1", "P1", 1000, 2000, -2.5, -11.6)));
+            var sheets = Sheets(RebarXSheetsTests.SmallerDetails());
             var notes = _bodies.Sheets(sheets, "P1", null, _ => { }, _ => { }).Notes;
-            Assert.Equal("P1 has 2 warnings. The export adds a page that lists them.", notes.First().Text);
+            Assert.Equal("P1 has 5 warnings. The export adds a page that lists them.", notes.First().Text);
             Assert.NotNull(notes.First().GoTo);
             Assert.Equal(2, notes.Count);
             Assert.StartsWith(Assert.Single(sheets.ScaleWarnings).Value, notes.Last().Text);
             Assert.Null(notes.Last().GoTo);
         }
 
-        /// <summary>The web window follows the lists view between types and falls back to Sheet 2.</summary>
+        /// <summary>The web window follows the lists view between types and falls back to the elevation sheet.</summary>
         [Fact]
         public void ListsViewFollowsTheAvailableSheets()
         {
             var simple = Sheets(ExportTests.CaseTables(false, true));
             var trial = Sheets(ExportTests.CaseTables(true, true));
             var body = _bodies.Sheets(simple, "P1", null, _ => { }, _ => { });
-            Assert.Equal(new[] { "Sheet 2", "Sheet 3", "Sheet 4" }, body.Views.Select(v => v.Title));
+            Assert.Equal(new[] { "Sheet 1", "Sheet 2", "Sheet 3" }, body.Views.Select(v => v.Title));
             Assert.Contains(body.Notes, n => n.Text.Contains(simple.ListWarnings["P1"].Detail) && n.GoTo == null);
-            Assert.Equal("P1 has 1 warning. The export adds a page that lists them.", body.Notes.First().Text);
+            Assert.Equal("P1 has 1 warning. The export adds a page that lists it.", body.Notes.First().Text);
             Assert.Null(body.Notes.First().GoTo); // The sheet's own warning is in no cell of Pile types' Checks.
             Assert.Equal(3, simple.Made);
             string simpleViewId = body.Views.Last().Id;
             body = _bodies.Sheets(simple, "P1", simpleViewId, _ => { }, _ => { });
             Assert.Same(simple.ListsSheetOf("P1", out _), body.Shown.Sheet);
             body = _bodies.Sheets(trial, "P1", body.Shown.Id, _ => { }, _ => { });
-            Assert.Equal(new[] { "Sheet 2", "Sheet 3", "Sheet 4", "Sheet 5" }, body.Views.Select(v => v.Title));
-            Assert.Equal("Sheet 5", body.Shown.Title);
+            Assert.Equal(new[] { "Sheet 1", "Sheet 2", "Sheet 3", "Sheet 4" }, body.Views.Select(v => v.Title));
+            Assert.Equal("Sheet 4", body.Shown.Title);
             Assert.Equal(simpleViewId, body.Shown.Id);
             Assert.Same(trial.ListsSheetOf("P1", out _), body.Shown.Sheet);
             body = _bodies.Sheets(Sheets(ExportTests.CaseTables(true, false)), "P1", body.Shown.Id, _ => { }, _ => { });
-            Assert.Equal(new[] { "Sheet 2", "Sheet 3", "Sheet 4" }, body.Views.Select(v => v.Title));
-            Assert.Equal("Sheet 2", body.Shown.Title);
+            Assert.Equal(new[] { "Sheet 1", "Sheet 2", "Sheet 3" }, body.Views.Select(v => v.Title));
+            Assert.Equal("Sheet 1", body.Shown.Title);
         }
 
         [Fact]
@@ -355,13 +362,13 @@ namespace RebarX.UI.Tests
             Assert.True(body.Views[1].IsMade);
             body = _bodies.Sheets(sheets, "P1", body.Views[1].Id, _ => { }, _ => { });
             Assert.All(body.Views, v => Assert.True(v.IsMade));
-            Assert.Equal(RebarXSheets.SectionsSheetView, body.Shown.Title);
+            Assert.Equal("Sheet 2", body.Shown.Title);
             Assert.NotNull(body.Shown.Sheet);
             Assert.Same(sheets.SectionsSheetOf("P1", out _), body.Shown.Sheet);
 
             // A type without that sheet keeps showing a sheet.
             body = _bodies.Sheets(Sheets(), "P1", body.Shown.Id, _ => { }, _ => { });
-            Assert.Equal(RebarXSheets.SheetView, body.Shown.Title);
+            Assert.Equal("Sheet 1", body.Shown.Title);
         }
 
         [Fact]
@@ -378,6 +385,19 @@ namespace RebarX.UI.Tests
             Assert.Equal("P2", body.Choice.Chosen);
             Assert.Null(sheets.SheetOf("P2", out string why));
             Assert.Equal(why, body.Shown.WhyNone);
+        }
+
+        [Theory]
+        [InlineData(PileLeftOutReason.Error, null, "Error. Issues says what to change.")]
+        [InlineData(PileLeftOutReason.SizeMissing, null, "needs a valid Diameter, Cover and Cage length. Issues says what to change.")]
+        [InlineData(PileLeftOutReason.BarsCollide, null, "its bars run into each other. Issues says what to change.")]
+        [InlineData(PileLeftOutReason.Proportion, null, "Proportion.")]
+        [InlineData(PileLeftOutReason.Proportion, "its Cage length, 0.03 mm, is too short to draw. Lengths are in mm",
+            "its Cage length, 0.03 mm, is too short to draw. Lengths are in mm.")]
+        public void Drawing_page_reasons(PileLeftOutReason reason, string shortCage, string words)
+        {
+            var type = new PileLeftOut("P1", reason, 0.03, shortCage);
+            Assert.Equal("P1 isn't drawn: " + words, PileDrawingBodies.PageReason(type));
         }
 
         [Theory]
@@ -486,7 +506,7 @@ namespace RebarX.UI.Tests
         [Fact]
         public void The_chosen_tab_overrides_the_page_default()
         {
-            Assert.Equal(new[] { "Drawing", "Plan", "Issues" }, RebarXTabs.All.Select(t => t.Title));
+            Assert.Equal(new[] { "Drawing", "Plan", "Properties", "Help", "Issues" }, RebarXTabs.All.Select(t => t.Title));
             Assert.Equal("rebarx.plan", RebarXTabs.OpensWith("piles"));
             Assert.Equal("rebarx.drawing", RebarXTabs.OpensWith("pile-types"));
             Assert.Equal("rebarx.drawing", RebarXTabs.OpensWith("cage"));

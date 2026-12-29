@@ -14,9 +14,16 @@ namespace mbi.rebarx.pages
         internal const string DrawingTitle = "Drawing";
         internal const string PlanId = "rebarx.plan";
         internal const string PlanTitle = "Plan";
+        // The tab was called Details until #2959. Its id is kept: a window knows the tab the user chose by that id, so
+        // one chosen in an open window stays chosen, and no text kept on a disk names the tab.
+        internal const string DetailsId = "rebarx.details";
+        internal const string DetailsTitle = "Properties";
+        internal const string HelpId = "rebarx.help";
+        internal const string IssuesTitle = "Issues";
 
         internal static readonly IReadOnlyList<(string Id, string Title)> All =
-            Array.AsReadOnly(new[] { (DrawingId, DrawingTitle), (PlanId, PlanTitle), (IssuesId, "Issues") });
+            Array.AsReadOnly(new[] { (DrawingId, DrawingTitle), (PlanId, PlanTitle),
+                (DetailsId, DetailsTitle), (HelpId, "Help"), (IssuesId, IssuesTitle) });
 
         internal static string OpensWith(string page, string chosen = null)
         {

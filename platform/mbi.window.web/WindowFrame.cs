@@ -23,8 +23,15 @@ namespace mbi.window.web
         private readonly FramePlaces places;
         private readonly WindowRegions regions;
         private readonly NavigationHistory history = new NavigationHistory();
-        private readonly Dictionary<string, (string Project, string Page)> destinations =
-            new Dictionary<string, (string, string)>();
+        private readonly Dictionary<string, (string Project, string Page, string Part)> destinations =
+            new Dictionary<string, (string, string, string)>();
+        private sealed class Parts
+        {
+            internal IReadOnlyList<string> Ids;
+            internal string Opening, Open;
+            internal string Name(string place, string id) => id == Opening ? place : place + "\u001f" + id;
+        }
+        private readonly Dictionary<string, Parts> parts = new Dictionary<string, Parts>();
         private bool busy;
         private readonly Queue<WindowQuestion> questions = new Queue<WindowQuestion>();
         private WindowQuestion Question => questions.Count == 0 ? null : questions.Peek();
@@ -39,6 +46,7 @@ namespace mbi.window.web
         private string page, tab, chosen, last;
         private PageData pageBody;
         private bool sidebarOpen, stalePage, staleTab, pending, disposed;
+        private bool drawingShown, drawingActive;
 
         internal WindowFrame(Action<string> send, Action<Action> later, WindowRegions regions, FramePlaces places = null)
         {
@@ -56,7 +64,7 @@ namespace mbi.window.web
                 Move(WindowButtons.ExpandId, "Expand", share => share.ToggleExpand(),
                     new ButtonShortcut(ConsoleKey.Oem5, ConsoleModifiers.Control | ConsoleModifiers.Shift))
             };
-            text = new FrameText(history, ShowCurrent, () => regions.Change(s => s.ToggleSidebar()),
+            text = new FrameText(history, ShowCurrent, () => regions.Change(s => s.ToggleSidebar(drawingShown && drawingActive)),
                 () => ShowPane(!regions.SidePaneOpen));
             regions.Changed += RegionsChanged;
             this.places = places;
@@ -274,7 +282,8 @@ namespace mbi.window.web
             switch (message.Name)
             {
                 case WebMessages.Press:
-                    return Press(message.Number("button"), message.Flag("confirmed"));
+                    return Press(message.Number("button"), message.Flag("confirmed"),
+                        message.Has("paneActive") && message.Flag("paneActive"));
                 case WebMessages.Open:
                     string project = message.Text("project");
                     string target = message.Text("page");
@@ -337,7 +346,7 @@ namespace mbi.window.web
             return go.ToString();
         }
 
-        private FrameAnswer Press(int number, bool confirmed)
+        private FrameAnswer Press(int number, bool confirmed, bool paneActive = false)
         {
             // A dialog can turn the message loop inside a button job. The card has already closed on the page.
             if (!disposed && !confirmed && Question != null && text.TakeAnswer(Question, number, out var answer))
@@ -362,6 +371,7 @@ namespace mbi.window.web
                 // The product can have put another action there and not have said so yet: a yes runs only what was asked about.
                 var asked = text.Asked(number);
                 if (slot.State == ButtonState.Active && (confirmed ? asked != null && asked == slot.Action : slot.Confirm == null)) Pressing?.Invoke();
+                drawingActive = paneActive;
                 bool ran = confirmed ? asked != null && slot.PressConfirmed(asked) : slot.Confirm == null && slot.Press();
                 if (!ran) return FrameAnswer.Dropped;
                 // Its own button is off while it runs. The rest of the window stays free, as in today's window.
@@ -370,6 +380,7 @@ namespace mbi.window.web
             }
             finally
             {
+                drawingActive = false;
                 busy = false;
                 Changed();
             }
@@ -385,25 +396,73 @@ namespace mbi.window.web
             });
         }
 
+        internal event Action<string, string> PartShown;
+
+        internal string PartOf(string place) => parts.TryGetValue(place, out var known) ? known.Open : null;
+
+        internal void TakeParts(string place, IReadOnlyList<string> ids, string opening)
+        {
+            if (ids.Count == 0)
+            {
+                if (parts.Remove(place)) Changed();
+                return;
+            }
+            string before = PartOf(place);
+            // The page's own name in the history stands for the part that opened it first, while that is there.
+            string first = before == null ? opening : parts[place].Opening;
+            if (!ids.Contains(first)) first = opening;
+            parts[place] = new Parts { Ids = ids, Opening = first, Open = ids.Contains(before) ? before : opening };
+            // The first body gives the existing visit its opening part. Later bodies may remove visits.
+            if (before != null) Changed();
+        }
+
+        internal bool OpenPart(string id)
+        {
+            if (disposed || page == null || !parts.TryGetValue(PlaceOf(ProjectKey, page), out var known) ||
+                !known.Ids.Contains(id)) return false;
+            known.Open = id;
+            regions.Change(share => { if (share.SidebarOverPage) share.ToggleSidebar(); });
+            Changed();
+            return true;
+        }
+
         private void ShowCurrent()
         {
             var destination = destinations[history.Current];
+            string place = PlaceOf(destination.Project, destination.Page);
+            if (parts.TryGetValue(place, out var known))
+            {
+                known.Open = destination.Part ?? known.Opening;
+                if (ProjectKey == destination.Project && page == destination.Page) PartShown?.Invoke(place, known.Open);
+            }
+            // The page that is open is not read again, but a pane or a sidebar over it goes.
             Open(destination.Project, destination.Page);
         }
 
         private void Visit()
         {
             destinations.Clear();
-            if (projectPlaces != null) destinations.Add(PlaceOf("", ProjectsPage), ("", ProjectsPage));
+            if (projectPlaces != null) destinations.Add(PlaceOf("", ProjectsPage), ("", ProjectsPage, null));
             foreach (var project in projects)
             {
                 string key = project.Project.Key;
                 foreach (var item in project.Pages.Content.Groups.SelectMany(g => g.Elements).SelectMany(e => e.Pages))
-                    destinations.Add(PlaceOf(key, item.Id), (key, item.Id));
+                {
+                    string place = PlaceOf(key, item.Id);
+                    destinations.Add(place, (key, item.Id, null));
+                    if (parts.TryGetValue(place, out var known))
+                        foreach (string id in known.Ids)
+                            if (id != known.Opening) destinations.Add(known.Name(place, id), (key, item.Id, id));
+                }
             }
+            foreach (string gone in parts.Keys.Where(p => !destinations.ContainsKey(p)).ToArray()) parts.Remove(gone);
             history.Keep(destinations.ContainsKey);
             if (OnProjects) history.Visit(PlaceOf("", ProjectsPage));
-            if (page != null) history.Visit(PlaceOf(current.Project.Key, page));
+            if (page != null)
+            {
+                string place = PlaceOf(ProjectKey, page);
+                history.Visit(parts.TryGetValue(place, out var known) ? known.Name(place, known.Open) : place);
+            }
         }
 
         internal void Ready()
@@ -530,6 +589,8 @@ namespace mbi.window.web
                     return;
                 }
                 if (readTab && tabBody == null) staleTab = true;
+                if (readTab || tab == null)
+                    drawingShown = tabBody is DrawingBody drawing && (drawing.Shown.Parts.Count > 0 || drawing.Shown.Sheet != null);
 
                 string message = text.Write(projects, current, page, tab, pageBody, places, regions.SidebarOpen, move, Question, going?.Turn);
                 if (message != last)

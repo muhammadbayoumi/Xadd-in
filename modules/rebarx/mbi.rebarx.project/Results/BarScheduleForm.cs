@@ -46,7 +46,7 @@ namespace mbi.rebarx.ui.results
         private static int PageCount(PileTypeSchedule type) => (type.Bars.Count + RowsPerPage - 1) / RowsPerPage;
 
         private static string PageReference(string drawing, int page, string revision) =>
-            drawing + " " + page.ToString("00", CultureInfo.InvariantCulture)
+            (drawing.Length == 0 ? "" : drawing + " ") + page.ToString("00", CultureInfo.InvariantCulture)
             + (string.IsNullOrEmpty(revision) ? "" : " " + revision);
 
         /// <summary>The first to last A4 page references for the A1 sheet, or null for no pages.</summary>
@@ -54,7 +54,7 @@ namespace mbi.rebarx.ui.results
         {
             int count = PageCount(type);
             if (count == 0) return null;
-            string drawing = title.DrawingNumber(type.Mark, sheet);
+            string drawing = title.ScheduleNumber(type.Mark, sheet);
             string revision = revisions.LastOrDefault()?.Rev;
             string first = PageReference(drawing, 1, revision);
             return count == 1 ? first : first + " TO " + PageReference(drawing, count, revision);
@@ -70,21 +70,24 @@ namespace mbi.rebarx.ui.results
         /// </param>
         /// <param name="title">The project's title block.</param>
         /// <param name="revisions">The type's revisions, the newest last.</param>
-        /// <param name="sheet">The number of the A1 sheet that has the type's bar schedule.</param>
+        /// <param name="sheet">The number of the A1 sheet that has the type's bar schedule, or null for an undrawn type.</param>
+        /// <param name="issues">The issues kept, which give each line its Rev (#1652); null for none, which leaves it blank.</param>
         internal static IReadOnlyList<BarScheduleForm> Of(PileTypeSchedule type, PilePreferences preferences, TitleBlock title,
-                                                         IReadOnlyList<Revision> revisions, int sheet)
+                                                         IReadOnlyList<Revision> revisions, int? sheet, ScheduleIssues issues = null)
         {
             int count = PageCount(type);
-            string drawing = title.DrawingNumber(type.Mark, sheet);
+            string drawing = title.ScheduleNumber(type.Mark, sheet);
             Revision latest = revisions.LastOrDefault();
+            IReadOnlyList<ScheduleLine> lines = LinesOf(type);
+            IReadOnlyList<string> revs = (issues ?? ScheduleIssues.None).Marks(lines, latest?.Rev);
             var pages = new List<BarScheduleForm>(count);
             for (int page = 1; page <= count; page++)
-                pages.Add(new BarScheduleForm(type, preferences.RoundAsCode == true, title, latest, drawing, page, count));
+                pages.Add(new BarScheduleForm(type, preferences.RoundAsCode == true, title, latest, drawing, page, count, lines, revs));
             return pages.AsReadOnly();
         }
 
         private BarScheduleForm(PileTypeSchedule type, bool round, TitleBlock title, Revision latest, string drawing,
-                                int page, int count)
+                                int page, int count, IReadOnlyList<ScheduleLine> lines, IReadOnlyList<string> revs)
         {
             Project = title.Project;
             Detailer = title.LegalOwner;
@@ -104,15 +107,10 @@ namespace mbi.rebarx.ui.results
             for (int i = start; i < end; i++)
             {
                 ScheduleBar bar = type.Bars[i];
-                double? weight = known ? BbsSchedule.Kg(bar.KgTotal) : (double?)null;
-                total += (decimal)weight.GetValueOrDefault();
-                rows.Add(Array.AsReadOnly(new[]
-                {
-                    i == start ? Member : "", bar.Mark, BbsSchedule.Size(bar.Bar, bar.ShapeReference),
-                    known ? Number(3, bar.Piles) : "", Number(4, bar.PerPile), known ? Number(5, bar.Total) : "",
-                    Number(6, bar.Length), bar.ShapeCode, Number(8, bar.A), Number(9, bar.B), Number(10, bar.C),
-                    "", "", "", "", Number(Mass, weight), ""
-                }));
+                if (known) total += (decimal)BbsSchedule.Kg(bar.KgTotal);
+                // No shape RebarX bends has a D, E, F or R.
+                rows.Add(Array.AsReadOnly(new[] { i == start ? Member : "", bar.Mark }.Concat(lines[i].Cells)
+                                          .Concat(new[] { "", "", "", "", lines[i].Mass, revs[i] }).ToArray()));
             }
             Rows = rows.AsReadOnly();
             Total = known ? total.ToString(BbsSchedule.Columns[Mass].NumberFormat, CultureInfo.InvariantCulture) : "";
@@ -122,6 +120,17 @@ namespace mbi.rebarx.ui.results
             if (LeftOut(type) is string leftOut) notes.Add(leftOut);
             if (round) notes.AddRange(new[] { "* SPECIFIED IN MULTIPLES OF 5 mm", "\u2020 SPECIFIED IN MULTIPLES OF 25 mm" });
             Notes = notes.AsReadOnly();
+        }
+
+        /// <summary>The type's lines as the form prints them, in its order: what an issue keeps, and what the next one is compared with (#1652).</summary>
+        internal static IReadOnlyList<ScheduleLine> LinesOf(PileTypeSchedule type)
+        {
+            bool known = type.PilesKnown();
+            return type.Bars.Select(bar => new ScheduleLine(type.Mark, bar.Mark, new[]
+            {
+                BbsSchedule.Size(bar.Bar, bar.ShapeReference), known ? Number(3, bar.Piles) : "", Number(4, bar.PerPile),
+                known ? Number(5, bar.Total) : "", Number(6, bar.Length), bar.ShapeCode, Number(8, bar.A), Number(9, bar.B), Number(10, bar.C),
+            }, known ? Number(Mass, BbsSchedule.Kg(bar.KgTotal)) : "")).ToList().AsReadOnly();
         }
 
         /// <summary>

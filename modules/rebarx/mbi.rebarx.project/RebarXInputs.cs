@@ -4,7 +4,6 @@ using System.Linq;
 using mbi.platform.editing;
 using mbi.platform.hosting;
 using mbi.platform.modules;
-using mbi.rebarx.ui.drawing;
 using mbi.rebarx.ui.results;
 
 namespace mbi.rebarx.ui
@@ -57,7 +56,7 @@ namespace mbi.rebarx.ui
             var used = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             var printed = read.Schedule.Types.Where(type => type.Bars.Count > 0).Select(type =>
                 BarScheduleSheet.Of(BarScheduleSheet.NameOf(type.Mark, used), BarScheduleForm.Of(type,
-                    read.Schedule.Preferences, title, read.Input.Revisions, RebarXScheduleSheet.NumberOf(type)))).ToArray();
+                    read.Schedule.Preferences, title, read.Input.Revisions, read.Numbers[type.Mark]?.Schedule, read.Input.Issues))).ToArray();
             return RebarXBbs.Of(bbs, calculated, name, printed);
         }
 

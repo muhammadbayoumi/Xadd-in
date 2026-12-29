@@ -26,9 +26,10 @@ namespace mbi.rebarx.ui.results
         /// The issue's title and line, when its rule has words. An issue whose data lacks a value the words need, or holds a
         /// number that does not read, has none, and keeps its rule id and data. Z-01's words need the project the issue is of.
         /// <paramref name="drawn"/> tells whether a pile type is drawn (<see cref="PileScenes.DrawnOf"/>); null for a project whose types all are.
+        /// <paramref name="scheduled"/> gives the type as it was calculated (<see cref="BbsSchedule.TypeOf"/>); null likewise.
         /// </summary>
         internal static bool TryWord(Issue issue, BarShapeReference reference, out string title, out string detail,
-                                     PileProject project = null, Func<string, bool> drawn = null)
+                                     PileProject project = null, Func<string, bool> drawn = null, Func<string, PileTypeSchedule> scheduled = null)
         {
             title = null;
             detail = null;
@@ -140,7 +141,9 @@ namespace mbi.rebarx.ui.results
                     break;
                 }
                 default:
-                    if (!FindingWords.TryWord(issue, data, reference, out title, out detail) && !PileWords.TryWord(issue, data, project, drawn ?? (type => true), out title, out detail)) return false;
+                    drawn = drawn ?? (type => true);
+                    if (!FindingWords.TryWord(issue, data, reference, scheduled ?? (type => null), out title, out detail)
+                        && !PileWords.TryWord(issue, data, project, drawn, out title, out detail)) return false;
                     break;
             }
             if (data.Failed)

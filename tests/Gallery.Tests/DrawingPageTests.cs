@@ -36,6 +36,32 @@ namespace Gallery.Tests
         private const string Options = "document.querySelector('[aria-label=\"Export options\"]')";
         private static string Folder => Environment.GetEnvironmentVariable("MBI_WRITE_PICTURES");
 
+        [RealBrowserTheory]
+        [InlineData("clay.light")]
+        [InlineData("clay.dark")]
+        public void Omitted_type(string look)
+        {
+            Run("01-simple-pile.xlsx", p =>
+            {
+                var type = p.Project.Edits.Current.Tables["PileTypes"].Rows.First();
+                Assert.Equal(EditStatus.Written, p.Project.Edits.Submit(new EditBatch("Bars collide")
+                    .Set("PileTypes", new RowRef(type.Key, type.SheetRow), "Diameter", CellValue.FromNumber(200))).Status);
+                Until(() => !p.Checking);
+                p.Click(Drawing);
+                Until(() => p.Is("!!document.querySelector('.page .pane-none')"));
+                if (!string.IsNullOrEmpty(Folder))
+                    foreach (var size in new[] { (1100, 640), (1200, 720) })
+                    {
+                        p.Size(size.Item1, size.Item2);
+                        File.WriteAllBytes(Path.Combine(Directory.CreateDirectory(Folder).FullName,
+                            $"{look.Replace('.', '-')}-{size.Item1}x{size.Item2}.png"), p.Picture());
+                    }
+                Assert.Equal("P1 isn't drawn: its bars run into each other. Issues says what to change.",
+                    p.Read<string>("document.querySelector('.page .pane-none').innerText"));
+                Assert.Equal("P1 has 1 error.", p.Read<string>("document.querySelector('.page .pane-notes').lastElementChild.innerText"));
+            }, look);
+        }
+
         [RealBrowserFact]
         public void Press_to_sheet()
         {
@@ -86,6 +112,8 @@ namespace Gallery.Tests
                 p.Click(Drawing);
                 Until(() => p.Is("!!" + Sheet));
                 See(p, "rest");
+                // The sheet is white paper in every look, so its concrete takes the light value, in the pictures too.
+                Assert.Equal("rgb(147, 142, 129)", p.Read<string>("getComputedStyle(" + Sheet + ".querySelector('[fill*=\"concrete-area\"]')).fill"));
                 output.WriteLine(p.Read("[devicePixelRatio,Math.min(...[...document.querySelectorAll('.page svg.sheet text')].map(t=>parseFloat(getComputedStyle(t).fontSize)*Math.hypot(t.getScreenCTM().a,t.getScreenCTM().b)))]"));
                 See(p, "menu");
                 p.Click("document.querySelector('.top [aria-label=\"Side pane\"]')");
@@ -99,8 +127,8 @@ namespace Gallery.Tests
                 p.Press("Ctrl+ArrowLeft", "Ctrl+ArrowLeft", "Ctrl+ArrowLeft", "Ctrl+ArrowUp");
                 See(p, "head");
                 p.Press("Home");
-                p.Click("document.querySelector('.page .pane-tools [value=\"Sheet 3\"]')");
-                Until(() => p.Is("document.querySelector('.page .drawing').ariaLabel==='Sheet 3'"));
+                p.Click("document.querySelector('.page .pane-tools [value=\"Sections\"]')");
+                Until(() => p.Is("document.querySelector('.page .drawing').ariaLabel==='Sheet 2'"));
                 See(p, "three");
             }, theme);
             Run("01-simple-pile.xlsx", p =>
@@ -122,7 +150,7 @@ namespace Gallery.Tests
                     var type = tables["PileTypes"].Rows.First();
                     var row = new RowRef(type.Key, type.SheetRow);
                     Change(new EditBatch("Bars collide").Set("PileTypes", row, "Diameter", CellValue.FromNumber(200)));
-                    Assert.Contains("Not drawn", p.Read("document.querySelector('.page').innerText"));
+                    Assert.Contains("P1 isn't drawn", p.Read("document.querySelector('.page').innerText"));
                     See(p, "omitted");
                     Change(new EditBatch("Restore diameter").Set("PileTypes", row, "Diameter", CellValue.FromNumber(1200)));
                 }
@@ -130,7 +158,7 @@ namespace Gallery.Tests
                 foreach (var table in new[] { "LongitudinalZones", "SpiralZones", "RingZones" })
                     foreach (var row in tables[table].Rows) clear.DeleteRow(table, new RowRef(row.Key, row.SheetRow));
                 Change(clear);
-                Assert.Contains("no Sheet 2", p.Read("document.querySelector('.page').innerText"));
+                Assert.Contains("no elevation sheet", p.Read("document.querySelector('.page').innerText"));
                 See(p, "none");
             }, theme);
         }
@@ -155,7 +183,7 @@ namespace Gallery.Tests
                 Until(() => Core(window) != null && p.Is("!!document.querySelector('.tables table')"));
                 p.Size(1100, 640);
                 Walk(p);
-                Until(() => Directory.GetFiles(root, "* - P2 - Sheet 2.pdf").Length == 1);
+                Until(() => Directory.GetFiles(root, "* - P2 - Sheet 3.pdf").Length == 1);
                 window.Close();
                 Assert.Empty(log.Lines);
             }
@@ -256,6 +284,49 @@ namespace Gallery.Tests
         }
 
         [Fact]
+        public void Selecting_a_range_keeps_the_pdf_dwg_and_dxf()
+        {
+            var root = Directory.CreateDirectory(Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N")));
+            try
+            {
+                var log = new WebLog();
+                var owner = WebProduct.RebarX(log);
+                Destination.For(owner, out var picker);
+                using var projects = WebProduct.ProjectsFor(owner, log);
+                const string name = "05-two-spiral-pitches";
+                string copy = Path.Combine(root.FullName, name + ".xlsx");
+                File.Copy(Path.Combine(Cases, name, name + ".xlsx"), copy);
+                var project = WebProduct.OpenFile(projects, copy);
+                using var pages = owner.CreatePages(project, project.Work);
+                string[] Export(string folder)
+                {
+                    pages.Opened("drawing");
+                    var drawing = (DrawingBody)pages.Body("drawing");
+                    drawing.Choice.Choose("P1");
+                    Assert.Null(((DrawingBody)pages.Body("drawing")).Range);
+                    picker.Folder = Path.Combine(root.FullName, folder);
+                    var split = pages.Content.Page("drawing").Export;
+                    foreach (var action in new[] { split, split.Alternatives.Single() })
+                        Assert.True(new ButtonSlot(ButtonScope.Fixed, action.Id, null, action.Action).Press());
+                    return Directory.GetFiles(picker.Folder);
+                }
+
+                var before = Export("before");
+                pages.Opened("cage");
+                var row = project.Edits.Current.Tables["SpiralZones"].Rows[1];
+                pages.Content.Page("cage").Selection.Select(new PageSelection("SpiralZones", row.Key, row.SheetRow, "Length"), SelectionSource.Page);
+                Assert.NotNull(((DrawingBody)pages.Body("rebarx.drawing")).Range);
+                var after = Export("after");
+                Assert.Equal(before.Length, after.Length);
+                foreach (var extension in new[] { ".pdf", ".dwg", ".dxf" })
+                    Assert.Contains(before, path => path.EndsWith(extension));
+                foreach (var file in before)
+                    Assert.True(Content(file).SequenceEqual(Content(Path.Combine(picker.Folder, Path.GetFileName(file)))), Path.GetFileName(file));
+            }
+            finally { root.Delete(true); }
+        }
+
+        [Fact]
         public void Files()
         {
             var books = Directory.GetDirectories(Cases, "??-*").SelectMany(d => Directory.GetFiles(d, "*.xlsx")).OrderBy(f => f).ToArray();
@@ -292,7 +363,7 @@ namespace Gallery.Tests
                         {
                             if (view.Sheet == null)
                             {
-                                Assert.True((id == "13" || id == "18") && view.Title == "Sheet 2" && view.WhyNone.Contains("9 mm"));
+                                Assert.True((id == "13" || id == "18") && view.Title == "Sheet 1" && view.WhyNone.Contains("9 mm"));
                                 continue;
                             }
                             File.WriteAllText(Path.Combine(dir, view.Title + ".svg"), SheetSvg.Write(view.Sheet, font, "page"));

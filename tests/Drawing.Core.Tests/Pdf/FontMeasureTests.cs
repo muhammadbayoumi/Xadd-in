@@ -25,7 +25,7 @@ namespace Platform.Tests.Drawing.Pdf
                 LabelAlignment.BottomLeft, 0, "drawing.annotation", false);
             var label = Name(text);
             var scene = new Scene(default, new[] { new Layer("names", "drawing.annotation", new[] { label }, 0) }, 1, "v");
-            var svg = XElement.Parse(SceneSvg.Write(scene, SceneSvg.PaperOf(scene, 10), font));
+            var svg = XElement.Parse(SceneSvg.Write(scene, SceneSvg.PaperOf(scene, 10), font, PrintPalette.Default));
             double width = (double)svg.Descendants().Attributes("textLength").Single() * 96 / 25.4;
             var one = measure(label, 10.5);
             var two = measure(Name(text + "\r\ni"), 10.5);

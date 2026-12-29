@@ -32,6 +32,8 @@ namespace RebarX.UI.Tests
                 var page = Assert.Single(pages);
                 var sheet = BarScheduleSheet.Of(type.Mark + " bar schedule", pages);
                 Assert.Equal(("Segoe UI", 5d, 5d, 199d, 287d), (sheet.Font, sheet.LeftMm, sheet.TopMm, sheet.ColumnsMm.Sum(), sheet.RowsMm.Sum()));
+                // A printer makes its columns wider than the screen, and all of them have to stand on one page (#2936).
+                Assert.Equal(90, sheet.PrintPercent);
                 var cells = sheet.Cells.ToDictionary(c => (c.Range.FirstRow, c.Range.FirstColumn));
                 Assert.Equal(10, cells[(1, 1)].Points);
                 Assert.All(sheet.Cells.Where(c => c.Range.FirstRow > 1), c => Assert.Equal(7.5, c.Points));
@@ -51,7 +53,7 @@ namespace RebarX.UI.Tests
                 Assert.Equal(BarScheduleForm.Columns.Select(c => c.Header), Enumerable.Range(1, 17).Select(j => Shown(cells[(8, j)])));
                 foreach (string line in page.StatusLegend.Concat(page.Notes).Append(page.Conformity).Append(page.Page).Append(page.Reference))
                     Assert.Contains(line, sheet.Cells.Select(Shown));
-                if (name == "11-four-sections") Assert.Equal("P1-04 01", Shown(cells[(2, 15)]));
+                if (name == "11-four-sections") Assert.Equal("03 01", Shown(cells[(2, 15)]));
                 if (name == "01-simple-pile")
                     Assert.Equal(("P1-01", "00", 1849.6), (cells[(9, 2)].Value.Text, cells[(9, 8)].Value.Text, cells[(9, 16)].Value.Number));
             }

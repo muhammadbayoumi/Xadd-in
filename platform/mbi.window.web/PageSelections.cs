@@ -38,13 +38,14 @@ namespace mbi.window.web
 
         private void Settled()
         {
-            if (owner != null && (frame.ProjectKey != owner.Project.Key || frame.PageId != page || !(frame.PageBody is TablesBody)))
+            if (owner != null && (frame.ProjectKey != owner.Project.Key || frame.PageId != page || TablesView.PartsOf(frame.PageBody) == null))
                 Clear();
         }
 
         private void Shown(FrameProject project, string id, PageData data)
         {
-            if (id != frame.PageId || !(data is TablesBody body)) return;
+            var parts = TablesView.PartsOf(data);
+            if (id != frame.PageId || parts == null) return;
             owner = project;
             page = id;
             // Keep following the session across edits, even between deletion and the table's next report.
@@ -69,7 +70,7 @@ namespace mbi.window.web
                 table = column = null;
                 source = SelectionSource.Opened;
                 session = null;
-                foreach (var part in body.Tables)
+                foreach (var part in parts)
                 {
                     var candidate = sessionOf(part.Schema.TableId);
                     if (candidate == null || part.WhyNoRows != null || candidate.Headers.Count == 0) continue;
@@ -83,6 +84,22 @@ namespace mbi.window.web
             }
             Follow(session);
             Publish();
+        }
+
+        // A draft row can have a table before it has a saved row or a PageSelection.
+        // Only use a table that still belongs to the page on screen.
+        internal string CurrentTableName
+        {
+            get
+            {
+                if (frame.PageDue) return null;
+                if (frame.PageBody is ResultsBody results)
+                    return results.Copy ?? results.Blocks.First(block => block.Table != null).Table.Name;
+                var parts = TablesView.PartsOf(frame.PageBody);
+                if (parts == null) return null;
+                var selected = parts.FirstOrDefault(part => part.Schema.TableId == table);
+                return (selected ?? parts[0]).Schema.DefaultName;
+            }
         }
 
         // A new row has a session id even before it has a place in the project.

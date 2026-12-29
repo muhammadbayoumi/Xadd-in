@@ -7,13 +7,14 @@ using System.Reflection;
 using System.Text;
 using mbi.platform.drawing;
 using mbi.platform.window;
+using mbi.window.core;
 using Oxygen.Tokens;
 
 namespace mbi.platform.designsystem
 {
     /// <summary>
     /// The variables a page is given its colours as, so that it types no colour of its own (#1993): for each of Oxygen's
-    /// packs (<see cref="Of"/>), for a Windows contrast theme (<see cref="Contrast"/>) and for a printed sheet
+    /// packs (<see cref="Of(Pack)"/>), for a Windows contrast theme (<see cref="Contrast"/>) and for a printed sheet
     /// (<see cref="Print"/>). In each dictionary the key is the variable's name and the value is its colour as CSS text.
     /// A pack's role is <c>--color-</c> and the role's name, so <c>MutedForeground</c> is <c>--color-muted-foreground</c>; a
     /// drawing's role is <c>--</c> and its name, so <c>drawing.bar.1</c> is <c>--drawing-bar-1</c>.
@@ -30,17 +31,37 @@ namespace mbi.platform.designsystem
         /// The variables of <paramref name="pack"/>: one for each public role of <see cref="ThemeColors"/>, then the
         /// drawing's roles as <c>DrawingPalettes.From</c> colours them, and the paper, the ink, the selection and the focus
         /// ring as <c>--drawing-paper</c>, <c>--drawing-ink</c>, <c>--drawing-selection</c> and <c>--drawing-focus</c>. The
+        /// light drawing roles for white paper use <c>--sheet-</c> in place of <c>--drawing-</c>. The
         /// sheet's own roles are left out: no palette of the screen names them, and the drawing falls back to the ink.
         /// </summary>
         /// <exception cref="ArgumentNullException"><paramref name="pack"/> is null.</exception>
-        public static IReadOnlyDictionary<string, string> Of(Pack pack)
+        public static IReadOnlyDictionary<string, string> Of(Pack pack) => Of(pack, DrawingColours.Standard);
+
+        /// <summary>
+        /// The same with the user's colours for the steel (#2920), on the pack's own paper and on the white one.
+        /// <c>--standard-</c> is each steel role as the pack has it whatever the user chose, and <c>--choice-</c> is each
+        /// colour that can be chosen: the patches beside their names, and what a sketch that explains is drawn in.
+        /// </summary>
+        /// <exception cref="ArgumentNullException">An argument is null.</exception>
+        public static IReadOnlyDictionary<string, string> Of(Pack pack, DrawingColours colours)
         {
             if (pack == null) throw new ArgumentNullException(nameof(pack));
             var variables = new Dictionary<string, string>();
             // Found and not listed, so a role that a later release of the pack library adds appears by itself.
             foreach (PropertyInfo property in typeof(ThemeColors).GetProperties())
                 variables[RoleName(property.Name)] = Css(Color.FromArgb(unchecked((int)(uint)property.GetValue(pack.Colors))));
-            Drawing(variables, DrawingPalettes.From(pack));
+            DrawingPalette palette = DrawingPalettes.From(pack, colours);
+            Drawing(variables, palette);
+            // The Drawing page shows white paper even when the surrounding window is dark.
+            Pack light = pack.Id == PackRegistry.SupabaseDark.Id ? PackRegistry.SupabaseLight : PackRegistry.ClayLight;
+            DrawingPalette sheet = PackColours.IsDark(pack) ? DrawingPalettes.From(light, colours) : palette;
+            foreach (string role in DrawingPalettes.Roles)
+                variables[SheetVariable(role)] = Css(sheet.Of(role));
+            DrawingPalette standard = DrawingPalettes.From(pack);
+            foreach (string role in DrawingPalettes.SteelRoles)
+                variables[StandardVariable(role)] = Css(standard.Of(role));
+            foreach (DrawingColour colour in ChoiceColours)
+                variables[ChoiceVariable(colour)] = Css(DrawingPalettes.Chosen(colour, PackColours.IsDark(pack)).Value);
             PageColours page = PageColours.From(pack);
             Color muted = Color.FromArgb(unchecked((int)(uint)pack.Colors.Muted));
             variables["--window-side"] = Css(Color.FromArgb((int)Math.Round(muted.A * .4), muted));
@@ -56,7 +77,7 @@ namespace mbi.platform.designsystem
         }
 
         /// <summary>
-        /// The variables of a Windows contrast theme: the names <see cref="Of"/> gives, each with the name CSS gives one of
+        /// The variables of a Windows contrast theme: the names <see cref="Of(Pack)"/> gives, each with the name CSS gives one of
         /// Windows' own colours, so the browser follows the user's theme by itself. The page keeps one rule on them: whatever it
         /// draws on <c>--color-accent</c> or on <c>--color-tertiary</c>, words, icons, signs and a ring alike, must be
         /// <c>HighlightText</c>, because Windows promises that only that pair can be seen. <c>CanvasText</c> there is under 2:1
@@ -70,6 +91,11 @@ namespace mbi.platform.designsystem
             foreach (string role in DrawingPalettes.Roles)
                 variables["--" + role.Replace('.', '-')] = role == DrawingPalettes.ConcreteArea ? "Canvas"
                     : role == DrawingPalettes.Link ? "LinkText" : "CanvasText";
+            foreach (string role in DrawingPalettes.Roles)
+                variables[SheetVariable(role)] = variables["--" + role.Replace('.', '-')];
+            // The drawing keeps Windows' colours whatever the user chose.
+            foreach (string role in DrawingPalettes.SteelRoles) variables[StandardVariable(role)] = "CanvasText";
+            foreach (DrawingColour colour in ChoiceColours) variables[ChoiceVariable(colour)] = "CanvasText";
             variables["--drawing-paper"] = "Canvas";
             variables["--drawing-ink"] = "CanvasText";
             variables["--drawing-selection"] = "Highlight";
@@ -87,7 +113,7 @@ namespace mbi.platform.designsystem
 
         /// <summary>
         /// The variables of a printed sheet, for a page that shows the sheet as paper: the drawing's roles as
-        /// <c>PrintPalette.Colours</c> prints them, by the names <see cref="Of"/> gives them, and one more,
+        /// <c>PrintPalette.Colours</c> prints them, by the names <see cref="Of(Pack)"/> gives them, and one more,
         /// <c>--drawing-sheet-label</c>, the role of a block's label. No <c>--color-</c> name is among them, so a page can
         /// lay them over a pack's variables.
         /// </summary>
@@ -99,6 +125,15 @@ namespace mbi.platform.designsystem
             variables["--" + SheetRoles.BlockLabel.Replace('.', '-')] = Css(palette.Of(SheetRoles.BlockLabel));
             return variables;
         }
+
+        private static readonly DrawingColour[] ChoiceColours =
+            Enum.GetValues(typeof(DrawingColour)).Cast<DrawingColour>().Where(colour => colour != DrawingColour.Standard).ToArray();
+
+        private static string ChoiceVariable(DrawingColour colour) => "--choice-" + colour.ToString().ToLowerInvariant();
+
+        private static string StandardVariable(string role) => "--standard-" + role.Substring("drawing.".Length).Replace('.', '-');
+
+        private static string SheetVariable(string role) => "--sheet-" + role.Substring("drawing.".Length).Replace('.', '-');
 
         // The drawing's roles from a palette: each by its name, then the palette's own four.
         private static void Drawing(Dictionary<string, string> variables, DrawingPalette palette)

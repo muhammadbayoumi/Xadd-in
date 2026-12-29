@@ -193,7 +193,7 @@ namespace mbi.platform.projects
                 .GroupBy(a => a.TableId).Select(g => new JoinArrival(g.Key, g.Sum(a => a.Added), g.Sum(a => a.Deleted), g.Sum(a => a.Changed))).ToList();
             bool isNews = notes.Count + arrivals.Count > 0;
             if (isNews || join.Side.Questions != here.Questions || !join.Side.Tables.All(t => HoldsTheSame(t, _now[t.TableId])))
-                PutIn(new Incoming(join.Side, Through(_kept, joined, worked), new[] { joined }) { Book = book, BookNames = byThere, File = file });
+                PutIn(new Incoming(join, Through(_kept, joined, worked), new[] { joined }) { Book = book, BookNames = byThere, File = file, Worked = worked });
             else
             {
                 lock (_gate)

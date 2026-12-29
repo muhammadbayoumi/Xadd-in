@@ -12,13 +12,13 @@ namespace mbi.rebarx.ui.drawing
     /// <summary>The bar schedule and summary on their own A1 sheet after the type's details and sections.</summary>
     public static class RebarXScheduleSheet
     {
-        /// <summary>The schedule is sheet 3, or sheet 4 where a sections sheet precedes it.</summary>
-        public static int NumberOf(PileTypeSchedule type) => RebarXSheet3.SheetsOf(type);
+        /// <summary>The schedule follows the elevation and any separate sections sheet for a single type.</summary>
+        public static int NumberOf(PileTypeSchedule type) => ProjectSheets.ScheduleOf(type);
 
         /// <summary>Places the schedule in the room left of the type's usual blocks column.</summary>
         public static Sheet Of(PileTypeSchedule type, TitleBlock titleBlock, IReadOnlyList<string> notes, IReadOnlyList<Party> parties,
                                IReadOnlyList<Revision> revisions, IReadOnlyList<Reference> references, IReadOnlyList<KeyPlanPile> keyPlan,
-                               int sheets, string version, Func<string, double> projectWidth = null)
+                               int sheets, string version, Func<string, double> projectWidth = null, int first = 1)
         {
             if (type == null) throw new ArgumentNullException(nameof(type));
             if (titleBlock == null) throw new ArgumentNullException(nameof(titleBlock));
@@ -30,7 +30,7 @@ namespace mbi.rebarx.ui.drawing
             RebarXSheet2.NoNullItem(revisions, nameof(revisions));
             RebarXSheet2.NoNullItem(references, nameof(references));
             if (keyPlan != null) RebarXSheet2.NoNullItem(keyPlan, nameof(keyPlan));
-            int number = NumberOf(type);
+            int number = ProjectSheets.ScheduleOf(type, first);
             if (sheets < number)
                 throw new ArgumentOutOfRangeException(nameof(sheets), sheets,
                     "The schedule sheet is one of " + number.ToString(CultureInfo.InvariantCulture) + " sheets or more.");
@@ -44,7 +44,7 @@ namespace mbi.rebarx.ui.drawing
             string pages = BarScheduleForm.References(type, titleBlock, revisions, number);
             var layers = paper.Layers.Concat(ScheduleScene.Layers(type, RebarXSheet3.Room, pages, projectWidth)).ToList();
             var scene = new Scene(paper.LocalOrigin, layers, 1, version);
-            return new Sheet(size, new[] { Viewport.PaperSpace(RebarXSheet2.PaperId, scene, size) });
+            return RebarXPrint.Sheet(size, new[] { Viewport.PaperSpace(RebarXSheet2.PaperId, scene, size) });
         }
     }
 }

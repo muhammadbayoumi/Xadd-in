@@ -20,6 +20,7 @@ namespace mbi.rebarx.pages
         {
             ReadResult piles = read(RebarXTables.Piles);
             return new TablesBody(new TablePart(RebarXTables.Piles)
+                .WithAbout(RebarXTabs.HelpId)
                 .WithWords(RebarXWords.Of(PileTables.Piles))
                 .WithNoRows(piles.Found ? null : RebarXWords.Unread(RebarXTables.Piles, piles))
                 .WithLists(Marks(PileTables.Type, read(RebarXTables.PileTypes), PileTables.Type, " is not a pile type in Pile types."),

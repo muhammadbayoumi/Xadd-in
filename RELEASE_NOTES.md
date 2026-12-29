@@ -17,13 +17,19 @@ asks for a release. A release fails when its top heading is not its version. The
 
 ## Unreleased
 
+- RebarX and StationX no longer put pasted or filled values into the wrong rows while a filter is on in Excel. The change is refused, and a message says which sheet's filters to clear. If you pasted or filled several rows under a filter before, check those rows.
+- RebarX now prints new A4 bar schedules in Excel at 90%, to keep all their columns together. Before, the last two, weight and revision, could come out on a page of their own. A schedule that is already in a workbook and set to 100% is changed to 90% the next time you calculate, where Excel permits. Any other print size of yours stays.
 - In a workbook made by an earlier version, a value or a unit that came with a later version can now be typed: its column is added as the table's last one, the first time you use it. Before, the edit was refused, or you had to add the column in Excel yourself.
+- New project sheets start with column A on the left, including input tables, results and print sheets.
 - In RebarX, an empty Piles table now says that you may leave it empty: the schedule then uses the count typed for each pile type.
 - RebarX: the new Legal owner column of the Settings table chooses which party the title block names as the drawing's legal owner. Left blank, it is the contractor.
+- Settings, under Appearance, now lets you choose the colour of the main bars, the spiral and the rings in the drawing: Standard, Ochre, Teal or Magenta. It is for the screen alone: PDF and CAD files keep theirs.
+- On the screen, RebarX now draws the bars in grey. Printed and exported drawings do not change.
 - In RebarX, the pile head detail now shows the lap above the cut-off when the projection exceeds one stock bar and gives the full projection even when only part fits.
 - On RebarX's sheets, a note now says how the laps of bundled main bars stand: where they are level, and how far apart they are elsewhere.
 - In RebarX tables, a paste now warns you when Excel offers the full numbers but only the displayed values can be read. If the copied text cannot be read, you are asked to try again.
 - On RebarX sheets, where some main bars stop higher than others, the elevation now draws each bar where the sections show it. At a cage joint the sections keep the bars of each cage side by side.
+- RebarX now numbers sheets from 1 through the whole project, across all pile types.
 - In RebarX, Checks on Pile types updates faster after an edit when many piles share names.
 - RebarX export warnings now tell you which pile types have no spiral and ring details on sheet 2, why they do not fit and where to find the bar dimensions.
 - On RebarX sheet 2, a section letter now stands clear of the line under the pile cap. Before, the line could run through the letter.
@@ -34,10 +40,12 @@ asks for a release. A release fails when its top heading is not its version. The
 - On RebarX's sheets, where the piles of a type have different cut-offs, each level is now given from the highest pile to the lowest. Before, only depths were given. A new Settings choice, Levels where cut-offs differ, offers two other ways.
 - On RebarX's sheets, the elevation now writes each reinforcement zone's steel and length together, in one line beside the dimension line. A new Settings choice, Zone lengths, can put them in a break of the line instead.
 - In RebarX Settings, the bottom scroll bar now appears only when the columns need more room, even after you narrow or restore the window.
+- In RebarX, a warning about bars that are too close at a lap in the pile cap now says how far above the cut-off the lap is, instead of a level below zero. A warning about a lap that is too long now names the bar size, and a sheet without main bars or a spiral no longer has a note about their cover.
 - Messages now open over the add-in window you are using. Before, they were always centred on Excel, also when Excel was minimized or on another monitor.
 - In RebarX, text or an Excel error in a Settings cell that needs a number, such as a lap or the embedment, now says what RebarX used in its place and why. Before, it said only that the cell was wrong.
 - The window no longer opens maximized after you closed it at its normal size. This happened when you had maximized it, minimized it, brought it back and then restored it down.
 - In RebarX, a long pile whose number of main bars changes many times now gets its sheet 2. Before, the sheet was refused because the pile toe detail had no room beside the pile head detail; it now stands under it, at the same scale.
+- In RebarX, renaming a pile type on Pile types also renames it in its zones and piles. Ctrl+Z takes the whole change back.
 - On RebarX's sheets, where the bar names beside a section covered the bars they point to, they now stand further out as far as the sheet has room. The section keeps its scale.
 - In RebarX, more wide piles with many sections now get their sections sheet. Before, the sheet was refused as too wide, or printed without a spiral or ring detail, because it kept room for details beside sections that have none.
 - In RebarX, a wide pile with many sections can now have its sections drawn at 1:30 or 1:40. Before, the sheet was refused where they did not fit at 1:25. Where a section has many bar names close together, their lines now bend so that no name covers another.
@@ -57,6 +65,7 @@ asks for a release. A release fails when its top heading is not its version. The
 - In RebarX's lists, such as a bar's size, you can open and close the list while typing and go on: 1, then 2, is 12 again, not 2. After the arrow keys, Enter takes the item the list shows.
 - In RebarX, K-02 now warns of a ring longer than the stock bar only for zones with rings in the schedule.
 - RebarX staggers the laps of bundled bars only where they need it, so some long cages take less steel.
+- In RebarX, a cutting notice for a bar that ends where two cages meet now points to the zone of that joint. Before, it could point to a zone further down.
 - In RebarX, renaming the pile type you are on no longer moves Cage to another type, where the next zone you added would have gone.
 - In RebarX's tables, an edit or a delete that waits while Excel is busy now stays with its own row when you insert, delete or sort rows in the sheet. Before, on a row with no name, or with a name used twice, it could go to another row.
 - In RebarX's tables, a cell you edit now opens with its whole number, such as 512340.12345 where the table shows 512340.123. Before, changing one digit cut the number to the decimals shown, without a warning.
@@ -124,6 +133,7 @@ asks for a release. A release fails when its top heading is not its version. The
 - In RebarX, the elevation on sheet 2 now shows the pile's diameter over its top (or under its foot, where a line would cross it), and the cover to the spiral near its foot.
 - If a row moves while Excel is busy, typing a new value in the same cell now saves the latest value instead of keeping the earlier one and refusing the new one.
 - On RebarX sheets, the text of the side column (notes, revisions, references, parties, key plan) is larger and easier to read in print, and a long description or name shrinks to stay in its place.
+- On RebarX sheet 2, the name of a ring now points to a ring near it. Before, its line could run far down the main bars and look like one of them.
 - In RebarX, a warning no longer stops a pile type. The drawings and the bar schedule are made with what can be used, and the Issues tab says which value was replaced or which bars were left out, why, and which cell to correct. Drawings stop where bars run into each other, or where the pile's Diameter, Cover or Cage length can't be used or drawn. A cage shorter than its pile is wide now gets a warning, as its length was likely typed in metres. A pile type with no zones yet is no longer an error.
 - In RebarX's Settings, a long project title or long notes now wrap on more lines. Before, one long text pushed the numbers of every section out of view. You can also paste notes from Excel or a letter into Project notes, and each line stays on its own line.
 - In RebarX, each section on sheets 2 and 3 now shows the pile's diameter over it and the cover to the spiral on its left.
@@ -131,14 +141,17 @@ asks for a release. A release fails when its top heading is not its version. The
 - In RebarX, each section on sheets 2 and 3 now has its title and scale under it, such as SECTION A–A and 1:10, so you can tell which cut in the elevation it shows. The PDF, DWG and DXF all have them.
 - In RebarX, Calculate now works again and again in the same workbook. Before, the first Calculate damaged the last table of the RebarX BBS sheet, Mass by pile type, and every later one ended in "RebarX couldn't write the results". In a workbook where that already happened, delete the RebarX BBS sheet once, then press Calculate; a formula elsewhere that points into the deleted sheet turns to #REF! and has to be linked again. The totals under the two mass tables are now numbers, so a formula in your workbook can use them; before, Excel held them as text and SUM read them as 0. Those formulas, and notes you type right under the tables, stay with them as the tables grow and shrink; a link to a total turns to #REF! only when a Calculate leaves its table with no total. Calculate also clears a filter you set on these tables; before, it could write the wrong rows into a filtered one.
 - On RebarX sheet 2, the dashed frame of the pile toe detail no longer runs through the pile's diameter where that stands under the toe.
+- RebarX's warning for main bars that stand too close is shorter. It no longer says that the bars are made as you typed them, which was not always so.
 - On RebarX's elevations, a section's letter no longer stands away from its mark, or struck through, where sections are close together.
 - RebarX's sections now say when the cut is in a lap of bundled bars, and when no main bars reach it.
 - In RebarX, when your tables have errors or warnings, Export PDF and Export CAD now also save a warnings page beside the sheets, such as Tower A - Warnings.pdf. It lists them for the whole project by pile type, numbered, in the words of the Issues tab, with a pile type that isn't drawn first. Nothing is marked on the sheets or in the CAD files, so you can send them without it. The line at the foot of the window says how many there are and names the file. With no errors or warnings, no page is saved. When a file can't be replaced because it is open in another program, the message now names it.
 - In RebarX's window, a table or the Settings page with a very long text in one cell, some thousands of characters, now opens. Before, it stopped the page from opening (#1731).
+- On RebarX's sheets, a lap that ends in half a millimetre is now written the same in the details, the notes and the bar schedule. Before, the details could give 1 mm less.
 - Where a table cannot be read, RebarX now says why and what to do.
 - In RebarX, a pile type now gets one warning when some of its piles have no Cut-off or Toe. It names the piles, says what sheet 2 shows instead of the real levels, and which cells to fill in.
 - RebarX now warns on the first pasted cell when it can keep only the decimals Excel shows. To keep all decimals, show all the rows and columns you are copying and copy again.
 - On RebarX sheet 2, the elevation and head and toe details now show the last part of a spiral up to its scheduled end, even when it ends between half turns at a cage joint or pile end.
+- RebarX no longer suggests raising a lap where that would cut a whole stock bar short in another run, on piles where it had to correct a value you entered. On those piles, single bars are no longer staggered as if they were bundled, which could carry a bar across a cage joint.
 - On RebarX sheet 2, where a cage stands on the pile toe or near it, the toe detail now gives how far its last ring and the end of its spiral stand above the toe, such as 75.
 - On RebarX sheet 2, the ring spacing written beside the pile is that of the rings in the pile, also where a ring stands in the pile cap.
 - In RebarX's tables, a value in italics now says where it comes from when you rest the pointer on it. Before, it said "[words pending #296]".
@@ -160,8 +173,10 @@ asks for a release. A release fails when its top heading is not its version. The
 - RebarX's sheet note on laps now gives only the main bar laps that the pile has. Where the bars change size it says that the lap is the larger bar's. Before, it also gave the smaller bar's own lap, which was shorter than the one drawn.
 - On RebarX sheet 2, a lap where only some of the bars lap now says how many, such as 13 OF 26 BARS, and each cage names all of its main bars.
 - On RebarX sheet 2, where a lap falls in the pile toe detail, the detail now draws the near half of the cage, so that only lapped bars stand side by side.
+- RebarX drawing numbers now use the project sheet number and latest revision, such as 01-A, and leave out the pile type.
 - RebarX sheet warnings in the log now give the row in Pile types instead of the pile type’s name.
 - On RebarX sheet 2, where the main bars run past the cage or stop short of its bottom, the elevation and the pile toe detail now give the level where they end, such as BOTTOM −12.000.
+- On RebarX's elevation sheet, the pile head and toe details now print larger than the elevation wherever there is room, both at one scale.
 - When a main bar lap is half a stock bar or longer, RebarX now says in the same warning if bundled bars lap at one level because the selected stagger will not fit.
 - In RebarX's window, a pile type the Drawing pane can't draw, such as Not drawn: P4 (Error), is now a link: click it, or press Enter on it, to open the Issues tab on the error that stops it. Where no pile type is drawn, Export PDF now says so.
 - In RebarX PDFs, the white space behind a number is now only as big as the number, so the dimension line beside it prints whole and its ticks stay behind it.
@@ -247,6 +262,7 @@ asks for a release. A release fails when its top heading is not its version. The
 - In RebarX's DWG and DXF, dimensions now look as they do in the PDF: they have their ticks, the text runs along the line, and no part of the line is hidden. The spiral's dashes are even, and the small captions in the sheet's blocks are gray.
 - In RebarX, the first CAD export takes less time after you open Drawing.
 - On RebarX's sheets, the text in the drawings is now larger and easy to read: each size is the height of its capital letters, 3.5 mm for the notes on the drawings and 5 mm for their titles, the same in PDF, DWG and DXF. The words in the pile cap no longer run into the bars, and the ring's lap no longer crosses its title.
+- In RebarX, Checks on Pile types now says OK for a pile type with no error and no warning. Before, its cell was empty.
 - In RebarX's window, the tables now follow the theme when you select. The selected cell has a ring, green in Mint and grey in Clay, in place of Windows' blue, and several cells selected together have one ring round them. An error and a warning each show their own sign, as in the Issues tab. The row you are on has one mark, the coloured bar at its first cell, on Piles too, where an arrow stood beside it. In Settings, a row now grows while you type a long text, so you can see all its lines.
 - On RebarX's sheet 2, the main bars beside the elevation now stand close together. Bars that lap each other are drawn side by side, also where the bar size changes, and that lap's length is now written there and on the elevation, for example LAP 1500 mm (60d); on the elevation, a lap where two cages are joined also says CAGE JOINT. A short bar's words are no longer crossed by the bar next to it. Many piles with three to five runs of main bars, which had no sheet 2 before, now have one.
 - If you type a value while Excel is busy, a column with formulas, such as a running number, no longer sends it to the wrong row after renumbering. After a sort, the value follows its row, also beside a running number. If the window cannot tell which row you meant, it keeps the value and tells you why.

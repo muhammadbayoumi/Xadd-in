@@ -51,7 +51,8 @@ namespace mbi.rebarx.core
         /// (<see cref="PileTypeSchedule.DrawingStops"/>). A bar type a Warning left out has no line of its own (#1839).
         /// </exception>
         /// <exception cref="ArgumentOutOfRangeException">A bar-shapes reference RebarX does not have.</exception>
-        public static IReadOnlyList<string> Lines(PileTypeSchedule type, PilePreferences preferences, IReadOnlyList<string> projectNotes, int? scheduleSheet = null)
+        /// <param name="elevation">Sheet showing the turns.</param>
+        public static IReadOnlyList<string> Lines(PileTypeSchedule type, PilePreferences preferences, IReadOnlyList<string> projectNotes, int? scheduleSheet = null, int elevation = 1)
         {
             if (type == null) throw new ArgumentNullException(nameof(type));
             if (preferences == null) throw new ArgumentNullException(nameof(preferences));
@@ -69,8 +70,9 @@ namespace mbi.rebarx.core
                 lines.Insert(1, " LEVELS ARE FROM EACH PILE'S CUT-OFF, \u00B10.000: + ABOVE IT, \u2212 BELOW IT.");
             lines.AddRange(Steel(letter, type.ShapeReference));
 
-            // With no spiral the main bars are the outermost (#1839).
-            lines.Add((type.IsBlocked(BarRole.Spiral) ? "COVER TO THE MAIN BARS: " : "COVER TO THE SPIRAL: ") + Number(type.Cover, "0.##") + " mm.");
+            // With no spiral the main bars are the outermost (#1839). A type with neither has no cover, and one with no bars no cutting (#1904).
+            if (Has(type, BarRole.Longitudinal) || Has(type, BarRole.Spiral))
+                lines.Add((type.IsBlocked(BarRole.Spiral) ? "COVER TO THE MAIN BARS: " : "COVER TO THE SPIRAL: ") + Number(type.Cover, "0.##") + " mm.");
 
             // The longitudinal and spiral laps share the note's first line and the rings' takes a second, as on the page;
             // rings without either take the first line themselves.
@@ -101,9 +103,10 @@ namespace mbi.rebarx.core
                 lines.Add(" WHERE THE MAIN BARS CHANGE SIZE, THE LAP IS THE LARGER BAR'S.");
 
             lines.AddRange(BundleLaps(type, reference));
-            lines.Add("BARS ARE CUT FROM " + Number(preferences.StockLength, "0.##") + " mm STOCK LENGTHS; LONGER RUNS ARE LAPPED AS ABOVE.");
+            if (type.Bars.Count > 0)
+                lines.Add("BARS ARE CUT FROM " + Number(preferences.StockLength, "0.##") + " mm STOCK LENGTHS; LONGER RUNS ARE LAPPED AS ABOVE.");
             if (Has(type, BarRole.Spiral))
-                lines.AddRange(EndTurns(preferences, JointReached(type, BarCutting.Tolerance), JointReached(type, -BarCutting.Tolerance)));
+                lines.AddRange(EndTurns(preferences, elevation, JointReached(type, BarCutting.Tolerance), JointReached(type, -BarCutting.Tolerance)));
             bool spiralInCap = type.Placements.Any(b => b.InCap && b.Role == BarRole.Spiral);
             bool ringsInCap = type.Placements.Any(b => b.InCap && b.Role == BarRole.Ring);
             if (spiralInCap || ringsInCap)
@@ -237,14 +240,14 @@ namespace mbi.rebarx.core
         /// for a pile made in more than one cage, what the spirals do where two meet (<see cref="SpiralAtCageJoint"/>, #1222), so
         /// that nobody takes the joint for an end.
         /// </summary>
-        private static IEnumerable<string> EndTurns(PilePreferences preferences, bool joint, bool reached)
+        private static IEnumerable<string> EndTurns(PilePreferences preferences, int elevation, bool joint, bool reached)
         {
             double turns = preferences.SpiralExtraTurns, closing = preferences.SpiralJointTurns;
             string ends = turns > 0
                 ? "THE SPIRAL TAKES " + Number(turns, "0.##") + " EXTRA TURNS AT ITS TOP AND AT ITS BOTTOM; A CHANGE OF PITCH "
                 : "THE SPIRAL TAKES NO EXTRA TURNS AT ITS TOP OR AT ITS BOTTOM.";
-            // Sheet 2 spreads them, as turns that touch print as one thick line (#1892).
-            const string apart = " THE EXTRA TURNS TOUCH EACH OTHER; SHEET 2 DRAWS THEM APART FOR CLARITY.";
+            // The elevation sheet spreads them, as turns that touch print as one thick line (#1892).
+            string apart = " THE EXTRA TURNS TOUCH EACH OTHER; SHEET " + elevation.ToString(CultureInfo.InvariantCulture) + " DRAWS THEM APART FOR CLARITY.";
             const string laps = "THE UPPER CAGE'S SPIRAL LAPS THE LOWER ONE'S.";
             // Broken here, as the notes block holds about 100 characters on a line and does not wrap them.
             if (joint && closing == 0)
@@ -255,8 +258,8 @@ namespace mbi.rebarx.core
             bool closes = !joint && reached && closing > 0;
             if (joint || closes)
                 lines.Add(turns > 0
-                    ? " THE EXTRA AND CLOSING TURNS TOUCH EACH OTHER; SHEET 2 DRAWS THEM APART FOR CLARITY."
-                    : " THE CLOSING TURNS TOUCH EACH OTHER; SHEET 2 DRAWS THEM APART FOR CLARITY.");
+                    ? " THE EXTRA AND CLOSING TURNS TOUCH EACH OTHER; SHEET " + elevation.ToString(CultureInfo.InvariantCulture) + " DRAWS THEM APART FOR CLARITY."
+                    : " THE CLOSING TURNS TOUCH EACH OTHER; SHEET " + elevation.ToString(CultureInfo.InvariantCulture) + " DRAWS THEM APART FOR CLARITY.");
             else if (turns > 0) lines.Add(apart);
             if (closes) lines.Add(" WHERE IT ENDS AT THE JOINT BETWEEN TWO CAGES THE SPIRAL TAKES " + Number(closing, "0.##") + " CLOSING TURNS.");
             if (!joint) return lines;

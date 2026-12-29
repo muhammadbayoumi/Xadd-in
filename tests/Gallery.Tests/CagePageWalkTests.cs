@@ -1,3 +1,5 @@
+using System;
+using System.IO;
 using System.Linq;
 using Xunit;
 using static Gallery.Tests.WebRunTests;
@@ -22,6 +24,112 @@ namespace Gallery.Tests
             if (cursor != null)
                 Until(() => page.Is($"document.activeElement.querySelector('[data-cursor]')?.textContent === '{cursor}'"));
         }
+
+        [RealBrowserTheory]
+        [InlineData(1100, 640, "clay.light", null)]
+        [InlineData(600, 400, "clay.light", null)]
+        [InlineData(1100, 640, "supabase.dark", null)]
+        [InlineData(600, 400, "supabase.dark", null)]
+        [InlineData(1100, 640, "clay.light", "Drawing")]
+        [InlineData(1100, 640, "clay.light", "Issues")]
+        [InlineData(1100, 640, "clay.light", "Properties")]
+        public void Pitch_heading_opens_help_from_rings_and_keeps_the_keys(int width, int height, string look, string tab) =>
+            PilesPage.Run("12-three-types.xlsx", page =>
+            {
+                OpenCage(page);
+                const string tabs = "[...document.querySelectorAll('.pane [role=tab]')]";
+                const string selected = "document.querySelector('.pane [aria-selected=true]')?.textContent";
+                if (tab == null)
+                {
+                    page.Click("document.querySelector('.top [aria-label=\"Side pane\"]')");
+                    Until(() => page.Is(tabs + ".length === 0"));
+                }
+                else
+                {
+                    page.Click($"{tabs}.find(t => t.textContent.startsWith('{tab}'))");
+                    Until(() => page.Is($"{selected}?.startsWith('{tab}')"));
+                }
+                page.Size(width, height);
+                void Press(string target)
+                {
+                    page.Read($"({target}).scrollIntoView({{block:'center',inline:'center'}})");
+                    page.Paint();
+                    page.Click(target);
+                }
+                Press(Table(2) + ".querySelector('tr[data-row] [data-at]')");
+                Assert.True(page.Is(Table(2) + ".contains(document.activeElement)"));
+                string grid = Table(1) + ".querySelector('[role=grid]')";
+                string column = $"Number({grid}.querySelector('[data-cursor]').dataset.at)";
+                void Heading(string name)
+                {
+                    Press($"[...{Table(1)}.querySelectorAll('th')].find(h => h.textContent.startsWith('{name}'))");
+                    Until(() => page.Is($"{selected} === 'Help' && document.querySelector('.pane').textContent.includes('About · {name}')"));
+                    page.Paint();
+                    Assert.True(page.Is($"document.activeElement === {grid}"));
+                }
+                Heading("Pitch");
+                // Opening the pane narrows the grid. Neither the pinned keys nor Delete may cover the value.
+                Assert.True(page.Is($@"(() => {{
+                    const cell = {grid}.querySelector('[data-cursor]'), r = cell.getBoundingClientRect();
+                    return cell.textContent === '150' && [r.left + 3, r.right - 3].every(x =>
+                        cell.contains(document.elementFromPoint(x, r.y + r.height / 2)));
+                }})()"));
+                string folder = Environment.GetEnvironmentVariable("MBI_WRITE_PICTURES");
+                if (tab == null && !string.IsNullOrEmpty(folder))
+                    File.WriteAllBytes(Path.Combine(folder, $"pitch-{look}-{width}x{height}.png"), page.Picture());
+                int at = page.Read<int>(column);
+                page.Press("ArrowLeft");
+                Until(() => page.Read<int>(column) == at - 1);
+                Heading("Pitch");
+                Heading("Length");
+                Assert.NotEqual(at, page.Read<int>(column));
+                if (tab == "Properties" || tab == "Issues")
+                {
+                    page.Press("a", "b", "c");
+                    if (tab == "Properties") Heading("Pitch");
+                    else Press($"{grid}.querySelector('tr[data-row] [data-at=\"{at}\"]')");
+                    Until(() => page.Is(grid + ".querySelector('[data-state=refused]')?.textContent === 'abc'"));
+                    Assert.Equal(at, page.Read<int>(column));
+                    Assert.True(page.Is($"document.activeElement === {grid}"));
+                }
+            }, look);
+
+        private static string Nav(string name) =>
+            $"[...document.querySelectorAll('.nav-row[data-level=\"3\"]')].find(e => e.querySelector('.fade')?.textContent === '{name}')";
+
+        // Properties on each input page, 1100 by 640, for the pictures of the pull request (#2959): the row's values alone, with no
+        // sketch and no word of Help. With MBI_WRITE_PICTURES set to a folder, each picture is kept there.
+        [RealBrowserTheory]
+        [InlineData("clay.light", "Pile types", "Diameter", "Pile type P1")]
+        [InlineData("clay.light", "Cage", "Count", "Longitudinal zone 1")]
+        [InlineData("clay.light", "Piles", "Easting", "Pile P-01")]
+        [InlineData("clay.light", "Pile caps", "Thickness", "Pile cap PC1")]
+        [InlineData("supabase.dark", "Piles", "Easting", "Pile P-01")]
+        public void Properties_shows_the_rows_values(string look, string page, string column, string title) =>
+            PilesPage.Run("12-three-types.xlsx", p =>
+            {
+                p.Click(Nav(page));
+                Until(() => p.Is($"document.querySelector('.page .tables')?.textContent.includes('{column}')"));
+                const string tabs = "Array.from(document.querySelectorAll('.pane [role=tab]'))";
+                if (p.Is(tabs + ".length === 0")) p.Click("document.querySelector('.top [aria-label=\"Side pane\"]')");
+                Until(() => p.Is(tabs + ".some(t => t.textContent === 'Properties')"));
+                // The first row of the page's first table, then the tab.
+                string cell = Table(0) + ".querySelector('tr[data-row] [data-at]')";
+                p.Read($"({cell}).scrollIntoView({{block:'center',inline:'center'}})");
+                p.Paint();
+                p.Click(cell);
+                p.Click(tabs + ".find(t => t.textContent === 'Properties')");
+                const string facts = "document.querySelector('.pane .facts')";
+                Until(() => p.Is("document.querySelector('.pane [aria-selected=true]')?.textContent === 'Properties' && " +
+                    $"({facts})?.textContent.startsWith('{title}')"));
+                // The values of the row, and nothing of Help.
+                Assert.True(p.Is("!document.querySelector('.pane .facts svg, .pane .facts figure') && " +
+                    "document.querySelector('.pane .facts').textContent.indexOf('Every column') < 0"));
+                string folder = Environment.GetEnvironmentVariable("MBI_WRITE_PICTURES");
+                if (!string.IsNullOrEmpty(folder))
+                    File.WriteAllBytes(Path.Combine(Directory.CreateDirectory(folder).FullName,
+                        $"properties-{page.ToLowerInvariant().Replace(' ', '-')}-{look.Replace("supabase", "mint")}-1100x640.png"), p.Picture());
+            }, look);
 
         private static void OpenCage(PilesPage page)
         {

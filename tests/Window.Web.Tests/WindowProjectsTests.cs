@@ -489,7 +489,7 @@ namespace Window.Web.Tests
             public string WriteResults(ProjectFileResults results) => throw new NotSupportedException();
             public WriteResult CanSave() => throw new NotSupportedException();
             public WriteResult Save() => throw new NotSupportedException();
-            public void Show() => throw new NotSupportedException();
+            public void Show(string tableName) => throw new NotSupportedException();
         }
 
         private sealed class Program : ISpreadsheet
@@ -589,9 +589,10 @@ namespace Window.Web.Tests
         }
 
         [Theory]
-        [InlineData(1)]
-        [InlineData(-1)]
-        public void Go_to_typing_restores_the_duct_of_a_hidden_fitting(int row)
+        [InlineData(1, true)]
+        [InlineData(1, false)]
+        [InlineData(-1, false)]
+        public void Go_to_typing_restores_the_duct_of_a_hidden_fitting(int row, bool halfTyped)
         {
             var project = Start();
             Insert(project, "D-02");
@@ -600,8 +601,8 @@ namespace Window.Web.Tests
                 ["Duct"] = CellValue.FromText("D-01"), ["No."] = CellValue.FromNumber(1), ["Kind"] = CellValue.FromText("Bend")
             }));
             OpenPage(project, "fittings");
-            Say(WebMessages.Message(row > 0 ? "draft" : "typed").Add("page", WindowFrame.PlaceOf(project.Key, "fittings"))
-                .Add("table", "fittings").Add("row", row).Add("column", "Kind").Add("text", row > 0 ? "Tee" : "Elbow")
+            Say(WebMessages.Message(halfTyped ? "draft" : "typed").Add("page", WindowFrame.PlaceOf(project.Key, "fittings"))
+                .Add("table", "fittings").Add("row", row).Add("column", "Kind").Add("text", halfTyped ? "Tee" : "Elbow")
                 .Add("open", true).Add("edit", ++edit).Add("back", false));
             Run();
             Say(WebMessages.Message("choose").Add("project", project.Key).Add("page", "fittings").Add("tab", "")
@@ -615,7 +616,40 @@ namespace Window.Web.Tests
             Press("project.go-to-typing");
             AtCell(project, "fittings", row, "Kind");
             Assert.Contains("\"chosen\":\"D-01\"", frame);
-            if (row > 0) Assert.Contains("Tee", draft);
+            if (halfTyped) Assert.Contains("Tee", draft);
+        }
+
+        [Fact]
+        public void X_saves_and_closes_after_the_duct_of_a_refused_fitting_is_deleted()
+        {
+            var project = Start();
+            Insert(project, "D-02");
+            project.Edits.Submit(new EditBatch("Fitting").InsertRow("fittings", 0, new Dictionary<string, CellValue>
+            {
+                ["Duct"] = CellValue.FromText("D-01"), ["No."] = CellValue.FromNumber(1), ["Kind"] = CellValue.FromText("Bend")
+            }));
+            OpenPage(project, "fittings");
+            Say(WebMessages.Message("typed").Add("page", WindowFrame.PlaceOf(project.Key, "fittings"))
+                .Add("table", "fittings").Add("row", 1).Add("column", "Kind").Add("text", "Elbow")
+                .Add("edit", ++edit).Add("back", false));
+            Run();
+            OpenPage(project, "ducts");
+            Press("project.save");
+            Wait("project.typing");
+            var duct = project.Edits.Current.Tables["ducts"].Rows.Single(r => r.Key == "D-01");
+            var deletion = new EditBatch("Delete").DeleteRow("ducts", new RowRef(duct.Key, duct.SheetRow));
+            Assert.Equal(EditStatus.Written, project.Edits.Submit(deletion).Status);
+            Assert.Equal("D-02", Assert.Single(project.Edits.Current.Tables["ducts"].Rows).Key);
+            Run();
+            choice = FileName;
+            bool? closed = null;
+            Assert.True(talk.CloseAll(done => closed = done));
+            Wait(() => closed.HasValue || frame.Contains("Save the changes to"));
+            Assert.Null(closed);
+            Press("action");
+            Wait(() => closed.HasValue);
+            Assert.True(closed);
+            Assert.True(File.Exists(FileName));
         }
 
         [Fact]

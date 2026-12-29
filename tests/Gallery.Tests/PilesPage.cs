@@ -196,8 +196,8 @@ namespace Gallery.Tests
         internal byte[] Picture()
         {
             Mouse("document.querySelector('.top-drag')", false, "none", "mouseMoved");
-            // A blinking caret would make two pictures of one page.
-            Read("{ const still = new CSSStyleSheet(); still.replaceSync('input { caret-animation: manual }'); document.adoptedStyleSheets = [still]; }");
+            // A blinking caret would make two pictures of one page. The page's own sheets stay: one holds the drawing's colours.
+            Read("if (!window.still) { window.still = new CSSStyleSheet(); still.replaceSync('input { caret-animation: manual }'); document.adoptedStyleSheets.push(still); }");
             // The faded end of a name is an animation too, by its scrolling and not by the clock: it is there always, and still.
             Until(() => !Checking && Is("document.fonts.status === 'loaded' && document.getAnimations().every(a => a.timeline !== document.timeline)"));
             byte[] before, now = null;
@@ -224,9 +224,9 @@ namespace Gallery.Tests
             {
                 string key = name.Split('+').Last();
                 int modifiers = name.StartsWith("Ctrl+") ? 2 : name.StartsWith("Shift+") ? 8 : 0;
-                string code = key == "-" ? "Minus" : key == "." ? "Period" : key.Length > 1 ? key :
+                string code = key == "-" ? "Minus" : key == "." ? "Period" : key == "," ? "Comma" : key.Length > 1 ? key :
                     char.IsDigit(key[0]) ? "Digit" + key : "Key" + key.ToUpperInvariant();
-                int windowsVirtualKeyCode = key == "-" ? 189 : key == "." ? 190 : key.Length == 1 ? char.ToUpperInvariant(key[0]) :
+                int windowsVirtualKeyCode = key == "-" ? 189 : key == "." ? 190 : key == "," ? 188 : key.Length == 1 ? char.ToUpperInvariant(key[0]) :
                     (int)Enum.Parse(typeof(System.Windows.Forms.Keys), key.Replace("Arrow", ""));
                 string text = modifiers == 2 ? null : key.Length == 1 ? key : key == "Enter" ? "\r" : null;
                 Task Dispatch(string type, string value) => Core(Window).CallDevToolsProtocolMethodAsync("Input.dispatchKeyEvent",

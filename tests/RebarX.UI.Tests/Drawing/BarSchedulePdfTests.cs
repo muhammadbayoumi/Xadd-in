@@ -149,13 +149,13 @@ namespace RebarX.UI.Tests.Drawing
                 Assert.All(new[]
                 {
                     "PROJECT: Project", "MEMBER: PILE TYPE P1", "LEVEL:", "POUR NO:", "JOB NO:", "DATE PREPARED:", "DATE REVISED:",
-                    "PREPARED BY: AB", "DRAWING NO:", "P1-03 01", "SHEET NO:", "1 OF 1", "REVISION:", "CHECKED BY:", "CD", "STATUS:",
+                    "PREPARED BY: AB", "DRAWING NO:", "02 01", "SHEET NO:", "1 OF 1", "REVISION:", "CHECKED BY:", "CD", "STATUS:",
                     "PAGE TOTAL", "2800.0", form.Conformity, "* SPECIFIED IN MULTIPLES OF 5 mm", "P PRELIMINARY", "T TENDER", "C CONSTRUCTION"
                 }, text => Assert.Contains(text, lines));
                 Assert.Contains(lines, line => line.EndsWith("SPECIFIED IN MULTIPLES OF 25 mm", StringComparison.Ordinal));
                 // And as a reader lays the page out, the way ExportTests reads a sheet.
                 string text = Squeezed(pdf.GetPage(1).Text);
-                Assert.All(new[] { "1849.6", "681.8", "P1-03 01", "PAGE TOTAL", "2800.0", form.Conformity, "P PRELIMINARY", "CHECKED BY:" },
+                Assert.All(new[] { "1849.6", "681.8", "02 01", "PAGE TOTAL", "2800.0", form.Conformity, "P PRELIMINARY", "CHECKED BY:" },
                     said => Assert.Contains(Squeezed(said), text));
             }
         }
@@ -189,6 +189,31 @@ namespace RebarX.UI.Tests.Drawing
             Assert.Equal(15, Column(texts.Single(t => t.Value == "681.8")));
         }
 
+        /// <summary>The Rev of a changed line stands in its own row, on whichever page the line is, and no other row has one (#1652).</summary>
+        [Fact]
+        public void TheRevOfAChangedLine_StandsInItsRow_OnEachPage()
+        {
+            var preferences = new PilePreferences(12000, 40, 60, 40, 100);
+            PileTypeSchedule type = Form.Type(preferences, 23);
+            ScheduleLine[] now = BarScheduleForm.LinesOf(type).ToArray();
+            int[] changed = { 5, now.Length - 1 };
+            Assert.True(now.Length > 22);
+            var issues = ScheduleIssues.None.With(new ScheduleIssue("0", now.Select((l, i) =>
+                changed.Contains(i) ? new ScheduleLine(l.Member, l.BarMark, l.Cells.Select(c => c + "0"), l.Mass) : l)));
+            var revisions = new[] { new Revision(0, "0", "2026-01-01", "", "", "", ""), new Revision(1, "B7", "2026-01-02", "", "", "", "") };
+
+            byte[] bytes = BarSchedulePdf.Write(type, preferences, Form.Title, revisions, SheetFont.Read(out _), issues);
+            using (PdfDocument pdf = PdfDocument.Open(bytes))
+            {
+                Assert.Equal(2, pdf.NumberOfPages);
+                var revs = from page in Enumerable.Range(0, 2)
+                           from t in Texts(pdf.GetPage(page + 1))
+                           where t.Baseline >= 55 && t.Baseline < 55 + 10 * 21 && t.Left >= Edge(16)
+                           select (page * 21 + (int)((t.Baseline - 55) / 10), t.Value);
+                Assert.Equal(changed.Select(i => (i, "B7")), revs);
+            }
+        }
+
         // On the baseline y, the texts of a page that start at x, and those that end at x.
         private static List<Text> From(List<Text> texts, double x, double y) =>
             texts.Where(t => Nearly(t.Baseline, y) && Nearly(t.Left, x)).ToList();
@@ -214,7 +239,7 @@ namespace RebarX.UI.Tests.Drawing
         {
             List<Text> texts = Case01Page();
             string[] labels = { "DRAWING NO:", "SHEET NO:", "REVISION:", "CHECKED BY:", "STATUS:" };
-            string[] values = { "P1-03 01", "1 OF 1", "", "CD", "" };
+            string[] values = { "02 01", "1 OF 1", "", "CD", "" };
             for (int i = 0; i < labels.Length; i++)
             {
                 double y = 14 + 5 * i;
@@ -311,7 +336,7 @@ namespace RebarX.UI.Tests.Drawing
             InRoomsAndApart(texts);
             string all = string.Concat(texts.Select(t => t.Value));
             Assert.All(new[] { firm, project, drawn, checkedBy, mark, number }, field => Assert.Contains(field, all));
-            Assert.Contains(number + " 01 " + mark, all);
+            Assert.Contains(number + "-02 01 " + mark, all);
         }
 
         /// <summary>
@@ -389,7 +414,7 @@ namespace RebarX.UI.Tests.Drawing
         /// <summary>
         /// 21 bars take one page and 22 take two; the second has its own page number, reference and total, and the headings again.
         /// The type is a main bar and as many spiral zones of different pitches, which give it a sections sheet: its bar schedule is
-        /// sheet 4, so the second page's reference is P1-04 02.
+        /// the third sheet, so the second page's reference is 03 02.
         /// </summary>
         [Theory]
         [InlineData(21)]
@@ -415,7 +440,7 @@ namespace RebarX.UI.Tests.Drawing
                 return;
             }
             Assert.Contains("2 OF 2", last);
-            Assert.Contains("P1-04 02", last);
+            Assert.Contains("03 02", last);
             // Its own total: the one row's weight, which is not the first page's total.
             Assert.Contains(forms[1].Total, last);
             Assert.Equal(forms[1].Rows[0][15], forms[1].Total);

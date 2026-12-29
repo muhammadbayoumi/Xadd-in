@@ -125,14 +125,17 @@ namespace RebarX.UI.Tests.Drawing
                     if (source == "13" || source == "18")
                     {
                         Assert.Null(two);
+                        Assert.Equal("Sheet 2", sheets.ScheduleSheetView(mark));
+                        CheckSheet(name + sheets.ScheduleSheetView(mark), sheets.ScheduleSheetOf(mark, out _));
+                        schedules++;
                         continue;
                     }
                     Assert.True(two != null, name + why);
-                    CheckSheet(name + "sheet 2", two);
+                    CheckSheet(name + sheets.ElevationView(mark), two);
                     drawings++;
                     if (sheets.NeedsSectionsSheet(mark))
                     {
-                        CheckSheet(name + "sheet 3", sheets.SectionsSheetOf(mark, out _));
+                        CheckSheet(name + sheets.SectionsView(mark), sheets.SectionsSheetOf(mark, out _));
                         sections++;
                     }
                     CheckSheet(name + sheets.ScheduleSheetView(mark), sheets.ScheduleSheetOf(mark, out _));
@@ -150,8 +153,39 @@ namespace RebarX.UI.Tests.Drawing
             // None of the cases overflows the references column. Exercise the real continuation on the capped example.
             Project("Lists", Example.Workbook(Sheet.Read(RebarXTables.References,
                 Enumerable.Range(1, 50).Select(i => Sheet.Row("GENERAL ARRANGEMENT", "GA-" + i)).ToArray())));
-            Assert.Equal(drawings, schedules);
+            Assert.Equal(drawings + 2, schedules);
             Assert.Equal((32, 4, 1), (drawings, sections, lists));
+            Assert.True(failures.Count == 0, string.Join(Environment.NewLine, failures));
+        }
+
+        /// <summary>Check the last elevation and schedule with three-digit references.</summary>
+        [Fact]
+        public void ProjectNumbersFit()
+        {
+            SheetFont.From(SheetFontFile.Read);
+            var book = Example.Workbook(RebarXSheetsTests.Copies(60));
+            var sheets = RebarXSheets.Of(RebarXRead.Of(RebarXTables.All.ToDictionary(t => t,
+                t => ReadResult.Of(book.Tables[t.TableId])), TextHasher.Instance));
+            var failures = new List<string>();
+            Assert.Equal("Sheet 120", sheets.ScheduleSheetView("P60"));
+            Check("119", sheets.SheetOf("P60", out _), failures);
+            Check("120", sheets.ScheduleSheetOf("P60", out _), failures);
+            Assert.Empty(failures);
+        }
+
+        /// <summary>A long fixed part, the largest sheet index and the newest revision stay in the number cell.</summary>
+        [Fact]
+        public void LongDrawingNumber()
+        {
+            var prefix = new string('W', 84);
+            var title = new TitleBlock("", "", "", "", "", "", "", prefix, null);
+            var type = PileSchedule.Build(BarScheduleFormTests.Case("01-simple-pile")).Types.Single();
+            var page = RebarXScheduleSheet.Of(type, title, Array.Empty<string>(), Array.Empty<Party>(),
+                new[] { new Revision(0, "B", "", "Second", "", "", "") }, Array.Empty<mbi.rebarx.core.Reference>(),
+                null, int.MaxValue, "v1", SheetFont.Width(Font), int.MaxValue - 1);
+            Assert.Contains(prefix + "-2147483647-B", RebarXScheduleSheetTests.Title(page));
+            var failures = new List<string>();
+            Check("schedule", page, failures);
             Assert.True(failures.Count == 0, string.Join(Environment.NewLine, failures));
         }
 
@@ -251,7 +285,7 @@ namespace RebarX.UI.Tests.Drawing
             Assert.True(failures.Count == 0, string.Join(Environment.NewLine, failures));
         }
 
-        /// <summary>The sections whose names move out to stand clear of them (#2604), on sheet 2 and on the sections sheet.</summary>
+        /// <summary>The sections whose names move out to stand clear of them (#2604), on the elevation sheet and on the sections sheet.</summary>
         [Fact]
         public void Names_moved_clear_of_their_section()
         {

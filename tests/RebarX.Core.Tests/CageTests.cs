@@ -61,6 +61,28 @@ namespace RebarX.Core.Tests
 
         private static Issue[] Of(PileSchedule schedule, string rule) => schedule.Issues.Where(i => i.RuleId == rule).ToArray();
 
+        /// <summary>
+        /// #1922: 40 m in cages of up to 24 m, so a bar cut from two stock bars can end at a cage's foot, in a zone above the one its line
+        /// ends in. Its notice cites the zone the foot is in, as each line that no joint parts cites the zone it ends in. Cut from the
+        /// top, the bars added at 1,000 are parted at 21,500; from the bottom, the bars that stop at 25,000 are parted at 19,000.
+        /// </summary>
+        [Theory]
+        [InlineData(FullStockBars.FromTop, new double[] { 0, 1000, 8, 25, 1000, 25000, 12, 25, 25000, 40000, 16, 25 },
+                    new[] { "41000 at 2", "20500 at 1", "20000 at 2", "15000 at 2" })]
+        [InlineData(FullStockBars.FromTop, new double[] { 0, 1000, 8, 25, 1000, 21500, 12, 25, 21500, 40000, 16, 25 },     // the joint on a zone's end
+                    new[] { "41000 at 2", "20500 at 1", "20000 at 2", "18500 at 2" })]
+        [InlineData(FullStockBars.FromBottom, new double[] { 0, 19500, 16, 25, 19500, 25000, 16, 25, 25000, 40000, 8, 25 },
+                    new[] { "41000 at 2", "20000 at 0" })]
+        public void A_bar_that_ends_at_a_cage_joint_cites_the_zone_the_joint_is_in(FullStockBars full, double[] zones, string[] cited)
+        {
+            Input input = Pile(40000, zones: zones);
+            input.Preferences = new PilePreferences(12000, 60, 48, 48, 100, projection: 40, bottomCover: 75, maxLiftedCageLength: 24000,
+                                                    fullStockBars: full);
+            Issue[] notices = Of(input.Build(), PileRules.RunOverStock);
+            Assert.All(notices, i => Assert.Equal((PileTables.Longitudinal, PileTables.To), (i.Cells[0].Table, i.Cells[0].Column)));
+            Assert.Equal(cited, notices.Select(i => i.Data["run"] + " at " + i.Cells[0].Row));
+        }
+
         /// <summary>18 m: cages of 12,000 and 8,500, and each has its own spiral, the upper one a lap past 11,000, its bars' foot.</summary>
         [Fact]
         public void A_long_pile_has_a_spiral_for_each_cage()
@@ -207,11 +229,11 @@ namespace RebarX.Core.Tests
             Assert.Equal(expected, notes.SingleOrDefault(line => line.StartsWith("RINGS ARE FIXED", StringComparison.Ordinal)));
         }
 
-        /// <summary>Sheet 2's note on the spiral's end turns says what happens at the joint, and nothing of one in a single cage.</summary>
+        /// <summary>The elevation sheet's note on the spiral's end turns says what happens at the joint, and nothing of one in a single cage.</summary>
         [Theory]
         [InlineData(18000, SpiralEndTurns.OneAndAHalf, SpiralAtCageJoint.Lap,
                     "THE SPIRAL TAKES 1.5 EXTRA TURNS AT ITS TOP AND AT ITS BOTTOM; A CHANGE OF PITCH OR"
-                    + "| A JOINT BETWEEN TWO CAGES IS NOT AN END. AT A JOINT THE UPPER CAGE'S SPIRAL LAPS THE LOWER ONE'S.| THE EXTRA TURNS TOUCH EACH OTHER; SHEET 2 DRAWS THEM APART FOR CLARITY."
+                    + "| A JOINT BETWEEN TWO CAGES IS NOT AN END. AT A JOINT THE UPPER CAGE'S SPIRAL LAPS THE LOWER ONE'S.| THE EXTRA TURNS TOUCH EACH OTHER; SHEET 1 DRAWS THEM APART FOR CLARITY."
                     + "|RINGS ARE FIXED INSIDE THE LONGITUDINAL BARS; AT A JOINT THEY ARE THE UPPER CAGE'S.")]
         [InlineData(9000, SpiralEndTurns.None, SpiralAtCageJoint.Lap,
                     "THE SPIRAL TAKES NO EXTRA TURNS AT ITS TOP OR AT ITS BOTTOM.")]
@@ -219,19 +241,19 @@ namespace RebarX.Core.Tests
                     "THE SPIRAL TAKES NO EXTRA TURNS AT ITS TOP OR AT ITS BOTTOM.| AT A JOINT THE UPPER CAGE'S SPIRAL LAPS THE LOWER ONE'S."
                     + "|RINGS ARE FIXED INSIDE THE LONGITUDINAL BARS; AT A JOINT THEY ARE THE UPPER CAGE'S.")]
         [InlineData(18000, SpiralEndTurns.None, SpiralAtCageJoint.ClosingTurns,
-                    "THE SPIRAL TAKES NO EXTRA TURNS AT ITS TOP OR AT ITS BOTTOM.| THE CLOSING TURNS TOUCH EACH OTHER; SHEET 2 DRAWS THEM APART FOR CLARITY."
+                    "THE SPIRAL TAKES NO EXTRA TURNS AT ITS TOP OR AT ITS BOTTOM.| THE CLOSING TURNS TOUCH EACH OTHER; SHEET 1 DRAWS THEM APART FOR CLARITY."
                     + "| AT A JOINT BETWEEN TWO CAGES EACH SPIRAL TAKES 1.5 CLOSING TURNS, WITH NO LAP."
                     + "|RINGS ARE FIXED INSIDE THE LONGITUDINAL BARS; AT A JOINT THEY ARE THE UPPER CAGE'S.")]
         [InlineData(18000, SpiralEndTurns.OneAndAHalf, SpiralAtCageJoint.ClosingTurns,
-                    "THE SPIRAL TAKES 1.5 EXTRA TURNS AT ITS TOP AND AT ITS BOTTOM; A CHANGE OF PITCH IS NOT AN END.| THE EXTRA AND CLOSING TURNS TOUCH EACH OTHER; SHEET 2 DRAWS THEM APART FOR CLARITY."
+                    "THE SPIRAL TAKES 1.5 EXTRA TURNS AT ITS TOP AND AT ITS BOTTOM; A CHANGE OF PITCH IS NOT AN END.| THE EXTRA AND CLOSING TURNS TOUCH EACH OTHER; SHEET 1 DRAWS THEM APART FOR CLARITY."
                     + "| AT A JOINT BETWEEN TWO CAGES EACH SPIRAL TAKES 1.5 CLOSING TURNS, WITH NO LAP."
                     + "|RINGS ARE FIXED INSIDE THE LONGITUDINAL BARS; AT A JOINT THEY ARE THE UPPER CAGE'S.")]
         [InlineData(18000, SpiralEndTurns.OneAndAHalf, SpiralAtCageJoint.LapAndClosingTurns,
-                    "THE SPIRAL TAKES 1.5 EXTRA TURNS AT ITS TOP AND AT ITS BOTTOM; A CHANGE OF PITCH IS NOT AN END.| THE EXTRA AND CLOSING TURNS TOUCH EACH OTHER; SHEET 2 DRAWS THEM APART FOR CLARITY."
+                    "THE SPIRAL TAKES 1.5 EXTRA TURNS AT ITS TOP AND AT ITS BOTTOM; A CHANGE OF PITCH IS NOT AN END.| THE EXTRA AND CLOSING TURNS TOUCH EACH OTHER; SHEET 1 DRAWS THEM APART FOR CLARITY."
                     + "| AT A JOINT BETWEEN TWO CAGES EACH SPIRAL TAKES 1.5 CLOSING TURNS, AND| THE UPPER CAGE'S SPIRAL LAPS THE LOWER ONE'S."
                     + "|RINGS ARE FIXED INSIDE THE LONGITUDINAL BARS; AT A JOINT THEY ARE THE UPPER CAGE'S.")]
         [InlineData(9000, SpiralEndTurns.OneAndAHalf, SpiralAtCageJoint.LapAndClosingTurns,
-                    "THE SPIRAL TAKES 1.5 EXTRA TURNS AT ITS TOP AND AT ITS BOTTOM; A CHANGE OF PITCH IS NOT AN END.| THE EXTRA TURNS TOUCH EACH OTHER; SHEET 2 DRAWS THEM APART FOR CLARITY.")]
+                    "THE SPIRAL TAKES 1.5 EXTRA TURNS AT ITS TOP AND AT ITS BOTTOM; A CHANGE OF PITCH IS NOT AN END.| THE EXTRA TURNS TOUCH EACH OTHER; SHEET 1 DRAWS THEM APART FOR CLARITY.")]
         public void The_note_on_end_turns_says_what_the_spirals_do_at_a_joint(double cage, SpiralEndTurns ends, SpiralAtCageJoint joint, string note)
         {
             Input input = Pile(cage);

@@ -25,6 +25,35 @@ namespace Window.Web.Tests
     {
         private static readonly NumberFormatInfo English = new NumberFormatInfo { NumberDecimalSeparator = ".", NumberGroupSeparator = "," };
 
+        [Fact]
+        public void Only_a_table_asking_for_the_value_key_sends_kinds()
+        {
+            var page = new Page(DuctX.DuctsPage);
+            var original = page.Sessions[0].Part;
+            var part = original.WithKinds().WithCaption("Table");
+            Assert.False(original.Kinds);
+            Assert.DoesNotContain("\"kinds\"", page.Tables[0].Whole());
+            Assert.True(part.Kinds);
+            using var session = new TableSession(page.Project.Edits, part, page.Numbers, English, page.Project.Findings);
+            Assert.Contains("\"kinds\":true", new TableMessages("page", new[] { part.Schema.TableId }, session).Whole());
+        }
+
+        [Fact]
+        public void Only_a_table_with_a_column_tab_names_it_in_the_head()
+        {
+            var page = new Page(DuctX.DuctsPage);
+            var original = page.Sessions[0].Part;
+            Assert.Null(original.About);
+            Assert.DoesNotContain("\"about\"", page.Tables[0].Whole());
+            foreach (var blank in new[] { null, "", "  " })
+                Assert.Throws<ArgumentException>(() => original.WithAbout(blank));
+            var part = original.WithAbout("guide").WithCaption("Table");
+            Assert.Null(original.About);
+            Assert.Equal("guide", part.About);
+            using var session = new TableSession(page.Project.Edits, part, page.Numbers, English, page.Project.Findings);
+            Assert.Contains("\"about\":\"guide\"", new TableMessages("page", new[] { part.Schema.TableId }, session).Whole());
+        }
+
         private sealed class Clock : IValidationScheduler, IDisposable
         {
             private Action _due;
@@ -139,6 +168,17 @@ namespace Window.Web.Tests
                 @"{""name"":""No."",""title"":""No."",""side"":""right"",""kind"":""filled""}," +
                 @"{""name"":""Kind"",""title"":""Kind"",""side"":""left"",""kind"":""typed"",""list"":[""Bend"",""Damper"",""Tee""]}]}," +
                 @"""rows"":[{""id"":1,""texts"":[""D-01"",""1"",""Bend""]},{""id"":2,""texts"":[""D-01"",""2"",""Damper""]}]}", new Page(DuctX.FittingsPage).Tables[0].Whole());
+        }
+
+        [Fact]
+        public void Settings_opens_its_one_topic_with_the_usual_density_for_a_blank()
+        {
+            var page = new Page(DuctX.SettingsPage);
+            var body = Assert.IsType<RecordBody>(page.Pages.Body(DuctX.SettingsPage));
+            var topic = Assert.Single(body.Topics);
+            Assert.Equal(topic.Id, body.Opening);
+            Assert.Equal(new[] { "Project name", "Air density" }, topic.Settings.Select(setting => setting.Id));
+            Assert.Equal(CellValue.FromNumber(1.2), topic.Settings[1].BlankOf(_ => CellValue.Empty).Value);
         }
 
         [Fact]

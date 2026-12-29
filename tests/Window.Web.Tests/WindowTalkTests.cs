@@ -95,7 +95,7 @@ namespace Window.Web.Tests
             talk.Receive(PageMessage.Read(WebMessages.Message("open").Add("project", project.Key).Add("page", "").Add("tab", "drawing").ToString()));
             string Reload() => Assert.Single(Ready(talk, Run), m => m.StartsWith("{\"t\":\"facts\""));
             string first = Reload();
-            Assert.EndsWith("\"none\":\"No selection.\",\"words\":false,\"sections\":[]}", first);
+            Assert.EndsWith("\"none\":\"No selection.\",\"sections\":[]}", first);
             Assert.Equal(first, Reload());
         }
 
@@ -217,7 +217,9 @@ namespace Window.Web.Tests
             public event Action ContentChanged { add => pages.ContentChanged += value; remove => pages.ContentChanged -= value; }
             public event Action StatusChanged { add => pages.StatusChanged += value; remove => pages.StatusChanged -= value; }
             public event Action<PagePlace> Going { add => pages.Going += value; remove => pages.Going -= value; }
-            public event Action<string> BodyChanged { add => pages.BodyChanged += value; remove => pages.BodyChanged -= value; }
+            private Action<string> bodyChanged;
+            public event Action<string> BodyChanged { add { pages.BodyChanged += value; bodyChanged += value; } remove { pages.BodyChanged -= value; bodyChanged -= value; } }
+            public void TellBody(string id) => bodyChanged?.Invoke(id);
             public PageData Body(string id) => body(id);
             public PagePlace PlaceOf(string tableId, RowSnapshot row) => pages.PlaceOf(tableId, row);
             void IProductPages.Opened(string pageId) { }
@@ -451,7 +453,7 @@ namespace Window.Web.Tests
             ends.Add(project);
             // 1 m by 50 m, so that the height decides; its paper has 16 px round it.
             var line = new Polyline(default, new[] { new Point2(0, 0), new Point2(1, 50) }, false, new StrokeStyle("drawing.structure", LineKind.Solid, 1, SizeUnit.Device));
-            var tall = DrawingView.Of("v", "View", new Scene(default, new[] { new Layer("a", "drawing.structure", new[] { line }, 0) }, 1, "v"));
+            var tall = DrawingView.Of("v", "View", new Scene(default, new[] { new Layer("a", "drawing.structure", new[] { line }, 0) }, 1, "v"), PrintPalette.Default);
             WindowTalk talk = Talk(WindowSettings.Install.WithSidePaneAtStart(true));
             talk.Add(new FrameProject(project, new Pages { Tabs = new[] { new SideTab("tab", "Tab") }, Drawing = new DrawingBody(new[] { tall }, "v") }, Array.Empty<string>()));
             string Height(int px) => " " + Math.Round((px - 32) * 25.4 / 96, 3).ToString(CultureInfo.InvariantCulture) + @"\""";
@@ -564,6 +566,58 @@ namespace Window.Web.Tests
             Press(talk, Button(frame, "Side pane"));
             Assert.Contains(@"""pane"":{""width"":332,", Run()[0]);
             Assert.Null(choices);
+        }
+
+        [Fact]
+        public void The_active_side_drawing_gains_half_the_sidebar_until_reopened_without_saving_a_width()
+        {
+            WindowTalk talk = Ducts(WindowSettings.Install.WithSidePaneAtStart(true));
+            int toggle = Button(Ready(talk, Run)[2], "Collapse navigation");
+            Say(talk, "press", @",""button"":" + toggle + @",""confirmed"":false,""paneActive"":true");
+            var collapsed = Run();
+            Assert.Contains(@"""pane"":{""width"":492,", collapsed[0]);
+            Assert.Contains("drawing", Kinds(collapsed));
+            Press(talk, toggle);
+            Assert.Contains(@"""pane"":{""width"":332,", Run()[0]);
+            Press(talk, toggle);
+            Assert.Contains(@"""pane"":{""width"":332,", Run()[0]);
+            Assert.Equal(0, kept);
+        }
+
+        [Fact]
+        public void Another_tab_after_the_drawing_gains_no_width()
+        {
+            WindowTalk talk = Ducts(WindowSettings.Install.WithSidePaneAtStart(true));
+            int toggle = Button(Ready(talk, Run)[2], "Collapse navigation");
+            Say(talk, "open", @",""project"":""" + project.Key + @""",""page"":"""",""tab"":""issues""");
+            Run();
+            Say(talk, "press", @",""button"":" + toggle + @",""confirmed"":false,""paneActive"":true");
+            Assert.Contains(@"""pane"":{""width"":332,", Run()[0]);
+        }
+
+        // The pane still says that it was the active side: only what it shows decides.
+        [Theory]
+        [InlineData(false, 332)]
+        [InlineData(true, 492)]
+        public void A_side_pane_gains_width_for_a_sheet_and_not_for_nothing(bool sheet, int width)
+        {
+            DrawingView view = sheet
+                ? DrawingView.Of("v", "View", new Sheet(SheetSize.A4, new[] { Viewport.PaperSpace("paper",
+                    new Scene(new Point2(0, 0), new[] { SheetFrame.Build(SheetSize.A4, SheetFrame.DefaultMarginMm) }, 1, "p"), SheetSize.A4) }, PrintPalette.Default))
+                : DrawingView.None("v", "View", "No rows");
+            project = DuctX.Sample(this);
+            ends.Add(project);
+            WindowTalk talk = Talk(WindowSettings.Install.WithSidePaneAtStart(true));
+            talk.Add(new FrameProject(project, new Pages
+            {
+                Tabs = new[] { new SideTab("tab", "Tab") },
+                Drawing = new DrawingBody(new[] { view }, "v")
+            }, Array.Empty<string>()));
+            int toggle = Button(Ready(talk, Run)[2], "Collapse navigation");
+            Say(talk, "press", @",""button"":" + toggle + @",""confirmed"":false,""paneActive"":true");
+            string widths = Run()[0];
+            Assert.Contains(@"""sidebar"":{""width"":0,", widths);
+            Assert.Contains($@"""pane"":{{""width"":{width},", widths);
         }
 
         [Fact]
@@ -777,7 +831,7 @@ namespace Window.Web.Tests
             using var sample = DuctX.Sample(this);
             using var talk = Talk();
             var line = new Polyline(default, new[] { new Point2(0, 0), new Point2(1, 50) }, false, new StrokeStyle("drawing.structure", LineKind.Solid, 1, SizeUnit.Device));
-            var tall = DrawingView.Of("v", "View", new Scene(default, new[] { new Layer("a", "drawing.structure", new[] { line }, 0) }, 1, "v"));
+            var tall = DrawingView.Of("v", "View", new Scene(default, new[] { new Layer("a", "drawing.structure", new[] { line }, 0) }, 1, "v"), PrintPalette.Default);
             talk.Add(new FrameProject(sample, new Pages { Page = new DrawingBody(new[] { tall }, "v", marked: new[] { new mbi.platform.EntityRef("row", "one") }) }, Array.Empty<string>()));
             var all = Ready(talk, Run);
             Assert.Equal("""{"t":"marked","v":1,"room":"page","entities":["row:one"]}""", all.Last());
@@ -820,7 +874,7 @@ namespace Window.Web.Tests
                 var line = new Polyline(entity, new[] { new Point2(0, 0), new Point2(1, 8) }, false,
                     new StrokeStyle("drawing.structure", LineKind.Solid, 1, SizeUnit.Paper));
                 var scene = new Scene(default, new[] { new Layer("a", "drawing.structure", new[] { line }, 0) }, 1, "v");
-                var sheet = new Sheet(SheetSize.A4, new[] { new Viewport("one", scene, PaperTransform.AtRatio(new Bounds(20, 20, 120, 120), 100, 1, default)) });
+                var sheet = new Sheet(SheetSize.A4, new[] { new Viewport("one", scene, PaperTransform.AtRatio(new Bounds(20, 20, 120, 120), 100, 1, default)) }, PrintPalette.Default);
                 return new DrawingBody(new[] { DrawingView.Of("v", "Sheet", sheet) }, "v", picked: e => { picks.Add(room); return null; });
             }
             var pages = new Pages { Tabs = new[] { new SideTab("tab", "Tab") }, Drawing = Body("side"), Page = Body("page") };
@@ -858,7 +912,7 @@ namespace Window.Web.Tests
             using var sample = DuctX.Sample(this);
             using var talk = Talk(WindowSettings.Install.WithSidePaneAtStart(true));
             var line = new Polyline(default, new[] { new Point2(0, 0), new Point2(1, 8) }, false, new StrokeStyle("drawing.structure", LineKind.Solid, 1, SizeUnit.Device));
-            var body = new DrawingBody(new[] { DrawingView.Of("v", "View", new Scene(default, new[] { new Layer("a", "drawing.structure", new[] { line }, 0) }, 1, "v")) }, "v");
+            var body = new DrawingBody(new[] { DrawingView.Of("v", "View", new Scene(default, new[] { new Layer("a", "drawing.structure", new[] { line }, 0) }, 1, "v"), PrintPalette.Default) }, "v");
             talk.Add(new FrameProject(sample, new Pages { Tabs = new[] { new SideTab("tab", "Tab"), new SideTab("two", "Two") }, Drawing = body, Page = body }, Array.Empty<string>()));
             Ready(talk, Run);
             foreach (string tab in new[] { "two", "tab" })
@@ -893,6 +947,39 @@ namespace Window.Web.Tests
             public void Dispose() { }
         }
 
+        // Empty words take the page's tables away, so none may come for a page that has one.
+        [Fact]
+        public void A_record_after_results_is_not_taken_away()
+        {
+            WindowTalk talk = Ducts();
+            Ready(talk, Run);
+            void Open(string page) => Say(talk, "open", @",""project"":""" + project.Key + @""",""page"":""" + page + @""",""tab"":""""");
+            Open("losses");
+            Run();
+            Open("settings");
+            Assert.Equal(new[] { "frame", "record", "table" }, Kinds(Run()));
+            Open("start");
+            Assert.Equal(new[] { "frame", "words" }, Kinds(Run()));
+        }
+
+        // The first page with no table takes the tables away. On the next one there is nothing left to take.
+        [Fact]
+        public void Of_two_pages_with_no_table_only_the_first_clears_the_page()
+        {
+            WindowTalk talk = Ducts();
+            SampleProject next = DuctX.Sample(this);
+            ends.Add(next);
+            talk.Add(new FrameProject(next, new DuctX().CreatePages(next, next.Open), Array.Empty<string>()));
+            Ready(talk, Run);
+            string[] Start(string project)
+            {
+                Say(talk, "open", @",""project"":""" + project + @""",""page"":""start"",""tab"":""""");
+                return Kinds(Run());
+            }
+            Assert.Equal(new[] { "frame", "words" }, Start(project.Key));
+            Assert.Equal(new[] { "frame" }, Start(next.Key));
+        }
+
         [Fact]
         public void A_page_with_no_table_does_not_keep_the_last_ones()
         {
@@ -901,13 +988,13 @@ namespace Window.Web.Tests
             void Open(string page) => Say(talk, "open", @",""project"":""" + project.Key + @""",""page"":""" + page + @""",""tab"":""""");
             Open("losses");
             Assert.Equal(new[] { "frame", "table" }, Kinds(Run()));
-            Open("settings");
+            Open("start");
             string[] all = Run();
             Assert.Equal(new[] { "frame", "words" }, Kinds(all));
             Assert.Equal(WebMessages.WordsText(""), all[1]);
             // Once: there is nothing left to take away.
             Open("start");
-            Assert.Equal(new[] { "frame" }, Kinds(Run()));
+            Assert.DoesNotContain("words", Kinds(Run()));
             Open("ducts");
             Assert.Equal(new[] { "frame", "table", "table" }, Kinds(Run()));
             Open("start");

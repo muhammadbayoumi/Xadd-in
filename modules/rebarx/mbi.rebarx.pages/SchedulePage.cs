@@ -54,7 +54,9 @@ namespace mbi.rebarx.pages
             // A save that joined another program's change put its results in with no word (#2801): the page's words are of what it shows.
             Update(_page);
             if (!HasSchedule) return new StartBody(RebarXWords.NoSchedule, RebarXWords.ScheduleDetail, new[] { _button });
-            return new ResultsBody(Sheet.Blocks.Where(b => b.Table == null || b.Table.Rows.Count > 0));
+            // The Copy button stands over the schedule's own table, where the page shows it. With no bar written, there is none.
+            var shown = Sheet.Blocks.Where(b => b.Table == null || b.Table.Rows.Count > 0).ToArray();
+            return new ResultsBody(shown, shown.Any(b => b.Table?.Name == BbsSchedule.TableName) ? BbsSchedule.TableName : null);
         }
 
         internal override bool Follows(ModelChange change) => _shown != _work.Results;

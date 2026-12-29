@@ -1,0 +1,34 @@
+.choice-groups {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  margin: 0 20px 12px;
+  font-size: 13px;
+}
+.choice-groups .dropdown { width: 165px; max-width: 100%; }
+.choice-groups > span { margin-inline-start: auto; }
+.choice-groups > div:not(.list) { flex-basis: 100%; color: var(--color-muted-foreground); }
+.record [data-groups] .record-group { background: var(--color-muted); }
+.record .choice th { font-weight: 600; }
+.choice th > span:not(.record-dot), .choice th > div {
+  font-size: 13px;
+  font-weight: 400;
+}
+.choice th > span:not(.record-dot) { display: inline-block; color: var(--color-muted-foreground); margin-inline-start: 4px; }
+.choice th > div { margin-top: 3px; line-height: 18px; }
+.choice[data-own] th { position: relative; padding-inline-start: 13px; }
+.choice .record-dot { position: absolute; inset-inline-start: 0; top: calc(50% - 3.5px); }
+.choice .record-value > svg { width: 14px; height: 14px; flex: none; }
+.choice .record-blank { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; }
+@container record (width > 460px) {
+  .record .choices tr { grid-template-columns: 1.9fr minmax(115px, 1fr) minmax(113px, .85fr); }
+}
+@container record (max-width: 610px) {
+  .choice-groups { margin-inline: 12px; }
+  .record .choices tr { padding: 6px 9px; }
+}
+@container record (max-width: 460px) {
+  .choice .record-value { align-self: end; }
+  .choice .record-blank { align-self: start; }
+}

@@ -75,20 +75,23 @@ namespace mbi.platform.drawing.svg
         /// caller chooses both; nothing is fitted here.
         /// </param>
         /// <param name="font">The font the text is written in, whose widths give each line of text its length: Segoe UI.</param>
+        /// <param name="print">The scene's print weights.</param>
         /// <exception cref="ArgumentNullException">An argument is null.</exception>
         /// <exception cref="ArgumentException"><paramref name="paper"/> draws y another number of times x than the scene, or a line of the scene's text holds a lone surrogate.</exception>
         /// <exception cref="InvalidOperationException">The font's licence forbids a subset, or the scene holds a shape the walk has no drawing for.</exception>
-        public static string Write(Scene scene, PaperTransform paper, TrueTypeFont font)
+        public static string Write(Scene scene, PaperTransform paper, TrueTypeFont font, PrintPalette print)
         {
             if (scene == null) throw new ArgumentNullException(nameof(scene));
             if (paper == null) throw new ArgumentNullException(nameof(paper));
             if (font == null) throw new ArgumentNullException(nameof(font));
+            if (print == null) throw new ArgumentNullException(nameof(print));
             Require.SameExaggeration(scene, paper.View, nameof(paper));
             var visible = paper.VisibleWorld(0);
-            var at = new Point2(visible.MinX, -visible.MaxY * paper.VerticalExaggeration);
+            // What stands at the SVG's own zero, which is not the paper's edge where the paper is a part of a sheet.
+            var at = new Point2(visible.MinX - paper.Paper.MinX / paper.Scale, -visible.MaxY * paper.VerticalExaggeration);
             var page = new SheetSvg.Page(paper.Paper, null, LabelledFit.MostDipPerMetre / paper.Scale, at);
             FontSubset.CheckLicence(font);
-            SheetPdf.DrawScene(scene, paper, font, page);
+            SheetPdf.DrawScene(scene, paper, font, page, print);
             return page.Finish();
         }
     }
