@@ -347,7 +347,7 @@ namespace RebarX.UI.Tests
         }
 
         [Theory]
-        [InlineData(-100.0, "Raise lap by is −100 mm; Settings is used, as for a blank cell. | It must be 0 to 200,000 mm. Correct it in Longitudinal zones.")]
+        [InlineData(-100.0, "Raise lap by is −100 mm; Settings is used, as for a blank cell. | It must be 0 to 200,000 mm. Correct Raise lap by in Longitudinal zones.")]
         [InlineData("half", "Raise lap by needs a number, not the text 'half'; Settings is used. | Correct it in Longitudinal zones.")]
         public void A_raise_that_is_no_length_is_not_used(object typed, string expected)
         {
