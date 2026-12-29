@@ -74,6 +74,7 @@ namespace RebarX.UI.Tests
             string[] close = Of(PileRules.ClearSpacing, Put(PileTables.Longitudinal, 0, PileTables.Count, 40));
             Assert.NotEmpty(close);
             Assert.All(close, words => Assert.StartsWith("Warning: P1's main bars are ", words));
+            Assert.All(close, words => Assert.Contains("They are made as typed", words));
             Assert.All(close, words => Assert.EndsWith(" mm apart from 0 to 10,000 mm, under the least, 100 mm. | They are made as typed, but concrete may not flow between them. Correct Count or Bar in Longitudinal zones, or Minimum clear spacing in Settings.",
                                                        words.Replace(" at the lap", "").Replace("from 8,500 to 10,000", "from 0 to 10,000")));
         }
