@@ -112,6 +112,18 @@ namespace mbi.cad
             DwgWriter.Write(stream, Build(sheet, coordinateSystem), null, null);
         }
 
+        /// <summary>
+        /// Writes the DWG and returns a writer for its companion ASCII DXF. Both use the same document.
+        /// Invoke the writer once, on the same thread. Each writer may close its own stream.
+        /// </summary>
+        public static Action<Stream> WriteDwgWithDxf(Stream stream, Sheet sheet)
+        {
+            if (stream == null) throw new ArgumentNullException(nameof(stream));
+            CadDocument document = Build(sheet);
+            DwgWriter.Write(stream, document, null, null);
+            return dxf => DxfWriter.Write(dxf, document, false, null, null);
+        }
+
         /// <summary>Writes a sheet to a stream as an ASCII DXF file at <see cref="CadFormat.Version"/>.</summary>
         /// <param name="stream">The stream written to; the writer may close it.</param>
         /// <param name="sheet">The sheet.</param>
