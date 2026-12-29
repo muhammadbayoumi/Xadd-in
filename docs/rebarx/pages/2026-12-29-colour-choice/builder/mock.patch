@@ -1,0 +1,131 @@
+diff --git a/platform/mbi.window.web/SettingsView.cs b/platform/mbi.window.web/SettingsView.cs
+index 962e1d55f..43aa1c089 100644
+--- a/platform/mbi.window.web/SettingsView.cs
++++ b/platform/mbi.window.web/SettingsView.cs
+@@ -24,7 +24,7 @@ namespace mbi.window.web
+         private static readonly (bool Is, string Value, string Text)[] Press = { (true, "", "Reset window settings") };
+ 
+         private static readonly (bool Is, string Value, string Text)[] Zones =
+-            { (true, "bars", "Coloured bars"), (false, "band", "Light band") };
++            { (true, "bars", "Theme colour"), (false, "band", "Light band") };
+ 
+         internal bool ColouredBars => settings.ColouredBars;
+         internal event Action RangeChanged;
+@@ -147,9 +147,7 @@ namespace mbi.window.web
+         private void Show(bool open) => send(WebMessages.Message(WebMessages.Settings).Add("open", open).Add("sections", new[]
+         {
+             Section("appearance", "Appearance", "palette", "A Windows contrast theme is on, so its colours are used.",
+-                List("look", "Look", "The colours of the window.", Looks, settings.Look),
+-                List("theme", "Theme", "The same as Office, until you choose.", Themes, settings.Theme),
+-                List("zone", "Selected zone in the drawing", null, Zones, ColouredBars)),
++                new[] { List("look", "Look", "The colours of the window.", Looks, settings.Look), List("theme", "Theme", "The same as Office, until you choose.", Themes, settings.Theme) }.Concat(Mock2920.Rows(ColouredBars)).ToArray()),
+             Section("window", "Window", "app-window", null,
+                 List("pane-side", "Side pane", "The side of the page it stands on.", Sides, regions.PaneOnLeft),
+                 OnOff("sidebar-at-start", "Sidebar at start", "Shows the sidebar when the window opens.", settings.SidebarAtStart),
+@@ -159,6 +157,24 @@ namespace mbi.window.web
+                 Row("version", product, null, "words", "Version " + version))
+         }).ToString());
+ 
++        private static class Mock2920
++        {
++            private static readonly string[] Colours = { "Standard", "Ochre", "Teal", "Magenta" };
++            private static JsonText One(string id, string title, string help, string now, params string[] of) =>
++                Row(id, title, help, "list", now, of.Select(c => new JsonText().Add("value", c).Add("text", c)).ToArray());
++            internal static JsonText[] Rows(bool bars)
++            {
++                var zone = List("zone", "Selected zone in the drawing", null, Zones, bars);
++                if (Environment.GetEnvironmentVariable("MOCK2920") == "B")
++                    return new[] { One("m1", "Bar colours in the drawing", "On the screen. The PDF and CAD files keep theirs.", "Coloured", "Grey", "Coloured"), zone };
++                return new[]
++                {
++                    One("m1", "Main bars in the drawing", "On the screen. The PDF and CAD files keep theirs.", "Ochre", Colours), One("m2", "Spiral in the drawing", null, "Teal", Colours),
++                    One("m3", "Rings in the drawing", null, "Magenta", Colours), zone,
++                };
++            }
++        }
++
+         private static JsonText Section(string id, string title, string glyph, string note, params JsonText[] rows) => new JsonText()
+             .Add("id", id).Add("title", title).Add("glyph", glyph).Text("note", note).Add("rows", rows);
+ 
+diff --git a/tests/Gallery.Tests/CagePageTests.cs b/tests/Gallery.Tests/CagePageTests.cs
+index d9478ae4b..803813e9e 100644
+--- a/tests/Gallery.Tests/CagePageTests.cs
++++ b/tests/Gallery.Tests/CagePageTests.cs
+@@ -44,6 +44,64 @@ namespace Gallery.Tests
+             finally { root.Delete(true); }
+         }
+ 
++        [RealBrowserTheory]
++        [InlineData("clay.light")]
++        [InlineData("clay.dark")]
++        [InlineData("supabase.light")]
++        [InlineData("supabase.dark")]
++        [InlineData("mbi.light")]
++        [InlineData("mbi.dark")]
++        public void Mock2920(string theme) => Run("02-lapped-bars.xlsx", p =>
++        {
++            string set = Environment.GetEnvironmentVariable("MOCK2920");
++            bool dark = theme.EndsWith("dark"), mbi = theme.StartsWith("mbi");
++            string ochre = dark ? "#e0b040" : "#80600a", teal = dark ? "#4cc3cf" : "#0b6e78", magenta = dark ? "#f07ac8" : "#b0207f", blue = dark ? "#256edc" : "#1f5fbf";
++            Open(p); p.Click(Pane); p.Size(1200, 720); p.Click(Cell(0, 2));
++            const string First = "document.querySelector('.drawing-first')";
++            Until(() => p.Is(First + "?.querySelector('.mark.ink path') != null"));
++            void Var(string role, string value) => p.Read("document.documentElement.style.setProperty('--drawing-" + role + "','" + value + "','important')");
++            void Shot(string name, double x, double y, double width, double height, double times)
++            {
++                p.Picture();
++                var clip = new { x, y, width, height, scale = times / p.Read<double>("devicePixelRatio") };
++                var shot = Core(p.Window).CallDevToolsProtocolMethodAsync("Page.captureScreenshot", Newtonsoft.Json.JsonConvert.SerializeObject(new { clip }));
++                Until(() => shot.IsCompleted);
++                File.WriteAllBytes(@"<shots>/" + theme + "-" + name + ".png", Convert.FromBase64String((string)Newtonsoft.Json.Linq.JObject.Parse(shot.GetAwaiter().GetResult())["data"]));
++            }
++            void Two(string name)
++            {
++                Shot(name, 950, 225, 180, 300, 3);
++                p.Read("{ const s = window.plain = new CSSStyleSheet(); s.replaceSync('.drawing .mark { display: none !important }'); document.adoptedStyleSheets.push(s); }");
++                Shot(name + "-plain", 950, 225, 180, 300, 3);
++                Assert.True(p.Is("document.querySelector('.drawing-first .mark') != null && [...document.querySelectorAll('.drawing .mark')].every(m => getComputedStyle(m).display === 'none')"));
++                p.Read("document.adoptedStyleSheets = [...document.adoptedStyleSheets].filter(s => s !== window.plain)");
++            }
++            if (set == "A") Two("grey");
++            string yellow = dark ? "#4a4a20" : "#ffe94d", picked = dark ? "#d97757" : "#ae5630";
++            if (set == "A") foreach (string bar in new[] { "bar", "bar-1", "bar-2", "bar-3", "bar-4" }) Var(bar, ochre);
++            Var("spiral", set == "A" ? teal : set == "B" ? magenta : yellow); Var("ring", set == "A" ? magenta : set == "B" ? teal : picked);
++            Two(set);
++            p.Read("document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key: ',', code: 'Comma', keyCode: 188, ctrlKey: true, bubbles: true, cancelable: true }))");
++            Until(() => p.Is("document.querySelector('.settings[open]') != null"));
++            p.Read("(() => { const d = document.querySelectorAll('.settings-row .dropdown span'); d[0].textContent = '" + (mbi ? "mbi" : theme.StartsWith("clay") ? "Clay" : "Mint") + "'; d[1].textContent = '" + (dark ? "Dark" : "Light") + "'; })()");
++            string colours = "{Ochre:'" + ochre + "',Teal:'" + teal + "',Magenta:'" + magenta + "'}";
++            p.Read("(() => { const of = " + colours + ", std = {'Laps':'" + blue + "'}; const css = getComputedStyle(document.documentElement);"
++                + "const grey = r => css.getPropertyValue('--drawing-' + r);"
++                + "const base = {'Main bars': grey('bar'), 'Spiral': '" + (dark ? "#737169" : "#76756f") + "', 'Rings': css.getPropertyValue('--color-tertiary-foreground'), 'Laps': std.Laps};"
++                + "window.chip = (el, c) => { const s = document.createElement('i'); s.style.cssText = 'display:inline-block;width:12px;height:12px;border-radius:3px;margin-inline-end:8px;vertical-align:-1px;background:' + c; el.prepend(s); };"
++                + "window.chipOf = (row, text) => of[text] ?? base[row];"
++                + "if ('" + set + "' !== 'B') for (const r of document.querySelectorAll('.settings-row')) { const t = r.querySelector('.settings-words div').textContent.replace(' in the drawing', ''), b = r.querySelector('.dropdown span'); if (!(t in base)) continue;"
++                + "if ('" + set + "' === 'C') { const c = {'Main bars': '#3D3D3A', 'Spiral': '" + (dark ? "#4A4A20" : "#FFE94D") + "', 'Rings': '" + picked.ToUpper() + "'}[t]; b.textContent = c; chip(b, c); } else chip(b, chipOf(t, b.textContent)); } })()");
++            Shot(set + "-card", 0, 0, 1200, 720, 1.5);
++            if (set == "A" && theme.StartsWith("clay"))
++            {
++                p.Read("document.querySelectorAll('.settings-row .dropdown')[3].click()");
++                Until(() => p.Is("document.querySelector('.settings [role=option]')?.checkVisibility()"));
++                p.Read("for (const o of [...document.querySelectorAll('.settings [role=option]')].filter(o => o.checkVisibility())) chip(o.querySelector('span') ?? o, chipOf('Spiral', o.textContent.trim()))");
++                Shot("A-open", 0, 0, 1200, 720, 1.5);
++            }
++        }, theme);
++
+         [RealBrowserTheory]
+         [InlineData("clay.light")]
+         [InlineData("clay.dark")]
+diff --git a/tests/Gallery.Tests/PilesPage.cs b/tests/Gallery.Tests/PilesPage.cs
+index cfc39c26f..ed506a1c0 100644
+--- a/tests/Gallery.Tests/PilesPage.cs
++++ b/tests/Gallery.Tests/PilesPage.cs
+@@ -52,7 +52,7 @@ namespace Gallery.Tests
+                     bool example = name != null && char.IsDigit(name[0]);
+                     if (example)
+                     {
+-                        using var from = typeof(PilesPage).Assembly.GetManifestResourceStream("Cases/" + name);
++                        using var from = (name.StartsWith("02") ? File.OpenRead(@"<repo>/docs/rebarx/cases/02-lapped-bars/02-lapped-bars.xlsx") : (Stream)typeof(PilesPage).Assembly.GetManifestResourceStream("Cases/" + name));
+                         using var to = File.Create(path);
+                         from.CopyTo(to);
+                     }

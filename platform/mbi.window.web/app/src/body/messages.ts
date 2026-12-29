@@ -18,6 +18,7 @@ export interface BodyToWindow {
   draft: { page: string; table: string; row: number; column: string; text: string; open: boolean };
   /** A text that was taken, with the page's number for it. `back`: a refused text is taken back, and the cell has the project's value again. */
   typed: { edit: number; page: string; table: string; row: number; column: string; text: string; back: boolean };
+  switch: { edit: number; page: string; table: string; topic: string; line: string; option: number };
   add: { page: string; table: string; edit: number; row: number };
   /** Comma-separated row ids. */
   delete: { edit: number; page: string; table: string; rows: string };
@@ -104,6 +105,7 @@ export interface TableHead {
   copied: string[];
   extra?: Record<number, string[]>;
   caption?: string;
+  kinds?: boolean;
   /** The tab that explains the columns. */
   about?: string;
   /** Why there is no such table: then it shows nothing else. */
@@ -115,6 +117,8 @@ export interface TableHead {
   /** A narrow column at the left, for the new row's star. */
   numbered?: boolean;
   columns: Column[];
+  /** A Copy button stands at the right end of the heading, with the window's words. `name` is what a screen reader hears. */
+  copy?: { label: string; name: string; done: string; refused: string };
 }
 
 export interface RecordTopic {

@@ -141,7 +141,7 @@ namespace mbi.rebarx.ui.drawing
         private static IEnumerable<(double Ratio, bool Cut)> Scales(PileTypeSchedule type)
         {
             double limit = RebarXSheet2.ElevationRatioOf(type) + 1e-9;
-            foreach (double r in DetailParts.Ratios)
+            foreach (double r in DetailParts.OriginalRatios)
             {
                 yield return (r, false);
                 if (type.Cap != null && r <= limit) yield return (r, true);
@@ -158,15 +158,30 @@ namespace mbi.rebarx.ui.drawing
         private static double LeastHalf(PileTypeSchedule type, double ratio)
             => type.Row.Diameter / 2 / ratio + BesideMm + (Thin(type, ratio) ? ThinBesideMm : 0);
 
+        // Keep the same depth of cage and the optional notes when enlarging a printed detail.
+        internal static Plan Enlarged(PileTypeSchedule type, Plan previous, double ratio, double width, double height)
+        {
+            Plan Try(bool cut) => At(type, ratio, width, height, cut, turns: previous.Turns, gaps: previous.Gaps,
+                                     narrow: true, keep: previous.Below);
+            return Try(false) ?? Try(true);
+        }
+
+        internal static double MinimumWidth(PileTypeSchedule type, double ratio)
+            => LeftMm + 2 * (type.Cap == null ? type.Row.Diameter / 2 / ratio : LeastHalf(type, ratio))
+               + DetailParts.LevelsWidth(Levels(type, 1));
+
+        internal static double Height(PileTypeSchedule type, Plan plan)
+            => plan.Foot + Over(type) / plan.Ratio - plan.Cut + TopMm + Second(type);
+
         // The plan at one scale, or null where the slot does not hold it. With cut, the cap's plain part gives what the height lacks.
         // The last scale is always taken.
         private static Plan At(PileTypeSchedule type, double ratio, double widthMm, double heightMm, bool cut = false, bool last = false,
-                               bool turns = false, bool gaps = false, bool narrow = false)
+                               bool turns = false, bool gaps = false, bool narrow = false, double keep = 0)
         {
             double over = Over(type) / ratio;                            // mm of paper
             // The bars drawn are the first zone's: the detail stops where it does, or where the cage does with no main bars (#1839).
             IReadOnlyList<LongitudinalZoneRow> zones = PileScenes.LongitudinalZones(type);
-            double deepest = zones.Count == 0 ? type.Row.CageLength : Math.Min(type.Row.CageLength, zones[0].To), least = Math.Min(LeastBelow, deepest);
+            double deepest = zones.Count == 0 ? type.Row.CageLength : Math.Min(type.Row.CageLength, zones[0].To), least = Math.Min(Math.Max(LeastBelow, keep), deepest);
             double room = widthMm - LeftMm - DetailParts.LevelsWidth(Levels(type, 1));
             double half = Math.Max(type.Cap == null ? 0 : Math.Min(type.Row.Diameter / ratio, room / 2), LeastHalf(type, ratio));
             // Without a cap the levels start at the pile face. LeftMm already holds the

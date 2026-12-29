@@ -18,7 +18,7 @@ using mbi.rebarx.ui.results;
 namespace mbi.rebarx.ui
 {
     /// <summary>
-    /// RebarX's export of a pile type's sheets (#1315, #1106 T6d): its sheet 2 as a PDF, or as a DWG with a DXF beside it, the
+    /// RebarX's export of a pile type's sheets (#1315, #1106 T6d): its elevation sheet as a PDF, or as a DWG with a DXF beside it, the
     /// type's other sheets each in a file of its own beside it, with a PDF the type's A4 bar schedule too (#2635), and the
     /// project's warnings page beside them where there is anything to warn of (#1839). The class has no window and no control: a window gives it the host's dialogs and the module's
     /// log, and asks it through <see cref="ISheetExport"/> for the type its page shows. Today's Drawing tab
@@ -42,8 +42,6 @@ namespace mbi.rebarx.ui
         /// <summary>Why the export is off where the tables are read and no pile type is drawn (#1615's last case; #296 may reword it).</summary>
         internal const string NothingDrawnText = "No pile type is drawn, so there's no sheet to export.";
 
-        // What ends a sheet's file name, before the sheet's number: "Bridge - P1 - Sheet 2".
-        private const string SheetFileSuffix = " - Sheet ";
         private const string FontName = "Segoe UI";
 
         // Leave room below Windows' MAX_PATH for the temporary and backup names (Beside).
@@ -181,7 +179,8 @@ namespace mbi.rebarx.ui
             if (alive != null && !alive()) return null;
 
             var files = new List<KeyValuePair<string, Sheet>> { new KeyValuePair<string, Sheet>(path, sheet) };
-            if (sections != null) files.Add(new KeyValuePair<string, Sheet>(SectionsSheetPath(path), sections));
+            string SheetPath(string file, string view) => Sibling(file, sheets.ElevationView(mark), view);
+            if (sections != null) files.Add(new KeyValuePair<string, Sheet>(SheetPath(path, sheets.SectionsView(mark)), sections));
             files.Add(new KeyValuePair<string, Sheet>(SheetPath(path, sheets.ScheduleSheetView(mark)), schedule));
             if (lists != null) files.Add(new KeyValuePair<string, Sheet>(SheetPath(path, listsView), lists));
             var targets = new List<KeyValuePair<string, Action<Stream>>>();
@@ -231,7 +230,7 @@ namespace mbi.rebarx.ui
                     if (bars.Length > MaxPdfPath) bars = SheetPath(path, "BBS");
                     targets.Add(new KeyValuePair<string, Action<Stream>>(bars, stream =>
                     {
-                        byte[] bytes = BarSchedulePdf.Write(type, sheets.Schedule.Preferences, sheets.Title, sheets.Revisions, font);
+                        byte[] bytes = BarSchedulePdf.Write(type, sheets.Schedule.Preferences, sheets.Title, sheets.Revisions, font, sheets.Read.Input.Issues, sheets.Read.Numbers[mark].Schedule);
                         stream.Write(bytes, 0, bytes.Length);
                     }));
                 }
@@ -247,7 +246,7 @@ namespace mbi.rebarx.ui
             }
 
             // Runs on the window's thread, by the owner's word on #1327 (architecture SHOULD-2, 2026-12-21: «Name the bound,
-            // merge»). Its bound: four sheets at most, sheet 2, schedule and any sections and lists sheets; for each a PDF,
+            // merge»). Its bound: four sheets at most, the elevation sheet, schedule and any sections and lists sheets; for each a PDF,
             // or a DWG and a DXF, of a few MB, written to the folder the user has just picked in the save dialog; one A4 bar
             // schedule PDF for a PDF export with bars; the warnings page, a few pages of text (#1839); and for the PDFs
             // the font read above once (Segoe UI, about 1 MB). The slowest measured, the CAD of a
@@ -399,13 +398,10 @@ namespace mbi.rebarx.ui
             }
         }
 
-        // The sections sheet's file beside the chosen one: its name with the " - Sheet 2" FileBaseName ends it with made
-        // " - Sheet 3", or else " - Sheet 3" after it, in the same folder with the same extension.
-        internal static string SectionsSheetPath(string path) => SheetPath(path, RebarXSheets.SectionsSheetView);
-
-        private static string SheetPath(string path, string view)
+        // Replace the elevation suffix with the sibling view, or append the view to a custom name.
+        internal static string Sibling(string path, string elevation, string view)
         {
-            string two = SheetFileSuffix + "2", suffix = " - " + view;
+            string two = " - " + elevation, suffix = " - " + view;
             string name = Path.GetFileNameWithoutExtension(path);
             name = name.EndsWith(two, StringComparison.OrdinalIgnoreCase) ? name.Substring(0, name.Length - two.Length) + suffix : name + suffix;
             return Path.Combine(Path.GetDirectoryName(path) ?? "", name + Path.GetExtension(path));
@@ -424,11 +420,11 @@ namespace mbi.rebarx.ui
         }
 
         // The file's name without its extension: the project's name typed in Settings, or else the workbook's, then the type
-        // and the sheet, "Bridge - P1 - Sheet 2"; a character a file name cannot hold is written as "_".
+        // and the numbered sheet; a character a file name cannot hold is written as "_".
         private static string FileBaseName(RebarXSheets sheets, string mark, string projectName)
         {
             string name = ProjectName(sheets, projectName);
-            return FileName((name == null ? "" : name + " - ") + mark + SheetFileSuffix + "2");
+            return FileName((name == null ? "" : name + " - ") + mark + " - " + sheets.ElevationView(mark));
         }
 
         // The project's name typed in Settings, or else the one the window gives for what it opened; null for neither.

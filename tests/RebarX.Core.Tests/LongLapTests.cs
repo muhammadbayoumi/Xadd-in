@@ -34,9 +34,11 @@ namespace RebarX.Core.Tests
         }
 
         // It takes milliseconds or it never ends, so the wait can be long enough for any machine.
-        private static void Ends(Action work, Func<string> what)
+        internal static void Ends(Action work, Func<string> what)
         {
-            Assert.True(Task.Run(work).Wait(TimeSpan.FromSeconds(30)), what() + " was still being built after 30 s.");
+            Task run = Task.Run(work);
+            Assert.True(Task.WhenAny(run, Task.Delay(TimeSpan.FromSeconds(30))).Result == run, what() + " was still being built after 30 s.");
+            run.GetAwaiter().GetResult();     // a failure as it was thrown, not wrapped
         }
 
         private static readonly double[] OverPairs = { 0, 10000, 12, 40, 1, 10000, 30000, 18, 20, 2 };
@@ -55,7 +57,7 @@ namespace RebarX.Core.Tests
                 // The seventh bar passes the limit, and a raise by 4,800 would take its foot, 13,200, back up to the third one's.
                 { 6000, 150, 13000, BundleLapStagger.OneLap, new double[] { 0, 10000, 12, 32, 1, 10000, 30000, 18, 16, 2 },
                   new double[] { 0, 7200, 17200 }, new double[] { 12000, 19600, 30000 } },
-                // A raise to 7,290 would start the next cage 30 below this one: 75 cages, and not five.
+                // A raise to 7,290 would start the next cage 30 below this one: 22 cages, and not five.
                 { 12000, 181.5, double.NaN, BundleLapStagger.OnePointThreeLaps, OverPairs,
                   new double[] { 0, 4740, 9480, 10000, 18370 }, new double[] { 12000, 16740, 17260, 22000, 30000 } },
                 // No lap typed: 2,400, and 2,880 beside the threes, longer than the stock bar. No foot is moved to stand there.
@@ -94,10 +96,10 @@ namespace RebarX.Core.Tests
         [Fact]
         public void Each_cage_ends_below_the_one_above_it_whatever_is_typed()
         {
-            int at = 0;
-            Ends(() =>
+            for (int i = 0; i < 600; i++)
             {
-                for (; at < 600; at++)
+                int at = i;
+                Ends(() =>
                 {
                     PileTypeSchedule type = PileSchedule.Build(Random(at)).Types.Single();
                     string pile = "Pile " + at + ": " + string.Join(" ", type.Cages.Select(c => c.From + ">" + c.To));
@@ -106,8 +108,8 @@ namespace RebarX.Core.Tests
                     Assert.True(joints.Zip(joints.Skip(1), (upper, lower) => lower > upper + Tol).All(below => below), pile);
                     Assert.True(type.Cages.Count <= type.Lines.Select(line => line.Bars.Count).DefaultIfEmpty(0).Max(), pile);
                     Assert.True(type.Bars.All(bar => bar.Length > 0), pile);
-                }
-            }, () => "Pile " + at);
+                }, () => "Pile " + at);
+            }
         }
 
         private static PileProject Random(int seed)

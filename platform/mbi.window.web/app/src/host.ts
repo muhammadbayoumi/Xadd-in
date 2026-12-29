@@ -18,7 +18,7 @@ declare global {
 export const protocol = 1;
 export const toWindow = [
   'ready', 'failed', 'picked', 'press', 'open', 'topic', 'drag', 'setting', 'select', 'draft',
-  'typed', 'add', 'delete', 'paste', 'fill', 'clear', 'undo', 'redo', 'choose', 'finished',
+  'typed', 'switch', 'add', 'delete', 'paste', 'fill', 'clear', 'undo', 'redo', 'choose', 'finished',
 ] as const;
 export const toPage = [
   'theme', 'drawing', 'words', 'frame', 'widths', 'settings', 'record', 'topic', 'table', 'rows', 'answer',
@@ -30,6 +30,13 @@ export interface ToWindow extends FrameToWindow, BodyToWindow, PaneToWindow {
   failed: { text: string; at: string };
 }
 export interface ToPage extends FrameToPage, BodyToPage, PaneToPage {
+  pane: PaneToPage['pane'] & { firstGroup?: string };
+  drawing: {
+    room: PaneToPage['drawing']['room'];
+    parts: (PaneToPage['drawing']['parts'][number] & {
+      groupId?: string; groupTitle?: string; secondColumn?: boolean; main?: boolean; words?: string; ratio?: string;
+    })[];
+  };
   theme: { id: string; dark: boolean; contrast: boolean; values: Record<string, string> };
   words: { text: string };
 }

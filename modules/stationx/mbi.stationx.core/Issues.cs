@@ -30,7 +30,9 @@ namespace mbi.stationx.core
 
         /// <summary>Creates a reference to a cell.</summary>
         /// <param name="table">The table's name.</param>
-        /// <param name="row">The 0-based row in the read; -1 for the whole table.</param>
+        /// <param name="row">
+        /// The 0-based row in the read; -1 for the whole table, or for the whole column when a column is named.
+        /// </param>
         /// <param name="column">The column's header; null for the whole row.</param>
         public SourceRef(string table, int row, string column)
         {
@@ -42,7 +44,9 @@ namespace mbi.stationx.core
         /// <summary>The table's name; null for <see cref="None"/>.</summary>
         public string Table { get; }
 
-        /// <summary>The 0-based row in the read; -1 for the whole table.</summary>
+        /// <summary>
+        /// The 0-based row in the read; -1 for the whole table, or for the whole column when a column is named.
+        /// </summary>
         public int Row { get; }
 
         /// <summary>The column's header; null for the whole row.</summary>
@@ -162,11 +166,18 @@ namespace mbi.stationx.core
     /// <summary>The rule ids this assembly raises, in one place (design 4.5).</summary>
     internal static class Rules
     {
+        internal const string TableMissing = "T-01";
+        internal const string ColumnMissing = "T-02";
+        internal const string SettingRepeated = "T-03";
+        internal const string NotUsed = "T-04";
+        internal const string TableCopy = "T-08";
         internal const string ValueImpossible = "C-04";
         internal const string TextForNumber = "C-01";
         internal const string RequiredBlank = "C-02";
         internal const string ErrorValue = "C-03";
         internal const string UnknownChoice = "C-06";
+        internal const string Tolerance = "G-01";
+        internal const string StartIncomplete = "H-01";
         internal const string ElementFieldsDoNotFit = "H-02";
         internal const string ElementLength = "H-03";
         internal const string ClothoidJointRadius = "H-04";

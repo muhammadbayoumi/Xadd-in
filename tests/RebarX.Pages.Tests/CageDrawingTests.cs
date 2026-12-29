@@ -55,6 +55,55 @@ namespace RebarX.Pages.Tests
         private void Pick(WindowTalk talk, string key) =>
             Send(talk, "picked", $",\"room\":\"side\",\"project\":\"{_project.Key}\",\"page\":\"\",\"tab\":\"rebarx.drawing\",\"entity\":\"{key}\"");
 
+        [Theory]
+        [InlineData("LongitudinalZones", 1, 0, 9)]
+        [InlineData("SpiralZones", 1, 0, 3)]
+        [InlineData("SpiralZones", 2, 3, 9)]
+        [InlineData("RingZones", 1, 0, 9)]
+        public void CageDrawing_band_follows_the_zone(string table, int row, double from, double to)
+        {
+            using var talk = CageDrawing();
+            Show(talk, "cage");
+            Cell(talk, table, row);
+            var range = Drawing.Range.Value;
+            Assert.Equal(-0.6, range.MinX);
+            Assert.Equal(0.6, range.MaxX);
+            Assert.Equal(-from, range.MaxY);
+            Assert.Equal(-to, range.MinY);
+            if (row != 2) return;
+            Assert.DoesNotContain("\"band\"", Marks());
+            Send(talk, "setting", ""","id":"zone","value":"band" """);
+            Assert.Contains("\"band\"", Marks());
+            Send(talk, "setting", ""","id":"zone","value":"bars" """);
+            Assert.DoesNotContain("\"band\"", Marks());
+            Send(talk, "setting", ""","id":"zone","value":"band" """);
+            Assert.Contains("\"band\"", Marks());
+            Change("SpiralZones", "Length", CellValue.FromNumber(2500));
+            while (_later.Count > 0) _later.Dequeue()();
+            Assert.Equal(-2.5, Drawing.Range.Value.MaxY);
+            Assert.Equal(-8.5, Drawing.Range.Value.MinY);
+        }
+
+        [Fact]
+        public void CageDrawing_a_blank_press_brings_back_the_band()
+        {
+            using var talk = CageDrawing();
+            Show(talk, "cage");
+            Send(talk, "setting", ""","id":"zone","value":"band" """);
+            // The last zone has no bar yet, so the band is all it shows.
+            var zones = _project.Edits.Current.Tables["SpiralZones"];
+            Write(new EditBatch("Zone").Set("SpiralZones", Ref(zones.Rows.Last()), "Length", CellValue.FromNumber(3000))
+                .InsertRow("SpiralZones", zones.BodyRowCount, new Dictionary<string, CellValue>
+                {
+                    ["Type"] = CellValue.FromText("P1"), ["No."] = CellValue.FromNumber(3), ["Length"] = CellValue.FromNumber(3000)
+                }));
+            while (_later.Count > 0) _later.Dequeue()();
+            Cell(talk, "SpiralZones", 3);
+            Assert.Empty(Drawing.Marked);
+            Pick(talk, "");
+            Assert.Contains("\"band\"", Marks());
+        }
+
         private string Marks() => Assert.Single(_sent, m => m.StartsWith("{\"t\":\"marked\""));
 
         [Fact]
@@ -110,7 +159,7 @@ namespace RebarX.Pages.Tests
             Assert.DoesNotContain("Spacing 1500 mm", _sent.Last(m => m.StartsWith("{\"t\":\"facts\"")));
         }
 
-        // Each page that opens sends the pane's Details or Help once, and only the tab that is shown.
+        // Each page that opens sends the pane's Properties or Help once, and only the tab that is shown.
         [Theory]
         [InlineData("rebarx.details", "Ring zone 1", "Pile P-01")]
         [InlineData("rebarx.help", "About", "About")]
@@ -130,6 +179,34 @@ namespace RebarX.Pages.Tests
             Assert.Contains(ofCage, Assert.Single(_sent, IsFacts));
             Show(talk, "cage");
             Assert.DoesNotContain(_sent, IsFacts);
+        }
+
+        // The tab was called Details. A window that chose it by its id still shows it, as Properties, once the pages are
+        // made anew (#2959).
+        [Fact]
+        public void The_tab_chosen_as_details_is_shown_as_properties_after_the_pages_change()
+        {
+            const string named = "\"id\":\"rebarx.details\",\"title\":\"Properties\"";
+            const string shown = "\"page\":\"piles\",\"tab\":\"rebarx.details\"";
+            using var talk = CageDrawing("12-three-types");
+            Show(talk, "piles");
+            Send(talk, "select", $",\"page\":\"{_project.Key.Length}:{_project.Key}piles\",\"table\":\"Piles\",\"here\":true,\"went\":false,\"row\":1,\"column\":\"Pile\"");
+            Send(talk, "open", $",\"project\":\"{_project.Key}\",\"page\":\"\",\"tab\":\"rebarx.details\"");
+            string frame = Assert.Single(_sent, m => m.StartsWith("{\"t\":\"frame\""));
+            Assert.True(frame.Contains(named), frame);
+            Assert.True(frame.Contains(shown), frame);
+            string pile = "\"tab\":\"rebarx.details\",\"title\":\"Pile " + Piles.Rows[0].Key + "\"";
+            string facts = Assert.Single(_sent, m => m.StartsWith("{\"t\":\"facts\""));
+            Assert.True(facts.Contains(pile), facts);
+            // The pages are made anew, as the status line of a saved file makes them: the tab chosen is still the one
+            // shown, by its old id.
+            _ = Sheets;
+            _sent.Clear();
+            Assert.True(Pdf().Press());
+            while (_later.Count > 0) _later.Dequeue()();
+            frame = Assert.Single(_sent, m => m.StartsWith("{\"t\":\"frame\""));
+            Assert.True(frame.Contains(named), frame);
+            Assert.True(frame.Contains(shown), frame);
         }
 
         [Fact]
@@ -172,16 +249,19 @@ namespace RebarX.Pages.Tests
         }
 
         [Fact]
-        public void CageDrawing_picking_a_ring_repeats_the_same_marks_on_arrival()
+        public void CageDrawing_picking_a_ring_moves_the_band_even_when_the_marks_match()
         {
             using var talk = CageDrawing("06-two-ring-zones");
             Show(talk, "cage");
+            Send(talk, "setting", ""","id":"zone","value":"band" """);
             Cell(talk, "RingZones", 2);
             var marks = Marks();
+            var bars = Drawing.Marked.ToArray();
             Pick(talk, "bar:P1-04");
             Assert.Contains(_sent, m => m.Contains("\"table\":\"RingZones\",\"row\":1"));
             Cell(talk, "RingZones", 1);
-            Assert.Equal(marks, Marks());
+            Assert.Equal(bars, Drawing.Marked);
+            Assert.NotEqual(marks, Marks());
         }
 
         private static RebarXSheets SheetsOf(params TableSnapshot[] tables)
@@ -202,6 +282,18 @@ namespace RebarX.Pages.Tests
             Assert.NotEmpty(At(0).Marked);
             Assert.Empty(At(0).Marked.Intersect(At(1).Marked));
             Assert.Null(At(1).Picked(At(1).Marked.Last()));
+        }
+
+        [Fact]
+        public void CageDrawing_clips_at_the_foot_and_omits_a_zone_below_it()
+        {
+            var s = SheetsOf(Read(RebarXTables.PileTypes, Row("P1", 1200, 75, 12000, 4)),
+                Read(RebarXTables.SpiralZones, Row("P1", 1, 13000, 10, 100), Row("P1", 2, 1000, 12, 200)));
+            var rows = s.Read.Snapshot.Tables[PileTables.Spiral].Rows;
+            DrawingBody At(int i) => RebarXTabs.Drawing(s, "P1", _ => { },
+                cage: new PageSelection(PileTables.Spiral, rows[i].Key, rows[i].SheetRow));
+            Assert.Equal(-12, At(0).Range.Value.MinY);
+            Assert.Null(At(1).Range);
         }
 
         [Fact]

@@ -216,6 +216,8 @@ namespace mbi.window.pages
                     return file + " is read-only, so " + _there + " can't save it. Make the file writable, then close it in " + _there + " and open it again. Or use Save as.";
                 case WriteOutcome.NoColumn:
                     return _there + " could not add a column to " + (table ?? file) + ". Make room to the right of the table, or finish the cell that is being edited there.";
+                case WriteOutcome.RowsHidden:
+                    return (table ?? file) + (table == null ? " has hidden rows in " : " has rows that are hidden in ") + _there + ", by a filter or by hand, so not all of it could be written there. Clear the filter or show the rows.";
                 case WriteOutcome.Moved:
                 case WriteOutcome.Conflict:
                     return _there + " changed " + (table ?? file) + " just now.";

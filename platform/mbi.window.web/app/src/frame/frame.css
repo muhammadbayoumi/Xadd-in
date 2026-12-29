@@ -203,20 +203,18 @@
 
 .top-title {
   box-sizing: border-box;
-  min-width: 60px;
-  display: flex;
+  /* Fold actions before shortening both names. At the smallest widths the controls and drag space need 96px. */
+  min-width: clamp(56px, 100% - 96px, 132px);
+  display: grid;
+  /* Two long names share the room. A short one leaves the other all the space it can. */
+  grid-template-columns: auto max-content auto;
+  justify-content: start;
   margin: 0;
   padding-right: 2px;
   font: 600 14px/20px "Segoe UI", sans-serif;
 }
 
-/* The project's name gives way first. */
-.top-project {
-  flex-shrink: 1000000;
-}
-
 .top-between {
-  flex: none;
   white-space: pre;
 }
 
@@ -240,11 +238,6 @@
 
 .top-page:has(> .caps) {
   padding-right: 0;
-}
-
-/* Leave 96px for the folded row's controls, gaps and drag space at the narrowest width. */
-.top-page:has(> .caps) .top-title {
-  min-width: clamp(56px, 100% - 96px, 60px);
 }
 
 /* The window counts three widths of 46px from the right edge. */
@@ -375,10 +368,6 @@ button.status-item:hover {
   background: currentColor;
 }
 
-.status-project {
-  display: none;
-}
-
 /* A container is asked without its padding, 16 here: these are a line of 519 and of 419. */
 @container status (max-width: 503px) {
   /* Out of sight and still read. */
@@ -390,8 +379,10 @@ button.status-item:hover {
 }
 
 @container status (max-width: 403px) {
+  /* At 600 wide beside an open pane, 5px and the usual gap cut a module's words. */
   button.status-item {
-    --status-pad: 5px;
+    --status-pad: 3px;
+    gap: 3px;
   }
 
   .status-rest {
@@ -400,17 +391,6 @@ button.status-item:hover {
 
   .status-dot {
     display: block;
-  }
-}
-
-@media (max-width: 759px) {
-  .top-project,
-  .top-between {
-    display: none;
-  }
-
-  .status-project {
-    display: flex;
   }
 }
 

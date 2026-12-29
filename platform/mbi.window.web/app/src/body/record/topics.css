@@ -1,0 +1,27 @@
+.nav-row.topic-back {
+  flex: none;
+  width: auto;
+  margin: 8px 8px 0;
+  padding: 0 11px;
+}
+
+.navigation.topics { padding-bottom: 12px; }
+.topics > div + div { padding-top: 2px; }
+
+.topics .nav-heading {
+  font-weight: 600;
+  padding: 6px 11px 5px;
+}
+
+.topics > div + div > .nav-heading::before {
+  content: "";
+  display: block;
+  border-top: 1px solid var(--color-border);
+  margin-bottom: 5px;
+}
+
+.topics .nav-row { margin-bottom: 0; scroll-margin-block: 12px; }
+.topic-fault { display: flex; margin-left: auto; padding-left: 8px; }
+.nav-count + .topic-fault { margin-left: 0; }
+.topic-fault > svg { width: 15px; height: 15px; }
+.nav-row[data-level="3"] > .fade + .nav-chevron { margin-left: auto; }

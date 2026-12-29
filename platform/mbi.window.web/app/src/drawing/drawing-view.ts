@@ -2,6 +2,13 @@ import { fit, fixedIn, keepSize } from './fixed';
 import type { Fixed, Place, Words } from './fixed';
 import { crowd } from './crowd';
 
+export interface Band {
+  x: string;
+  y: string;
+  width: string;
+  height: string;
+}
+
 const step = 1.2; // Magnification per notch or key press.
 const panStep = 48; // Pixels moved by Ctrl and an arrow.
 const maximum = 20; // Most pixels per millimetre of a sheet. Any other drawing says its own.
@@ -159,6 +166,7 @@ export class DrawingView {
   private picked = '';
   private entities: string[] = [];
   private fromWindow = false;
+  private band?: Band;
   private marks: SVGElement[] = [];
   private waits: (() => void) | null = null; // Puts in a drawing that is read. Until then all else here is of the one before it.
   // What the window marked meanwhile, which can be in the new one alone. It counts as picked until the user picks.
@@ -249,7 +257,8 @@ export class DrawingView {
     keepSize(groups, this.scale);
     for (const each of originals) if (!stay.has(each)) each.group.remove();
     // From the last to the first: what follows a group in the text stands between it and the next one.
-    let after: Element | undefined = this.marks[0];
+    // The marks do too, but a band stands under the lines.
+    let after: Element | undefined = this.band ? undefined : this.marks[0];
     this.originals = next.reverse().map(stays => {
       const each = stays ?? groups.pop()!;
       if (!stays && after) after.before(each.group);
@@ -296,22 +305,33 @@ export class DrawingView {
 
   // The new drawing keeps what was picked in the one before it, while it holds that.
   private settle(same: boolean): void {
-    this.pick(same ? this.picked : '', true, true, same ? this.entities : []);
-    if (this.asked) this.marked(this.asked);
+    this.pick(same ? this.picked : '', true, true, same ? this.entities : [], same ? this.band : undefined);
+    if (this.asked) this.marked(this.asked, this.band);
   }
 
   highlight(entity: string): void {
     this.pick(entity, false, false);
   }
 
-  marked(entities: string[]) {
+  marked(entities: string[], band?: Band) {
+    if (this.several && !this.box.closest('.drawing-first')) band = undefined;
     // The user is looking at what they pressed: the drawing stays under the pointer.
     const pressed = !this.fromWindow && !!this.picked && entities.includes(this.picked);
     this.asked = this.waits && entities;
-    this.pick(entities[0] ?? '', true, false, entities);
+    this.pick(entities[0] ?? '', true, false, entities, band);
     this.fromWindow = !!this.picked;
-    if (pressed || !this.place || !this.marks.length) return;
-    const box = this.box.getBoundingClientRect(), ink = this.marks[1].getBoundingClientRect();
+    if (pressed || !this.marks.length) return;
+    // A later part can have scrolled the first one away even at Fit.
+    // Drawings in groups stay where the user is reading.
+    const stack = band && this.box.closest('.drawings:not([data-grouped])')?.getBoundingClientRect();
+    if (stack) {
+      const area = this.marks[0].getBoundingClientRect();
+      // Only where less than half of it shows, or a page in a short window would open below the drawing's top.
+      const shown = Math.min(area.bottom, stack.bottom) - Math.max(area.top, stack.top);
+      if (shown < Math.min(area.height, stack.height) / 2) this.marks[0].scrollIntoView({ block: 'center', inline: 'nearest' });
+    }
+    if (!this.place) return;
+    const box = this.box.getBoundingClientRect(), ink = this.marks.at(-1)!.getBoundingClientRect();
     // Marks larger than the view move it only where none of them is in it.
     const shift = (low: number, high: number, size: number, room: number) =>
       size > room && low < room && high > -room ? 0 : low < 0 ? low - 16 : high > 0 ? high + 16 : 0;
@@ -320,19 +340,20 @@ export class DrawingView {
     if (dx || dy) this.pan(dx, dy);
   }
 
-  private pick(entity: string, redraw = false, notify = true, entities = entity ? [entity] : []): void {
+  private pick(entity: string, redraw = false, notify = true, entities = entity ? [entity] : [], band?: Band): void {
     // A row may be the second of two with the same name. Its first press still goes to the first row.
-    const navigate = (this.fromWindow || !!this.asked?.length) && notify && !redraw;
+    const navigate = (this.fromWindow || !!this.band || !!this.asked?.length) && notify && !redraw;
     if (!redraw) {
       this.fromWindow = false;
       this.asked = null;
     }
-    if (!redraw && this.picked === entity && this.entities.length <= 1 && !navigate) return;
+    if (!redraw && !this.band && this.picked === entity && this.entities.length <= 1 && !navigate) return;
+    this.band = band;
     this.entities = entities;
     for (const group of this.marks) group.remove();
     this.marks = [];
     const svg = this.svg;
-    const selected = svg && entity ? [...shapes(svg)].filter(s => entities.includes(s.dataset.entity!)) : [];
+    const selected = svg && entity && !band ? [...shapes(svg)].filter(s => entities.includes(s.dataset.entity!)) : [];
     // Another part can still show this entity. A blank press here clears the shared selection too.
     if (!selected.length && !this.several) entity = '';
     const changed = this.picked !== entity;
@@ -340,7 +361,22 @@ export class DrawingView {
     this.fixed = this.originals;
     this.draw();
     // Clone only after placement has restored the selected name and scaled its group.
-    if (svg && selected.length) {
+    if (svg && band) {
+      const area = document.createElementNS(svg.namespaceURI, 'g') as SVGGElement;
+      area.setAttribute('class', 'band');
+      // The first quiets the ground, so that the tint on it stays light and the strokes stay clear.
+      for (const part of ['band-ground', 'band-tint']) {
+        const rect = document.createElementNS(svg.namespaceURI, 'rect');
+        rect.setAttribute('class', part);
+        for (const key of ['x', 'y', 'width', 'height'] as const) rect.setAttribute(key, band[key]);
+        area.append(rect);
+      }
+      // A leading wash belongs below the selection. Keep all strokes and labels above it.
+      const ground = svg.firstElementChild;
+      if (ground?.matches('path[fill-opacity]')) ground.after(area);
+      else svg.prepend(area);
+      this.marks = [area];
+    } else if (svg && selected.length) {
       const gaps = spacing(selected);
       this.marks = [mark(svg, selected, 'halo', gaps), mark(svg, selected, 'ink', gaps)];
       this.fixed = [...this.originals, ...this.marks.flatMap(fixedIn)];
@@ -355,7 +391,7 @@ export class DrawingView {
   }
 
   private again(): void {
-    this.pick(this.picked, true, false, this.entities);
+    this.pick(this.picked, true, false, this.entities, this.band);
   }
 
   reset(): void {

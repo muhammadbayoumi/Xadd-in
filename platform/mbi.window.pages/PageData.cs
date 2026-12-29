@@ -236,13 +236,17 @@ namespace mbi.window.pages
         /// <param name="choice">The row of choices over the drawing, such as the pile type drawn, or null.</param>
         /// <param name="notes">Lines over the drawing, or null for none.</param>
         /// <param name="marked">What is marked in the view, such as the shapes of the selected row, or null for nothing.</param>
+        /// <param name="range">Optional selection in the main part's scene coordinates.</param>
+        /// <param name="firstGroup">Group to show on the first visit.</param>
+        /// <param name="mainPart">Part to measure the range and available height against. Defaults to the first.</param>
         /// <param name="picked">Where a press on a shape goes, from what the shape draws, or null where a press goes nowhere.</param>
         /// <exception cref="ArgumentException">
         /// There is no view, one is null, two have one id, none is <paramref name="shown"/>, the one shown is not made, or there are
         /// several and no <paramref name="show"/>.
         /// </exception>
         public DrawingBody(IEnumerable<DrawingView> views, string shown, Action<string> show = null, RowChoice choice = null,
-                           IEnumerable<BodyNote> notes = null, IEnumerable<EntityRef> marked = null, Func<EntityRef, PagePlace> picked = null)
+                           IEnumerable<BodyNote> notes = null, IEnumerable<EntityRef> marked = null, Func<EntityRef, PagePlace> picked = null, Bounds? range = null,
+                           string firstGroup = null, DrawingPart mainPart = null)
         {
             Views = Copy(views, nameof(views));
             if (Views.Count == 0) throw new ArgumentException("A drawing has at least one view.", nameof(views));
@@ -256,6 +260,10 @@ namespace mbi.window.pages
             Choice = choice;
             Notes = Copy(notes, nameof(notes));
             Marked = (marked ?? Enumerable.Empty<EntityRef>()).Where(e => !e.IsEmpty).Distinct().ToList().AsReadOnly();
+            if (mainPart != null && !Shown.Parts.Contains(mainPart)) throw new ArgumentException("Part outside the view.", nameof(mainPart));
+            MainPart = mainPart ?? Shown.Parts.FirstOrDefault();
+            FirstGroup = firstGroup;
+            Range = range;
             Picked = picked;
         }
 
@@ -282,6 +290,15 @@ namespace mbi.window.pages
         /// keeps its zoom, and draws the marks alone again. So a product keeps a scene until something it draws changes.
         /// </summary>
         public IReadOnlyList<EntityRef> Marked { get; }
+
+        /// <summary>The group to show before the window has a place for this tab.</summary>
+        public string FirstGroup { get; }
+
+        /// <summary>The part that uses the available height and carries the range.</summary>
+        public DrawingPart MainPart { get; }
+
+        /// <summary>The range to light instead of marking shapes in the main part, in scene metres.</summary>
+        public Bounds? Range { get; }
 
         /// <summary>
         /// Where a press on a shape goes: the place, or null where this shape goes nowhere; null itself where no shape does. Asked
@@ -310,21 +327,58 @@ namespace mbi.window.pages
         public Func<PagePlace> GoTo { get; }
     }
 
-    /// <summary>One independently fitted drawing in a view.</summary>
+    /// <summary>One drawing or explanation in a view.</summary>
     public sealed class DrawingPart
     {
         /// <summary>Creates a drawing with its own caption, height and optional count of crowded names.</summary>
-        public DrawingPart(string caption, Scene scene, int height, string hidden = null, AnnotationLayout layout = null)
+        public DrawingPart(string caption, Scene scene, int height, string hidden = null, AnnotationLayout layout = null,
+                           string group = null, string groupTitle = null, bool secondColumn = false)
+            : this(caption, group, groupTitle, secondColumn)
         {
-            if (string.IsNullOrWhiteSpace(caption)) throw new ArgumentException("The caption is missing.", nameof(caption));
             if (height < 0) throw new ArgumentOutOfRangeException(nameof(height));
             if (hidden != null && string.IsNullOrWhiteSpace(hidden)) throw new ArgumentException("The count is blank.", nameof(hidden));
-            Caption = caption;
             Scene = scene ?? throw new ArgumentNullException(nameof(scene));
             Height = height;
             Hidden = hidden;
             Layout = layout;
         }
+
+        /// <summary>Shows a drawing at its own paper proportions.</summary>
+        public DrawingPart(string caption, Viewport viewport, string group = null, string groupTitle = null, bool secondColumn = false)
+            : this(caption, group, groupTitle, secondColumn)
+        {
+            Viewport = viewport ?? throw new ArgumentNullException(nameof(viewport));
+        }
+
+        /// <summary>Explains why a drawing is absent.</summary>
+        public DrawingPart(string caption, string words, string group, string groupTitle, bool secondColumn = false)
+            : this(caption, group, groupTitle, secondColumn)
+        {
+            Words = string.IsNullOrWhiteSpace(words) ? throw new ArgumentException("Missing words.", nameof(words)) : words;
+            Height = 120;
+        }
+
+        private DrawingPart(string caption, string group, string groupTitle, bool secondColumn)
+        {
+            if (string.IsNullOrWhiteSpace(caption)) throw new ArgumentException("The caption is missing.", nameof(caption));
+            if ((group != null || groupTitle != null) && (string.IsNullOrWhiteSpace(group) || string.IsNullOrWhiteSpace(groupTitle)))
+                throw new ArgumentException("A group needs an id and a title.", nameof(group));
+            Caption = caption;
+            Group = group;
+            GroupTitle = groupTitle;
+            SecondColumn = secondColumn;
+        }
+
+        /// <summary>Group id for navigation, or null.</summary>
+        public string Group { get; }
+        /// <summary>Group button text.</summary>
+        public string GroupTitle { get; }
+        /// <summary>Whether this part belongs in the second column when expanded.</summary>
+        public bool SecondColumn { get; }
+        /// <summary>Paper to scale as a whole, if any.</summary>
+        public Viewport Viewport { get; }
+        /// <summary>Explanation in place of a drawing, if any.</summary>
+        public string Words { get; }
 
         /// <summary>Optional annotation placement for this part at the current pane size.</summary>
         public AnnotationLayout Layout { get; }
@@ -410,7 +464,17 @@ namespace mbi.window.pages
     {
         /// <summary>Creates a page from the blocks of a result sheet.</summary>
         /// <exception cref="ArgumentException">A block is missing, a table name repeats or the last block has no table.</exception>
-        public ResultsBody(IEnumerable<ResultBlock> blocks)
+        public ResultsBody(IEnumerable<ResultBlock> blocks) : this(blocks, null)
+        {
+        }
+
+        /// <summary>Creates a page from the blocks of a result sheet, with a Copy button over one of its tables.</summary>
+        /// <param name="blocks">The blocks, in their order; the last one has a table.</param>
+        /// <param name="copy">The name of the table whose heading gets a Copy button, which has to be one of them; null for none.</param>
+        /// <exception cref="ArgumentException">
+        /// A block is missing, a table name repeats, the last block has no table, or no table of the blocks is the one to copy.
+        /// </exception>
+        public ResultsBody(IEnumerable<ResultBlock> blocks, string copy)
         {
             Blocks = Copy(blocks, nameof(blocks));
             if (Blocks.Count == 0) throw new ArgumentException("Results need at least one block.", nameof(blocks));
@@ -419,10 +483,19 @@ namespace mbi.window.pages
             foreach (ResultBlock block in Blocks)
                 if (block.Table != null && !names.Add(block.Table.Name))
                     throw new ArgumentException("A table name repeats.", nameof(blocks));
+            if (copy != null && !names.Contains(copy))
+                throw new ArgumentException("No table of the results is named \"" + copy + "\".", nameof(copy));
+            Copy = copy;
         }
 
         /// <summary>The titles, lines and tables to show, including their totals.</summary>
         public IReadOnlyList<ResultBlock> Blocks { get; }
+
+        /// <summary>
+        /// The name of the table whose heading has a Copy button, which puts the whole table on the clipboard as Ctrl+A and
+        /// Ctrl+C do, or null for none. The words of the button are the window's.
+        /// </summary>
+        public string Copy { get; }
     }
 
     /// <summary>The findings of the project's checks, each with its way to the cell it is about.</summary>
