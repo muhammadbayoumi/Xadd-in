@@ -401,6 +401,7 @@ namespace RebarX.Pages.Tests
             Check(RebarXTables.LongitudinalZones, "Count", "How many longitudinal bars run in the zone, bundled or not.");
             Check(RebarXTables.LongitudinalZones, "Bar", "The bar diameter. A change between zones is lapped as Settings says.");
             Check(RebarXTables.LongitudinalZones, "Bars per bundle", "2 or 3 where bars stand side by side in bundles. Left blank, single bars.");
+            Check(RebarXTables.LongitudinalZones, "Raise lap by", "Raises the lap at this zone's end, where the bar size changes. Enter up to the whole lap. Leave blank to use Settings.");
             Check(RebarXTables.SpiralZones, "Bar", "The spiral bar's diameter.");
             Check(RebarXTables.SpiralZones, "Pitch", "The height of one turn.");
             Check(RebarXTables.RingZones, "Bar", "The ring bar's diameter.");

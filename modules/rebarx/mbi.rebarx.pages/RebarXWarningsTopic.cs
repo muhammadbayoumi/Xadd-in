@@ -85,6 +85,7 @@ namespace mbi.rebarx.pages
             yield return Rule(LastBarHalfLap, "Laps and bars", "Short last bar", "At least half of the last bar in a run is lap.", "Info");
             yield return Rule(LapOnLap, "Laps and bars", "Overlapping laps", "The last bar in a run laps two bars at once.", "Info");
             yield return Rule(RunOverStock, "Laps and bars", "Multiple stock bars", "A run needs several stock bars and less than half the last bar is lap.", "Info");
+            yield return Rule(LapNotRaised, "Laps and bars", "Lap not raised as entered", "Raise lap by is more than the lap can rise, or its zone has no lap to raise.");
             yield return Rule(SteelGradeUnknown, "Laps and bars", "Unknown steel grade", "Automatic lengths use the fallback steel grade.");
             yield return Rule(ConcreteGradeUnusable, "Laps and bars", "Concrete grade needs review", "The concrete grade is low, or cannot be read and a fallback strength is used.");
             yield return Rule(ConcreteGradeAsCube, "Laps and bars", "Cube strength assumed", "One number for the concrete grade is read as cube strength.");

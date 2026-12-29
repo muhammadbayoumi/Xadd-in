@@ -56,6 +56,7 @@ namespace RebarX.Pages.Tests
             Assert.Equal("Section", pair.Caption);
             Assert.Contains("Bars per bundle 2", Texts(pair));
             Assert.Contains("Bars per bundle", Texts(single));
+            Assert.Contains("Raise lap by", Texts(Guides(RebarXTables.LongitudinalZones)[0]));
             int Bars(GuideSketch g) => g.Scene.Layers.Single().Primitives.OfType<Arc>().Count(a => a.Stroke.Role == "drawing.bar");
             Assert.True(Bars(single) > 0);
             Assert.Equal(2 * Bars(single), Bars(pair));

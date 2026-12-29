@@ -113,6 +113,26 @@ namespace RebarX.Core.Tests
             var pinned = new Dictionary<string, int>(StringComparer.Ordinal)
             {
                 { "project-name-overflow", 4 },
+                { "raise-lap-as-suggested", 331 },
+                { "raise-lap-automatic-projection", 297 },
+                { "raise-lap-bars-added-below", 329 },
+                { "raise-lap-bars-added-one-lap-above", 343 },
+                { "raise-lap-beside-three", 209 },
+                { "raise-lap-blank-and-0", 306 },
+                { "raise-lap-both-laps", 303 },
+                { "raise-lap-from-the-bottom", 260 },
+                { "raise-lap-last-zone", 307 },
+                { "raise-lap-lower-bars-run-up", 261 },
+                { "raise-lap-negative", 307 },
+                { "raise-lap-no-size-change", 240 },
+                { "raise-lap-part-of-the-way", 384 },
+                { "raise-lap-past-the-whole-lap", 261 },
+                { "raise-lap-room-from-the-lap-above", 328 },
+                { "raise-lap-runs-through", 247 },
+                { "raise-lap-smaller-bars-run-down", 260 },
+                { "raise-lap-to-the-cut-off", 297 },
+                { "raise-lap-two-changes", 283 },
+                { "raise-lap-whole-lap", 260 },
                 { "workbook-spiral", 103 },
                 { "example-p1", 262 },
                 { "example-p1-one-lap", 263 },     // #1500: the study example as before #1494, #670's case
@@ -630,7 +650,7 @@ namespace RebarX.Core.Tests
                                                                                 testPile: (bool?)t["testPile"] == true ? TestPile.Yes : TestPile.No));
             var longitudinal = Rows(input, "longitudinal").Select((z, i) =>
                 new LongitudinalZoneRow(i, (string)z["type"], (double)z["from"], (double)z["to"], (double)z["count"], (double)z["bar"],
-                                        Blank(z["bundle"]) ? double.NaN : (double)z["bundle"]));
+                                        Blank(z["bundle"]) ? double.NaN : (double)z["bundle"], (double?)z["raise"]));
             var spiral = Rows(input, "spiral").Select((z, i) =>
                 new SpiralZoneRow(i, (string)z["type"], (double)z["from"], (double)z["to"], (double)z["bar"], (double)z["pitch"]));
             var rings = Rows(input, "ring").Select((z, i) =>

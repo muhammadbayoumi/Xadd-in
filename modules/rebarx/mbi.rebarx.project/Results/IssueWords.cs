@@ -267,6 +267,9 @@ namespace mbi.rebarx.ui.results
             if (data.Has(CuttingKeys.Cages))
                 words.Append(" With this change the cages are "
                              + And(Enumerable.Range(1, data.Count(CuttingKeys.Cages)).Select(j => data.Mm(CuttingKeys.Cage(j))).ToList()) + " mm long.");
+            // Where to type the number (#1628), the owner's «أ نضيفها» on #1628.
+            words.Append(" Enter " + data.Mm(CuttingKeys.Rise) + " in " + RebarXTables.HeaderOf(PileTables.Longitudinal, PileTables.RaiseLapBy)
+                         + ", in " + RebarXTables.Words(PileTables.Longitudinal) + ".");
             return words.ToString();
         }
 
