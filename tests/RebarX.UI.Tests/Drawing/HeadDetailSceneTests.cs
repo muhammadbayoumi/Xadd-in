@@ -616,7 +616,25 @@ namespace RebarX.UI.Tests.Drawing
             Assert.All(marks, m => Assert.All(m.Points, p => Assert.True(Math.Abs(p.X) > type.Row.Diameter / 2000, m.Points[0] + " stands in the pile")));
         }
 
-        /// <summary>The elevation's dashed box is as wide as before the soffit's mark moved to the pile's side, and clear of that mark (#2953).</summary>
+        /// <summary>The elevation's dashed boxes, the head's and the toe's, are centred on the pile (the owner, 2026-12-29).</summary>
+        [Theory]
+        [InlineData(600.0, null)]
+        [InlineData(600.0, 1500.0)]
+        [InlineData(1200.0, 1500.0)]
+        [InlineData(2000.0, null)]
+        [InlineData(3000.0, 1500.0)]
+        public void Both_boxes_on_the_elevation_are_centred_on_the_pile(double diameter, double? cap)
+        {
+            Viewport elevation = Sheet(PileBottomTests.Type(new double?[] { 100 }, diameter, cap: cap)).Find("elevation");
+            foreach (string id in new[] { "detail-box.head", "detail-box.toe" })
+            {
+                double[] across = elevation.Scene.Layers.Single(l => l.Id == id).Primitives.OfType<Polyline>().First().Points.Select(p => p.X).ToArray();
+                Assert.Equal(-across.Min(), across.Max(), 9);
+                Assert.True(across.Max() > diameter / 2000);
+            }
+        }
+
+        /// <summary>The head's dashed box stands clear of the soffit's mark (#2953).</summary>
         [Fact]
         public void The_head_s_box_on_the_elevation_stands_clear_of_the_soffit_s_mark()
         {
@@ -624,7 +642,7 @@ namespace RebarX.UI.Tests.Drawing
             Point2 At(Point2 p) => elevation.Transform.ToPaper(p);
             double right = elevation.Scene.Layers.Single(l => l.Id == "detail-box.head").Primitives.OfType<Polyline>().First(p => p.Closed).Points.Max(p => At(p).X);
             Label soffit = elevation.Scene.Layers.SelectMany(l => l.Primitives).OfType<Label>().Single(l => l.Text.StartsWith("SOFFIT ", StringComparison.Ordinal));
-            Assert.Equal(6, right - At(new Point2(0.6, 0)).X, 6);
+            Assert.Equal(DetailParts.BoxOutMm, right - At(new Point2(0.6, 0)).X, 6);
             Assert.True(At(soffit.Anchor).X - ZoneChains.MarkMm > right + 1);
         }
 

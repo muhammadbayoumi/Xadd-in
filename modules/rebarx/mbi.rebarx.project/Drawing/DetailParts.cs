@@ -40,6 +40,9 @@ namespace mbi.rebarx.ui.drawing
         internal const double RowMm = 5.2;
         private const double LeaderMm = 0.25, DotMm = 1, LeaderShort = 0.8, Bend = 3;
 
+        /// <summary>How far each side of the pile its dashed box stands on the elevation, mm of paper: centred on the pile (the owner, 2026-12-29, #2953), inside the cut marks, which start 2 mm out.</summary>
+        internal const double BoxOutMm = 1.5;
+
         /// <summary>The leaders', the level lines' and the detail boxes' strokes on paper.</summary>
         internal static readonly StrokeStyle Leader = new StrokeStyle(PileRoles.Annotation, LineKind.Solid, LeaderMm, SizeUnit.Paper),
                                              LevelLine = new StrokeStyle(PileRoles.Annotation, LineKind.Solid, 0.35, SizeUnit.Paper),

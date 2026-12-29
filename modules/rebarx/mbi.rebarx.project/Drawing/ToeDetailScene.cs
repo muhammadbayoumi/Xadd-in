@@ -400,10 +400,8 @@ namespace mbi.rebarx.ui.drawing
             Point2 P(double across, double over) => new Point2(across * mm, over * up);
             double Y(double depth) => -depth * exaggeration / ratio;                           // the model's mm down, on paper
             double face = type.Row.Diameter / 2 / ratio, pixel = 2 * face / 110, length = type.Row.CageLength;
-            // Nearer the pile than the head's 6 mm: inside the levels' marks, which start 2.9 mm out, and the length's line (PileBottom).
-            double side = face + Math.Min(2.4, 15 * pixel);
-            // On the left, inside the cut marks, which start 2 mm out, as the head's box is.
-            double left = face + 1.5;
+            // Centred on the pile, as the head's box is.
+            double side = face + DetailParts.BoxOutMm, left = side;
             double high = Y(length - plan.Cage), toe = Y(length + PileBottom.Depth(type, RebarXSheet2.CageHeight(type)));
             double low = Math.Min(toe, Y(length + PileBottom.SteelBelowCage(type))) - 2.2;
             // The name stands right of every text under the toe: the elevation's own name and, on a narrow pile, its diameter. The

@@ -371,13 +371,12 @@ namespace mbi.rebarx.ui.drawing
             double Y(double over) => over * exaggeration / ratio;                              // the model's mm over the cut-off, on paper
             double face = type.Row.Diameter / 2 / ratio, pixel = 2 * face / 110;
             double top = Top(type, ratio, exaggeration);
-            // Keep the box inside the cut letters and the spiral words, and clear of the soffit on the right.
+            // Keep the box centred on the pile, and clear of the soffit's mark on the right.
             double texts = elevation.Layers.SelectMany(l => l.Primitives).OfType<Label>()
                 .Where(l => l.Text.StartsWith("SOFFIT ", StringComparison.Ordinal))
                 .Select(l => l.Anchor.X / mm - ZoneChains.MarkMm)       // its level mark, on the pile's side of it (#2953)
                 .DefaultIfEmpty(double.PositiveInfinity).Min();
-            double right = Math.Max(face + 1, Math.Min(face + Math.Min(6, 15 * pixel), texts - 1));
-            double left = face + 1.5;
+            double right = Math.Max(face + 1, Math.Min(face + DetailParts.BoxOutMm, texts - 1)), left = right;
             double high = Math.Min(BoxTop(type, ratio, exaggeration), room - 0.5), low = Y(-plan.Below) - 1;
             // The name stands over the cap's break lines, which run 6 of the elevation's pixels past its top, as far as the view goes.
             // Where that is left of the box's corner, the leader starts under the name's start, not to cross it.
