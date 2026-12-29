@@ -36,10 +36,12 @@ asks for a release. A release fails when its top heading is not its version. The
 - On RebarX's sheets, where the piles of a type have different cut-offs, each level is now given from the highest pile to the lowest. Before, only depths were given. A new Settings choice, Levels where cut-offs differ, offers two other ways.
 - On RebarX's sheets, the elevation now writes each reinforcement zone's steel and length together, in one line beside the dimension line. A new Settings choice, Zone lengths, can put them in a break of the line instead.
 - In RebarX Settings, the bottom scroll bar now appears only when the columns need more room, even after you narrow or restore the window.
+- In RebarX, a warning about bars that are too close at a lap in the pile cap now says how far above the cut-off the lap is, instead of a level below zero. A warning about a lap that is too long now names the bar size, and a sheet without main bars or a spiral no longer has a note about their cover.
 - Messages now open over the add-in window you are using. Before, they were always centred on Excel, also when Excel was minimized or on another monitor.
 - In RebarX, text or an Excel error in a Settings cell that needs a number, such as a lap or the embedment, now says what RebarX used in its place and why. Before, it said only that the cell was wrong.
 - The window no longer opens maximized after you closed it at its normal size. This happened when you had maximized it, minimized it, brought it back and then restored it down.
 - In RebarX, a long pile whose number of main bars changes many times now gets its sheet 2. Before, the sheet was refused because the pile toe detail had no room beside the pile head detail; it now stands under it, at the same scale.
+- In RebarX, renaming a pile type on Pile types also renames it in its zones and piles. Ctrl+Z takes the whole change back.
 - On RebarX's sheets, where the bar names beside a section covered the bars they point to, they now stand further out as far as the sheet has room. The section keeps its scale.
 - In RebarX, more wide piles with many sections now get their sections sheet. Before, the sheet was refused as too wide, or printed without a spiral or ring detail, because it kept room for details beside sections that have none.
 - In RebarX, a wide pile with many sections can now have its sections drawn at 1:30 or 1:40. Before, the sheet was refused where they did not fit at 1:25. Where a section has many bar names close together, their lines now bend so that no name covers another.
@@ -59,6 +61,7 @@ asks for a release. A release fails when its top heading is not its version. The
 - In RebarX's lists, such as a bar's size, you can open and close the list while typing and go on: 1, then 2, is 12 again, not 2. After the arrow keys, Enter takes the item the list shows.
 - In RebarX, K-02 now warns of a ring longer than the stock bar only for zones with rings in the schedule.
 - RebarX staggers the laps of bundled bars only where they need it, so some long cages take less steel.
+- In RebarX, a cutting notice for a bar that ends where two cages meet now points to the zone of that joint. Before, it could point to a zone further down.
 - In RebarX, renaming the pile type you are on no longer moves Cage to another type, where the next zone you added would have gone.
 - In RebarX's tables, an edit or a delete that waits while Excel is busy now stays with its own row when you insert, delete or sort rows in the sheet. Before, on a row with no name, or with a name used twice, it could go to another row.
 - In RebarX's tables, a cell you edit now opens with its whole number, such as 512340.12345 where the table shows 512340.123. Before, changing one digit cut the number to the decimals shown, without a warning.
