@@ -117,6 +117,7 @@ namespace Window.Web.Tests
                 "Sample product |  | words | Version 1.2.3 | "
             }, rows.Select(r => string.Join(" | ", new[] { "title", "help", "kind", "value" }.Select(n => Of(r, n))
                 .Concat(new[] { string.Join(", ", r.Element("choices").Elements().Select(c => Of(c, "value") + " " + Of(c, "text"))) }))));
+            Assert.Equal(new[] { "monitor", "sun", "moon" }, rows[1].Element("choices").Elements().Select(c => Of(c, "glyph")));
             Assert.Equal("null", (string)rows.Last().Element("help").Attribute("type"));
             Assert.Equal(new[] { "bar", "spiral", "ring" }.Select(part => "--standard-" + part + " --choice-ochre --choice-teal --choice-magenta"),
                 rows.Where(r => Of(r, "id").EndsWith("-colour")).Select(r => string.Join(" ", r.Element("choices").Elements().Select(c => Of(c, "colour")))));

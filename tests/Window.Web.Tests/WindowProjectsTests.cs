@@ -496,6 +496,7 @@ namespace Window.Web.Tests
         {
             internal readonly List<string> Found = new();
             public string Name => "Excel";
+            public string Glyph => "excel";
             public IOpenBook Find(string path) { Found.Add(path); return null; }
             public IReadOnlyList<IOpenBook> All(out bool isWhole) { isWhole = true; return Array.Empty<IOpenBook>(); }
             internal IOpenBook InFront;
