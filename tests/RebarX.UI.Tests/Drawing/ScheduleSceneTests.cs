@@ -185,6 +185,22 @@ namespace RebarX.UI.Tests.Drawing
             Assert.DoesNotContain("SUMMARY", texts);
         }
 
+        /// <summary>A ring zone with no room makes the schedule partial: the line is on the sheet, in the table's width, and the total is of what is written (#2975).</summary>
+        [Fact]
+        public void Ring_zone_left_out()
+        {
+            var type = BarScheduleFormTests.RingZones(150, (0, 6000, 12), (6000, 12000, 32));
+            const string line = "NOT IN THIS SCHEDULE: THE RINGS FROM 6000 TO 12000. SEE THE WARNINGS.";
+            var labels = Labels(type).ToList();
+            Assert.Contains("TOTAL WRITTEN", labels.Select(l => l.Text));
+            double f = ScheduleScene.Factor(type, Room);
+            Label left = labels.Single(l => l.Text == line);
+            Assert.Equal((2.5 + 4 + 4.5) * f, left.Anchor.Y - labels.Single(l => l.Text == "SUMMARY").Anchor.Y, 8);
+            Label Wide(double ems) => ScheduleScene.Layers(type, Room, null, _ => ems).SelectMany(l => l.Primitives).OfType<Label>().Single(l => l.Text == line);
+            Assert.Equal(left.Size, Wide(1).Size, 8);
+            Assert.Equal(left.Size / 2, Wide(2 * 211 * f * Label.CapHeightPerEm / left.Size).Size, 8);
+        }
+
         /// <summary>Edition determines steel and machine culture cannot change any text.</summary>
         [Theory]
         [InlineData(BarShapeReference.Bs8666Of2005, "ar-EG")]
