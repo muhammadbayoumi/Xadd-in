@@ -1248,6 +1248,19 @@ namespace mbi.rebarx.ui.drawing
                 if (!under && toeLeft + ToeWidth > BlocksColumn.MinX && middleX + headWidth + ToeWidth < BlocksColumn.MinX)
                     toeLeft = BlocksColumn.MinX - ToeWidth;
                 double toeWidth = ToeDetailScene.WidthOf(type, ToeWidth, ToeHeight, BlocksColumn.MinX - ToeGap - toeLeft);
+                // Only a stack that would cross the blocks gives up its standard widths (#2594).
+                // Plan both details at the same scale in the remaining column, including the line to sheet 3.
+                double seeWidth = HeadWidth;
+                if (under && middleX + HeadWidth > BlocksColumn.MinX + 1e-9)
+                {
+                    var font = SheetFont.Read(out _);
+                    double room = BlocksColumn.MinX - middleX - MiddleGap / 2;
+                    if (font != null && SheetFont.Width(font)(see) * TitleMm / Label.CapHeightPerEm <= room)
+                    {
+                        headWidth = seeWidth = room;
+                        toeWidth = Math.Min(toeWidth, room);
+                    }
+                }
 
                 var layout = new Layout
                 {
@@ -1295,7 +1308,7 @@ namespace mbi.rebarx.ui.drawing
                     double top = y + SectionUnits.GapMm;
                     layout.SeeSections = new Label(default(EntityRef), new Point2(middleX, Up(top)), see, TitleMm, SizeUnit.Paper,
                                                    LabelAlignment.TopLeft, 0, SheetRoles.Text);
-                    layout.SeeSectionsBox = new Bounds(middleX, Up(top + TitleMm), middleX + HeadWidth, Up(top));
+                    layout.SeeSectionsBox = new Bounds(middleX, Up(top + TitleMm), middleX + seeWidth, Up(top));
                 }
                 return layout;
             }

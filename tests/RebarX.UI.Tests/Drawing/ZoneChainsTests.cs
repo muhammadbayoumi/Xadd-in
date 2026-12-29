@@ -458,16 +458,16 @@ namespace RebarX.UI.Tests.Drawing
                 boxes.Add((label.Text, box));
             }
             foreach (var layer in view.Scene.Layers.Where(l => l.Id == "section-cut" || l.Id.StartsWith("detail-box.")))
-                foreach (var line in layer.Primitives.OfType<Polyline>().Where(l => l.Closed || l.Bounds.MaxX < 0))
+                foreach (var line in layer.Primitives.OfType<Polyline>().Where(l => l.Closed || l.Stroke.Kind == LineKind.Dashed || l.Bounds.MaxX < 0))
                 {
                     var points = line.Points.Select(view.Transform.ToPaper).ToArray();
-                    if (!line.Closed) boxes.Add((layer.Id, Bounds.Of(points)));
+                    if (!line.Closed && line.Stroke.Kind != LineKind.Dashed) boxes.Add((layer.Id, Bounds.Of(points)));
                     else
                     {
                         // Follow the printed dashes continuously round the detail box.
                         var pattern = LinePattern.Dip(line.Stroke.Kind);
                         double dash = pattern[0] * 25.4 / 96, period = dash + pattern[1] * 25.4 / 96, start = 0;
-                        for (int j = 0; j < points.Length; j++)
+                        for (int j = 0; j < points.Length - (line.Closed ? 0 : 1); j++)
                         {
                             Point2 a = points[j], b = points[(j + 1) % points.Length];
                             double dx = b.X - a.X, dy = b.Y - a.Y, span = Math.Sqrt(dx * dx + dy * dy);
