@@ -25,7 +25,7 @@ pwsh tools/excel-run/run.ps1 -Step all -Copies <copies> -Build <build>
 ```
 **`-Step probe` first:** it tries every kind of call into Excel once, on copies of its own, and writes down each answer or error. It goes on after an error, and after a dialog with a new Excel, without the call that brought it, so that one run tells all. It also measures the printed form, as our file has it and as it stands in an open workbook, and tries what would bring all of its columns onto one page.
 
-**`-Step rows`** asks Excel one question for #2956, in five short cases, of which the first is the add-in's own: which call makes a real row of an empty table's blank one. It judges nothing, and is not in `all`.
+**`-Step rows`** asks Excel one question for #2956, in five short cases, of which the first is the add-in's own: which call makes a real row of an empty table's blank one. It judges nothing, and is not in `all`. **`-Step hidden`** does the same for #2697: what Excel answers about hidden rows, for each way of hiding them, and where an array over them goes.
 
 The steps 0 to 7 in order. **Better one by one, 4 first,** as `-Step 4`: it is short, and tries the start, the watch and the end of Excel. A step that is stopped then costs that step alone, and one can be run again as often as needed. Step 0 makes in Excel what only Excel can make for the steps on the screen: D's protected structure, E's last column, F's filter.
 

@@ -260,6 +260,140 @@ namespace mbi.excelrun
             book.Close(false);
         }
 
+        // ---- hidden: what Excel answers about hidden rows, and where an array over them goes (#2697)
+
+        private static string Answer(Func<object> ask)
+        {
+            try
+            {
+                object answer = ask();
+                return answer == null ? "nothing" : answer is DBNull ? "DBNull" : answer.GetType().Name + " " + Plain(answer);
+            }
+            catch (Exception e) when (!(e is StopException)) { return "REFUSED, " + e.GetType().Name + " 0x" + e.HResult.ToString("X8"); }
+        }
+
+        // The block is the rows 1 to 3 of six, one column. For each way of hiding rows and each set of hidden ones: every way to ask for them, and then an array over the block.
+        // Questions to Excel: none of it is judged. The mend of #2697 rests on the answers, and its made-up table answers as Excel does here.
+        private void HiddenRows()
+        {
+            TableSchema schema = Schema(Piles);
+            var sets = new (string Name, int[] Rows)[]
+            {
+                ("none", new int[0]), ("row 5, outside the block", new[] { 5 }), ("the first", new[] { 1 }), ("the middle one", new[] { 2 }), ("the last", new[] { 3 }), ("all three", new[] { 1, 2, 3 }),
+            };
+            void Kind(string kind, Func<dynamic, dynamic, Action<int[]>> with)
+            {
+                dynamic book = Open(Copy("F", "hidden"));
+                dynamic table = Table((object)book, schema), sheet = table.Parent;
+                ShowAll((object)table);
+                dynamic body = table.DataBodyRange, column = table.ListColumns["Easting"].DataBodyRange;
+                Action<int[]> hide = null;
+                string cannot = Answer(() => { hide = with(sheet, table); return "ready"; });
+                if (hide == null)
+                {
+                    Seen(kind, "whether rows can be hidden so", cannot);
+                    book.Close(false);
+                    return;
+                }
+                foreach (var set in sets)
+                {
+                    var told = new List<string>();
+                    void Tell(string what, Func<object> ask) => told.Add(what + ": " + Answer(ask));
+                    Tell("all shown", () => { hide(new int[0]); return "done"; });
+                    // A cell alone goes into its own row always.
+                    for (int r = 1; r <= 6; r++) column.Cells[r, 1].Value2 = 1000.0 + r;
+                    if (set.Rows.Length > 0) Tell("then hidden", () => { hide(set.Rows); return "done"; });
+                    Tell("hidden, asked row by row", () => string.Join(",", Enumerable.Range(1, 6).Where(r => (bool)body.Rows[r].EntireRow.Hidden)));
+                    dynamic block = sheet.Range[column.Cells[1, 1], column.Cells[3, 1]];
+                    Tell("the block's EntireRow.Hidden", () => block.EntireRow.Hidden);
+                    Tell("its RowHeight", () => block.RowHeight);
+                    Tell("its Height", () => block.Height);
+                    Tell("its cells that show", () => block.SpecialCells(12).Count);
+                    Tell("where", () => block.SpecialCells(12).Address);
+                    Tell("the table's FilterMode", () => table.AutoFilter.FilterMode);
+                    Tell("the sheet's FilterMode", () => sheet.FilterMode);
+                    Tell("an array 81, 82, 83 over it", () => { block.Value2 = new object[,] { { 81.0 }, { 82.0 }, { 83.0 } }; return "taken"; });
+                    Tell("then the six rows hold", () =>
+                    {
+                        string has = string.Join(",", Enumerable.Range(1, 6).Select(r => Plain((object)column.Cells[r, 1].Value2)));
+                        return (has == "81,82,83,1004,1005,1006" ? "each its own: " : "OTHERS: ") + has;
+                    });
+                    Seen(kind + "; hidden: " + set.Name, "what Excel answers, and where the array goes", string.Join("; ", told));
+                }
+                book.Close(false);
+            }
+            object[] But(object[] names, int[] rows) => names.Where((_, i) => !rows.Contains(i + 1)).ToArray();
+            void ByHand(dynamic table, int[] rows) { foreach (int row in rows) table.DataBodyRange.Rows[row].EntireRow.Hidden = true; }
+            // Six cells under a header, one column off the table's right side, in its own rows.
+            dynamic Beside(dynamic sheet, dynamic table)
+            {
+                int row = (int)table.Range.Row, column = (int)table.Range.Column + (int)table.ListColumns.Count + 1;
+                sheet.Cells[row, column].Value2 = "Side";
+                for (int r = 1; r <= 6; r++) sheet.Cells[row + r, column].Value2 = "s" + r;
+                return sheet.Range[sheet.Cells[row, column], sheet.Cells[row + 6, column]];
+            }
+            object[] sides = Enumerable.Range(1, 6).Select(r => (object)("s" + r)).ToArray();
+
+            Kind("a filter of the table", (sheet, table) =>
+            {
+                object[] names = Cells((object)table).Skip(1).Select(r => (object)r[0]).ToArray();
+                return rows => { ShowAll((object)table); if (rows.Length > 0) table.Range.AutoFilter(1, But(names, rows), XlFilterValues); };
+            });
+            Kind("by hand", (sheet, table) => rows => { table.DataBodyRange.EntireRow.Hidden = false; ByHand(table, rows); });
+            Kind("in folded groups", (sheet, table) => rows =>
+            {
+                sheet.Cells.ClearOutline();
+                table.DataBodyRange.EntireRow.Hidden = false;
+                foreach (int row in rows) table.DataBodyRange.Rows[row].EntireRow.Group();
+                if (rows.Length > 0) sheet.Outline.ShowLevels(1);
+            });
+            Kind("a filter of another table beside it", (sheet, table) =>
+            {
+                dynamic other = sheet.ListObjects.Add(1, Beside(sheet, table), Type.Missing, 1);
+                return rows => { ShowAll((object)other); if (rows.Length > 0) other.Range.AutoFilter(1, But(sides, rows), XlFilterValues); };
+            });
+            Kind("a filter of plain cells beside it", (sheet, table) =>
+            {
+                dynamic cells = Beside(sheet, table);
+                return rows => { if (rows.Length > 0) cells.AutoFilter(1, But(sides, rows), XlFilterValues); else cells.AutoFilter(1); };
+            });
+            Kind("by hand, while the table's filter hides row 5", (sheet, table) =>
+            {
+                object[] names = Cells((object)table).Skip(1).Select(r => (object)r[0]).ToArray();
+                return rows =>
+                {
+                    ShowAll((object)table);
+                    table.DataBodyRange.EntireRow.Hidden = false;
+                    table.Range.AutoFilter(1, But(names, new[] { 5 }), XlFilterValues);
+                    ByHand(table, rows);
+                };
+            });
+
+            dynamic locked = Open(Copy("F", "hidden"));
+            dynamic safe = Table((object)locked, schema);
+            ShowAll((object)safe);
+            safe.Parent.Protect();
+            dynamic three = safe.Parent.Range[safe.DataBodyRange.Cells[1, 1], safe.DataBodyRange.Cells[3, 1]];
+            Seen("a protected sheet, with all rows shown", "whether it answers there", "EntireRow.Hidden: " + Answer(() => three.EntireRow.Hidden) + "; the cells that show: " + Answer(() => three.SpecialCells(12).Count));
+            locked.Close(false);
+
+            // How long each way takes over many rows: from outside Excel, where every call goes between two processes.
+            dynamic large = Open(Copy("G", "hidden"));
+            dynamic many = Table((object)large, schema);
+            object[] every = Cells((object)many).Skip(1).Select(r => (object)r[0]).Where((_, i) => i % 2 == 0).ToArray();
+            many.Range.AutoFilter(1, every, XlFilterValues);
+            dynamic all = many.ListColumns["Easting"].DataBodyRange;
+            string Timed(Func<object> ask)
+            {
+                var clock = Stopwatch.StartNew();
+                string answer = Answer(ask);
+                return answer + " in " + clock.Elapsed.TotalMilliseconds.ToString("0", CultureInfo.InvariantCulture) + " ms";
+            }
+            Seen("3,000 rows, every second one hidden by a filter", "each way, and how long it takes from outside Excel", "EntireRow.Hidden of all: " + Timed(() => all.EntireRow.Hidden) + "; the cells that show: "
+                + Timed(() => all.SpecialCells(12).Count) + "; the first 300 rows, one by one: " + Timed(() => Enumerable.Range(1, 300).Count(r => (bool)all.Cells[r, 1].EntireRow.Hidden)));
+            large.Close(false);
+        }
+
         // ---- rows: the first row of an empty table (#2956)
 
         // An empty table shows one blank row, and in case C5 the add-in's own came below it. This asks Excel which call makes a row of the blank one: none of it is judged.
