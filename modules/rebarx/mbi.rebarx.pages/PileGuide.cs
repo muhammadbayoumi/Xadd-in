@@ -101,7 +101,7 @@ namespace mbi.rebarx.pages
                 && p.SheetRow == row.SheetRow && StringComparer.OrdinalIgnoreCase.Equals(p.Header, column.Header))
                 ? RebarXResults.DashText : "";
             if (column.Type == ColumnType.Number)
-                return RebarXDetails.Format(Number(id), numbers, column.NumberFormat, string.IsNullOrEmpty(column.Unit) ? "" : " " + column.Unit);
+                return RebarXProperties.Format(Number(id), numbers, column.NumberFormat, string.IsNullOrEmpty(column.Unit) ? "" : " " + column.Unit);
             return cell.Kind == CellKind.Text || Number(id).HasValue ? PileInput.Mark(cell) : RebarXResults.DashText;
         }
 
