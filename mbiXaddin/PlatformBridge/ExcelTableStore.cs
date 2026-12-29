@@ -4,6 +4,7 @@
 
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Runtime.InteropServices;
 using System.Threading;
 using mbi.platform.editing;
@@ -129,21 +130,22 @@ namespace mbiXaddin.PlatformBridge
         // code of a busy Excel, so that the edit would wait for good; and it gives an array over a hidden row to other rows.
         private static WriteResult Hidden(Excel.Worksheet worksheet, Excel.ListObject listObject, TableWritePlan plan)
         {
-            bool isFiltered = ExcelTableBody.IsFiltered(listObject);
-            if (isFiltered && !TableWriteMap.TakesRows(plan)) return TableWriteMap.RowsHidden(worksheet.Name, true);
-            if (plan.Cells.Count == 0) return null;
+            if (!TableWriteMap.TakesRows(plan) && ExcelTableBody.IsFiltered(listObject)) return TableWriteMap.RowsHidden(worksheet.Name);
+            // Without a new column the cells are the first change, and what writes them looks at the rows itself (BlocksInPlace.Put): asked once, not twice.
+            if (plan.Cells.Count == 0 || plan.NewColumns.Count == 0) return null;
             Excel.Range within = null;
             try
             {
                 within = listObject.DataBodyRange;
                 if (within == null) return null;
                 using (var body = new ExcelTableBody(worksheet, within))
-                    return BlocksInPlace.CanPut(body, TableWriteMap.Blocks(plan.Cells)) ? null : TableWriteMap.RowsHidden(worksheet.Name, isFiltered);
+                    return BlocksInPlace.CanPut(body, TableWriteMap.Blocks(plan.Cells)) ? null : TableWriteMap.RowsHidden(worksheet.Name);
             }
             finally { ComInterop.Release(within); }
         }
 
-        // Whether a table takes rows anywhere now. Where Excel does not answer, that is told as it is and nothing begins: it is no yes.
+        // Whether an edit that changes cells too can put rows in or out of a table now: under any filter on the sheet the cells may be refused after the rows went (the
+        // numbers of the zones after one that is deleted), so nothing of it begins. Where Excel does not answer, that is told as it is and nothing begins: it is no yes.
         private WriteResult TakesRows(WorkbookRef workbook, TableSchema schema)
         {
             OnExcelThread();
@@ -153,7 +155,7 @@ namespace mbiXaddin.PlatformBridge
             Excel.ListObject listObject = null;
             try
             {
-                return Find(book, schema.DefaultName, out worksheet, out listObject) && ExcelTableBody.IsFiltered(listObject) ? TableWriteMap.RowsHidden(worksheet.Name, true) : WriteResult.Written;
+                return Find(book, schema.DefaultName, out worksheet, out listObject) && ExcelTableBody.HasFilterOn(worksheet) ? TableWriteMap.RowsHidden(worksheet.Name) : WriteResult.Written;
             }
             catch (COMException ex) { return TableWriteMap.Error(ex.ErrorCode, lockedCell: false); }
             catch (InvalidComObjectException) { return TableWriteMap.Closed; }
@@ -190,14 +192,8 @@ namespace mbiXaddin.PlatformBridge
             {
                 body = listObject.DataBodyRange;
                 if (body == null) return WriteResult.Fail(WriteOutcome.Moved, "The table has no rows any more.");
-                if (worksheet.ProtectContents)
-                {
-                    foreach (TableCellWrite cell in plan.Cells)
-                    {
-                        if (IsLocked(body, cell)) return TableWriteMap.Locked(worksheet.Name);
-                    }
-                }
-                return SetBlocks(worksheet, body, TableWriteMap.Blocks(plan.Cells)) ? WriteResult.Written : TableWriteMap.RowsHidden(worksheet.Name, ExcelTableBody.IsFiltered(listObject));
+                using (var cells = new ExcelTableBody(worksheet, body))
+                    return BlocksInPlace.Put(cells, TableWriteMap.Blocks(plan.Cells), worksheet.Name, () => worksheet.ProtectContents && plan.Cells.Any(cell => IsLocked(body, cell)));
             }
             finally { ComInterop.Release(body); }
         }
@@ -208,7 +204,7 @@ namespace mbiXaddin.PlatformBridge
         {
             if (worksheet.ProtectContents) return TableWriteMap.Locked(worksheet.Name);
             // Several rows in one call are pushed in above the last one, which Excel takes under no filter.
-            if (RowsInOneCall.IsFor(plan.Inserts) && !ExcelTableBody.IsFiltered(listObject))
+            if (RowsInOneCall.IsFor(plan.Inserts) && !ExcelTableBody.HasFilterOn(worksheet))
             {
                 // No macro of the workbook's sorts the table between two of these calls. The project looks at it again by itself then (OpenProject.WriteTo).
                 Excel.Application app = null;
@@ -285,12 +281,6 @@ namespace mbiXaddin.PlatformBridge
                 return WriteResult.Written;
             }
             finally { ComInterop.Release(rows); }
-        }
-
-        // Blocks of cells, their corners counted within the body or the inserted row: all of them, or none where a row of one is hidden (#2697).
-        internal static bool SetBlocks(Excel.Worksheet worksheet, Excel.Range within, IReadOnlyList<TableCellBlock> blocks)
-        {
-            using (var body = new ExcelTableBody(worksheet, within)) return BlocksInPlace.Put(body, blocks);
         }
 
         private static bool IsLocked(Excel.Range within, TableCellWrite cell)
