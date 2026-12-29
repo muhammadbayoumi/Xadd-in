@@ -2035,6 +2035,12 @@ namespace RebarX.UI.Tests
             {
                 Assert.Contains(type.Rings, r => Math.Abs(r.At + dot.Point.Y * 1000) < 1e-6);
                 Assert.InRange(Math.Abs(leader.Points.First().Y - leader.Points.Last().Y) * down, 0, 40);
+                // From the axis it follows its ring to the end, then slopes.
+                if (leader.Points.Count == 4)
+                {
+                    Assert.Equal(leader.Points[0].Y, leader.Points[1].Y);
+                    Assert.Equal(type.Rings.First(r => Math.Abs(r.At + dot.Point.Y * 1000) < 1e-6).Diameter / 2000, leader.Points[1].X, 9);
+                }
                 // It crosses the leader of no other name.
                 double Side(Point2 a, Point2 b, Point2 q) => (b.X - a.X) * (q.Y - a.Y) - (b.Y - a.Y) * (q.X - a.X);
                 foreach (var other in parts.Zip(parts.Skip(1), (a, b) => a is Marker ? b as Polyline : null).Where(l => l != null && l != leader))

@@ -1227,7 +1227,7 @@ namespace mbi.rebarx.ui.drawing
                             return taken.Any(t => t.To > high && t.From < deep) ? 2 : column.Skip(row + 1).Any(c => c.Nearest > high && c.Nearest < deep) ? 1 : 0;
                         }
                         var near = callout.Axis.Where(ring => Off(ring.At) < far - Slack && Off(ring.At) <= nearest + RingAwayMm * down)
-                                          .OrderByDescending(ring => Level(ring.At)).ThenBy(ring => Crossed(ring.At)).ThenByDescending(ring => Math.Round(ring.Room, 6)).ThenBy(ring => Off(ring.At)).ToArray();
+                                          .OrderByDescending(ring => ring.Room >= ClearDots.TurnMm * down - Slack).ThenByDescending(ring => Level(ring.At)).ThenBy(ring => Crossed(ring.At)).ThenByDescending(ring => Math.Round(ring.Room, 6)).ThenBy(ring => Off(ring.At)).ToArray();
                         if (near.Length > 0)
                         {
                             (dotAt, dotX, along) = (near[0].At, 0, near[0].End);
@@ -1247,8 +1247,9 @@ namespace mbi.rebarx.ui.drawing
                 if (ordered) elbow = Math.Min(bend, letterX - LeaderMm * across);
                 else if (dotAt != textAt && letterX < bend && dotX < bend)
                 {
-                    double AtX(double x) => dotAt + (textAt - dotAt) * (x - dotX) / (bend - dotX);
-                    double start = AtX(Math.Max(dotX, letterX)), end = AtX(Math.Min(bend, letterX + CalloutMm * across));
+                    double from = along ?? dotX;        // where its slope starts
+                    double AtX(double x) => dotAt + (textAt - dotAt) * (x - from) / (bend - from);
+                    double start = AtX(Math.Max(from, letterX)), end = AtX(Math.Min(bend, letterX + CalloutMm * across));
                     double margin = (CalloutMm / 2 + LeaderMm) * down;
                     if (cuts.Any(cut => cut >= Math.Min(start, end) - margin && cut <= Math.Max(start, end) + margin))
                         elbow = face + Math.Min(CalloutBendInMm * across, 10 * face / PageWidth);
@@ -1364,7 +1365,8 @@ namespace mbi.rebarx.ui.drawing
         {
             // Mm of paper: from a turn at the right for a dot at a left end, from a lap, and for a ring from a turn at the right; the
             // step the whole of a bar is looked at in. The task's own (#1987).
-            private const double TurnMm = 0.5, LapMm = 1, RingTurnMm = 1, StepMm = 0.1;
+            internal const double TurnMm = 0.5;
+            private const double LapMm = 1, RingTurnMm = 1, StepMm = 0.1;
 
             private readonly double[] _right, _left, _middle, _rings;
             private readonly (double From, double To)[] _laps;
@@ -1379,7 +1381,8 @@ namespace mbi.rebarx.ui.drawing
             {
                 _right = turns.Select(half => half.Front ? half.To : half.From).OrderBy(at => at).ToArray();
                 _left = turns.Select(half => half.Front ? half.From : half.To).Distinct().OrderBy(at => at).ToArray();
-                _middle = turns.Select(half => (half.From + half.To) / 2).OrderBy(at => at).ToArray();
+                // The last of a stretch can end short of the right: its middle is not on the axis (SpiralDots).
+                _middle = turns.Where(half => Math.Abs(half.Points.Last().X + half.Points[0].X) <= Slack).Select(half => (half.From + half.To) / 2).OrderBy(at => at).ToArray();
                 _rings = rings.OrderBy(at => at).ToArray();
                 _laps = laps;
                 _top = top;
