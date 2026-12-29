@@ -101,6 +101,9 @@ namespace mbiXaddin.PlatformBridge
             {
                 if (!Find(book, schema.DefaultName, out worksheet, out listObject))
                     return WriteResult.Fail(WriteOutcome.Missing, "The workbook has no table named '" + schema.DefaultName + "'.");
+                // Before the first change of any kind: a column that the values need is not added for values that cannot go in.
+                WriteResult hidden = Hidden(worksheet, listObject, planned);
+                if (hidden != null) return hidden;
                 return planned.NewColumns.Count == 0 ? apply(worksheet, listObject, planned) : AddColumns(schema, worksheet, listObject, planned, apply);
             }
             catch (InvalidComObjectException)
@@ -120,6 +123,24 @@ namespace mbiXaddin.PlatformBridge
                 ComInterop.Release(listObject);
                 ComInterop.Release(worksheet);
             }
+        }
+
+        // Why a plan cannot go in while rows of the table are hidden, or null (#2697). Excel takes no row in or out under a filter, with the code of a busy Excel, so
+        // the edit would wait for good; and it gives an array over a hidden row to other rows.
+        private static WriteResult Hidden(Excel.Worksheet worksheet, Excel.ListObject listObject, TableWritePlan plan)
+        {
+            bool isFiltered = ExcelTableBody.IsFiltered(listObject);
+            if (isFiltered && (plan.Inserts.Count > 0 || plan.Deletes.Count > 0)) return TableWriteMap.RowsHidden(worksheet.Name, true);
+            if (plan.Cells.Count == 0) return null;
+            Excel.Range within = null;
+            try
+            {
+                within = listObject.DataBodyRange;
+                if (within == null) return null;
+                using (var body = new ExcelTableBody(worksheet, within))
+                    return BlocksInPlace.CanPut(body, TableWriteMap.Blocks(plan.Cells)) ? null : TableWriteMap.RowsHidden(worksheet.Name, isFiltered);
+            }
+            finally { ComInterop.Release(within); }
         }
 
         // Adds the columns that the plan needs and the table lacks (#2643), and then carries it out. The window reads the table again after its own write, so it
@@ -155,8 +176,7 @@ namespace mbiXaddin.PlatformBridge
                         if (IsLocked(body, cell)) return TableWriteMap.Locked(worksheet.Name);
                     }
                 }
-                SetBlocks(worksheet, body, TableWriteMap.Blocks(plan.Cells));
-                return WriteResult.Written;
+                return SetBlocks(worksheet, body, TableWriteMap.Blocks(plan.Cells)) ? WriteResult.Written : TableWriteMap.RowsHidden(worksheet.Name, ExcelTableBody.IsFiltered(listObject));
             }
             finally { ComInterop.Release(body); }
         }
@@ -194,7 +214,7 @@ namespace mbiXaddin.PlatformBridge
                         Excel.Range added = range;
                         Func<int, bool> filled = _ => false;
                         if (insert.KeepsFormulas && !(range.HasFormula is bool any && !any)) filled = column => ExcelTables.HoldsFormula(added, 0, column);
-                        SetBlocks(worksheet, range, TableWriteMap.Blocks(TableWriteMap.Beside(insert.Cells, filled)));
+                        if (!SetBlocks(worksheet, range, TableWriteMap.Blocks(TableWriteMap.Beside(insert.Cells, filled)))) throw new InvalidOperationException("A row that was just added is hidden.");
                     }
                     finally
                     {
@@ -231,10 +251,10 @@ namespace mbiXaddin.PlatformBridge
             finally { ComInterop.Release(rows); }
         }
 
-        // Blocks of cells, their corners counted within the body or the inserted row: each value in the row that it is for, with a filter on too (#2697).
-        internal static void SetBlocks(Excel.Worksheet worksheet, Excel.Range within, IReadOnlyList<TableCellBlock> blocks)
+        // Blocks of cells, their corners counted within the body or the inserted row: all of them, or none where a row of one is hidden (#2697).
+        internal static bool SetBlocks(Excel.Worksheet worksheet, Excel.Range within, IReadOnlyList<TableCellBlock> blocks)
         {
-            using (var body = new ExcelTableBody(worksheet, within)) BlocksInPlace.Put(body, blocks);
+            using (var body = new ExcelTableBody(worksheet, within)) return BlocksInPlace.Put(body, blocks);
         }
 
         private static bool IsLocked(Excel.Range within, TableCellWrite cell)

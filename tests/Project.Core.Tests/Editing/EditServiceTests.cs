@@ -979,11 +979,13 @@ namespace Platform.Tests.Editing
             Assert.Equal(EditStatus.Written, rig.Service.Submit(new EditBatch("L").Set("items", two, "Length", N(25))).Status);
         }
 
-        [Fact]
-        public void A_column_that_could_not_be_added_refuses_the_edit_with_its_reason_and_holds_nothing_back()
+        [Theory]
+        [InlineData(WriteOutcome.NoColumn)]
+        [InlineData(WriteOutcome.RowsHidden)]
+        public void A_column_that_could_not_be_added_and_rows_that_are_hidden_refuse_the_edit_with_its_reason_and_hold_nothing_back(WriteOutcome outcome)
         {
             var rig = new Rig(new[] { "No", "Name" }, new[] { N(1), T("a") });
-            rig.Store.FailNext(WriteOutcome.NoColumn);
+            rig.Store.FailNext(outcome);
             EditTicket ticket = rig.Service.Submit(new EditBatch("L").Set("items", Named(rig, "a"), "Length", N(25)));
             Assert.Equal((EditStatus.Refused, EditRefusal.Missing), (ticket.Status, ticket.Refusal));
             Assert.NotNull(ticket.Detail);

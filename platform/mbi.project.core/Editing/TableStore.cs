@@ -91,6 +91,12 @@ namespace mbi.platform.editing
         /// in words for the user. It never waits: nothing would end that by itself.
         /// </summary>
         NoColumn,
+
+        /// <summary>
+        /// Rows of the table are hidden, by a filter or by hand, and Excel would give the values to other rows, or takes no row in or out (#2697). Nothing was
+        /// written. The detail says what helps, in words for the user. It never waits, as <see cref="NoColumn"/>.
+        /// </summary>
+        RowsHidden,
     }
 
     /// <summary>The end of a write, insert or delete.</summary>

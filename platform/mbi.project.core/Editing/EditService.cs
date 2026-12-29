@@ -1084,6 +1084,7 @@ namespace mbi.platform.editing
                     return EditTicket.Refused(work.Batch, EditRefusal.Conflict, result.Detail, work.PartlyWritten);
                 case WriteOutcome.Missing:
                 case WriteOutcome.NoColumn:
+                case WriteOutcome.RowsHidden:
                     return EditTicket.Refused(work.Batch, EditRefusal.Missing, result.Detail, work.PartlyWritten);
                 default:
                     return EditTicket.Refused(work.Batch, EditRefusal.Failed, result.Detail, work.PartlyWritten);
