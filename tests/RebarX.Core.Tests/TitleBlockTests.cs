@@ -84,13 +84,13 @@ namespace RebarX.Core.Tests
         [Fact]
         public void Project_numbers_include_the_latest_revision()
         {
-            var title = Block("ABC-ST").WithRevision(" A ");
-            Assert.Equal("ABC-ST-01-A", title.DrawingNumber("P1", 1));
-            Assert.Equal("ABC-ST-02-A", title.DrawingNumber("P1", 2));
-            Assert.Equal("ABC-ST-03-A", title.DrawingNumber("P2", 3));
-            Assert.Equal("ABC-ST-04-A", title.DrawingNumber("P2", 4));
-            Assert.Equal("ABC-ST-01", title.WithRevision(" ").DrawingNumber("P1", 1));
-            Assert.Equal("01-A", Block("").WithRevision("A").DrawingNumber("P1", 1));
+            var title = Block("ABC-ST");
+            Assert.Equal("ABC-ST-01-A", title.DrawingNumber("P1", 1, " A "));
+            Assert.Equal("ABC-ST-02-A", title.DrawingNumber("P1", 2, " A "));
+            Assert.Equal("ABC-ST-03-A", title.DrawingNumber("P2", 3, " A "));
+            Assert.Equal("ABC-ST-04-A", title.DrawingNumber("P2", 4, " A "));
+            Assert.Equal("ABC-ST-01", title.DrawingNumber("P1", 1, " "));
+            Assert.Equal("01-A", Block("").DrawingNumber("P1", 1, "A"));
         }
 
         [Fact]

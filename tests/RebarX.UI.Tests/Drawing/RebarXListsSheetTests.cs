@@ -119,14 +119,13 @@ namespace RebarX.UI.Tests.Drawing
         {
             var revisions = dated ? new[] { new Revision(0, "A", "2026-12-01", "FIRST", "", "", ""),
                 new Revision(1, "B", "2026-12-02", "SECOND", "", "", "") } : Revisions;
-            var title = Title.WithRevision(revisions.LastOrDefault()?.Rev);
             var width = SheetFont.Width(Font);
             var fit = RebarXListsSheet.Fit(Type, Notes(0), Notes(0), revisions, Docs(60), Plan, width);
             var sheets = new[] {
-                RebarXSheet2.Of(Type, title, fit.Notes, Parties, revisions, fit.References, Plan, 4, "v", width),
-                RebarXSheet3.Of(Type, title, fit.Notes, Parties, revisions, fit.References, Plan, 4, "v", width),
-                RebarXScheduleSheet.Of(Type, title, fit.Notes, Parties, revisions, fit.References, Plan, 4, "v", width),
-                RebarXListsSheet.Of(fit, title, Parties, "v", width).Sheet };
+                RebarXSheet2.Of(Type, Title, fit.Notes, Parties, revisions, fit.References, Plan, 4, "v", width),
+                RebarXSheet3.Of(Type, Title, fit.Notes, Parties, revisions, fit.References, Plan, 4, "v", width),
+                RebarXScheduleSheet.Of(Type, Title, fit.Notes, Parties, revisions, fit.References, Plan, 4, "v", width),
+                RebarXListsSheet.Of(fit, Title, Parties, "v", width).Sheet };
             string[] shows = { "ELEVATION", "SECTIONS, SPIRAL AND RING DETAILS", "BAR SCHEDULE AND SUMMARY", "NOTES AND REFERENCES" };
             for (int i = 0; i < sheets.Length; i++)
             {

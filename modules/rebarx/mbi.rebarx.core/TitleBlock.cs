@@ -82,23 +82,11 @@ namespace mbi.rebarx.core
         /// </summary>
         public string DrawingNumberPrefix { get; }
 
-        private string RevisionMark { get; set; } = "";
-
-        /// <summary>Use the newest revision for these sheets, leaving the shared title unchanged.</summary>
-        public TitleBlock WithRevision(string revision)
+        /// <summary>The fixed part, project sheet number and the sheet's newest revision, omitting blank parts.</summary>
+        public string DrawingNumber(string type, int sheet, string revision = null)
         {
-            string mark = Trim(revision);
-            if (mark == RevisionMark) return this;
-            var copy = (TitleBlock)MemberwiseClone();
-            copy.RevisionMark = mark;
-            return copy;
-        }
-
-        /// <summary>The fixed part, project sheet number and revision, omitting blank parts.</summary>
-        public string DrawingNumber(string type, int sheet)
-        {
-            string number = ScheduleNumber(type, sheet);
-            return RevisionMark.Length == 0 ? number : number + "-" + RevisionMark;
+            string number = ScheduleNumber(type, sheet), mark = Trim(revision);
+            return mark.Length == 0 ? number : number + "-" + mark;
         }
 
         /// <summary>The A4 reference before its page and revision. An undrawn type has no sheet: its mark stands there.</summary>

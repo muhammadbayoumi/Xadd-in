@@ -903,7 +903,7 @@ namespace mbi.rebarx.ui.drawing
                     return SheetBlockContent.IsoTitleBlock(box, titleBlock.LegalOwner, "REINFORCEMENT SHOP DRAWING",
                         "PILE TYPE " + type.Mark, subtitle, titleBlock.DrawnBy, titleBlock.CheckedBy, titleBlock.ApprovedBy,
                         "AS SHOWN", size.Name, "mm / m", heading.Number.ToString(CultureInfo.InvariantCulture) + " OF "
-                        + sheets.ToString(CultureInfo.InvariantCulture), titleBlock.DrawingNumber(type.Mark, heading.Number),
+                        + sheets.ToString(CultureInfo.InvariantCulture), titleBlock.DrawingNumber(type.Mark, heading.Number, latest?.Rev),
                         latest?.Rev, latest?.Date, projectWidth);
                 case "project":
                     return SheetBlockContent.Project(box, titleBlock.Project, null, null, projectWidth);
