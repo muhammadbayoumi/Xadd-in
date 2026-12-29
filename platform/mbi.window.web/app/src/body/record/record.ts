@@ -11,9 +11,15 @@ export function onRecord(listener: () => void) {
   return () => { listeners.delete(listener); };
 }
 
-function show(next: State) {
+function show(next: State | null) {
   current = next;
   for (const listener of listeners) listener();
+}
+
+/** Another page is open: its next record opens the topic that the window names. */
+export function leaveRecord(open: ToPage['frame']['open']) {
+  const of = current?.record.of;
+  if (of && (open?.project !== of.project || open.page !== of.page)) show(null);
 }
 
 export function takeRecord(record: ToPage['record']) {

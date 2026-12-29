@@ -8,6 +8,7 @@ import { on, post } from '../host';
 import type { ToPage } from '../host';
 import { place } from '../place';
 import { show as showBody } from '../body/PageBody';
+import { leaveRecord } from '../body/record/record';
 import { Drawings } from './Drawings';
 import { Facts } from './Facts';
 import { Findings } from './Findings';
@@ -112,6 +113,7 @@ export function showPane(change: Partial<Shown>) {
   const open = change.frame?.open;
   if (open !== undefined && (open?.project !== current?.project || open?.page !== current?.page)) {
     current = open;
+    leaveRecord(open);
     showBody({ open });
   }
   showSide(change);

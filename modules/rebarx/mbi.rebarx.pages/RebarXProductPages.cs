@@ -50,6 +50,7 @@ namespace mbi.rebarx.pages
         private SelectionChannel _followed;
         private readonly PileDrawingBodies _bodies = new PileDrawingBodies();
         private readonly PileTypesBody.CopyBanner _copyBanner = new PileTypesBody.CopyBanner();
+        private readonly PileTypesBody.RemovalBanner _removalBanner = new PileTypesBody.RemovalBanner();
         private RebarXRead _drawn;
         internal RebarXSheets Sheets { get; private set; }
         private readonly CageZones _cage;
@@ -169,13 +170,13 @@ namespace mbi.rebarx.pages
             if (pageOrTabId != RebarXPages.DrawingPage)
                 return RebarXTabs.Drawing(Sheets, _cage.CageType, type => Choose(type), IssuesOf, why, cell, OnCage);
 
-            var body = _bodies.Sheets(Sheets, _cage.CageType, _view, type => Choose(type),
-                view => { _view = view; BodyChanged?.Invoke(RebarXPages.DrawingPage); }, why, cell, OnCage);
             // Availability is queried even with Drawing closed. Only ask the writer when displaying the sheets.
             // A type that the drawings leave out has no sheets: the page says why, and so does the button.
             var omitted = Sheets?.Drawings.LeftOut.FirstOrDefault(type => PileMarks.Comparer.Equals(type.Mark, _cage.CageType));
             _canExport = omitted == null && _export.Can(Sheets, _cage.CageType);
-            _whyNot = _canExport ? null : omitted != null ? PileDrawingBodies.NotDrawnText(omitted) : _export.WhyNot(Sheets, _cage.CageType) ?? why;
+            var body = _bodies.Sheets(Sheets, _cage.CageType, _view, type => Choose(type),
+                view => { _view = view; BodyChanged?.Invoke(RebarXPages.DrawingPage); }, why, cell, OnCage, _canExport);
+            _whyNot = _canExport ? null : omitted != null ? body.Shown.WhyNone : _export.WhyNot(Sheets, _cage.CageType) ?? why;
             _view = body.Shown.Id;
             return body;
         }
@@ -377,7 +378,7 @@ namespace mbi.rebarx.pages
             }
         }
 
-        private void Count()
+        private void Count(bool written = false)
         {
             foreach (var page in _pages)
             {
@@ -386,9 +387,13 @@ namespace mbi.rebarx.pages
                 if (page.Id == RebarXPages.PileTypesPage) LeadToCage(page);
                 var definition = RebarXPages.Of(page.Id);
                 if (definition?.CountsRows != true) continue;
-                int? count = _work.ReadOf(definition.Tables[0].Schema).Snapshot?.Rows.Count;
-                if (page.Id == RebarXPages.PileTypesPage) _copyBanner.Check(page, _work.ReadOf, page.Count != count);
-                page.Count = count;
+                var table = _work.ReadOf(definition.Tables[0].Schema).Snapshot;
+                if (page.Id == RebarXPages.PileTypesPage)
+                {
+                    _copyBanner.Check(page, _work.ReadOf, page.Count != table?.Rows.Count);
+                    _removalBanner.Check(page, table, written, _work.Core, place => Going?.Invoke(place));
+                }
+                page.Count = table?.Rows.Count;
             }
         }
 
@@ -402,7 +407,7 @@ namespace mbi.rebarx.pages
         private void Changed(object sender, ModelChange change)
         {
             if (_cage.KeepCageType(change.Rekeyed)) _followNextSelection = true;
-            Count();
+            Count(change.IsWritten);
             Follow();
             StatusChanged?.Invoke();
             if (_disposed) return;

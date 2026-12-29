@@ -7,6 +7,12 @@ using mbi.platform.window;
 namespace mbi.window.pages
 {
     /// <summary>
+    /// Adds related cell sets to a window edit. The answer is null, or why the whole step is refused and what to do about it. An unread
+    /// table gives null.
+    /// </summary>
+    public delegate string RelatedEdits(EditBatch batch, Func<string, TableSnapshot> read);
+
+    /// <summary>
     /// One table of a page: which one it is, and all that the product adds to its cells and its words. The rows are not here: a
     /// window reads them from the project (<see cref="mbi.platform.modules.IProject.Edits"/>), and every change goes there too.
     /// </summary>
@@ -29,11 +35,13 @@ namespace mbi.window.pages
             Shows = from.Shows;
             DraftChoice = from.DraftChoice;
             ChoiceTable = from.ChoiceTable;
+            CanShow = from.CanShow;
             ForChoice = from.ForChoice;
             NewRow = from.NewRow;
             Filled = from.Filled;
             AfterDelete = from.AfterDelete;
             RowsBeside = from.RowsBeside;
+            Related = from.Related;
             RefusalWords = from.RefusalWords;
             FaultsInFindings = from.FaultsInFindings;
             AddCopiesLast = from.AddCopiesLast;
@@ -73,17 +81,21 @@ namespace mbi.window.pages
         {
             foreach (var group in change.Rekeyed.Where(c => c.TableId == choices.TableId).GroupBy(c => c.Comparison))
                 name = group.FirstOrDefault(c => TableReading.KeyComparer.Equals(c.OldKey, name))?.NewKey ?? name;
-            return change.IsLast && !choices.Rows.Any(r => TableReading.KeyComparer.Equals(r.Key, name)) ? null : name;
+            // A change of case alone has no KeyChange. Use the final spelling for the draft's fill too.
+            return change.IsLast ? choices.Rows.FirstOrDefault(r => TableReading.KeyComparer.Equals(r.Key, name))?.Key : name;
         }
 
         internal string ChoiceTable { get; private set; }
+        internal Func<IReadOnlyDictionary<string, CellValue>, bool> CanShow { get; private set; }
         internal Func<string, TablePart> ForChoice { get; private set; }
 
-        /// <summary>Follows a draft choice through changes to its key, including the fill used when the draft is sent.</summary>
-        public TablePart FollowingChoices(string table, Func<string, TablePart> forChoice) => With(p =>
+        /// <summary>Follows a draft's choice and asks whether any current choice can show a saved row.</summary>
+        public TablePart FollowingChoices(string table, Func<string, TablePart> forChoice,
+            Func<IReadOnlyDictionary<string, CellValue>, bool> canShow) => With(p =>
         {
             p.ChoiceTable = table;
             p.ForChoice = forChoice;
+            p.CanShow = canShow;
         });
 
         /// <summary>The values and the place a row the user adds is given, or null: it goes to the end with what was typed.
@@ -194,6 +206,12 @@ namespace mbi.window.pages
 
         /// <summary>The same part, inserting other tables' rows when a copy gets its name.</summary>
         public TablePart WithRowsBeside(Func<RowCopied, IReadOnlyList<RowBeside>> rowsBeside) => With(p => p.RowsBeside = rowsBeside);
+
+        /// <summary>Other tables' cell changes that go with the user's edit.</summary>
+        public RelatedEdits Related { get; private set; }
+
+        /// <summary>Includes the product's related cells in the same undo step.</summary>
+        public TablePart WithRelatedEdits(RelatedEdits related) => With(p => p.Related = related);
 
         /// <summary>The same part, setting cells on the rows a delete leaves.</summary>
         public TablePart WithAfterDelete(Func<RowsDeleted, IReadOnlyList<RowSet>> afterDelete) => With(p => p.AfterDelete = afterDelete);

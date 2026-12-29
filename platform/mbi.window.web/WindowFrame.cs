@@ -404,7 +404,10 @@ namespace mbi.window.web
                 return;
             }
             string before = PartOf(place);
-            parts[place] = new Parts { Ids = ids, Opening = opening, Open = ids.Contains(before) ? before : opening };
+            // The page's own name in the history stands for the part that opened it first, while that is there.
+            string first = before == null ? opening : parts[place].Opening;
+            if (!ids.Contains(first)) first = opening;
+            parts[place] = new Parts { Ids = ids, Opening = first, Open = ids.Contains(before) ? before : opening };
             // The first body gives the existing visit its opening part. Later bodies may remove visits.
             if (before != null) Changed();
         }
@@ -426,12 +429,9 @@ namespace mbi.window.web
             if (parts.TryGetValue(place, out var known))
             {
                 known.Open = destination.Part ?? known.Opening;
-                if (ProjectKey == destination.Project && page == destination.Page)
-                {
-                    PartShown?.Invoke(place, known.Open);
-                    return;
-                }
+                if (ProjectKey == destination.Project && page == destination.Page) PartShown?.Invoke(place, known.Open);
             }
+            // The page that is open is not read again, but a pane or a sidebar over it goes.
             Open(destination.Project, destination.Page);
         }
 

@@ -163,6 +163,7 @@ namespace mbi.window.pages
         private bool _sending;
         // Whether one of the changes the service is telling now was in this table.
         private bool _touched;
+        private bool _choicesChanged;
 
         /// <summary>Opens a table as the service holds it now.</summary>
         /// <param name="edits">The project's edits.</param>
@@ -194,7 +195,7 @@ namespace mbi.window.pages
             Headers = HeadersOf(part);
             _steps = new TableSteps(edits, part.Schema, this, (ticket, table) => Part.RefusalWords?.Invoke(ticket, table),
                                     post, FillNewRow, deleted => Part.AfterDelete?.Invoke(deleted),
-                                    copy => Part.RowsBeside?.Invoke(copy));
+                                    copy => Part.RowsBeside?.Invoke(copy), part.Related);
             Read();
             Changes();
             _edits.ModelChanged += OnModelChanged;
@@ -1692,6 +1693,7 @@ namespace mbi.window.pages
             if (table == null || !change.Tables.Contains(table) || _edits.IsUnread(table) ||
                 !_edits.Current.Tables.TryGetValue(table, out var choices)) return;
 
+            _choicesChanged = true;
             TablePart Follow(TablePart began)
             {
                 string name = began.DraftChoice;
@@ -1738,7 +1740,7 @@ namespace mbi.window.pages
 
         private void TakeKeptRead()
         {
-            if (_touched && !AwaitingRows()) TakeRead();
+            if ((_touched || _choicesChanged) && !AwaitingRows()) TakeRead();
         }
 
         // TableSteps makes the step of a delete, so the first answer to it says which one it is.
@@ -1754,6 +1756,17 @@ namespace mbi.window.pages
         {
             if (_touched) Read();
             _touched = false;
+            // A rename can move the row in the same step. Ask only after reading its final values.
+            if (!_choicesChanged || Part.CanShow == null || _edits.IsUnread(Part.Schema.TableId) || _edits.IsUnread(Part.ChoiceTable)) return;
+            _choicesChanged = false;
+            foreach (Line line in _lines)
+            {
+                if (line.Row.IsNew || (line.Id != _open?.Row && !line.Typed.Values.Any(cell => cell.Refused != null))) continue;
+                if (Part.CanShow(ProjectsOwn(line))) continue;
+                if (line.Id == _open?.Row) CloseDraft();
+                foreach (Typing cell in line.Typed.Values)
+                    if (cell.Refused != null) cell.Refused = cell.Reason = null;
+            }
         }
 
         /// <summary>Follows the rows whose key changed, as today's table does: a whole comparison is found before any of its keys moves.</summary>

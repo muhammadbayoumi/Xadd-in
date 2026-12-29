@@ -1,5 +1,5 @@
 {
- "schema": "rebarx-pile-vectors/30",
+ "schema": "rebarx-pile-vectors/31",
  "generator": "tools/rebarx/pile_model.py",
  "units": "mm",
  "cases": [
@@ -81727,6 +81727,7 @@
       "data": {
        "type": "P1",
        "role": "longitudinal",
+       "bar": 25.0,
        "lap": 6000.0,
        "stock": 12000.0
       }
@@ -82084,6 +82085,7 @@
       "data": {
        "type": "P1",
        "role": "longitudinal",
+       "bar": 25.0,
        "lap": 12000.0,
        "stock": 12000.0,
        "used": 1500.0
@@ -85622,6 +85624,7 @@
       "data": {
        "type": "P1",
        "role": "longitudinal",
+       "bar": 32.0,
        "lap": 5700.0,
        "stock": 6000.0
       }
@@ -86197,6 +86200,7 @@
       "data": {
        "type": "P1",
        "role": "longitudinal",
+       "bar": 32.0,
        "lap": 5701.0,
        "stock": 6000.0,
        "used": 1920.0
@@ -86660,6 +86664,7 @@
       "data": {
        "type": "P1",
        "role": "longitudinal",
+       "bar": 32.0,
        "lap": 5760.0,
        "stock": 6000.0,
        "used": 1920.0
@@ -87154,6 +87159,7 @@
       "data": {
        "type": "P1",
        "role": "longitudinal",
+       "bar": 32.0,
        "lap": 5760.0,
        "stock": 6000.0,
        "used": 2304.0,
@@ -87552,6 +87558,7 @@
       "data": {
        "type": "P1",
        "role": "longitudinal",
+       "bar": 25.0,
        "lap": 11750.0,
        "stock": 12000.0,
        "used": 1500.0
@@ -87954,6 +87961,7 @@
       "data": {
        "type": "P1",
        "role": "spiral",
+       "bar": 12.0,
        "lap": 5700.0,
        "stock": 6000.0
       }
@@ -88357,6 +88365,7 @@
       "data": {
        "type": "P1",
        "role": "spiral",
+       "bar": 12.0,
        "lap": 5760.0,
        "stock": 6000.0,
        "used": 576.0
@@ -88591,6 +88600,7 @@
       "data": {
        "type": "P1",
        "role": "longitudinal",
+       "bar": 32.0,
        "lap": 1920.0,
        "stock": 2000.0
       }
@@ -88901,6 +88911,7 @@
       "data": {
        "type": "P1",
        "role": "longitudinal",
+       "bar": 32.0,
        "lap": 3200.0,
        "stock": 6000.0,
        "level": "true"
@@ -89256,6 +89267,7 @@
       "data": {
        "type": "P1",
        "role": "longitudinal",
+       "bar": 50.0,
        "lap": 3000.0,
        "stock": 6000.0,
        "level": "true"
@@ -89805,6 +89817,7 @@
       "data": {
        "type": "P1",
        "role": "longitudinal",
+       "bar": 25.0,
        "lap": 12000.0,
        "stock": 12000.0,
        "used": 1800.0
@@ -90263,6 +90276,7 @@
       "data": {
        "type": "P1",
        "role": "longitudinal",
+       "bar": 40,
        "lap": 6000.0,
        "stock": 6000,
        "used": 2400.0,
@@ -90814,6 +90828,7 @@
       "data": {
        "type": "P1",
        "role": "longitudinal",
+       "bar": 40,
        "lap": 6000.0,
        "stock": 6000,
        "used": 2880.0,
@@ -91318,6 +91333,7 @@
       "data": {
        "type": "P1",
        "role": "longitudinal",
+       "bar": 40,
        "lap": 6000.0,
        "stock": 5000,
        "used": 2400.0,
@@ -92047,6 +92063,7 @@
       "data": {
        "type": "P1",
        "role": "longitudinal",
+       "bar": 40,
        "lap": 6000.0,
        "stock": 5000,
        "used": 2400.0,
@@ -92621,6 +92638,7 @@
       "data": {
        "type": "P1",
        "role": "longitudinal",
+       "bar": 40,
        "lap": 6000.0,
        "stock": 5000,
        "used": 2400.0,
@@ -93480,6 +93498,7 @@
       "data": {
        "type": "P1",
        "role": "longitudinal",
+       "bar": 40,
        "lap": 12000.0,
        "stock": 5000,
        "used": 2400.0,
@@ -93987,6 +94006,7 @@
       "data": {
        "type": "P1",
        "role": "longitudinal",
+       "bar": 40,
        "lap": 6000.0,
        "stock": 6000,
        "used": 2400.0,
@@ -94357,6 +94377,7 @@
       "data": {
        "type": "P1",
        "role": "longitudinal",
+       "bar": 32,
        "lap": 6400.0,
        "stock": 6000,
        "used": 1920.0,
@@ -94757,6 +94778,7 @@
       "data": {
        "type": "P1",
        "role": "longitudinal",
+       "bar": 32,
        "lap": 6400.0,
        "stock": 6000,
        "used": 1920.0,
@@ -95144,6 +95166,7 @@
       "data": {
        "type": "P1",
        "role": "longitudinal",
+       "bar": 40,
        "lap": 6000.0,
        "stock": 6000,
        "used": 2400.0,
@@ -95530,6 +95553,7 @@
       "data": {
        "type": "P1",
        "role": "longitudinal",
+       "bar": 40,
        "lap": 2400.0,
        "stock": 4000,
        "level": "true"
@@ -96003,6 +96027,7 @@
       "data": {
        "type": "P1",
        "role": "longitudinal",
+       "bar": 40,
        "lap": 6000.0,
        "stock": 6000,
        "used": 2880.0,
@@ -96548,6 +96573,7 @@
       "data": {
        "type": "P1",
        "role": "longitudinal",
+       "bar": 40,
        "lap": 6000.0,
        "stock": 6000,
        "used": 2880.0,
@@ -97102,6 +97128,7 @@
       "data": {
        "type": "P1",
        "role": "longitudinal",
+       "bar": 40,
        "lap": 6000.0,
        "stock": 6000,
        "used": 2880.0,
@@ -97717,6 +97744,7 @@
       "data": {
        "type": "P1",
        "role": "longitudinal",
+       "bar": 40,
        "lap": 4760.0,
        "stock": 5000,
        "used": 2880.0,
@@ -98033,6 +98061,7 @@
       "data": {
        "type": "P1",
        "role": "longitudinal",
+       "bar": 40.0,
        "lap": 3000.0,
        "stock": 3000.0
       }
@@ -112798,6 +112827,7 @@
       "data": {
        "type": "P1",
        "role": "longitudinal",
+       "bar": 40.0,
        "lap": 8000.0,
        "stock": 12000.0,
        "level": "true"
@@ -113299,6 +113329,7 @@
       "data": {
        "type": "P1",
        "role": "longitudinal",
+       "bar": 40.0,
        "lap": 8000.0,
        "stock": 12000.0,
        "level": "true"
@@ -113848,6 +113879,7 @@
       "data": {
        "type": "P1",
        "role": "longitudinal",
+       "bar": 40.0,
        "lap": 7260.0,
        "stock": 12000.0,
        "level": "true"
@@ -114601,6 +114633,7 @@
       "data": {
        "type": "P1",
        "role": "longitudinal",
+       "bar": 40.0,
        "lap": 2400.0,
        "stock": 2800.0,
        "level": "true"
@@ -115404,6 +115437,7 @@
       "data": {
        "type": "P1",
        "role": "longitudinal",
+       "bar": 32.0,
        "lap": 1504.0,
        "stock": 2325.0,
        "level": "true"
@@ -116595,6 +116629,7 @@
       "data": {
        "type": "P1",
        "role": "longitudinal",
+       "bar": 40.0,
        "lap": 1600.0,
        "stock": 3000.0,
        "level": "true"
@@ -178802,6 +178837,7 @@
       "data": {
        "type": "P1",
        "role": "longitudinal",
+       "bar": 25.0,
        "lap": 1500.0,
        "stock": 3000.0
       }
@@ -179304,6 +179340,7 @@
       "data": {
        "type": "P1",
        "role": "longitudinal",
+       "bar": 25.0,
        "lap": 1500.0,
        "stock": 3000.0
       }

@@ -207,8 +207,8 @@ namespace mbiXaddin.PlatformBridge
         }
 
         /// <summary>
-        /// Opens the web window with the project of the workbook in front, in a Developer build only (#2029, #2681). Null when it is open, and else why
-        /// it is not, in words for the user. No Excel window (zero) means that Excel would not say. A release build holds none of it.
+        /// Opens the web window with the project of the workbook in front, in a Developer build only (#2029, #2681). Null when it is open or the
+        /// user gave up at the card for WebView2 (#2672), and else why it is not, in words for the user. No Excel window (zero) means that Excel would not say. A release build holds none of it.
         /// </summary>
         [MethodImpl(MethodImplOptions.NoInlining)]
         public static string OpenWebWindow(IntPtr excelWindow)

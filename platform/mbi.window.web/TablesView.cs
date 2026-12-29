@@ -236,7 +236,8 @@ namespace mbi.window.web
         internal TableSession SessionOf(string table) =>
             table != null && open != null && open.Tables.TryGetValue(table, out Table shown) && shown.InBody ? shown.Session : null;
 
-        private static IReadOnlyList<TablePart> PartsOf(PageData data)
+        /// <summary>The tables of a page's body, a record's one among them; null for a body with none.</summary>
+        internal static IReadOnlyList<TablePart> PartsOf(PageData data)
         {
             if (data is TablesBody tables) return tables.Tables;
             if (data is RecordBody record) return new[] { record.Table };
@@ -255,7 +256,12 @@ namespace mbi.window.web
             bool count = uncounted && numbers.Highest > 0;
             uncounted = false;
             // Its tables tell the number.
-            if (PartsOf(frame.PageBody) != null) return;
+            if (PartsOf(frame.PageBody) != null)
+            {
+                // An answered question is a step of undo that no table tells of.
+                if (record != null && !recordTable.Due) SendRecord();
+                return;
+            }
             ShowRecord(null, null);
             if (count) send(WebMessages.Message(WebMessages.Answer).Add("edit", numbers.Highest).Add("page", string.Empty).ToString());
             EndTyping();
@@ -494,10 +500,11 @@ namespace mbi.window.web
 
         private void SendRecord()
         {
-            string text = record.Whole(frame.PartOf(open.Name));
+            // The page knows which topic it opened: that alone is nothing new.
+            string text = record.Whole(string.Empty);
             if (text == lastRecord) return;
             lastRecord = text;
-            Deliver(recordTable, text);
+            Deliver(recordTable, record.Whole(frame.PartOf(open.Name)));
         }
 
         private void Send(Table table, string text)
