@@ -19,7 +19,7 @@ HEADS = {"today": ("Today", "Rust bars, magenta spiral, teal rings"),
 
 
 def greys(look, page, paper, concrete, pick):
-    """Main bars and rings are Oxygen's two quiet inks. The spiral is the faintest grey that keeps 3.10:1 on the concrete's fill and on the band over it."""
+    """Main bars and rings are Oxygen's two quiet inks. The spiral is the faintest grey that keeps 3.10:1 on the paper, on the concrete's fill (3.60:1 in dark, #149 stage 6) and on the band over it."""
     ground = over(concrete, paper, WASH)
     # The band as #2914 draws it at 90b37592.
     dark = look.endswith("dark")
@@ -29,7 +29,7 @@ def greys(look, page, paper, concrete, pick):
     spiral = ring
     while True:
         near = hexed([max(0, min(255, v + step)) for v in rgb(spiral)[0]])
-        if min(contrast(near, ground), contrast(near, band)) < MARGIN:
+        if min(contrast(near, paper), contrast(near, band), contrast(near, ground) * (MARGIN / 3.60 if dark else 1)) < MARGIN:
             break
         spiral = near
     return ground, band, main, ring, spiral
@@ -107,8 +107,8 @@ def main():
             pick = a["selection"][0]
             ground, band, main_, ring, spiral = greys(look, tokens, a["paper"][0], a["concrete-area"][0], pick)
             looks[look] = {r: [v, "grey"] for r, v in {"bar": main_, "bar-1": main_, "bar-2": main_, "bar-3": main_, "bar-4": main_, "ring": ring, "spiral": spiral}.items()}
-            print("   on the band %s: spiral %.2f, ring %.2f, main %.2f; lap %s on main %.2f, on concrete %.2f; on white: spiral %.2f"
-                  % (band, contrast(spiral, band), contrast(ring, band), contrast(main_, band), a["lap"][0], contrast(a["lap"][0], main_), contrast(a["lap"][0], ground), contrast(spiral, "#ffffff")))
+            print("   on the band %s: spiral %.2f, ring %.2f, main %.2f; lap %s on main %.2f, on concrete %.2f; on paper: spiral %.2f"
+                  % (band, contrast(spiral, band), contrast(ring, band), contrast(main_, band), a["lap"][0], contrast(a["lap"][0], main_), contrast(a["lap"][0], ground), contrast(spiral, a["paper"][0])))
             print("%-11s main %s ring %s spiral %s | main on spiral %.2f, spiral on concrete %.2f, selected %s on concrete %.2f, selected on spiral %.2f, on main %.2f"
                   % (NAMES[look], main_, ring, spiral, contrast(main_, spiral), contrast(spiral, ground), pick, contrast(pick, ground), contrast(pick, spiral), contrast(pick, main_)),
                   "| least difference, selected against spiral and main: %.0f" % min(difference(pick, c, k) for c in (spiral, main_) for k in (None, *BLIND)))
