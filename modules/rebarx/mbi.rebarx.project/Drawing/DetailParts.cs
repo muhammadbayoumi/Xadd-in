@@ -405,12 +405,19 @@ namespace mbi.rebarx.ui.drawing
         {
             if (Width <= width) return this;
             // A spiral's extra turns go under it first; then the marks stand over the size.
-            int turns = Words.IndexOf(" +", StringComparison.Ordinal);
-            if (turns > 0) return new DetailCallout(Entity, Words.Substring(0, turns) + "\n" + Words.Substring(turns + 1), X, Places).Fit(width);
+            DetailCallout under = TurnsUnder(width);
+            if (under != this) return under.Fit(width);
             const string separator = " \u00B7 ";
             int i = Words.IndexOf(separator, StringComparison.Ordinal);
             if (i < 0) return this;
             return new DetailCallout(Entity, Words.Substring(0, i) + "\n" + Words.Substring(i + separator.Length), X, Places);
+        }
+
+        /// <summary>With a spiral's extra turns under its size where the two are wider than <paramref name="width"/> together.</summary>
+        internal DetailCallout TurnsUnder(double width)
+        {
+            int turns = Width <= width ? -1 : Words.IndexOf(" +", StringComparison.Ordinal);
+            return turns < 0 ? this : new DetailCallout(Entity, Words.Substring(0, turns) + "\n" + Words.Substring(turns + 1), X, Places);
         }
 
         internal double X { get; }

@@ -1067,7 +1067,7 @@ namespace mbi.rebarx.ui.drawing
                 double least = HeadDetailScene.MinimumWidth(type, ratio);
                 double width = right - x;
                 // Give the head its normal width if possible, then let the toe use the spare millimetres.
-                var widths = under ? new[] { Math.Min(width, HeadWidth), width } : new[] { Math.Max(HeadWidth, least), least };
+                var widths = under ? new[] { Math.Min(width, HeadWidth), width } : new[] { Math.Max(HeadWidth, HeadDetailScene.OneLineWidth(type, ratio)), Math.Max(HeadWidth, least), least };
                 foreach (double across in widths.Distinct())
                 {
                     double toeLeft = under ? x : x + across + ToeGap;
