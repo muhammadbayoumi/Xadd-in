@@ -289,16 +289,9 @@ namespace RebarX.UI.Tests
         [Fact]
         public void The_sheets_own_warnings_are_counted_and_told_with_no_press()
         {
-            // The tables of RebarXSheetsTests' smaller head detail.
-            var sheets = Sheets(
-                Sheet.Read(RebarXTables.PileTypes, Sheet.Row("P1", 2000, 75, 9000, 1)),
-                Sheet.Read(RebarXTables.LongitudinalZones, Sheet.Row("P1", 1, 2500, 24, 32), Sheet.Row("P1", 2, 500, 24, 25),
-                    Sheet.Row("P1", 3, 500, 20, 25), Sheet.Row("P1", 4, 2500, 16, 25), Sheet.Row("P1", 5, 3000, 12, 25)),
-                Sheet.Read(RebarXTables.SpiralZones, Sheet.Row("P1", 1, 9000, 12, 150)),
-                Sheet.Read(RebarXTables.RingZones, Sheet.Row("P1", 1, 9000, 20, 2000)),
-                Sheet.Read(RebarXTables.Piles, Sheet.Row("Q1", "P1", 1000, 2000, -2.5, -11.6)));
+            var sheets = Sheets(RebarXSheetsTests.SmallerDetails());
             var notes = _bodies.Sheets(sheets, "P1", null, _ => { }, _ => { }).Notes;
-            Assert.Equal("P1 has 2 warnings. The export adds a page that lists them.", notes.First().Text);
+            Assert.Equal("P1 has 5 warnings. The export adds a page that lists them.", notes.First().Text);
             Assert.NotNull(notes.First().GoTo);
             Assert.Equal(2, notes.Count);
             Assert.StartsWith(Assert.Single(sheets.ScaleWarnings).Value, notes.Last().Text);
@@ -513,7 +506,7 @@ namespace RebarX.UI.Tests
         [Fact]
         public void The_chosen_tab_overrides_the_page_default()
         {
-            Assert.Equal(new[] { "Drawing", "Plan", "Details", "Help", "Issues" }, RebarXTabs.All.Select(t => t.Title));
+            Assert.Equal(new[] { "Drawing", "Plan", "Properties", "Help", "Issues" }, RebarXTabs.All.Select(t => t.Title));
             Assert.Equal("rebarx.plan", RebarXTabs.OpensWith("piles"));
             Assert.Equal("rebarx.drawing", RebarXTabs.OpensWith("pile-types"));
             Assert.Equal("rebarx.drawing", RebarXTabs.OpensWith("cage"));

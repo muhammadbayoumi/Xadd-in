@@ -42,7 +42,7 @@ namespace mbi.stationx.core
         public double HeadingFromAzimuth(double azimuthDegrees)
         {
             Check.Finite(azimuthDegrees, nameof(azimuthDegrees));
-            return Math.PI / 2 - azimuthDegrees * Math.PI / 180.0;
+            return Math.PI / 2 - azimuthDegrees / 180.0 * Math.PI;
         }
 
         /// <summary>
