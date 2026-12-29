@@ -260,12 +260,8 @@ namespace mbi.rebarx.pages
             if (ready == _lead) return;
             _lead = ready;
             if (ready == null) page.Close(RebarXWords.CageNextId);
-            else
-            {
-                page.Close(RebarXWords.RemovedTypesId);
-                page.Show(new PageBanner(RebarXWords.CageNextId, RebarXWords.CageNext(ready), BannerKind.Info,
-                    new[] { new PageAction(RebarXWords.CageNextActionId, RebarXWords.CageNextAction, null, new ButtonAction(() => OpenCage(_lead))) }));
-            }
+            else page.Show(new PageBanner(RebarXWords.CageNextId, RebarXWords.CageNext(ready), BannerKind.Info,
+                new[] { new PageAction(RebarXWords.CageNextActionId, RebarXWords.CageNextAction, null, new ButtonAction(() => OpenCage(_lead))) }));
         }
 
         private void Choose(string type, bool fromCage = false)

@@ -41,7 +41,7 @@ namespace mbi.rebarx.pages
         internal sealed class RemovalBanner
         {
             private TableSnapshot _previous;
-            private readonly HashSet<string> _removed = new HashSet<string>(PileMarks.Comparer);
+            private HashSet<string> _removed = new HashSet<string>(PileMarks.Comparer);
 
             internal void Check(WindowPage page, TableSnapshot types, bool written, RebarXReads core, Action<PagePlace> go)
             {
@@ -51,19 +51,16 @@ namespace mbi.rebarx.pages
                 if (written && types != null && before != null && types.Rows.Count < before.Rows.Count)
                 {
                     string Mark(RowSnapshot row) => PileInput.MarkOf(row[Type]);
-                    _removed.Clear();
-                    _removed.UnionWith(before.Rows.Select(Mark).Where(m => m.Length > 0));
-                    _removed.ExceptWith(types.Rows.Select(Mark));
-                    if (_removed.Count == 0) page.Close(RebarXWords.RemovedTypesId);
+                    var now = new HashSet<string>(before.Rows.Select(Mark).Where(m => m.Length > 0), PileMarks.Comparer);
+                    now.ExceptWith(types.Rows.Select(Mark));
+                    // A type that no pile uses says nothing, and leaves what is said of an earlier one.
+                    if (PilesOf(now, core.Current).Count > 0) _removed = now;
                 }
                 if (_removed.Count == 0) return;
 
-                // V-04 also reports zones and types that were already missing.
                 var read = core.Current;
-                var piles = read?.Schedule.Issues.Where(i => i.RuleId == PileRules.UnknownType
-                    && i.Cells[0].Table == PileTables.Piles && _removed.Contains(i.Data["type"]))
-                    .Select(i => i.Cells[0]).ToList();
-                if (piles == null || piles.Count == 0)
+                var piles = PilesOf(_removed, read);
+                if (piles.Count == 0)
                 {
                     _removed.Clear();
                     page.Close(RebarXWords.RemovedTypesId);
@@ -74,10 +71,15 @@ namespace mbi.rebarx.pages
                 var action = new PageAction(RebarXWords.RemovedTypesId + ".go", RebarXWords.GoToPiles, null,
                     new ButtonAction(() => go(PagePlace.Of(RebarXPages.PilesPage,
                         TableEntities.Cell(first.TableId, first.Key, first.Header)))));
-                page.Close(RebarXWords.CageNextId);
                 page.Show(new PageBanner(RebarXWords.RemovedTypesId, RebarXWords.RemovedTypes(_removed.Count, _removed.First(), piles.Count),
                     BannerKind.Warning, new[] { action }));
             }
+
+            // V-04 also reports zones and types that were already missing.
+            private static List<SourceRef> PilesOf(HashSet<string> types, RebarXRead read) =>
+                read == null || types.Count == 0 ? new List<SourceRef>() : read.Schedule.Issues
+                    .Where(i => i.RuleId == PileRules.UnknownType && i.Cells[0].Table == PileTables.Piles && types.Contains(i.Data["type"]))
+                    .Select(i => i.Cells[0]).ToList();
         }
 
         internal sealed class CopyBanner
