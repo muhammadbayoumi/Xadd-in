@@ -17,15 +17,7 @@ namespace mbiXaddin.PlatformBridge
         }
 
         /// <inheritdoc/>
-        public bool IsSheetFiltered => _worksheet.FilterMode;
-
-        /// <inheritdoc/>
-        public object RowHeight(TableCellBlock block)
-        {
-            object height = null;
-            With(block, target => height = target.RowHeight);
-            return height;
-        }
+        public bool IsSheetFiltered => HasFilterOn(_worksheet);
 
         /// <inheritdoc/>
         public object RowHidden(int bodyRow)
@@ -46,6 +38,33 @@ namespace mbiXaddin.PlatformBridge
 
         /// <inheritdoc/>
         public void Write(TableCellBlock block) => With(block, target => target.Value2 = block.Rows == 1 && block.Columns == 1 ? block.Values[0, 0] : block.Values);
+
+        /// <summary>
+        /// Whether any filter hides rows on a sheet now: a table's, or one of plain cells. The sheet and each of its tables are asked, and one yes is enough: whether the
+        /// sheet speaks for all of its tables wherever the selection is, no run has shown.
+        /// </summary>
+        internal static bool HasFilterOn(Excel.Worksheet worksheet)
+        {
+            if (worksheet.FilterMode) return true;
+            Excel.ListObjects tables = null;
+            try
+            {
+                tables = worksheet.ListObjects;
+                int count = tables.Count;
+                for (int i = 1; i <= count; i++)
+                {
+                    Excel.ListObject table = null;
+                    try
+                    {
+                        table = tables[i];
+                        if (IsFiltered(table)) return true;
+                    }
+                    finally { ComInterop.Release(table); }
+                }
+                return false;
+            }
+            finally { ComInterop.Release(tables); }
+        }
 
         /// <summary>Whether a table's own filter hides rows of it now. Excel then takes no row in or out of it but at its end, and says that it is busy.</summary>
         internal static bool IsFiltered(Excel.ListObject table)

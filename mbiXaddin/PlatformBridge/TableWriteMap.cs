@@ -403,10 +403,8 @@ namespace mbiXaddin.PlatformBridge
         /// above the end. Nothing was written.
         /// </summary>
         /// <param name="sheetName">The table's sheet.</param>
-        /// <param name="isFiltered">Whether the table's own filter is on; else it is another one on the sheet.</param>
-        internal static WriteResult RowsHidden(string sheetName, bool isFiltered) => WriteResult.Fail(WriteOutcome.RowsHidden,
-            isFiltered ? "The table on the sheet '" + sheetName + "' is filtered in Excel, so this could go into the wrong rows. Clear its filter in Excel, then try again."
-                       : "Some of these rows are hidden in Excel while the sheet '" + sheetName + "' is filtered, so this could go into the wrong rows. Clear the filters on that sheet, then try again.");
+        internal static WriteResult RowsHidden(string sheetName) => WriteResult.Fail(WriteOutcome.RowsHidden,
+            "The sheet '" + sheetName + "' is filtered in Excel, so this could go into the wrong rows. Clear the filters on that sheet, then try again.");
 
         /// <summary>Excel refused to add a column, and gives no reason.</summary>
         internal static WriteResult NotAdded(string header, string sheetName) => WriteResult.Fail(WriteOutcome.NoColumn,

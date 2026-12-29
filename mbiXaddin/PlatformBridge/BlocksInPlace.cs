@@ -9,10 +9,10 @@ namespace mbiXaddin.PlatformBridge
         /// <summary>Whether a filter hides rows on the table's sheet: the table's own, that of a table beside it, or one of plain cells.</summary>
         bool IsSheetFiltered { get; }
 
-        /// <summary>The height of the block's rows, a number, where they all have the same one: 0 where all are hidden. No number where some are hidden and some show.</summary>
-        object RowHeight(TableCellBlock block);
-
-        /// <summary>What Excel answers to whether one row of the body is hidden. For several rows at once it answers for the first alone, so it is not asked for them.</summary>
+        /// <summary>
+        /// What Excel answers to whether one row of the body is hidden. Nothing is asked of several rows at once: for them <c>Hidden</c> tells of the first alone, and
+        /// so may <c>RowHeight</c>, by Microsoft's own words.
+        /// </summary>
         object RowHidden(int bodyRow);
 
         /// <summary>Writes the block with one call.</summary>
@@ -28,18 +28,16 @@ namespace mbiXaddin.PlatformBridge
     internal static class BlocksInPlace
     {
         /// <summary>Whether each block can go in with one call. All of them are looked at before the first is written.</summary>
-        internal static bool CanPut(ITableBody body, IReadOnlyList<TableCellBlock> blocks) =>
-            blocks.All(block => block.Rows == 1) || !body.IsSheetFiltered || blocks.All(block => block.Rows == 1 || AreAlike(body, block));
-
-        // Whether the rows of a block all show, or are all hidden. An answer that is not clear is no yes.
-        private static bool AreAlike(ITableBody body, TableCellBlock block)
+        internal static bool CanPut(ITableBody body, IReadOnlyList<TableCellBlock> blocks)
         {
-            // One height for them all: a hidden row's is 0. Rows of several heights have none either, so then each is asked.
-            if (body.RowHeight(block) is double) return true;
-            if (!(body.RowHidden(block.BodyRow) is bool first)) return false;
-            for (int r = 1; r < block.Rows; r++)
-                if (!(body.RowHidden(block.BodyRow + r) is bool hidden) || hidden != first) return false;
-            return true;
+            List<TableCellBlock> several = blocks.Where(block => block.Rows > 1).ToList();
+            if (several.Count == 0 || !body.IsSheetFiltered) return true;
+
+            // Whether the rows of each block all show, or are all hidden. An answer that is not clear is no yes. Each row is asked once, whatever the number of blocks.
+            var answers = new Dictionary<int, object>();
+            object Hidden(int row) => answers.TryGetValue(row, out object known) ? known : answers[row] = body.RowHidden(row);
+            return several.All(block => Hidden(block.BodyRow) is bool first &&
+                                        Enumerable.Range(block.BodyRow + 1, block.Rows - 1).All(row => Hidden(row) is bool hidden && hidden == first));
         }
 
         /// <summary>Puts a block into rows that were just added, and that nobody has seen yet: row by row where one write would not reach each of them.</summary>
