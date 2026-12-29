@@ -102,14 +102,16 @@ namespace Window.Web.Tests
             Assert.Equal(Done, Open("", "drawing"));
             var buttons = Read("ducts").Element("move");
             Assert.NotNull(buttons);
-            Assert.Equal(new[] { "Left", "Right", "Expand" }, buttons.Descendants("label").Select(e => e.Value));
+            Assert.Equal(new[] { "Left", "Right", "Expand", "Top", "Bottom" }, buttons.Descendants("label").Select(e => e.Value));
             Assert.Equal(@"Ctrl+Shift+\", Button(buttons, "Expand").Element("key").Value);
-            foreach (string label in new[] { "Left", "Right", "Expand", "Expand" })
+            foreach (string label in new[] { "Left", "Right", "Expand", "Expand", "Top", "Expand", "Bottom" })
             {
                 string before = regions.Message();
                 Assert.Equal(Done, Press((int)Button(buttons, label).Element("press")));
                 Assert.NotEqual(before, regions.Message());
             }
+            Assert.Equal(PaneDock.Bottom, regions.Dock);
+            Assert.False(regions.Expanded);
         }
 
         private XElement Start(PageAction job = null)

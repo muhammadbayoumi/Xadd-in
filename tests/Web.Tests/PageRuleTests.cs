@@ -53,6 +53,7 @@ namespace mbi.Tests.Web
         [InlineData("a.css", "/* RebarX */", "a product's word")]
         [InlineData("a.ts", "if (page === 'ducts') { }", "a product's word")]
         [InlineData("a.ts", "// PumpX's own", "a product's word")]
+        [InlineData("a.tsx", "<span>Move to title bar</span> // a bar", "a product's word")]
         [InlineData("a.ts", "import { x } from 'lodash';", "another package")]
         [InlineData("a.ts", "import 'react-dom/server';", "another package")]
         [InlineData("a.ts", "await import(\"lodash\");", "another package")]
@@ -85,6 +86,7 @@ namespace mbi.Tests.Web
         [InlineData("a.tsx", "import { useState } from 'react'; import { a } from './drawing/a'; const id = '#words'; // the scrollbar")]
         [InlineData("host.ts", "window.chrome.webview.postMessage({});")]
         [InlineData("a.ts", "// The product's own words")]
+        [InlineData("a.tsx", "<span>Move to title bar</span>")]
         [InlineData("drawing/a.ts", "import { b } from './b';")]
         [InlineData("controls/a.js", "import { b } from './b.js';")]
         [InlineData("body/table/a.ts", "import type { A } from '../messages'; import { shapes } from '../../lucide'; import { b } from './b';")]
@@ -138,7 +140,8 @@ namespace mbi.Tests.Web
                 yield return "a :has() that restyles every drawing";
             if (Has("prefers-color-scheme")) yield return "the computer's own light or dark";
             if (Has("https?:")) yield return "an address";
-            if (Has(@"\b(?:" + ProductWords + @")s?\b")) yield return "a product's word";
+            // Windows' own word for the top row is no product's bar.
+            if (Has(@"\b(?<!\btitle )(?:" + ProductWords + @")s?\b")) yield return "a product's word";
 
             if (script)
             {

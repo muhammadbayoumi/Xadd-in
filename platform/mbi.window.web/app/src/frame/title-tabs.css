@@ -1,0 +1,108 @@
+/* The project stays beside its tabs. Both give up room before a window control or the drag area. */
+.top-row[data-pinned] .top-title {
+  display: flex;
+  min-width: min(96px, 28%);
+  max-width: 34%;
+  padding: 0;
+}
+
+.title-tabs,
+.title-strip,
+.title-tab {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+}
+
+.title-tabs {
+  min-width: min(120px, 36%);
+  max-width: 52%;
+}
+
+.title-strip {
+  gap: 4px;
+  overflow: hidden;
+}
+
+.title-home,
+.title-tab {
+  box-sizing: border-box;
+  height: 28px;
+  border: 1px solid transparent;
+  border-radius: var(--button-corner, 8px);
+  color: var(--color-foreground);
+  background: none;
+}
+
+.title-home {
+  display: grid;
+  grid-template-columns: auto max-content auto;
+  align-items: center;
+  min-width: 0;
+  font: inherit;
+  padding: 0 8px;
+}
+
+.title-tab {
+  flex: none;
+  max-width: min(164px, 100%);
+  padding-right: 3px;
+  gap: 2px;
+}
+
+.title-tab > button {
+  display: flex;
+  align-items: center;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  border-radius: calc(var(--button-corner, 8px) - 2px);
+}
+
+.title-tab > [role="tab"] {
+  gap: 6px;
+  min-width: 0;
+  padding: 0 2px 0 8px;
+  height: 100%;
+  touch-action: none;
+}
+
+.title-tab svg {
+  width: 15px;
+  height: 15px;
+  flex: none;
+}
+
+.title-return {
+  flex: none;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+}
+
+.title-return svg {
+  width: 14px;
+  height: 14px;
+  stroke-width: 2;
+}
+
+.title-tab:hover,
+.title-home:hover,
+.title-tab .title-return:hover {
+  background: var(--color-accent);
+  color: var(--button-on-accent, var(--color-foreground));
+}
+
+.title-tab[data-current],
+.title-home[aria-pressed="true"] {
+  background: var(--color-card);
+  border-color: var(--color-border-control-hover);
+}
+
+.title-home:focus-visible,
+.title-tab button:focus-visible {
+  outline: 2px solid var(--color-ring);
+  outline-offset: -2px;
+}

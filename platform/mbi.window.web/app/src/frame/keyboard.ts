@@ -51,7 +51,8 @@ function cycle(event: KeyboardEvent) {
   if (event.key !== 'F6' || event.ctrlKey || event.altKey || event.metaKey) return;
   event.preventDefault();
   if (event.repeat || document.querySelector('.menu:popover-open, .list:popover-open, dialog[open]')) return;
-  const order = document.querySelector('.frame[data-left]') ? ['.top', '.side', '.pane', '.page'] : ['.top', '.side', '.page', '.pane'];
+  const paneFirst = document.querySelector('.frame[data-left], .frame[data-stack="top"]');
+  const order = paneFirst ? ['.top', '.side', '.pane', '.page'] : ['.top', '.side', '.page', '.pane'];
   if (event.shiftKey) order.reverse();
   const at = order.findIndex(name => document.activeElement?.closest(name));
   for (let i = 1; i <= order.length; i++) {

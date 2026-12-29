@@ -2,11 +2,15 @@ import { useLayoutEffect, useRef, useState } from 'react';
 import type { FocusEvent } from 'react';
 import { flushSync } from 'react-dom';
 import { Icon } from '../Icon';
+import { shapes } from '../lucide';
 import { place } from '../place';
 import { WithMenu } from './MenuRows';
 import { OpenMenu } from './OpenMenu';
+import { alignTitleTabs, TitleTabs } from './TitleTabs';
+import { post } from '../host';
 import type { FrameButton, FrameToPage, Widths } from './messages';
 import { pressButton } from './press';
+import './title-tabs.css';
 
 interface Shown {
   frame: FrameToPage['frame'] | null;
@@ -74,6 +78,7 @@ function Row({ frame, widths, drags }: Shown) {
       more.hidden = !others && !out.includes(true);
     };
     for (draw(); box.scrollWidth > box.clientWidth && out.includes(false); draw()) out[out.indexOf(false)] = true;
+    if (frame?.pinned?.length) alignTitleTabs(box.querySelector('.title-strip'));
     const now = giving.filter((_, at) => out[at]).map(({ press }) => press);
     if (now.join() !== folded.join()) setFolded(now);
     const clipped = Array.from(box.querySelectorAll('.top-title .cut')).some((part) => part.scrollWidth > part.clientWidth);
@@ -99,7 +104,9 @@ function Row({ frame, widths, drags }: Shown) {
     if (lost === null || there(lost.menu) || there(lost.element)) return;
     held.current = null;
     const more = row.current?.querySelector<HTMLElement>('.top-more:not([hidden]) > button');
-    (more ?? top.current?.querySelector<HTMLElement>('button'))?.focus();
+    const tab = lost.element.closest('.title-tab, .title-overflow')
+      ? row.current?.querySelector<HTMLElement>('.title-tabs [aria-selected=true], .title-home[aria-pressed=true]') : null;
+    (tab ?? more ?? top.current?.querySelector<HTMLElement>('button'))?.focus();
   });
   const there = frame !== null;
   useLayoutEffect(() => {
@@ -113,6 +120,11 @@ function Row({ frame, widths, drags }: Shown) {
   const focused = ({ target }: FocusEvent) => { held.current = { element: target, menu: target.closest('.menu') }; };
   const left = ({ target }: FocusEvent) => { if (target.isConnected && target !== document.activeElement) held.current = null; };
   const groups = groupsOf(folded);
+  const pins = open && frame.pinned?.length ? frame.pinned : null;
+  const words = <>
+    {page?.title === undefined && project && <><bdi className="cut top-project" dir="auto">{project.title}</bdi><span className="top-between"> / </span></>}
+    <span className="cut" dir="auto">{page?.title ?? title}</span>
+  </>;
   return <header className="top" ref={top} onFocus={focused} onBlur={left}>
     <div className="top-side" data-beside={(widths?.sidebar.width && !widths.sidebar.over) || undefined}>
       <RowButton button={frame.sidebar} kind="icon" />
@@ -120,22 +132,26 @@ function Row({ frame, widths, drags }: Shown) {
       <RowButton button={frame.forward} kind="icon" />
     </div>
     <div className="top-page">
-      <div className="top-row" ref={row}>
+      <div className="top-row" ref={row} data-pinned={pins ? true : undefined}>
         {/* A tooltip takes the dragging away while it is open, and one here would keep it away under the pointer. */}
         {heading !== undefined && <h1 className="top-title" data-tip={drags ? undefined : heading}>
-          {page?.title === undefined && project && <><bdi className="cut top-project" dir="auto">{project.title}</bdi><span className="top-between"> / </span></>}
-          <span className="cut" dir="auto">{page?.title ?? title}</span>
+          {pins && open ? <button className="title-home" aria-pressed={!pins.some(item => item.id === open.tab)}
+            aria-label={heading} onClick={() => post('pin', { project: open.project, tab: '', action: 'page' })}>{words}</button> : words}
         </h1>}
         {/* A menu whose button folds is made new, and so closed: hidden while it is open, it would come back with its button. */}
         <span className="top-more" hidden={groups.length === 0}>
           <WithMenu key={String(groups.length === 0)} name="More for this page" label="More for this page" groups={groups} className="button" kind="icon"
             tip={cut && heading ? `More for this page\n${heading}` : undefined} placing={() => ({})}><Icon name="ellipsis" /></WithMenu>
         </span>
+        {pins && open && <TitleTabs key={open.project} project={open.project} items={pins} active={open.tab} />}
         <span className="top-drag" />
         {page?.projects && (page.projects.open.menu === undefined
           ? <RowButton key={page.projects.open.press} button={page.projects.open} kind="plain" />
           : <OpenMenu key={page.projects.open.press} button={page.projects.open} lines={frame.openLines} kind="plain" />)}
-        {own.map((button) => <span key={button.press} data-gives={button.press} hidden={!inRow(button)}><RowButton button={button} kind="plain" /></span>)}
+        {own.map((button) => <span key={button.press} data-gives={button.press} hidden={!inRow(button)}>
+          {/* An icon alone where the window has it. An unknown one leaves the words. */}
+          <RowButton button={button} kind={button.glyph && Object.hasOwn(shapes, button.glyph) ? 'icon' : 'plain'} />
+        </span>)}
         {/* By its number: another project's is another button, and a press that began on this one never ends on that. */}
         {page?.main && <span key={page.main.press} className="top-main" data-gives={page.main.press} hidden={away(page.main)}><RowButton button={page.main} kind="main" /></span>}
         {page?.export && <span key={page.export.press} data-gives={page.export.press} hidden={away(page.export)}>{page.export.others.length === 0 ? <RowButton button={page.export} />
@@ -144,7 +160,8 @@ function Row({ frame, widths, drags }: Shown) {
             <WithMenu key={String(away(page.export))} name="Export options" label="Export options" groups={[{ buttons: page.export.others }]} className="button" kind="plain"
               placing={() => ({ line: 'end' })}><Icon name="chevron-down" /></WithMenu>
           </span>}</span>}
-        {frame.sidePane && <RowButton button={frame.sidePane} kind="icon" pressed={(widths?.pane.width ?? 0) > 0} />}
+        {frame.sidePane && <RowButton button={frame.sidePane} kind="icon"
+          pressed={(widths?.pane.width ?? 0) > 0 && !pins?.some(item => item.id === open?.tab)} />}
       </div>
       <Caption />
     </div>

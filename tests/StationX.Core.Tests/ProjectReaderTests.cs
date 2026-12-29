@@ -14,6 +14,8 @@ namespace StationX.Core.Tests
     /// are never typed again, except in a row that names a setting for its case. A case starts from a complete T1,
     /// with a value for each setting, and changes one thing. Each checks the whole issue: its rule, severity, cells,
     /// blocks, data and each fix's kind, changes and data; that it is the only one; and the value read.
+    /// Every workbook also holds a complete T2, which gives no issue; that T2 is still read when T1 is missing is the
+    /// one case of it here, and the rest are in <see cref="AlignmentReaderTests"/>.
     /// </summary>
     public class ProjectReaderTests
     {
@@ -33,6 +35,10 @@ namespace StationX.Core.Tests
 
         private static readonly LayoutTable T1 = StationXLayout.Tables(StationXLayout.CurrentVersion)
             .Single(table => table.Name == StationXLayout.ProjectTable);
+
+        /// <summary>T2's layout: the alignment's elements, complete in the workbook of every case.</summary>
+        private static readonly LayoutTable T2 = StationXLayout.Tables(StationXLayout.CurrentVersion)
+            .Single(table => table.Name == StationXLayout.AlignmentTable);
 
         /// <summary>T1's settings, in the layout's order.</summary>
         private static readonly List<LayoutSetting> Settings = T1.Settings.ToList();
@@ -138,6 +144,21 @@ namespace StationX.Core.Tests
 
             Only(outcome, "T-01", IssueSeverity.Error, Whole(), RoadAxis, new[] { "table", T1.Name }, Restore(T1.Name));
             AssertNothingRead(outcome);
+        }
+
+        [Fact]
+        public void With_T1_missing_its_T01_is_still_the_only_issue_and_T2s_element_is_read()
+        {
+            ReadOutcome outcome = Read();
+
+            Only(outcome, "T-01", IssueSeverity.Error, Whole(), RoadAxis, new[] { "table", T1.Name }, Restore(T1.Name));
+            // T2 is read whatever T1 gave: its straight is the project's, with no curvature and its row as the source.
+            HorizontalElement element = Assert.Single(outcome.Input.Elements);
+            Assert.Equal(ElementKind.Straight, element.Kind);
+            Assert.Equal(100.0, element.Length);
+            Assert.Equal(0.0, element.StartCurvature);
+            Assert.Equal(0.0, element.EndCurvature);
+            Assert.Equal(new SourceRef(T2.Name, 0, null), element.Source);
         }
 
         public static IEnumerable<object[]> ReadHeaders =>
@@ -1003,11 +1024,26 @@ namespace StationX.Core.Tests
         }
 
         /// <summary>
-        /// Reads the workbook whose tables are these, each keyed by its own name, in the default frame.
+        /// A complete T2, which gives no issue beside T1's: one good straight, No. 1 and 100 m, its radii and its turn
+        /// blank. Its cells are as the layout orders its columns, No., Type, Length, Start radius, End radius and
+        /// Turn, and its type is the layout's choice that names a straight.
+        /// </summary>
+        private static InputTable OneStraight()
+        {
+            string straight = T2.Columns[1].Choices
+                .Single(choice => (ElementKind)Enum.Parse(typeof(ElementKind), choice) == ElementKind.Straight);
+            object[,] body = { { 1.0, straight, 100.0, null, null, null } };
+            return new InputTable(T2.Name, T2.Columns.Select(column => column.Header).ToArray(), body, null);
+        }
+
+        /// <summary>
+        /// Reads the workbook whose tables are these, each keyed by its own name, in the default frame, with a
+        /// complete T2 beside them. It gives no issue, so each of T1's cases keeps its own.
         /// </summary>
         private static ReadOutcome Read(params InputTable[] workbook)
         {
-            var tables = workbook.ToDictionary(table => table.Name, table => table, StringComparer.Ordinal);
+            var tables = workbook.Concat(new[] { OneStraight() })
+                                 .ToDictionary(table => table.Name, table => table, StringComparer.Ordinal);
             return ProjectReader.Read(tables, TableFrame.Default);
         }
 
