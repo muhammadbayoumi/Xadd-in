@@ -255,8 +255,7 @@ namespace mbi.samples
                         return new TablesBody(
                             new RowChoice("Duct", RowsOf(Ducts).Where(d => d.Key.Length > 0).Select(d => new ChoiceRowItem(d.Key, d["Size"].IsBlank ? "Duct " + d.Key + " has no size." : null)),
                                           _duct, Choose, About(_duct)),
-                            new TablePart(Fittings).WithWords(new TablePartWords("Add fitting", "New fitting", "No fittings on this duct."))
-                                .Showing(row => IsOf(row["Duct"], duct), duct).WithNewRow(read => NextFitting(read, duct), "Duct", "No.").WithAfterDelete(Renumbered));
+                            FittingsOf(duct));
                     case SettingsPage:
                         return new RecordBody(
                             new TablePart(Settings).WithFallbacks(new[] { new BlankFallback("Air density", row => CellValue.FromNumber(1.2), "The usual density.") }),
@@ -297,6 +296,11 @@ namespace mbi.samples
                 if (!row["Length"].IsBlank) yield return new ChoiceRowRun(string.Empty, row["Length"].Number.ToString(TableNumbers.Whole, CultureInfo.CurrentCulture) + " mm");
                 yield return new ChoiceRowRun(string.Empty, RowsOf(Fittings).Count(f => IsOf(f["Duct"], duct)) + " fittings", FallbackKind.Derived, "The rows of Fittings that name the duct.");
             }
+
+            private TablePart FittingsOf(string duct) =>
+                new TablePart(Fittings).WithWords(new TablePartWords("Add fitting", "New fitting", "No fittings on this duct."))
+                    .Showing(row => IsOf(row["Duct"], duct), duct).FollowingChoices(Ducts.TableId, FittingsOf)
+                    .WithNewRow(read => NextFitting(read, duct), "Duct", "No.").WithAfterDelete(Renumbered);
 
             // A new fitting is the chosen duct's, numbered after its last, those on their way to Excel counted too.
             private static NewRowFill NextFitting(NewRowRead read, string duct)

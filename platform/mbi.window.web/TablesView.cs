@@ -79,7 +79,7 @@ namespace mbi.window.web
         private bool uncounted;
         // The table that takes what the page sent, and what the others tell meanwhile: that goes after its answer.
         private Table taking;
-        // Whether that is a paste, fill or clear for a table the page no longer shows.
+        // A block or typed value whose refusal needs a page answer because its table is gone.
         private bool late;
         private int? answeringStep;
         private readonly HashSet<int> visited = new HashSet<int>();
@@ -497,6 +497,12 @@ namespace mbi.window.web
                 message.Name != WebMessages.Add && message.Name != WebMessages.Delete) return FrameAnswer.NotMine;
 
             string name = message.Text("page");
+            // A choice takes effect before its tables arrive. Refresh before the session captures the
+            // choice for a new row. Rows already begun keep their own part and saved rows keep their id.
+            if (open?.Name == name && frame.ProjectKey == open.Project && frame.PageId == open.PageId &&
+                (message.Name == WebMessages.Add || message.Name == WebMessages.Paste || message.Name == WebMessages.Fill ||
+                 (message.Name == WebMessages.Typed || message.Name == WebMessages.Draft) && message.Number("row") < 0))
+                frame.BringUpToDate();
             // The page has moved on, and its messages come in order: nothing that names a page before comes any more.
             if (open?.Name == name) LetGoOfLeft();
             if (step)
@@ -507,7 +513,9 @@ namespace mbi.window.web
                 int edit = message.Number("edit");
                 string project = open.Project;
                 // A choice or a page that was taken just before and is yet to be shown would come over the place of this step.
-                if (frame.ProjectKey == project) frame.BringUpToDate();
+                if (frame.ProjectKey != project) return FrameAnswer.Dropped;
+                frame.BringUpToDate();
+                if (frame.ProjectKey != project || open?.Project != project) return FrameAnswer.Dropped;
                 // Told of a sign, a listener can close the project or the window: the lists change then, and the step does nothing.
                 foreach (Table each in places.Where(p => p.Project == project).SelectMany(p => p.Tables.Values).ToList())
                     each.Session.ForgetRefusedBlock();
@@ -539,7 +547,8 @@ namespace mbi.window.web
             }
 
             // A value is taken also while a job runs, unlike a press: it would be lost.
-            late = block && (place != open || !table.InBody);
+            late = block && (place != open || !table.InBody) ||
+                message.Name == WebMessages.Typed && place == open && !table.InBody;
             if (!Take(table, message, out int added)) return FrameAnswer.Dropped;
             if (added != 0 && place == open && table.InBody)
             {
