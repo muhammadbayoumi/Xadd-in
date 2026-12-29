@@ -26,7 +26,7 @@ namespace Platform.Tests.Drawing.Pdf
 
         // The one layer's role. No shape has it, so a call that names it took the layer's role by mistake.
         private const string Structure = "drawing.structure";
-        private const string Bars = "drawing.bar.1", Bars2 = "drawing.bar.2";
+        private const string Bars = "drawing.rail.1", Bars2 = "drawing.rail.2";
         private const string Concrete = "drawing.concrete", Annotation = "drawing.annotation";
 
         private static StrokeStyle Stroke(string role) => new StrokeStyle(role, LineKind.Solid, 1, SizeUnit.Device);
@@ -37,7 +37,7 @@ namespace Platform.Tests.Drawing.Pdf
             {
                 new Viewport("model", new Scene(new Point2(0, 0), new[] { new Layer("layer", Structure, primitives, 0) }, 1, "model"),
                              PaperTransform.AtRatio(ModelPaper, 50, 1, new Point2(0, 0))),
-            });
+            }, SamplePrint.Palette);
 
         private static Polyline LineOf(EntityRef entity, Point2 from, Point2 to, string role)
             => new Polyline(entity, new[] { from, to }, false, Stroke(role));

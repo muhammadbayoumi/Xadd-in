@@ -142,7 +142,7 @@ namespace Platform.Tests.Drawing
             Viewport paper = Viewport.PaperSpace("paper", scene, SheetSize.A1);
             var viewports = new List<Viewport> { elevation, paper };
 
-            var sheet = new Sheet(SheetSize.A1, viewports);
+            var sheet = new Sheet(SheetSize.A1, viewports, PrintPalette.Default);
             viewports.Clear();
 
             Assert.Same(SheetSize.A1, sheet.Size);
@@ -159,29 +159,30 @@ namespace Platform.Tests.Drawing
             Scene scene = MakeScene();
             Viewport elevation = Elevation(scene);
 
-            Assert.Equal("size", Assert.Throws<ArgumentNullException>(() => new Sheet(null, new[] { elevation })).ParamName);
-            Assert.Equal("viewports", Assert.Throws<ArgumentNullException>(() => new Sheet(SheetSize.A1, null)).ParamName);
+            Assert.Equal("print", Assert.Throws<ArgumentNullException>(() => new Sheet(SheetSize.A1, new[] { elevation }, null)).ParamName);
+            Assert.Equal("size", Assert.Throws<ArgumentNullException>(() => new Sheet(null, new[] { elevation }, PrintPalette.Default)).ParamName);
+            Assert.Equal("viewports", Assert.Throws<ArgumentNullException>(() => new Sheet(SheetSize.A1, null, PrintPalette.Default)).ParamName);
             Assert.Equal("viewports", Assert.Throws<ArgumentException>(
-                () => new Sheet(SheetSize.A1, new[] { elevation, null })).ParamName);
+                () => new Sheet(SheetSize.A1, new[] { elevation, null }, PrintPalette.Default)).ParamName);
 
             var twice = Assert.Throws<ArgumentException>(() => new Sheet(SheetSize.A1, new[]
             {
                 Viewport.PaperSpace("a", scene, SheetSize.A1),
                 Viewport.PaperSpace("a", scene, SheetSize.A1),
-            }));
+            }, PrintPalette.Default));
             Assert.Equal("viewports", twice.ParamName);
             Assert.Contains("\"a\"", twice.Message);
 
-            var outside = Assert.Throws<ArgumentException>(() => new Sheet(SheetSize.A3, new[] { elevation }));
+            var outside = Assert.Throws<ArgumentException>(() => new Sheet(SheetSize.A3, new[] { elevation }, PrintPalette.Default));
             Assert.Equal("viewports", outside.ParamName);
             Assert.Contains("\"elevation\"", outside.Message);
 
             var outsideSecond = Assert.Throws<ArgumentException>(
-                () => new Sheet(SheetSize.A3, new[] { Viewport.PaperSpace("paper", scene, SheetSize.A3), elevation }));
+                () => new Sheet(SheetSize.A3, new[] { Viewport.PaperSpace("paper", scene, SheetSize.A3), elevation }, PrintPalette.Default));
             Assert.Equal("viewports", outsideSecond.ParamName);
             Assert.Contains("\"elevation\"", outsideSecond.Message);
 
-            var whole = new Sheet(SheetSize.A3, new[] { Viewport.PaperSpace("paper", scene, SheetSize.A3) });
+            var whole = new Sheet(SheetSize.A3, new[] { Viewport.PaperSpace("paper", scene, SheetSize.A3) }, PrintPalette.Default);
             Assert.Single(whole.Viewports);
             Assert.Same(SheetSize.A3, whole.Size);
 
@@ -195,7 +196,7 @@ namespace Platform.Tests.Drawing
             Viewport lower = Viewport.PaperSpace("a", scene, SheetSize.A2);
             Viewport upper = Viewport.PaperSpace("A", scene, SheetSize.A2);
 
-            var sheet = new Sheet(SheetSize.A2, new[] { lower, upper });
+            var sheet = new Sheet(SheetSize.A2, new[] { lower, upper }, PrintPalette.Default);
 
             Assert.Equal(2, sheet.Viewports.Count);
             Assert.Same(lower, sheet.Find("a"));
