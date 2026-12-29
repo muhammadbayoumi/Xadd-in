@@ -9,8 +9,8 @@ namespace mbi.stationx.core
     /// the rows that are complete, in the core's math frame, with the issues found on the way.
     /// <see cref="TableLocator"/> finds the table and says what is wrong with it and with its headers, and its issues
     /// come first; when the table is missing or lacks a column every row must give, nothing more is read. Otherwise
-    /// <see cref="FormulaRules"/> says, as C-05, which cells StationX reads hold a formula. Then every row whose
-    /// cells are not all blank is an element row: its cells are checked in the layout's order through
+    /// <see cref="FormulaRules"/> says, as C-05, which cells StationX reads hold a formula whose value may be stale.
+    /// Then every row whose cells are not all blank is an element row: its cells are checked in the layout's order through
     /// <see cref="ValueRules"/> (C-01 to C-03, C-06), with H-03 for a length of 0 or less and C-04 for a radius that
     /// is not possible, and H-02 says when its Type, its radii and its Turn do not fit together. After the last row,
     /// H-05 is for the No. cells that are blank or shared, and H-06 when there is no element row.
@@ -29,13 +29,15 @@ namespace mbi.stationx.core
         /// <param name="frame">
         /// The frame T2 is written in: it turns a radius and a turn into the core's curvature.
         /// </param>
+        /// <param name="formulaValuesMayBeStale">Whether a formula in a cell StationX reads is C-05.</param>
         /// <param name="issues">The issues of the read, which T2's are added to.</param>
         /// <returns>
         /// The elements of the rows that have no Error of their own and a good No. that no other row shares, in
         /// ascending No.; empty when T2 gives none.
         /// </returns>
         internal static IReadOnlyList<HorizontalElement> Read(IReadOnlyDictionary<string, InputTable> tables,
-                                                              TableFrame frame, List<Issue> issues)
+                                                              TableFrame frame, bool formulaValuesMayBeStale,
+                                                              List<Issue> issues)
         {
             LayoutTable layout = StationXLayout.Tables(StationXLayout.CurrentVersion)
                 .Single(table => table.Name == StationXLayout.AlignmentTable);
@@ -52,9 +54,9 @@ namespace mbi.stationx.core
             }
             var sheet = new Sheet(layout, located.Table, sheetOf);
 
-            // C-05: a formula in a cell StationX reads. It comes before the rows' issues, and the rows are read as if
-            // there were none: a formula's value is the cell's value.
-            Issue formulas = FormulaRules.Check(layout, located);
+            // C-05: a formula in a cell StationX reads, when its value may be stale. It comes before the rows' issues,
+            // and the rows are read as if there were none: a formula's value is the cell's value.
+            Issue formulas = FormulaRules.Check(layout, located, formulaValuesMayBeStale);
             if (formulas != null)
                 issues.Add(formulas);
 
