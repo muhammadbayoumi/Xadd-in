@@ -402,7 +402,13 @@ export class Table {
   private copyWhole() {
     const words = this.head.copy;
     if (!words) return;
-    this.send.copy(this.wholeText()).then(() => this.copied(words), () => this.send.line(words.refused));
+    this.send.copy(this.wholeText()).then(() => this.copied(words), () => {
+      // Of a table that has gone nothing is said, and the button no longer tells of the copy before.
+      if (!this.copyAll.isConnected) return;
+      clearTimeout(this.copyTimer);
+      this.copyEnds();
+      this.send.line(words.refused);
+    });
   }
 
   private copied(words: NonNullable<BodyToPage['table']['head']['copy']>) {
