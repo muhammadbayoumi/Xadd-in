@@ -78,7 +78,8 @@ function Tabs({ frame, region }: { frame: ToPage['frame']; region?: Widths['pane
       if (overflow) {
         // The strip still holds all the real tabs, so arrows and Home/End keep their usual focus order.
         const selected = strip.querySelector<HTMLElement>('[aria-selected=true]')!;
-        if (strip.contains(document.activeElement) && document.activeElement !== selected) selected.focus();
+        // While a tab is asked for, the focus is ahead of the window's answer and stays there.
+        if (!asked.current && strip.contains(document.activeElement) && document.activeElement !== selected) selected.focus();
         strip.scrollLeft = selected.getBoundingClientRect().left - strip.firstElementChild!.getBoundingClientRect().left;
       }
       setMore(overflow && tabs.length > 1);
