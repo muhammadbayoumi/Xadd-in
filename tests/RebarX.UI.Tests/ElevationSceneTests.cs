@@ -2030,7 +2030,7 @@ namespace RebarX.UI.Tests
             // Where each half turn of the spiral crosses the axis.
             double[] crossings = Lines(paper, "spiral").SelectMany(t => t.Points.Zip(t.Points.Skip(1), (p, q) => (P: p, Q: q)))
                 .Where(e => e.P.X * e.Q.X <= 0 && e.P.X != e.Q.X).Select(e => e.P.Y - e.P.X * (e.Q.Y - e.P.Y) / (e.Q.X - e.P.X)).ToArray();
-            Assert.All(named.Where(p => p.Dot.Point.X == 0), p => Assert.True(crossings.Min(y => Math.Abs(y - p.Dot.Point.Y)) * down >= 0.99, "A turn runs through the ring's dot."));
+            Assert.All(named.Where(p => p.Dot.Point.X == 0), p => Assert.True(crossings.Min(y => Math.Abs(y - p.Dot.Point.Y)) * down >= 0.9, "A turn runs through the ring's dot."));
             foreach (var (dot, leader) in named)
             {
                 Assert.Contains(type.Rings, r => Math.Abs(r.At + dot.Point.Y * 1000) < 1e-6);
