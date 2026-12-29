@@ -74,7 +74,6 @@ namespace RebarX.UI.Tests
             string[] close = Of(PileRules.ClearSpacing, Put(PileTables.Longitudinal, 0, PileTables.Count, 40));
             Assert.NotEmpty(close);
             Assert.All(close, words => Assert.StartsWith("Warning: P1's main bars are ", words));
-            Assert.All(close, words => Assert.Contains("They are made as typed", words));
             Assert.All(close, words => Assert.EndsWith(" mm apart from 0 to 10,000 mm, under the least, 100 mm. | They are made as typed, but concrete may not flow between them. Correct Count or Bar in Longitudinal zones, or Minimum clear spacing in Settings.",
                                                        words.Replace(" at the lap", "").Replace("from 8,500 to 10,000", "from 0 to 10,000")));
         }
@@ -111,6 +110,12 @@ namespace RebarX.UI.Tests
             Assert.Contains(" | P1 has no drawings. Its bar schedule is still written. Type fewer or smaller bars: Count in Longitudinal zones. P1's main bars are ", words);
             Assert.Contains(" mm apart from 0 to 18,000 mm, under the least, 100 mm.", words);
             Assert.DoesNotContain("made as typed", words);
+
+            // Fewer bars are close in the zone and at its laps, and none collide: their line stays.
+            string close = Assert.Single(Of(PileRules.ClearSpacing, new KeyValuePair<string, object[][]>(PileTables.Longitudinal, new[] { Sheet.Row("P1", 1, 18000, 32, 32) })));
+            Assert.StartsWith("Warning: ", close);
+            Assert.Contains(" apart at the lap from ", close);
+            Assert.Contains("They are made as typed", close);
         }
 
         [Fact]
