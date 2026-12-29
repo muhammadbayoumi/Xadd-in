@@ -11,12 +11,21 @@ if (element === null) throw new Error('The document has no element to draw the p
 const root = createRoot(element, { onCaughtError: (error) => reportError(error) });
 
 // Every variable that the last theme set is taken away first, so a theme leaves nothing behind.
+const sheet = new CSSStyleSheet();
+document.adoptedStyleSheets.push(sheet);
 let variables: string[] = [];
 on('theme', ({ id, dark, values }) => {
   const style = document.documentElement.style;
   for (const name of variables) style.removeProperty(name);
   variables = [];
+  // The white sheet takes the light drawing roles. The pane inherits the window theme.
+  sheet.replaceSync('.drawing-body .sheet {}');
+  const paper = (sheet.cssRules[0] as CSSStyleRule).style;
   for (const [name, value] of Object.entries(values)) {
+    if (name.startsWith('--sheet-')) {
+      paper.setProperty(name.replace('--sheet-', '--drawing-'), value);
+      continue;
+    }
     style.setProperty(name, value);
     variables.push(name);
   }

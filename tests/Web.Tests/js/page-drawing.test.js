@@ -20,6 +20,23 @@ async function open(width = 1100, height = 640, side = 0) {
   return { page, get: selector => page.document.querySelector(selector) };
 }
 
+test('Only the sheet keeps light colours in a dark look', async () => {
+  const { page, get } = await open(1100, 640, 332);
+  page.say(body);
+  draw(page);
+  const values = {};
+  const roles = ['bar', 'bar-1', 'bar-2', 'bar-3', 'bar-4', 'ring', 'spiral', 'concrete', 'concrete-area', 'lap', 'alignment'];
+  for (const role of roles) {
+    values['--drawing-' + role] = 'dark';
+    values['--sheet-' + role] = 'light';
+  }
+  page.say({ t: 'theme', v: 1, id: 'clay.dark', dark: true, contrast: false, values });
+  const value = (room, role) => page.getComputedStyle(get(room + ' .drawing svg')).getPropertyValue('--drawing-' + role).trim();
+  for (const role of roles) equal([value('main', role), value('.pane', role)], ['light', 'dark']);
+  page.say({ t: 'theme', v: 1, id: 'contrast', dark: false, contrast: true, values: { '--drawing-ring': 'CanvasText' } });
+  equal(value('main', 'ring'), 'CanvasText');
+});
+
 test('A1 fits whole and centred without scrolling', async () => {
   const { page, get } = await open();
   page.say(body);

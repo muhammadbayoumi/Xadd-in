@@ -56,6 +56,7 @@ namespace Window.Core.Tests
         {
             WindowSettings install = WindowSettings.Install;
 
+            Assert.True(install.ColouredBars);
             Assert.Equal(WindowLook.Clay, install.Look);
             Assert.Equal(WindowThemeChoice.System, install.Theme);
             Assert.Equal(BannerTime.StayUntilClosed, install.Banners);

@@ -20,7 +20,7 @@ namespace mbi.window.web
         private static readonly (bool Is, string Value, string Text)[] Press = { (true, "", "Reset window settings") };
 
         private static readonly (bool Is, string Value, string Text)[] Zones =
-            { (false, "band", "Light band"), (true, "bars", "Coloured bars") };
+            { (true, "bars", "Coloured bars"), (false, "band", "Light band") };
 
         internal bool ColouredBars => settings.ColouredBars;
         internal event Action RangeChanged;
