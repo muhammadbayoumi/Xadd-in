@@ -74,13 +74,9 @@ namespace mbi.excelrun
 
         // ---- 1: a table with hidden rows (#2697)
 
-        // What the add-in says where it refuses while a filter is on: in the user's words, with what to do.
-        private static string HiddenWords(object of, bool isOwn)
-        {
-            var sheet = (string)((dynamic)of).Parent.Name;
-            return isOwn ? "The table on the sheet '" + sheet + "' is filtered in Excel, so this could go into the wrong rows. Clear its filter in Excel, then try again."
-                         : "Some of these rows are hidden in Excel while the sheet '" + sheet + "' is filtered, so this could go into the wrong rows. Clear the filters on that sheet, then try again.";
-        }
+        // What the add-in says where it refuses while a filter is on: in the user's words, with what to do, and the same whichever filter it is.
+        private static string HiddenWords(object of) =>
+            "The sheet '" + (string)((dynamic)of).Parent.Name + "' is filtered in Excel, so this could go into the wrong rows. Clear the filters on that sheet, then try again.";
 
         // What hides the rows 2 and 4 of six.
         private enum By { Filter, Hand, Folded, FilterBeside }
@@ -154,7 +150,7 @@ namespace mbi.excelrun
                     }
                     else
                     {
-                        string hidden = FilterIsWrong((object)table), sentence = HiddenWords((object)table, by == By.Filter);
+                        string hidden = FilterIsWrong((object)table), sentence = HiddenWords((object)table);
                         show();
                         string changed = Differ(was, Cells((object)table));
                         WriteResult again = write(_addin.CellsOfActive(), Read(schema));
@@ -233,12 +229,17 @@ namespace mbi.excelrun
             dynamic table = Table((object)book, schema);
             ShowAll((object)table);
             Filter((object)table);
-            string words = WriteOutcome.RowsHidden + ": " + HiddenWords((object)table, true), taken = WriteOutcome.Written.ToString();
+            string words = WriteOutcome.RowsHidden + ": " + HiddenWords((object)table), taken = WriteOutcome.Written.ToString();
             string Answers() => _addin.CellsOfActive() is IRowGate gate ? "anywhere " + Of(gate.CanChangeRows(schema, false)) + " | at the end " + Of(gate.CanChangeRows(schema, true)) : "it cannot be asked";
             string filtered = Answers();
             ShowAll((object)table);
+            object beside = Beside((object)table);
+            ((dynamic)beside).Range.AutoFilter(1, new object[] { "s1", "s3" }, XlFilterValues);
+            string other = Answers();
+            ShowAll(beside);
             string cleared = Answers(), due = "anywhere " + words + " | at the end " + taken, free = "anywhere " + taken + " | at the end " + taken;
-            Check("whether the table takes rows now", "with a filter: " + due + "; without: " + free, "with a filter: " + filtered + "; without: " + cleared, filtered == due && cleared == free);
+            Check("whether the table takes rows now", "with a filter, its own or another table's: " + due + "; without: " + free, "with its own: " + filtered + "; with another's: " + other + "; without: " + cleared,
+                  filtered == due && other == due && cleared == free);
             book.Close(false);
         }
 
@@ -291,7 +292,7 @@ namespace mbi.excelrun
             table.Range.AutoFilter(1, keep, XlFilterValues);
             TableSnapshot read = Read(schema);
             List<string[]> want = Cells((object)table);
-            string sentence = HiddenWords((object)table, true), due = "3000 rows, of which 1500 show, of the first ten 1,3,5,7,9";
+            string sentence = HiddenWords((object)table), due = "3000 rows, of which 1500 show, of the first ten 1,3,5,7,9";
             // Twelve is Excel's number for the cells that show.
             string Showing() => (int)table.ListRows.Count + " rows, of which " + (int)table.ListColumns[1].DataBodyRange.SpecialCells(12).Count + " show, of the first ten "
                 + string.Join(",", Enumerable.Range(1, 10).Where(r => !(bool)table.DataBodyRange.Rows[r].EntireRow.Hidden));
@@ -338,21 +339,38 @@ namespace mbi.excelrun
                 }
                 body.Columns[left + 1].EntireColumn.Hidden = true;
                 dynamic block = sheet.Range[body.Cells[1, left], body.Cells[3, left + 2]];
-                string height = Answer(() => block.RowHeight), mode = Answer(() => sheet.FilterMode);
+                string mode = Answer(() => sheet.FilterMode);
                 string taken = Answer(() => { block.Value2 = new object[,] { { 11.0, 12.0, 13.0 }, { 21.0, 22.0, 23.0 }, { 31.0, 32.0, 33.0 } }; return "taken"; });
                 string has = Answer(() => string.Join("/", Enumerable.Range(1, 3).Select(r => string.Join(",", Enumerable.Range(left, 3).Select(k => Plain((object)body.Cells[r, k].Value2))))));
                 Seen("a hidden column inside a block of three rows that all show; " + (isFiltered ? "a filter hides row 5" : "no filter"), "where an array over it goes; right is 11,12,13/21,22,23/31,32,33",
-                     "RowHeight: " + height + "; FilterMode: " + mode + "; the array: " + taken + "; it holds: " + has);
+                     "FilterMode: " + mode + "; the array: " + taken + "; it holds: " + has);
                 book.Close(false);
             }
+            // Whether the sheet speaks for all of its tables, wherever the selection is.
+            dynamic places = Open(Copy("F", "hidden"));
+            dynamic mine = Table((object)places, schema), on = mine.Parent;
+            ShowAll((object)mine);
+            object side = Beside((object)mine);
+            on.Activate();
+            foreach (bool isMine in new[] { true, false })
+            {
+                if (isMine) Filter((object)mine);
+                else ((dynamic)side).Range.AutoFilter(1, new object[] { "s1", "s3" }, XlFilterValues);
+                var told = new List<string>();
+                foreach (var place in new (string Name, object Cell)[] { ("the table", mine.Range.Cells[1, 1]), ("the other table", ((dynamic)side).Range.Cells[1, 1]), ("an empty cell", on.Cells[200, 1]) })
+                    told.Add("in " + place.Name + ": " + Answer(() => { ((dynamic)place.Cell).Select(); return on.FilterMode; }));
+                Seen("the sheet's FilterMode, with " + (isMine ? "the table" : "another table beside it") + " filtered and the selection in each place", "whether it is on wherever the selection is", string.Join("; ", told));
+                if (isMine) ShowAll((object)mine); else ShowAll(side);
+            }
+            places.Close(false);
+
             dynamic locked = Open(Copy("F", "hidden"));
             dynamic safe = Table((object)locked, schema);
             ShowAll((object)safe);
             Filter((object)safe);
             safe.Parent.Protect();
-            dynamic three = safe.Parent.Range[safe.DataBodyRange.Cells[1, 1], safe.DataBodyRange.Cells[3, 1]], two = safe.Parent.Range[safe.DataBodyRange.Cells[5, 1], safe.DataBodyRange.Cells[6, 1]];
-            Seen("a protected sheet, filtered before", "whether it answers there what the add-in asks", "FilterMode: " + Answer(() => safe.Parent.FilterMode) + "; RowHeight of the rows 1 to 3: " + Answer(() => three.RowHeight)
-                + "; of the rows 5 and 6: " + Answer(() => two.RowHeight) + "; row 2 hidden: " + Answer(() => safe.DataBodyRange.Cells[2, 1].EntireRow.Hidden));
+            Seen("a protected sheet, filtered before", "whether it answers there what the add-in asks", "FilterMode: " + Answer(() => safe.Parent.FilterMode) + "; row 1 hidden: " + Answer(() => safe.DataBodyRange.Cells[1, 1].EntireRow.Hidden)
+                + "; row 2 hidden: " + Answer(() => safe.DataBodyRange.Cells[2, 1].EntireRow.Hidden));
             locked.Close(false);
         }
 
@@ -384,8 +402,6 @@ namespace mbi.excelrun
                 Seen(name, "how many rows Excel counts after each call", string.Join("; ", told));
                 book.Close(false);
             }
-            // The cell under the last header, as the add-in takes it: from the table's own range, whatever Excel calls that row.
-            dynamic Cell(dynamic table) => table.Range.Cells[2, (int)table.ListColumns.Count];
             (string, Action<dynamic>) add = ("the column added", t => t.ListColumns.Add()), row = ("a row added at the end", t => t.ListRows.Add());
             // The run of 2026-12-29: the plain calls gave one row, and the add-in's own way two. What they did not do is set the three switches around a write, and write a value.
             CellValue owner = CellValue.FromText(own.Columns.First(c => c.Header == LegalOwner).Choices.First());
