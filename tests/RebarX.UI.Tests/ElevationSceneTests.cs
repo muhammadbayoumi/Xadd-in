@@ -452,7 +452,7 @@ namespace RebarX.UI.Tests
                 "(04) \u00B7 15 H16 @150 / (05) \u00B7 1 H16 / +1.5 TURNS AT TOP",
                 "(04) \u00B7 15 H16 @150 / (06) \u00B7 1 H16 / TOP \u221212.300",
                 "(07, 08) \u00B7 H12 @150 / TOP \u221222.900 / +1.5 TURNS AT TOE",
-                "(09) \u00B7 6 H20 @2000 / TOP \u221212.450", "(09) \u00B7 5 H20 @2000", "(10) \u00B7 2 H20 @2000 / TOP \u221224.450",
+                "(09) \u00B7 6 H20 @2000 / TOP \u221212.450", "(09) \u00B7 5 H20 @2000 / TOP \u22122.450", "(10) \u00B7 2 H20 @2000 / TOP \u221224.450",
                 "LAP 1400 mm (43.75d) / TOP \u221210.900 / CAGE JOINT", "LAP 1400 mm (43.75d) / TOP \u221221.500 / CAGE JOINT",
                 "LAP 1400 mm (43.75d) / TOP \u221222.900", "COVER 100", "BOTTOM COVER 100"
             };
@@ -472,6 +472,21 @@ namespace RebarX.UI.Tests
                        .Concat(Rings(ToeDetailScene.Draw(type, ToeDetailScene.PlanOf(type, 200, 125), "v1"))).ToArray();
             Assert.Equal(new[] { "(09) \u00B7 5 H20 @2000", "(10) \u00B7 2 H20 @2000" }, details);
             Assert.All(details, words => Assert.Contains(words, elevation));
+        }
+
+        /// <summary>A first ring that is not level with the first turn has its level nowhere else, so a full column keeps that TOP and gives up the others (#298).</summary>
+        [Theory]
+        [InlineData("E", 2000, "(04) \u00B7 6 H20 @2000, / LAST 925")]                 // at 75, with the first turn
+        [InlineData("E", 2200, "(04) \u00B7 5 H20 @2200 / TOP \u22122.100")]
+        [InlineData("A", 1900, "(07) \u00B7 6 H20 @1900 / TOP \u22122.100", "(07) \u00B7 5 H20 @1900 / TOP \u221213.500", "(07) \u00B7 3 H20 @1900 / TOP \u221223.000")]
+        [InlineData("C", 1900, "(08) \u00B7 6 H20 @1900 / TOP \u22122.100", "(08) \u00B7 5 H20 @1900", "(08) \u00B7 1 H20", "(09) \u00B7 2 H20 @1900")]    // no room
+        [InlineData("G", 1900, "(08) \u00B7 14 H20 @1900 / TOP \u22122.100")]         // no room for each cage's own
+        public void The_first_ring_has_its_level_where_it_is_not_level_with_the_first_turn(string row, double spacing, params string[] expected)
+        {
+            PileTypeSchedule type = BundleTrialType(row, ringSpacing: spacing);
+            var calls = Callouts(BundlePaper(type));
+            Assert.Equal(expected, calls.Select(c => string.Join(" / ", c.Lines.Select(l => l.Text))).Where(t => t.Contains(" H20")));
+            Assert.All(calls.SelectMany(c => c.Lines), l => Assert.True(-1000 * l.Anchor.Y < type.Row.CageLength + 1500, l.Text));
         }
 
         /// <summary>Only the second joint of case 16 loses half the bars.</summary>
@@ -1455,7 +1470,7 @@ namespace RebarX.UI.Tests
         }
 
         // #2070, A to F. A and B differ only in where the cage is lifted.
-        internal static PileTypeSchedule BundleTrialType(string row, double? pileDiameter = null)
+        internal static PileTypeSchedule BundleTrialType(string row, double? pileDiameter = null, double ringSpacing = 2000)
         {
             double diameter = pileDiameter ?? (row == "D" ? 1500 : 1200);
             double cage = row == "E" ? 9000 : row == "D" || row == "F" || row == "H" || row == "I" ? 24000 : 24900;
@@ -1480,7 +1495,7 @@ namespace RebarX.UI.Tests
             return PileSchedule.Build(new PileProject(
                 new PilePreferences(12000, 43.75, 50, 48, 80, cover: 100, projection: 53.125, embedment: 75, bottomCover: 100, maxLiftedCageLength: lift),
                 new[] { new PileTypeRow(0, "P1", diameter, 100, cage, 1) }, zones.ToArray(),
-                new[] { new SpiralZoneRow(0, "P1", 0, cage, 12, 150) }, new[] { new RingZoneRow(0, "P1", 0, cage, 20, 2000) },
+                new[] { new SpiralZoneRow(0, "P1", 0, cage, 12, 150) }, new[] { new RingZoneRow(0, "P1", 0, cage, 20, ringSpacing) },
                 new[] { new PileRow(0, "P1-1", "P1", 1000, 2000, -2, -2 - (cage + 100) / 1000, cap: "PC1") }, new[] { new PileCapRow(0, "PC1", 1500) })).Types.Single();
         }
 
