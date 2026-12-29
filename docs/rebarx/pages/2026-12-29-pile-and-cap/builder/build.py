@@ -2,31 +2,20 @@
 import pathlib, re
 HERE = pathlib.Path(__file__).resolve().parent.parent
 SECTIONS = [
-    ("cap-types", "1. الـ Cap: الأبعاد", "تكتب أبعاد كل نوع مرة واحدة. عدد الـ caps بيتحسب من جدول <bdi>Pile caps</bdi>، والرسم على الجنب بيبيّن الخوازيق المربوطة."),
-    ("cap-bars", "2. الـ Cap: التسليح", "تختار النوع، وتكتب السيخ والتباعد لكل طبقة. أي طبقة تسيبها فاضية ما بتترسمش."),
-    ("cap-alone", "3. Cap من غير خوازيق", "مفيش أي خازوق مربوط. بتكتب العدد بإيدك في <bdi>Cap count</bdi>، والرسم بيطلع كامل من غير تحذير."),
-    ("piles", "4. الخازوق، والربط اختياري", "الربط هو خانة <bdi>Cap</bdi> في آخر الجدول. أول 8 خوازيق مربوطين، والباقي فاضي من غير تحذير."),
-    ("pile-caps", "5. جدول Pile caps", "كل cap ونوعه ودورانه. التخانة بتيجي من النوع."),
-    ("cap-starters", "6. أشاير العمود", "صف لكل عمود فوق الـ cap."),
+    ("bridge-piles", "1. Pile: الخوازيق", "16 خازوق، كل 4 تحت pile cap. الربط هو خانة <bdi>Pile cap</bdi> في آخر الجدول، وتقدر تسيبها فاضية."),
+    ("bridge-pile-caps", "2. Pile cap: الأبعاد", "4 من نوع واحد. الأبعاد مكتوبة مرة واحدة في <bdi>Cap types</bdi>، والرسم بيبيّن الخوازيق والـ pier فوقها."),
+    ("bridge-cap-bars", "3. Pile cap: التسليح", "سيخ وتباعد لكل طبقة. الطبقة الفاضية ما بتترسمش."),
+    ("bridge-starters", "4. Pile cap: الأشاير جاية من الـ Pier", "العدد والقطر والبروز جايين من نوع الـ pier، فمش هتكتبهم مرتين. السهم الصغير معناه إن القيمة جاية من مكان تاني. لو كتبت رقم مختلف، يترسم زي ما كتبته ومعاه تحذير."),
+    ("bridge-piers", "5. Pier: كل محور في صف", "تختار الـ pile cap، فالمنسوب السفلي ييجي منها. وتكتب المنسوب العلوي، فالارتفاع يتحسب."),
+    ("bridge-vertical-bars", "6. Pier: الأسياخ الرأسية", "عدد الأسياخ وقطرها، ووصلتها على الأشاير. نفس طول الوصلة هو بروز الأشاير في الـ pile cap."),
+    ("bridge-hoops", "7. Pier: الكانات", "التكثيف تحت وفوق بطول ثابت، والجزء اللي في النص بياخد الباقي. كده نوع واحد يكفي ارتفاع 8 متر و9.5 متر."),
+    ("pile-cap-alone", "8. Pile cap لوحدها", "نفس المشروع من غير خوازيق ولا pier: القايمة فيها عنصر واحد، والرسم بيطلع كامل من غير تحذير."),
 ]
-# The three shapes of the list: name, title, and why.
-LISTS = [
-    ("a", "أ · العناصر كلها، والمفتوح واحد بس (الموصى به)", "كل عنصر سطر واحد، وصفحات اللي شغال عليه بس هي المفتوحة. تدوس على عنصر تاني، يتفتح ويتقفل اللي قبله. كل عنصر زيادة بيزود سطر واحد."),
-    ("b", "ب · العنصر من قايمة منسدلة", "القايمة بطول ثابت مهما زادت العناصر. بس العناصر التانية مستخبية، ولازم تفتح القايمة المنسدلة عشان تنقل."),
-    ("c", "ج · العناصر بس، وصفحاتها فوق الجدول", "أقصر من أ بأربع سطور. بس فوق الجدول بيبقى فيه صفين اختيارات: الصفحات، وتحتها الجداول."),
-]
-CASES = [("one", "خوازيق بس"), ("two", "خوازيق و Cap"), ("many", "6 عناصر")]
 def pictures(name, title): return f'<img class="light" src="sheets/{name}-clay-light.png" alt="{title}"><img class="dark" src="sheets/{name}-clay-dark.png" alt="{title}">'
-lists = ""
-for key, title, why in LISTS:
-    lists += f'<h3>{title}</h3>\n<p>{why}</p>\n<div class="lists">' + "".join(f'<figure><div class="crop">{pictures(f"list-{key}-{case}", title + "، " + words)}</div><figcaption>{words}</figcaption></figure>' for case, words in CASES) + "</div>\n"
-lists += "<h2>الأشكال التلاتة على النافذة كلها</h2>\n" + "".join(f'<h3>{title}</h3>\n<figure>{pictures(f"list-{key}-many", title)}</figure>\n' for key, title, _ in LISTS)
-body = "\n".join(f'<h2>{title}</h2>\n<p>{words}</p>\n<figure><img class="light" src="sheets/{name}-clay-light.png" alt="{title}"><img class="dark" src="sheets/{name}-clay-dark.png" alt="{title}"></figure>' for name, title, words in SECTIONS)
+body = "\n".join(f'<h2>{title}</h2>\n<p>{words}</p>\n<figure>{pictures(name, title)}</figure>' for name, title, words in SECTIONS)
 page = HERE / "index.html"
 text = page.read_text(encoding="utf-8")
-new = f"<!-- pictures -->\n{body}\n<!-- end -->"
-text = text.replace("@@", new) if "@@" in text else re.sub(r"<!-- pictures -->.*?<!-- end -->", lambda _: new, text, flags=re.S)
-text = re.sub(r"<!-- lists -->.*?<!-- end lists -->", lambda _: f"<!-- lists -->\n{lists}<!-- end lists -->", text, flags=re.S)
-for name in [name for name, *_ in SECTIONS] + [f"list-{key}-{case}" for key, *_ in LISTS for case, _ in CASES]:
+text = re.sub(r"<!-- pictures -->.*?<!-- end -->", lambda _: f"<!-- pictures -->\n{body}\n<!-- end -->", text, flags=re.S)
+for name, *_ in SECTIONS:
     for look in ("light", "dark"): assert (HERE / "sheets" / f"{name}-clay-{look}.png").exists(), name
 page.write_text(text, encoding="utf-8", newline="\n")

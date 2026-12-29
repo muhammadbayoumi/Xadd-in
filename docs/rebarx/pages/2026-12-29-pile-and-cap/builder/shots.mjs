@@ -1,15 +1,16 @@
 // Pictures of RebarX with two elements, Pile and Cap, into ../sheets.   usage: node shots.mjs [look ...]
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { arrows, browser, elevation, here, messages, project } from './window.mjs';
 import { plan, section } from './cap.mjs';
 
 const asked = process.argv.slice(2), looks = asked.filter((each) => each.startsWith('clay.')), only = asked.filter((each) => !each.startsWith('clay.')), out = join(here, '..', 'sheets');
 mkdirSync(out, { recursive: true });
-const column = (name, unit, side = 'right', kind = 'typed', more = {}) => ({ name, title: unit ? `${name} (${unit})` : name, side, kind, ...more });
-const head = (add, columns, fixed) => ({ deletes: !fixed, keys: [0], copied: [], add: 'Add ' + add, newRow: 'New ' + add, empty: `No ${add}s yet.`, columns });
-const rowsOf = (rows) => rows.map((row, index) => ({ id: index + 1, ...(Array.isArray(row) ? { texts: row } : row) }));
-const said = (kind, words, ...at) => at.map((each) => ({ at: each, open: '', kind, says: words }));
+export const column = (name, unit, side = 'right', kind = 'typed', more = {}) => ({ name, title: unit ? `${name} (${unit})` : name, side, kind, ...more });
+export const head = (add, columns, fixed) => ({ deletes: !fixed, keys: [0], copied: [], add: 'Add ' + add, newRow: 'New ' + add, empty: `No ${add}s yet.`, columns });
+export const rowsOf = (rows) => rows.map((row, index) => ({ id: index + 1, ...(Array.isArray(row) ? { texts: row } : row) }));
+export const said = (kind, words, ...at) => at.map((each) => ({ at: each, open: '', kind, says: words }));
 const types = ['PC1', 'PC2', 'PC3'], data = project(48);
 const caps = Array.from({ length: 12 }, (_, i) => ({ name: 'C' + (i + 1), type: types[i < 8 ? 0 : i < 11 ? 1 : 2], turn: i === 9 ? '90' : '0' }));
 const thick = { PC1: '1500', PC2: '1200', PC3: '900' };
@@ -30,7 +31,7 @@ function tables(linked) {
   };
 }
 
-const element = (id, title) => ({ group: 'rebarx', id, title, pages: [['geometry', 'Geometry', 'Input'], ['bars', 'Reinforcement', 'Input'], ['schedule', 'Bar schedule', 'Output'], ['drawing', 'Drawing', 'Output']].map(([page, words, part]) => ({ id: `${id}-${page}`, title: words, section: part, count: null })) });
+export const element = (id, title) => ({ group: 'rebarx', id, title, pages: [['geometry', 'Geometry', 'Input'], ['bars', 'Reinforcement', 'Input'], ['schedule', 'Bar schedule', 'Output'], ['drawing', 'Drawing', 'Output']].map(([page, words, part]) => ({ id: `${id}-${page}`, title: words, section: part, count: null })) });
 const elements = [element('pile', 'Pile'), element('cap', 'Cap'), { group: 'rebarx', id: 'project', title: 'Project', pages: [{ id: 'settings', title: 'Settings', section: null, count: null }] }];
 const sets = {
   'pile-geometry': [['PileTypes', 'Pile types 3'], ['Piles', 'Piles 48']],
@@ -77,7 +78,7 @@ function finish({ element, byType }) {
 }
 
 // The list in another shape. a: only the element in use is open. b: the element is chosen from a menu, over one list. c: the elements alone, their pages over the page.
-function reshape({ list, now }) {
+export function reshape({ list, now }) {
   // A copy that keeps its look away from the place its styles are written for.
   const asDrawn = (node) => { const copy = node.cloneNode(true), look = getComputedStyle(node); for (const name of look) if (!/^(inset|top|left|right|bottom|perspective|transform|transition|animation)/.test(name)) copy.style.setProperty(name, look.getPropertyValue(name)); return copy; };
   const group = document.querySelector('[data-project] > [role=group]'), parts = [...group.children], project = parts.pop(), fold = (part) => part.querySelector('.nav-row');
@@ -103,23 +104,28 @@ function reshape({ list, now }) {
   }
 }
 
-const seen = {};
-await browser(async ({ open, run, shot, later }) => {
-  for (const look of looks.length ? looks : ['clay.light', 'clay.dark']) for (const [name, spec] of Object.entries(wanted).filter(([name]) => !only.length || only.includes(name))) {
-    const [page, shown, , linked, list] = spec, now = page.startsWith('cap') ? 'Cap' : 'Pile', set = sets[page];
-    await open(W, H, feed(look, spec));
-    await run(`(() => { const row = document.querySelector('.nav-row[aria-expanded=false]'); if (row) row.click(); })()`);
-    await later(150);
-    await run(`(${arrows})(${JSON.stringify({ style: 'names', names: set.map(([, words]) => words.replace(/ \d+$/, '')), at: set.findIndex(([id]) => id === shown) })})`);
-    await run(`(${finish})(${JSON.stringify({ element: page.startsWith('cap') ? 'Cap' : 'Pile', byType: page === 'cap-bars' })})`);
-    if (list) await run(`(() => { for (const row of document.querySelectorAll('.nav-row[data-level="2"]')) if (!['${now}', 'Project'].includes(row.textContent)) row.click(); })()`);
-    if (list) { await later(150); await run(`(${reshape})(${JSON.stringify({ list, now })})`); }
-    if (list === 'c') await run(`document.querySelector('.top-between').nextElementSibling.textContent = '${now}'`);
-    await run('document.activeElement.blur()');
-    await later(300);
-    seen[name] = await run(`(() => { const nav = document.querySelector('.navigation'); return { title: document.querySelector('.top-between')?.parentElement.textContent, tree: [...document.querySelectorAll('.navigation .nav-row, .navigation .nav-heading')].map((row) => row.textContent), scrolls: nav.scrollHeight > nav.clientHeight + 1, rows: document.querySelectorAll('.table-grid tbody tr').length, cutText: [...document.querySelectorAll('.table-grid th, .table-grid td, .choice-items')].filter((each) => each.scrollWidth > each.clientWidth + 1).map((each) => each.textContent.slice(0, 30)), svg: (() => { const bad = []; for (const svg of document.querySelectorAll('svg[data-most]')) { const all = svg.getBoundingClientRect(), t = [...svg.querySelectorAll('text')].map((x) => [x.textContent, x.getBoundingClientRect()]); for (const [i, [a, p]] of t.entries()) { if (p.left < all.left - 1 || p.right > all.right + 1 || p.top < all.top - 1 || p.bottom > all.bottom + 1) bad.push(a + ' leaves'); for (const [c, q] of t.slice(i + 1)) if (p.left < q.right - 1 && q.left < p.right - 1 && p.top < q.bottom - 1 && q.top < p.bottom - 1) bad.push(a + ' over ' + c); } } return bad; })() }; })()`);
-    writeFileSync(join(out, `${name}-${look.replace('.', '-')}.png`), Buffer.from(await shot(), 'base64'));
-  }
-});
-for (const [name, value] of Object.entries(seen)) console.log(name, JSON.stringify(value));
-process.exit(0);
+// What a picture's page says of itself: its list, what is cut, and the drawings' words that overlap or leave.
+export const look = `(() => { const nav = document.querySelector('.navigation'); return { title: document.querySelector('.top-between')?.parentElement.textContent, tree: [...document.querySelectorAll('.navigation .nav-row, .navigation .nav-heading')].map((row) => row.textContent), scrolls: nav.scrollHeight > nav.clientHeight + 1, rows: document.querySelectorAll('.table-grid tbody tr').length, cutText: [...document.querySelectorAll('.table-grid th, .table-grid td, .choice-items')].filter((each) => each.scrollWidth > each.clientWidth + 1).map((each) => each.textContent.slice(0, 30)), svg: (() => { const bad = []; for (const svg of document.querySelectorAll('svg[data-most]')) { const all = svg.getBoundingClientRect(), t = [...svg.querySelectorAll('text')].map((x) => [x.textContent, x.getBoundingClientRect()]); for (const [i, [a, p]] of t.entries()) { if (p.left < all.left - 1 || p.right > all.right + 1 || p.top < all.top - 1 || p.bottom > all.bottom + 1) bad.push(a + ' leaves'); for (const [c, q] of t.slice(i + 1)) if (p.left < q.right - 1 && q.left < p.right - 1 && p.top < q.bottom - 1 && q.top < p.bottom - 1) bad.push(a + ' over ' + c); } } return bad; })() }; })()`;
+
+if (process.argv[1] === fileURLToPath(import.meta.url)) {
+  const seen = {};
+  await browser(async ({ open, run, shot, later }) => {
+    for (const theme of looks.length ? looks : ['clay.light', 'clay.dark']) for (const [name, spec] of Object.entries(wanted).filter(([name]) => !only.length || only.includes(name))) {
+      const [page, shown, , linked, list] = spec, now = page.startsWith('cap') ? 'Cap' : 'Pile', set = sets[page];
+      await open(W, H, feed(theme, spec));
+      await run(`(() => { const row = document.querySelector('.nav-row[aria-expanded=false]'); if (row) row.click(); })()`);
+      await later(150);
+      await run(`(${arrows})(${JSON.stringify({ style: 'names', names: set.map(([, words]) => words.replace(/ \d+$/, '')), at: set.findIndex(([id]) => id === shown) })})`);
+      await run(`(${finish})(${JSON.stringify({ element: page.startsWith('cap') ? 'Cap' : 'Pile', byType: page === 'cap-bars' })})`);
+      if (list) await run(`(() => { for (const row of document.querySelectorAll('.nav-row[data-level="2"]')) if (!['${now}', 'Project'].includes(row.textContent)) row.click(); })()`);
+      if (list) { await later(150); await run(`(${reshape})(${JSON.stringify({ list, now })})`); }
+      if (list === 'c') await run(`document.querySelector('.top-between').nextElementSibling.textContent = '${now}'`);
+      await run('document.activeElement.blur()');
+      await later(300);
+      seen[name] = await run(look);
+      writeFileSync(join(out, `${name}-${theme.replace('.', '-')}.png`), Buffer.from(await shot(), 'base64'));
+    }
+  });
+  for (const [name, value] of Object.entries(seen)) console.log(name, JSON.stringify(value));
+  process.exit(0);
+}
