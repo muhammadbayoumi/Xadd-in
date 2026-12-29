@@ -274,7 +274,8 @@ namespace StationX.Core.Tests
                     // The message, with both reads, is built only when the fix failed.
                     string failure = "";
                     if (left.Length > 0)
-                        failure = what + ": the fix " + Key(issue, fix) + " left " + Describe(left)
+                        failure = what + ": the fix " + Key(issue, fix) + " for " + Describe(issue)
+                                  + " left " + Describe(left)
                                   + ". The first read gave " + Describe(first)
                                   + ". The second read, after the fix, gave " + Describe(second) + ".";
                     Assert.True(left.Length == 0, failure);
