@@ -10,7 +10,7 @@ type Data = {
 };
 type State = {
   record: ToPage['record']; topic: string; data?: Data; chosen?: string; focus: number; column?: string;
-  query: string; changed: boolean; held?: string;
+  query: string; changed: boolean; held?: Set<string>;
 };
 let current: State | null = null;
 const listeners = new Set<() => void>();
@@ -55,7 +55,7 @@ export function filter(query = '', changed = false) {
 }
 
 export function release(id: string) {
-  if (current?.held === id) show({ ...current, held: undefined });
+  if (current?.held?.delete(id)) show({ ...current });
 }
 
 function change(topic: string, chosen?: string, asked = false) {
@@ -130,7 +130,7 @@ export function focusControl(element: HTMLElement) {
 export function choose(row: RecordRow, focus = true, column = row.column) {
   if (!current?.data || moving) return;
   show({ ...current, chosen: row.id, column, focus: current.focus + Number(focus),
-    held: current.changed && (row.own || current.held === row.id) ? row.id : undefined });
+    held: current.changed ? new Set(current.held).add(row.id) : undefined });
   tell(row, true, column);
 }
 

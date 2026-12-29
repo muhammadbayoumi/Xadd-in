@@ -1,4 +1,4 @@
-import { click, equal, press, test, type } from './run.js';
+import { click, equal, press, test, type, until } from './run.js';
 import { openPage } from './page.js';
 import { frame } from './topics.data.js';
 import { searchable, inputs, literal } from './record.data.js';
@@ -50,6 +50,9 @@ test('Slash and Enter move to the first result', async () => {
   equal([find().value, get('.record h2').textContent, active().ariaLabel], ['', 'Spacing', 'Air gap']);
   await press('/');
   equal(active().value, '/');
+  find().focus();
+  await press('Enter');
+  equal([active() === find(), get('.record h2').textContent], [true, 'Spacing']);
   equal(page.sent.filter(m => m.t === 'topic').map(m => m.topic), ['b']);
 });
 
@@ -97,8 +100,54 @@ test('Changed groups overrides and clears both cells', async () => {
   equal(names(), ['Air gap']);
 });
 
+test('A press under a row that goes is not lost', async () => {
+  const { get, page, changed, names } = await start();
+  await click(changed());
+  await click(get('.record-blank button'));
+  const update = structuredClone(searchable);
+  update.topics[0].rows[0].own = false;
+  page.say(update);
+  await click(get('th[scope=row]'));
+  await new Promise(resolve => page.setTimeout(resolve, 50));
+  equal(names(), ['Air density', 'Air gap']);
+  await click(get('.record-blank button'));
+  equal(page.sent.filter(m => m.t === 'clear').map(m => m.columns), ['2:C02:C5', '2:C1']);
+  await until(() => names().length === 1);
+  equal(names(), ['Air gap']);
+});
+
+test('A cleared unit is blank until its answer', async () => {
+  const table = structuredClone(inputs);
+  table.rows[0].texts[5] = 'cm';
+  const answer = { t: 'answer', v: 1, id: inputs.id, edit: 10, state: 'refused', reason: 'No.', cells: [] };
+  for (const message of [answer, { ...table, last: 10 }]) {
+    const { get, page } = await start(searchable, 640, table);
+    const unit = get('.record .dropdown');
+    await click(get('.record-blank button'));
+    equal(unit.textContent, 'mm');
+    page.say(message);
+    equal(unit.textContent, 'cm');
+  }
+  const { get } = await start(searchable, 640, table);
+  const unit = get('.record .dropdown');
+  await click(get('.record-blank button'));
+  await click(unit);
+  await press('End');
+  await press('Enter');
+  equal(unit.textContent, 'cm');
+});
+
+test('F6 enters a record at its marked or first row', async () => {
+  const { get, search, active } = await start();
+  await search('gap');
+  await press('F6');
+  equal(active().ariaLabel, 'Air gap');
+});
+
 test('Empty search displays literal text and resets', async () => {
   const { get, search, changed, find, active } = await start();
+  await click(get('.record [aria-label=Joint]'));
+  await press('Escape');
   await click(changed());
   await search(literal);
   await press('Enter');
@@ -108,6 +157,7 @@ test('Empty search displays literal text and resets', async () => {
   equal(get('.empty').textContent, 'No matching settingsShowing changed values.No results for “' + literal + '”.Show all settings');
   await click(get('.empty button'));
   equal([find().value, changed().ariaPressed, get('.record h2').textContent], ['', 'false', 'Loads']);
+  equal(active().ariaLabel, 'Joint');
 });
 
 test('Changed with no overrides explains the filter', async () => {

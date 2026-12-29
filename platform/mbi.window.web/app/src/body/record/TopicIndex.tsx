@@ -37,7 +37,7 @@ export function TopicIndex({ state, product, title, back, move, there }: Props) 
             filter();
           } else if (event.key === 'Enter') {
             const first = topics[0], row = first?.rows?.[0];
-            if (!row) return;
+            if (!active || !row) return;
             event.preventDefault();
             open(first.id, row.id);
             choose(row);

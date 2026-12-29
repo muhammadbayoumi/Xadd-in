@@ -29,7 +29,12 @@ export function RecordRows({ rows, groups, cells, chosen }: Props) {
         {titles.has(row) && <tr className="record-group"><th colSpan={3} dir="auto">{titles.get(row)}</th></tr>}
         <tr tabIndex={!editable && row.id === chosen ? 0 : -1} aria-current={row.id === chosen} data-unit={row.unitColumn}
           onBlur={event => {
-            if (event.target !== document.activeElement && !event.currentTarget.contains(event.relatedTarget)) release(row.id);
+            const line = event.currentTarget;
+            if (event.target === document.activeElement || line.contains(event.relatedTarget)) return;
+            const leave = () => { if (!line.contains(document.activeElement)) release(row.id); };
+            // The rows below move up when this one goes, so a press on one of them ends first.
+            if (document.querySelector(':active')) addEventListener('pointerup', () => setTimeout(leave), { once: true });
+            else leave();
           }}
           onClick={event => { if (!(event.target as Element).closest('.record-value')) choose(row); }}
           onKeyDown={event => {

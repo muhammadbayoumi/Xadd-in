@@ -18,7 +18,7 @@ export function results(state: State) {
   const lists = new Map(state.data?.columns.map(column => [column.name, column.list]));
   return state.record.topics.flatMap(topic => {
     const rows = rowsOf(topic).filter((row, index) => {
-      if (state.changed && !row.own && row.id !== state.held) return false;
+      if (state.changed && !row.own && !state.held?.has(row.id)) return false;
       const item = topic.choices?.items[index];
       const fields = [topic.title, row.name, ...(lists.get(row.column ?? '') ?? []), ...(lists.get(row.unitColumn ?? '') ?? [])];
       if (item) fields.push(item.id, item.words, item.group);
