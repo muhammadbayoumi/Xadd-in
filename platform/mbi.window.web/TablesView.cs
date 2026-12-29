@@ -500,10 +500,11 @@ namespace mbi.window.web
 
         private void SendRecord()
         {
-            string text = record.Whole(frame.PartOf(open.Name));
+            // The page knows which topic it opened: that alone is nothing new.
+            string text = record.Whole(string.Empty);
             if (text == lastRecord) return;
             lastRecord = text;
-            Deliver(recordTable, text);
+            Deliver(recordTable, record.Whole(frame.PartOf(open.Name)));
         }
 
         private void Send(Table table, string text)

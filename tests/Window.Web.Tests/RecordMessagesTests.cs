@@ -179,7 +179,9 @@ namespace Window.Web.Tests
             body = new RecordBody(part, new[] { Topic("a"), Topic("b") }, "b");
             pages.TellBody("settings");
             string[] told = Run();
-            Assert.Contains("\"opening\":\"b\"", Record(told));
+            // The topic that is open stays open.
+            Assert.Contains("\"opening\":\"a\"", Record(told));
+            Assert.Contains("{\"id\":\"b\"", Record(told));
             Assert.DoesNotContain(told, m => m.StartsWith("{\"t\":\"table\""));
         }
 

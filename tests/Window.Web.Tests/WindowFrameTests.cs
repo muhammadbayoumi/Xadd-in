@@ -79,6 +79,22 @@ namespace Window.Web.Tests
             Assert.False(frame.OpenPart("b"));
         }
 
+        // A product may name another opening part at each reading. Nobody went anywhere then.
+        [Fact]
+        public void Another_opening_part_adds_no_visit()
+        {
+            using var frame = Start(false);
+            string place = WindowFrame.PlaceOf(project.Key, "ducts");
+            frame.TakeParts(place, new[] { "a", "b" }, "a");
+            frame.TakeParts(place, new[] { "a", "b" }, "b");
+            Assert.Null(Run());
+            Assert.Equal("a", frame.PartOf(place));
+            // The first one is gone, and the user was there: the page opens the part that opens it now.
+            frame.TakeParts(place, new[] { "b", "c" }, "c");
+            Assert.Null(Run());
+            Assert.Equal("c", frame.PartOf(place));
+        }
+
         [Fact]
         public void Opening_a_part_closes_the_sidebar_over_the_page()
         {
