@@ -3,7 +3,7 @@
 import { openTab, type BodyToPage, type Column, type RowStatus, type More } from '../messages';
 import { shapes } from '../../lucide';
 import { Selection } from './selection';
-import { copy, copiedColumns } from './clipboard';
+import { copy, copiedColumns, textOf } from './clipboard';
 import type { Cell as Spot } from './selection';
 import { Editor, startsTyping } from './cell';
 import { choices, opensList } from './choice';
@@ -16,6 +16,7 @@ type Operation = 'paste' | 'fill' | 'clear';
 const added = 'New, not saved yet'; // As the window says it: TableEditorWords.AddedRow.
 const early = 'The new row is still being added. Copy it again in a moment.';
 const fewer = 'Choose fewer rows: 10,000 at most at once.';
+const copiedFor = 2000; // How long the Copy button reads that the table is copied.
 
 interface Send {
   range(name: Operation, rows: number[], columns: string[]): boolean;
@@ -27,6 +28,10 @@ interface Send {
   /** A cell that was open is not any more. What it took is sent after this. */
   closed(): void;
   drawn(): void;
+  /** The Copy button was pressed: the whole table's text goes to the clipboard. It refuses where the browser does. */
+  copy(text: string): Promise<void>;
+  /** The page's own line says words, which stand there until they are closed. */
+  line(words: string): void;
 }
 
 const rowHeight = 34; // v26. Always the same, so a row stands at its number times this, and nothing is measured.
@@ -193,6 +198,10 @@ export class Table {
   private readonly arrow = make('button', 'dropdown-chevron');
   private readonly add = make('button', 'button');
   private readonly addWords = document.createTextNode('');
+  // The Copy button over the table, where the window gives its words. It reads that the table is copied until copyTimer ends.
+  private readonly copyAll = make('button', 'button');
+  private readonly copyWords = document.createTextNode('');
+  private copyTimer = 0;
   private readonly heading = document.createTextNode('');
   private readonly pending = new Unanswered();
   private readonly status: HTMLElement;
@@ -215,6 +224,8 @@ export class Table {
       this.flush();
       this.addRow();
     });
+    this.copyAll.append(this.copyWords);
+    this.copyAll.addEventListener('click', () => this.copyWhole());
     this.card = make('div', 'table-card', root);
     this.words = make('div', 'table-words', root);
     // A screen reader has them from the cell.
@@ -307,6 +318,7 @@ export class Table {
     this.stopDrag();
     cancelAnimationFrame(this.sizing);
     cancelAnimationFrame(this.telling);
+    clearTimeout(this.copyTimer);
     this.sizes.disconnect();
     this.root.replaceChildren();
   }
@@ -349,8 +361,9 @@ export class Table {
   private captionLine(head: BodyToPage['table']['head']) {
     this.notes(head);
     const showAdd = head.add && head.none === undefined;
-    this.caption.hidden = !head.caption && !showAdd;
+    this.caption.hidden = !head.caption && !showAdd && !head.copy;
     this.heading.data = head.caption ?? '';
+    this.copyLine(head.copy);
     // One button for good: a press on it takes the open cell's text, and the table that answers can come before the release.
     const { add } = this;
     if (!showAdd) return add.remove();
@@ -358,6 +371,63 @@ export class Table {
     say(add, head.addOff);
     set(add, 'aria-disabled', head.addOff && 'true');
     if (!add.isConnected) this.caption.append(add);
+  }
+
+  // The Copy button over the table with the window's words. While the button reads that the table is copied, its own words wait.
+  private copyLine(copy: BodyToPage['table']['head']['copy']) {
+    if (!copy) {
+      clearTimeout(this.copyTimer);
+      this.copyTimer = 0;
+      return this.copyAll.remove();
+    }
+    if (!this.copyTimer) {
+      this.copyWords.data = copy.label;
+      this.copyAll.setAttribute('aria-label', copy.name);
+    }
+    if (!this.copyAll.isConnected) this.caption.append(this.copyAll);
+  }
+
+  // What a cell gives the clipboard: a typed one the text it opens with, as a number's whole digits, and any other its own.
+  private readonly cellText = (row: number, at: number) => {
+    const cell = this.rows.get(row)!.cells[at];
+    return this.kindOf(cell, at) === 'typed' ? cell.open ?? cell.text : cell.text;
+  };
+
+  /** The whole table as Ctrl+A and then Ctrl+C give it: every row the page holds, also those out of sight, in the sheet's columns. */
+  private wholeText() {
+    return textOf(this.order, this.head.copied ?? [], this.columns.map(column => column.name), this.cellText, this.head.extra);
+  }
+
+  // A press on the Copy button. The selection, the scroll and the cursor are not touched, and the button keeps the keyboard.
+  private copyWhole() {
+    const words = this.head.copy;
+    if (!words) return;
+    this.send.copy(this.wholeText()).then(() => this.copied(words), () => {
+      // Of a table that has gone nothing is said, and the button no longer tells of the copy before.
+      if (!this.copyAll.isConnected) return;
+      clearTimeout(this.copyTimer);
+      this.copyEnds();
+      this.send.line(words.refused);
+    });
+  }
+
+  private copied(words: NonNullable<BodyToPage['table']['head']['copy']>) {
+    // The table can have gone, or lost its button, while the browser answered.
+    if (!this.copyAll.isConnected) return;
+    this.copyWords.data = words.done;
+    this.copyAll.setAttribute('aria-label', words.done);
+    // Said once, by the table's own status: the button's new words are not said by themselves.
+    this.status.replaceChildren(words.done);
+    clearTimeout(this.copyTimer);
+    this.copyTimer = window.setTimeout(() => this.copyEnds(), copiedFor);
+  }
+
+  private copyEnds() {
+    this.copyTimer = 0;
+    const words = this.head.copy;
+    if (!words || !this.copyAll.isConnected) return;
+    this.copyWords.data = words.label;
+    this.copyAll.setAttribute('aria-label', words.name);
   }
 
   // The row is here at once, as one typed on the new-row line is, so the keys that come before the window's answer are its own. The
@@ -604,10 +674,7 @@ export class Table {
       // What Add copied into it is not here yet.
       if (rows.some((row) => this.pending.adding(row))) return this.notice(early);
       copy(event.clipboardData, this.id, whole, rows, whole ? this.head.copied ?? [] : columns,
-        this.columns.map(column => column.name), (row, at) => {
-          const cell = this.rows.get(row)!.cells[at];
-          return this.kindOf(cell, at) === 'typed' ? cell.open ?? cell.text : cell.text;
-        }, this.head.extra);
+        this.columns.map(column => column.name), this.cellText, this.head.extra);
     });
     grid.addEventListener('paste', event => {
       if (this.editing) return;

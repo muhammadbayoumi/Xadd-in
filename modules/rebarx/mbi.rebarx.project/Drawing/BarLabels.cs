@@ -141,6 +141,9 @@ namespace mbi.rebarx.ui.drawing
             return (Millimetres(first), first - last > 0.5m ? Millimetres(last) : null);
         }
 
+        /// <summary>A length in whole millimetres, a half going up, as the notes (<see cref="SheetNotes"/>) and the bar schedule round it (#1659).</summary>
+        internal static double Whole(double mm) => Math.Round(mm, MidpointRounding.AwayFromZero);
+
         /// <summary>
         /// A lap's words: "LAP", the two bars' overlap rounded to a whole millimetre, "mm", and in brackets how many bar
         /// diameters that is, with "d": «LAP 1500 mm (60d)». The main bars beside the pile write a lap so (s2:672-678), and
@@ -154,8 +157,10 @@ namespace mbi.rebarx.ui.drawing
         /// </param>
         internal static string Lap(double overlap, double bar)
         {
-            double lap = Math.Round(overlap);
-            return double.IsNaN(bar) ? "LAP " + lap.ToString("0", CultureInfo.InvariantCulture) + " mm" : LapWords(lap, lap / bar);
+            double lap = Whole(overlap);
+            // A lap typed in diameters keeps them as typed, though half a millimetre goes up: 50.5 H25s are 1263 mm, not 50.52.
+            double typed = Math.Round(overlap / bar, 2);
+            return double.IsNaN(bar) ? "LAP " + lap.ToString("0", CultureInfo.InvariantCulture) + " mm" : LapWords(lap, Math.Abs(typed * bar - overlap) < 1e-6 ? typed : lap / bar);
         }
 
         /// <summary>
@@ -168,7 +173,7 @@ namespace mbi.rebarx.ui.drawing
         /// <param name="lapInBars">The rings' lap as Settings asks for it, in bar diameters (PileTypeSchedule.RingLapInBars).</param>
         internal static string RingLap(double b, double lapInBars)
         {
-            return LapWords(Math.Round(b), lapInBars);
+            return LapWords(Whole(b), lapInBars);
         }
 
         /// <summary>
@@ -177,7 +182,7 @@ namespace mbi.rebarx.ui.drawing
         /// and a second count beside it would read as another lap.
         /// </summary>
         internal static string SpiralLap(double lap, double inBars)
-            => lap > PilePreferences.MinimumLap ? LapWords(Math.Round(lap), Math.Round(inBars, 2)) : "LAP " + Math.Round(lap).ToString("0", CultureInfo.InvariantCulture) + " mm";
+            => lap > PilePreferences.MinimumLap ? LapWords(Whole(lap), Math.Round(inBars, 2)) : "LAP " + Whole(lap).ToString("0", CultureInfo.InvariantCulture) + " mm";
 
         // A lap's words, from its length in whole millimetres and its count in bar diameters: «LAP 1500 mm (60d)».
         private static string LapWords(double length, double diameters)

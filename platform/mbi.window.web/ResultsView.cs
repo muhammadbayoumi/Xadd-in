@@ -81,6 +81,10 @@ namespace mbi.window.web
                     .Add("keys", Enumerable.Range(0, keys)).Add("copied", columns.Select(c => c.Header))
                     .Add("columns", columns.Select(c => new JsonText().Add("name", c.Header).Add("title", c.Header)
                         .Add("side", c.Kind == ResultColumnKind.Number ? "right" : "left").Add("kind", "typed")));
+                // The button's words are the window's. The page copies the table as Ctrl+A and Ctrl+C do, without its headers.
+                if (string.Equals(body.Copy, table.Name, StringComparison.OrdinalIgnoreCase))
+                    head.Add("copy", new JsonText().Add("label", "Copy").Add("name", "Copy " + block.Title).Add("done", "Copied")
+                        .Add("refused", "The table was not copied. Select it, then press Ctrl+C."));
                 string text = WebMessages.Message(WebMessages.Table).Add("page", page).Add("tables", names)
                     .Add("id", table.Name).Add("last", 0).Add("lowest", 0).Add("head", head).Add("rows", Rows(table)).ToString();
                 if (last.TryGetValue(table.Name, out string before) && before == text) continue;
