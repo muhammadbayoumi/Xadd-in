@@ -98,7 +98,7 @@ namespace mbi.excelrun
 
                 Wider();
                 string first = Save();
-                Forms("the first write", "saved; one form for each type, each value, width (within 0.4 points), height and page as the results say", first);
+                Forms("the first write", "saved; one form for each type, each value, width (within 0.4 points), height (within a pixel) and page as the results say", first);
                 if (Sheets((object)book).All(s => NameOf(s) != FormOf(Prepare.Marks(one.Project).First()))) return;
 
                 Dictionary<string, string> before = All();
@@ -204,7 +204,8 @@ namespace mbi.excelrun
                 for (int r = 0; r < rows; r++)
                 {
                     double height = (double)sheet.Rows[r + 1].Height, points = Math.Min(409.5, PrintedSheet.RowPoints(form.RowsMm[r]));
-                    if (Math.Abs(height - points) > 0.4) return name + "'s row " + (r + 1) + " is " + Plain(height) + " points high, and not " + Plain(points);
+                    // A height is a whole number of the screen's pixels: at 125% they are 0.6 points each.
+                    if (Math.Abs(height - points) > 0.75) return name + "'s row " + (r + 1) + " is " + Plain(height) + " points high, and not " + Plain(points);
                 }
                 var firsts = new List<int>();
                 int row = 1;
@@ -267,17 +268,21 @@ namespace mbi.excelrun
             text.Append(values is object[,] kinds ? string.Concat(kinds.Cast<object>().Select(v => Kind(v)[0])) : Kind(values));
             int rows = (int)used.Row + (int)used.Rows.Count - 1, columns = (int)used.Column + (int)used.Columns.Count - 1;
             for (int c = 1; c <= columns; c++) text.Append(";w").Append(Plain((object)sheet.Columns[c].Width));
-            for (int r = 1; r <= rows; r++)
+            for (int r = 1; r <= rows; r++) text.Append(";h").Append(Plain((object)sheet.Rows[r].Height)).Append('b').Append(Plain((object)sheet.Rows[r].PageBreak));
+
+            // Each call goes between two processes, and a cell at a time took 42 seconds for one form: so a whole area is asked, and halved where it is not all alike.
+            void Look(string name, params Func<object, object>[] asks) => Areas(text.Append(";").Append(name), (object)sheet, 1, 1, rows, columns, asks);
+            Look("size", r => ((dynamic)r).Font.Size, r => ((dynamic)r).Font.Name, r => ((dynamic)r).Font.Bold, r => ((dynamic)r).Font.Color);
+            Look("place", r => ((dynamic)r).HorizontalAlignment, r => ((dynamic)r).VerticalAlignment);
+            Look("fold", r => ((dynamic)r).WrapText, r => ((dynamic)r).ShrinkToFit, r => ((dynamic)r).NumberFormat);
+            Look("ground", r => ((dynamic)r).Interior.ColorIndex, r => ((dynamic)r).Interior.Color);
+            // Of an area: its four edges, and the lines between its cells across and down.
+            foreach (int side in new[] { 7, 8, 9, 10, 11, 12 })
             {
-                text.Append(";h").Append(Plain((object)sheet.Rows[r].Height)).Append('b').Append(Plain((object)sheet.Rows[r].PageBreak));
-                for (int c = 1; c <= columns; c++)
-                {
-                    dynamic cell = sheet.Cells[r, c];
-                    text.Append(';').Append(Plain((object)cell.NumberFormat)).Append(Plain((object)cell.Font.Size)).Append(Plain((object)cell.Font.Bold)).Append(Plain((object)cell.Interior.Color)).Append((string)cell.MergeArea.Address)
-                        .Append(Plain((object)cell.Font.Name)).Append(Plain((object)cell.Font.Color)).Append(Plain((object)cell.HorizontalAlignment)).Append(Plain((object)cell.VerticalAlignment)).Append(Plain((object)cell.WrapText));
-                    for (int side = 7; side <= 10; side++) text.Append('/').Append(Plain((object)cell.Borders[side].LineStyle)).Append(Plain((object)cell.Borders[side].Weight)).Append(Plain((object)cell.Borders[side].Color));
-                }
+                int at = side;
+                Look("line" + at, r => ((dynamic)r).Borders[at].LineStyle, r => ((dynamic)r).Borders[at].Weight, r => ((dynamic)r).Borders[at].Color);
             }
+            Areas(text.Append(";merged"), (object)sheet, 1, 1, rows, columns, r => ((dynamic)r).MergeCells is bool merged && !merged ? "no" : (string)((dynamic)r).Cells[1, 1].MergeArea.Address == (string)((dynamic)r).Address ? "one" : (object)null);
             dynamic page = sheet.PageSetup;
             text.Append(";p").Append(withNames ? (string)page.PrintArea : "").Append('/').Append(Plain((object)page.LeftMargin)).Append('/').Append(Plain((object)page.TopMargin)).Append('/').Append(Plain((object)page.Zoom)).Append('/').Append(Plain((object)page.Orientation))
                 .Append('/').Append(Plain((object)page.PaperSize)).Append('/').Append(Plain((object)page.RightMargin)).Append('/').Append(Plain((object)page.BottomMargin)).Append('/').Append(Plain((object)page.HeaderMargin)).Append('/').Append(Plain((object)page.FooterMargin))
@@ -285,6 +290,40 @@ namespace mbi.excelrun
             if (withNames) foreach (dynamic name in sheet.Names) text.Append(";n").Append((string)name.Name).Append((string)name.RefersTo);
             return Hash(text.ToString());
         }
+
+        // One look over an area: as one where every part of it answers alike, else over its two halves. Excel answers null or DBNull for an area that is not all alike.
+        private static void Areas(System.Text.StringBuilder text, object on, int top, int left, int bottom, int right, params Func<object, object>[] asks)
+        {
+            dynamic sheet = on;
+            object area = sheet.Range[Letters(left) + top + ":" + Letters(right) + bottom];
+            var answers = new List<string>();
+            foreach (var ask in asks)
+            {
+                object answer = ask(area);
+                if (answer == null || answer is DBNull) break;
+                answers.Add(Plain(answer));
+            }
+            bool isOne = top == bottom && left == right;
+            if (answers.Count == asks.Length || isOne)
+            {
+                text.Append(' ').Append(top).Append('/').Append(left).Append('-').Append(bottom).Append('/').Append(right).Append('=').Append(string.Join(",", answers));
+                return;
+            }
+            if (bottom - top >= right - left)
+            {
+                int half = (top + bottom) / 2;
+                Areas(text, on, top, left, half, right, asks);
+                Areas(text, on, half + 1, left, bottom, right, asks);
+            }
+            else
+            {
+                int half = (left + right) / 2;
+                Areas(text, on, top, left, bottom, half, asks);
+                Areas(text, on, top, half + 1, bottom, right, asks);
+            }
+        }
+
+        private static string Letters(int column) => column <= 26 ? ((char)(64 + column)).ToString() : Letters((column - 1) / 26) + Letters((column - 1) % 26 + 1);
 
         // The sheets of results: those that hold no table of the project.
         private Dictionary<string, string> Results(object book)

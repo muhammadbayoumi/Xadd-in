@@ -84,7 +84,7 @@ namespace mbi.excelrun
                 if (state.Deadly.Contains(name)) return;
                 // In a new Excel the calls before the one that ended the last are made again, to come to the same place; they are told once.
                 bool isTold = state.Told.Contains(name);
-                _excel.Limit("the call: " + name, 90);
+                _excel.Limit("the call: " + name, 180);
                 state.Call = name;
                 var clock = Stopwatch.StartNew();
                 try
@@ -260,6 +260,7 @@ namespace mbi.excelrun
                 Try(way + ": a copy of it", () => { dynamic form = which(); form.Copy(Type.Missing, form); string name = book.ActiveSheet.Name; bool same = Whole((object)book.ActiveSheet, false) == Whole((object)form, false); return name + "; the same look: " + same; });
                 Try(way + ": a filter on it", () => { Sheet().UsedRange.AutoFilter(1); bool on = Sheet().AutoFilterMode; Sheet().AutoFilterMode = false; return on + ", then " + (bool)Sheet().AutoFilterMode; });
 
+                Try(way + ": zoom 93, which the form is meant to get", () => { Sheet().PageSetup.Zoom = 93; return "new pages at " + BreaksOf(which()) + "; " + Pdf("zoom93"); });
                 Try(way + ": the largest zoom with every column on one page", () =>
                 {
                     dynamic p = Sheet().PageSetup;

@@ -109,10 +109,11 @@ namespace mbi.excelrun
 
         public void Dispose()
         {
-            (_books as IDisposable)?.Dispose();
-            _services.GetType().GetMethod("EndSignals", All)?.Invoke(_services, null);
-            object anchors = Get(_services, "ExcelAnchors");
-            anchors.GetType().GetMethod("ReleaseAll", All)?.Invoke(anchors, null);
+            // An Excel that was ended answers none of these, and why it was ended must not go under in that.
+            void Try(Action act) { try { act(); } catch (Exception e) when (!(e is StopException)) { } }
+            Try(() => (_books as IDisposable)?.Dispose());
+            Try(() => _services.GetType().GetMethod("EndSignals", All)?.Invoke(_services, null));
+            Try(() => { object anchors = Get(_services, "ExcelAnchors"); anchors.GetType().GetMethod("ReleaseAll", All)?.Invoke(anchors, null); });
         }
 
         /// <summary>The add-in's own writer of results, which also keeps what it was last asked for: that is what the workbook has to hold then.</summary>

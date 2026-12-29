@@ -4,6 +4,7 @@ using System.Drawing;
 using System.IO;
 using System.Linq;
 using System.Runtime.InteropServices;
+using System.Text.RegularExpressions;
 using System.Threading;
 using System.Windows.Automation;
 
@@ -15,9 +16,34 @@ namespace mbi.excelrun
     /// </summary>
     internal static class DialogWords
     {
+        /// <summary>
+        /// Whether a window is Microsoft's own notice about the subscription, which Office shows some seconds after a start. It is about the user's account and not about
+        /// a workbook, and Excel answers under it. It is left as it is: nobody presses anything in it.
+        /// </summary>
+        internal static bool IsAboutTheSubscription(IntPtr window)
+        {
+            string words = Words(window);
+            return words != null && words.IndexOf("Microsoft 365 subscription", StringComparison.OrdinalIgnoreCase) >= 0;
+        }
+
         internal static string Of(IntPtr window, string folder)
         {
-            string words = null, picture = null;
+            string picture = null, words = Words(window);
+            // The picture is drawn by the program that is asked for it, so it has an end of its own too.
+            var draws = new Thread(() =>
+            {
+                try { if (folder != null) picture = Picture(window, folder); }
+                catch (Exception e) when (e is ExternalException || e is ArgumentException || e is IOException) { }
+            }) { IsBackground = true };
+            draws.Start();
+            draws.Join(4000);
+            return " It says: " + (words == null ? "no answer within 6 seconds" : words.Length == 0 ? "nothing that can be read" : words) + (picture == null ? "" : ". Its picture: " + picture);
+        }
+
+        // What a screen reader would say of it; null where it does not answer. An address of a person or an account is left out: the result may be read by others.
+        private static string Words(IntPtr window)
+        {
+            string words = null;
             // By a thread of its own, with an end: a program that hangs answers nobody.
             var asks = new Thread(() =>
             {
@@ -36,16 +62,7 @@ namespace mbi.excelrun
             }) { IsBackground = true };
             asks.SetApartmentState(ApartmentState.MTA);
             asks.Start();
-            bool isAnswered = asks.Join(6000);
-            // The picture is drawn by the program that is asked for it, so it has an end of its own too.
-            var draws = new Thread(() =>
-            {
-                try { if (folder != null) picture = Picture(window, folder); }
-                catch (Exception e) when (e is ExternalException || e is ArgumentException || e is IOException) { }
-            }) { IsBackground = true };
-            draws.Start();
-            draws.Join(4000);
-            return " It says: " + (isAnswered ? (string.IsNullOrEmpty(words) ? "nothing that can be read" : words) : "no answer within 6 seconds") + (picture == null ? "" : ". Its picture: " + picture);
+            return asks.Join(6000) ? Regex.Replace(words ?? "", @"[^\s""@]+@[^\s""@]+", "<an address>") : null;
         }
 
         private static string Picture(IntPtr window, string folder)
