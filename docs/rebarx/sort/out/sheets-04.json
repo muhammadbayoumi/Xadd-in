@@ -1,0 +1,175 @@
+{
+  "1237": [
+    {
+      "point": "A hatch line that an edge lies exactly along is drawn or dropped by the half-open side rule, not by the area",
+      "verdict": "small",
+      "why": "The rule is unchanged: an edge whose two ends lie on a hatch line never counts, so a boundary edge along a line is inked whole and an interior one gets no segment. The task chose this rule, a test pins it, and no RebarX drawing hatches.",
+      "file": "platform/mbi.drawing.core/Hatching.cs",
+      "line": 71,
+      "quote": "if ((sp < c) == (sq < c)) continue;"
+    },
+    {
+      "point": "A hatched area is clipped to the window twice per paint",
+      "verdict": "native",
+      "why": "The native renderer still clips an area's loops to the window for its path, and Hatching.Lines then clips the same loops again; it costs time only. The sheet scene the web pane draws hands Hatching.Lines the unclipped area, once.",
+      "file": "platform/mbi.platform/Drawing/SceneRenderer.cs",
+      "line": 374,
+      "quote": "foreach ((Point2 From, Point2 To) segment in Hatching.Lines(area, view, window))",
+      "web": {
+        "file": "platform/mbi.drawing.core/SheetScene.cs",
+        "line": 173,
+        "quote": "foreach ((Point2 From, Point2 To) line in Hatching.Lines(area, paper.View, window))"
+      }
+    }
+  ],
+  "1384": [
+    {
+      "point": "A long references table hides sheet 2 without telling the user why",
+      "verdict": "done",
+      "why": "Sheet 2 now keeps only the references that fit and ends their table with a row that counts the rest and says on which sheet to see them; the others go to the lists sheet, and the warnings page counts them. A long table no longer hides the sheet.",
+      "file": "modules/rebarx/mbi.rebarx.project/Drawing/RebarXListsSheet.cs",
+      "line": 74,
+      "quote": "var row = new Reference(keep, Summary(keep, fit.DocumentsLeft) + \" DOCUMENTS\", see);"
+    },
+    {
+      "point": "Text typed in the workbook can run past its sheet block and past the frame",
+      "verdict": "user",
+      "why": "A party's English name, address and each reference's type and number are now shrunk to their room, but a party's Arabic name is still placed with no width check. A user who types a long Arabic name in Parties gets it printed past its block and past the frame.",
+      "file": "platform/mbi.drawing.core/SheetBlockContent.cs",
+      "line": 79,
+      "quote": "AddText(primitives, cx, top - 16.6, arabicName, ValueCapMm / Label.CapHeightPerEm, LabelAlignment.BottomCentre, SheetRoles.Text);"
+    }
+  ],
+  "1477": [
+    {
+      "point": "The page's cost line names fewer piles than the rule draws at a smaller scale across; tell the owner",
+      "verdict": "unclear",
+      "why": "The page's line is as it was, and the rule still follows the owner's answer, so more piles than the two it names change scale across. Whether the word was said on #1329 is on that issue's page, which reading the repository cannot show.",
+      "file": "modules/rebarx/mbi.rebarx.project/Drawing/RebarXSheet2.cs",
+      "line": 212,
+      "quote": "return Math.Max(ElevationRatio, type.Row.Diameter / Math.Min(thick, WidestPileMm));"
+    },
+    {
+      "point": "The release notes say the main bars are drawn at a smaller scale across, which no user sees, and bound wide piles by nothing",
+      "verdict": "small",
+      "why": "The line is unchanged. It still says the main bars beside the elevation are drawn at a smaller scale across, though their column is laid out in paper millimetres at the same ratio and looks as before, and it still says wide piles under a cap with no bound.",
+      "file": "RELEASE_NOTES.md",
+      "line": 223,
+      "quote": "the elevation and the main bars beside it are drawn at a smaller scale across"
+    },
+    {
+      "point": "The first page rev-1.html and the probe's file are committed without the two files that build them",
+      "verdict": "small",
+      "why": "rev-1.html and probe1329.json are in the page's folder, but build.py, which built the first page, and ProbeCapWidthTests.cs, which wrote the probe, are still not in the repository; build2.py still says the test is not committed. The line is the rule the probe measured.",
+      "file": "modules/rebarx/mbi.rebarx.project/Drawing/RebarXSheet2.cs",
+      "line": 212,
+      "quote": "return Math.Max(ElevationRatio, type.Row.Diameter / Math.Min(thick, WidestPileMm));"
+    },
+    {
+      "point": "No test refuses an elevation that passes its box through Of, so the guard on it is unheld",
+      "verdict": "small",
+      "why": "The elevation's viewport is still wrapped in Holding with no comment beside it, and no test is seen to expect its refusal through Of: those that name the elevation in a refusal call Check or Holding directly. By reading, removing Holding there would fail none.",
+      "file": "modules/rebarx/mbi.rebarx.project/Drawing/RebarXSheet2.cs",
+      "line": 550,
+      "quote": "viewports.Add(Holding(new Viewport(ElevationId, elevation, Placed(layout.Elevation, ratio, elevation.VerticalExaggeration, layout.CutOff))));"
+    }
+  ],
+  "1481": [
+    {
+      "point": "The owner's question: how a raised blank lap is written in sheet 2's notes",
+      "verdict": "done",
+      "why": "A blank lap the minimum raises is now written with its rule and the minimum, 48d, MIN. 300 mm (H6), the form the owner chose. A typed 50 on an H6 still prints 50d = 300 mm (H6); two tests hold both.",
+      "file": "modules/rebarx/mbi.rebarx.core/SheetNotes.cs",
+      "line": 158,
+      "quote": "string relation = length > inBars * bar ? \"d, MIN. \" : \"d = \";"
+    },
+    {
+      "point": "BbsSchedule.Size still writes the steel letter and the bar size itself, and not through BarShapes.TypeAndSize",
+      "verdict": "small",
+      "why": "The BBS's size still joins BarShapes.SteelLetter to the diameter in its own line, so it can drift from the notes and the labels, which read BarShapes.TypeAndSize. Both write H25 today, and no user meets a difference.",
+      "file": "modules/rebarx/mbi.rebarx.project/Results/BbsSchedule.cs",
+      "line": 149,
+      "quote": "BarShapes.SteelLetter(reference) + bar.ToString(CultureInfo.InvariantCulture);"
+    },
+    {
+      "point": "ElevationScene still writes the steel letter and the bar size itself, with its own Number",
+      "verdict": "small",
+      "why": "The elevation's title still joins BarShapes.SteelLetter to the bar's size in its own line, and its bar stretches do the same from a letter taken once. Neither calls BarShapes.TypeAndSize, as the notes and the labels do, so each can drift; today they agree.",
+      "file": "modules/rebarx/mbi.rebarx.project/Drawing/ElevationScene.cs",
+      "line": 1608,
+      "quote": "BarShapes.SteelLetter(type.ShapeReference) + Number(zone.Bar)"
+    },
+    {
+      "point": "With no user line the PROJECT NOTES heading is left out, where the page the owner chose drew it",
+      "verdict": "small",
+      "why": "The heading is still left out when Settings holds no project note, and a test now pins that. The finding asked only that the owner be asked, with the next question on sheet 2; whether that was done is not in the code, and the owner's answer would settle it.",
+      "file": "modules/rebarx/mbi.rebarx.core/SheetNotes.cs",
+      "line": 125,
+      "quote": "if (projectNotes.Count > 0)"
+    },
+    {
+      "point": "The doc of PilePreferences.LapInBars calls every blank lap the code's, a ring's too",
+      "verdict": "small",
+      "why": "The doc now calls a blank lap the code's for the bar and the project's grades, for every bar type alike, and sends the reader to LapGrades, whose doc says a ring's is not from the code. A reader of LapInBars alone still learns that a ring's 48 comes from the code.",
+      "file": "modules/rebarx/mbi.rebarx.core/Inputs.cs",
+      "line": 1067,
+      "quote": "or where that is blank the code's for the bar"
+    },
+    {
+      "point": "The builder still decides for itself which Settings column is a bar type's lap and that NaN means blank",
+      "verdict": "small",
+      "why": "PileScheduleBuilder still keeps its own map from bar type to Settings column and its own blank test, Typed being not NaN, beside the ones PilePreferences has. Both read the same three properties today, so V-01 and the lap that is cut and printed still agree.",
+      "file": "modules/rebarx/mbi.rebarx.core/PileScheduleBuilder.cs",
+      "line": 4291,
+      "quote": "internal bool Typed => !double.IsNaN(InBars);"
+    },
+    {
+      "point": "What the steel letter stands for is still written in SheetNotes, away from BarShapes that gives the letter",
+      "verdict": "small",
+      "why": "BarShapes still has Name, Code, SteelLetter and RingLength and nothing for the grades: SheetNotes still keeps its own switch on the reference. A reference added to BarShapes alone still makes every sheet that uses it throw in the notes.",
+      "file": "modules/rebarx/mbi.rebarx.core/SheetNotes.cs",
+      "line": 280,
+      "quote": "STEEL GRADE B500A, B500B OR B500C TO BS 4449 UP TO 12 mm"
+    },
+    {
+      "point": "SheetNotes.Lines still takes a PilePreferences that nothing ties to the schedule it prints",
+      "verdict": "small",
+      "why": "Lines still takes the preferences apart from the type: the cover and the bars come from the type, the laps, stock, step and end turns from the separate object, and nothing checks that it is the one the schedule was built with. The callers pass the schedule's own.",
+      "file": "modules/rebarx/mbi.rebarx.core/SheetNotes.cs",
+      "line": 54,
+      "quote": "public static IReadOnlyList<string> Lines(PileTypeSchedule type, PilePreferences preferences, IReadOnlyList<string> projectNotes, int? scheduleSheet = null)"
+    },
+    {
+      "point": "The note's mm rounding is tested only at an exact half, so a rule that rounds up passes",
+      "verdict": "small",
+      "why": "The note still rounds half away from zero, but the fractional laps the tests of the note print end in .5, 1012.5 and 952.5, where rounding up gives the same figure. A lap of 40.25 on H25, which should print 1,006, is in no test.",
+      "file": "modules/rebarx/mbi.rebarx.core/SheetNotes.cs",
+      "line": 159,
+      "quote": "Math.Round(length, MidpointRounding.AwayFromZero)"
+    },
+    {
+      "point": "No test checks that a type with neither longitudinal nor spiral bars gets no LAPS note",
+      "verdict": "small",
+      "why": "Half closed: a type an Error stopped is now refused before its notes are made, and a test holds that, so the bar-less type the mutant used gets no notes. The guard itself is still held by no test, and a type warnings leave without main bars and spiral may reach it.",
+      "file": "modules/rebarx/mbi.rebarx.core/SheetNotes.cs",
+      "line": 93,
+      "quote": "if (first.Length > 0)"
+    },
+    {
+      "point": "The owner's question on a raised lap should show that 50d no longer tells the checker which rule applied",
+      "verdict": "done",
+      "why": "The owner answered and it is built: a raised blank lap prints its rule with the minimum, 48d, MIN. 300 mm (H6), beside a ring's 48d = 288 mm, and a typed 50 on an H6 prints 50d = 300 mm (H6), so the two can be told apart. A test holds the typed one.",
+      "file": "tests/RebarX.Core.Tests/SheetNotesTests.cs",
+      "line": 312,
+      "quote": "SPIRAL 50d = 300 mm (H6)"
+    },
+    {
+      "point": "The record of the owner's answer on a raised blank lap, built by a later pull request",
+      "verdict": "done",
+      "why": "The answer is in the notes: a raised blank lap is written 48d, MIN. 300 mm (H6) and a typed 50 as 50d = 300 mm (H6), as the two comments record, and tests hold both. Nothing is left to do for the record.",
+      "file": "tests/RebarX.Core.Tests/SheetNotesTests.cs",
+      "line": 299,
+      "quote": "SPIRAL 48d, MIN. 300 mm (H6)"
+    }
+  ]
+}
