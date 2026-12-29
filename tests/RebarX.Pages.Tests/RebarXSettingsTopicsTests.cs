@@ -120,7 +120,8 @@ namespace RebarX.Pages.Tests
             AppContext.SetSwitch(RebarXTables.UnreadInputsSwitch, false);
             var topics = Of();
             Assert.DoesNotContain(topics, t => t.Id == "concrete");
-            Assert.Equal(5, topics.Single(t => t.Id == "notes").Settings.Count);
+            Assert.Equal(new[] { "Key plan piles", "Show lap sections", "Zone lengths", "Levels where cut-offs differ", "Project notes" },
+                topics.Single(t => t.Id == "notes").Settings.Select(s => s.Row.Header));
             Assert.Equal(2, topics.Single(t => t.Id == "ties").Settings.Count);
             var tests = new RebarXSettingsTopicsTests();
             tests.Every_column_once_including_the_projection_unit();
