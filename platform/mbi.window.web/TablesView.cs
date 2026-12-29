@@ -232,7 +232,8 @@ namespace mbi.window.web
         internal TableSession SessionOf(string table) =>
             table != null && open != null && open.Tables.TryGetValue(table, out Table shown) && shown.InBody ? shown.Session : null;
 
-        private static IReadOnlyList<TablePart> PartsOf(PageData data)
+        /// <summary>The tables of a page's body, a record's one among them; null for a body with none.</summary>
+        internal static IReadOnlyList<TablePart> PartsOf(PageData data)
         {
             if (data is TablesBody tables) return tables.Tables;
             if (data is RecordBody record) return new[] { record.Table };
