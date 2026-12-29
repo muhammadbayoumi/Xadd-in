@@ -2040,16 +2040,25 @@ def ring_positions(z, s, cage):
         n = int(math.ceil((length - TOL) / spacing))
         return [start] if n < 1 else [start + length * i / n for i in range(n + 1)]
     at = [start + i * spacing for i in range(int(math.floor((length + TOL) / spacing)) + 1)]
-    if mode == "FromTopWithBottomRing" and at[-1] < z["to"] - TOL:
-        at = cage_end_rings(z, at, cage) or at + [z["to"]]
+    if mode == "FromTopWithBottomRing" and at[-1] < z.get("typedTo", z["to"]) - TOL:
+        return cage_end_rings(z, at, cage) or (at + [z["to"]] if at[-1] < z["to"] - TOL else at)
     return at
+
+
+def end_ring_left_out(z, s, cage):
+    """Whether the zone leaves out the ring at the cage's end (#298): its rings all keep the spacing, and stop above the end."""
+    if s["ringDistribution"] != "FromTopWithBottomRing":
+        return False
+    start = max(z["from"], first_transverse(s))
+    at = [start + i * z["spacing"] for i in range(int(math.floor((z["to"] - start + TOL) / z["spacing"])) + 1)]
+    return bool(at) and at[-1] < z.get("typedTo", z["to"]) - TOL and cage_end_rings(z, at, cage) is not None
 
 
 def cage_end_rings(z, at, cage):
     """The rings of the zone that ends the cage without the one at its bottom, where little is left under the last whole spacing
     (the owner, #298): every gap stays the spacing typed. One zone takes a rest under half a spacing, shared by the cage's two
     ends, its first ring no higher than it stood; a zone under another takes up to a quarter of one, at the cage's end. Else None."""
-    if len(at) < 2 or abs(z.get("typedTo", z["to"]) - cage) > TOL:
+    if len(at) < 2 or not z.get("last") or abs(z.get("typedTo", z["to"]) - cage) > TOL:
         return None
     if z["from"] > TOL:
         return at if cage - at[-1] <= z["spacing"] / 4 + TOL else None
@@ -2311,6 +2320,8 @@ def schedule(case, suggest=True, rise=None):
         c = t["cover"] if t.get("cover") is not None else s["cover"]
         zones = {role: sorted([z for z in case[role] if key(z["type"]) == key(mark)], key=lambda z: (z["from"], z["to"]))
                  for role in ROLES}
+        if zones["ring"]:
+            zones["ring"][-1] = dict(zones["ring"][-1], last=True)      # only it can end the cage (#298)
         as_typed = {role: list(zones[role]) for role in ROLES}
         counted = rows.get(key(mark), 0)
         typed = t.get("piles")
@@ -2497,11 +2508,10 @@ def schedule(case, suggest=True, rise=None):
                     data[f"spacing{n}"], data[f"used{n}"] = z["spacing"], gap
                 issues.append(issue("Z-09", "Warning", **data))
             z = ring_zones[-1] if ring_zones else None                                  # Z-13: the ring left out at the cage's end (#298)
-            if z and made_rings[-1] and s["ringDistribution"] == "FromTopWithBottomRing" and abs(z["typedTo"] - cage) <= TOL:
-                at, only = ring_positions(z, s, cage), z["from"] <= TOL
-                if at[-1] < z["to"] - TOL or only and at[0] > first_transverse(s) + TOL:
-                    issues.append(issue("Z-13", "Warning", type=mark, spacing=z["spacing"], bottom=cage - at[-1],
-                                        **({"top": at[0]} if only else {})))
+            if z and end_ring_left_out(z, s, cage):
+                at = ring_positions(z, s, cage)
+                issues.append(issue("Z-13", "Warning", type=mark, spacing=z["spacing"], bottom=cage - at[-1],
+                                    **({"top": at[0]} if z["from"] <= TOL else {})))
             lap = s.get("lapRing")
             if lap is not None:
                 rounded = sorted({(r["bar"], r["B"]) for r in rings if r["B"] > lap * r["bar"] + TOL})
@@ -2525,6 +2535,8 @@ def schedule(case, suggest=True, rise=None):
 
         if first_transverse(s) == 0:
             roles = {b["role"] for b in bars if b["from"] < TOL}
+            if "ring" in roles and not any(at < TOL for own in made_rings for at in own):
+                roles.remove("ring")      # the first ring stands lower where one is left out at the cage's end (#298)
             if "spiral" in roles or "ring" in roles:
                 part = "both" if {"spiral", "ring"} <= roles else "spiral" if "spiral" in roles else "rings"
                 issues.append(issue("Z-11", "Warning", type=mark, part=part, first=FIRST_TRANSVERSE))
@@ -4339,12 +4351,16 @@ def cage_end_ring_cases():
             ("no-depth", 12080, [(12080, 2000)], dict(transverseBelowHead=False), "80 mm left and no depth kept at the head: 40 at each end."),
             ("on-toe", 12100, [(12100, 2000)], dict(transverseBelowHead=False, bottomCover=0.0),
              "100 mm left, but the last ring stands 75 above the toe: 25 at the top."),
+            ("on-toe-whole", 12150, [(12150, 2000)], dict(bottomCover=0.0), "The last whole spacing ends 75 above the toe: 75 at each end, and the ring at the cage's end is still told."),
+            ("past", 12200, [(12200, 2000), (14500, 2000)], {}, "A zone goes on past the cage: its rings are made as typed."),
             ("under-half", 12999, [(12999, 2000)], {}, "999 mm left, under half a spacing: 499.5 at each end."),
             ("half", 13000, [(13000, 2000)], {}, "Half a spacing left: a ring at the bottom, as before."),
             ("no-room", 12050, [(12050, 2000)], {}, "Six spacings do not fit under 75 mm: a ring at the bottom, as before."),
             ("zones", 12500, [(6000, 1000), (12500, 2000)], {}, "Two zones: a quarter of a spacing, 500 mm, is left at the bottom."),
             ("zones-more", 12501, [(6000, 1000), (12501, 2000)], {}, "Two zones, over a quarter of a spacing: a ring at the bottom, as before."),
-            ("even", 12200, [(12200, 2000)], dict(ringDistribution="EvenWithBothEnds"), "Even rings are left as they were.")]:
+            ("even", 12200, [(12200, 2000)], dict(ringDistribution="EvenWithBothEnds"), "Even rings are left as they were."),
+            ("from-top", 12200, [(12200, 2000)], dict(ringDistribution="FromTop"), "Rings from the top alone are left as they were."),
+            ("whole", 12075, [(12075, 2000)], {}, "75 mm and six whole spacings: a ring at each end, so nothing is left out.")]:
         p = warned_pile(cage=cage)
         p["preferences"].update(options)
         p["ring"] = [{"type": "P1", "from": zones[i - 1][0] if i else 0, "to": to, "bar": 20, "spacing": spacing}

@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
 using mbi.rebarx.core;
 using Xunit;
@@ -101,7 +102,15 @@ namespace RebarX.Core.Tests
                     }
                     Check(own.All(r => r.Bar == z.Bar), label + "bar");
                     double first = Math.Max(head, z.From);
-                    bool leftOut = On("Z-13", PileTables.Rings, z.Row, PileTables.To);     // the ring left out at the cage's end (#298)
+                    // The ring left out at the cage's end (#298): the rings stand where the finding says.
+                    Issue end = visible.SingleOrDefault(i => i.RuleId == "Z-13" && i.Cells.Any(c => c.Table == PileTables.Rings && c.Row == z.Row));
+                    bool leftOut = end != null;
+                    if (leftOut)
+                    {
+                        Check(Math.Abs(type.Row.CageLength - own.Last().At - double.Parse(end.Data["bottom"], CultureInfo.InvariantCulture)) < Tol, label + "room at the bottom");
+                        Check(z.From == 0 == end.Data.ContainsKey("top"), label + "ends named");
+                        if (z.From == 0) Check(Math.Abs(own[0].At - double.Parse(end.Data["top"], CultureInfo.InvariantCulture)) < Tol, label + "room at the top");
+                    }
                     Check(rings.Any(r => Math.Abs(r.At - first) < Tol) || leftOut && z.From == 0, label + "from");
                     // From the top, the typed Spacing sets the last ring: less than one spacing above the zone's end.
                     double least = input.Preferences.RingDistribution == RingDistribution.FromTop ? z.Spacing : Tol;

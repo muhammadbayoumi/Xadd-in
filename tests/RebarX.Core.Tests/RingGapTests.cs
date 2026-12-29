@@ -228,7 +228,7 @@ namespace RebarX.Core.Tests
             Issue issue = Expect.Single(schedule, PileRules.CageEndRingLeftOut);
             Assert.Equal(IssueSeverity.Warning, issue.Severity);
             Assert.Equal((top, bottom, "P1"), (issue.Data["top"], issue.Data["bottom"], issue.Data["type"]));
-            Assert.Equal(new[] { PileTables.To, PileTables.Spacing }, issue.Cells.Select(c => c.Column));
+            Assert.Equal(new[] { (PileTables.Rings, 0, PileTables.To), (PileTables.Rings, 0, PileTables.Spacing) }, issue.Cells.Select(c => (c.Table, c.Row, c.Column)));
             Assert.Equal(double.Parse(top), Levels(schedule)[0], 6);
             Assert.Equal(18000 - double.Parse(bottom), Levels(schedule).Last(), 6);
         }
@@ -241,7 +241,7 @@ namespace RebarX.Core.Tests
             Issue issue = Expect.Single(schedule, PileRules.CageEndRingLeftOut);
             Assert.False(issue.Data.ContainsKey("top"));
             Assert.Equal("500", issue.Data["bottom"]);
-            Assert.All(issue.Cells, c => Assert.Equal(1, c.Row));
+            Assert.Equal(new[] { (PileTables.Rings, 1, PileTables.To), (PileTables.Rings, 1, PileTables.Spacing) }, issue.Cells.Select(c => (c.Table, c.Row, c.Column)));
             Assert.Contains(9100.0, Levels(schedule));
             Assert.Equal(17500, Levels(schedule).Last());
             schedule = Build(Bottom, (0, 9100, 1000), (9100, 18000, 2080));                     // 580 of 2,080

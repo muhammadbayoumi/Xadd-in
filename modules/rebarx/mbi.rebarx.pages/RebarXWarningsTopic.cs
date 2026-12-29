@@ -100,7 +100,7 @@ namespace mbi.rebarx.pages
                 "The rings of a zone are closer together than the spacing entered.",
                 new[] { "Only where it matters", "Every difference", "Off" }, 0, null);
             yield return Rule(TransverseAtHead, "Rings and spiral", "Ties at the head", "The first ring or spiral turn starts at the pile head.");
-            yield return Rule(CageEndRingLeftOut, "Rings and spiral", "Ring left out at the cage end", "One ring fewer keeps every spacing as you entered it.");
+            yield return Rule(CageEndRingLeftOut, "Rings and spiral", "Ring left out at the cage end", "One ring fewer keeps the spacing you entered.");
             yield return Rule(RingLongerThanStock, "Rings and spiral", "Ring longer than stock", "A ring needs more than one stock length.");
             yield return Rule(SpiralLapPastJoint, "Rings and spiral", "Spiral lap crosses a joint", "The lap between two spiral sizes extends past a cage joint.");
             yield return Rule(RingLapRounded, "Rings and spiral", "Rounded ring lap", "Rounding changes the typed ring lap.");

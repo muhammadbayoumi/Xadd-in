@@ -172,7 +172,7 @@ namespace RebarX.Pages.Tests
                 ("Z-08", "Empty spiral zone", "One spiral zone makes no turn while another makes turns."),
                 ("Z-09", "Ring spacing", "The rings of a zone are closer together than the spacing entered."),
                 ("Z-11", "Ties at the head", "The first ring or spiral turn starts at the pile head."),
-                ("Z-13", "Ring left out at the cage end", "One ring fewer keeps every spacing as you entered it."),
+                ("Z-13", "Ring left out at the cage end", "One ring fewer keeps the spacing you entered."),
                 ("K-02", "Ring longer than stock", "A ring needs more than one stock length."),
                 ("K-16", "Spiral lap crosses a joint", "The lap between two spiral sizes extends past a cage joint."),
                 ("K-17", "Rounded ring lap", "Rounding changes the typed ring lap."),

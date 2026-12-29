@@ -316,7 +316,7 @@ namespace RebarX.UI.Tests
             Issue issue = Assert.Single(PileSchedule.Build(project).Issues, i => i.RuleId == PileRules.CageEndRingLeftOut);
             Assert.True(IssueWords.TryWord(issue, BarShapeReference.Bs8666Of2020, out string title, out string detail));
             Assert.Equal(expected, title);
-            Assert.Equal(what + " is not a whole number of 2,000 mm spacings long, so RebarX uses one ring fewer and keeps each spacing as typed. "
+            Assert.Equal(what + " is not a whole number of 2,000 mm spacings long, so RebarX uses one ring fewer and keeps the spacing as typed. "
                          + "To have a ring at the end of the cage, correct Length or Spacing in Ring zones.", detail);
         }
 
@@ -457,7 +457,7 @@ namespace RebarX.UI.Tests
             Issue issue = PileSchedule.Build(OnToe(50)).Issues.Single(i => i.RuleId == PileRules.TransverseAboveToe);
             Assert.True(IssueWords.TryWord(issue, BarShapeReference.Bs8666Of2020, out string title, out string detail));
             Assert.Equal("P1's last ring and spiral turn stand no lower than 8,975 mm, 75 mm above the pile's toe.", title);
-            Assert.Equal("The cage ends 50 mm above the toe, and its main bars go on to its end, at 9,000 mm. To take the spiral and the rings to it, leave 75 mm or"
+            Assert.Equal("The cage ends 50 mm above the toe, and its main bars go on to its end, at 9,000 mm. To take the spiral and the rings lower, leave 75 mm or"
                          + " more below the cage: correct Bottom cover or Cage length in Pile types.", detail);
             // With levels the bottom cover changes nothing: the pile's toe does.
             issue = PileSchedule.Build(OnToe(75, -9.05, new RingZoneRow(0, "P1", 0, 9000, 20, 2000))).Issues.Single(i => i.RuleId == PileRules.TransverseAboveToe);

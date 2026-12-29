@@ -489,6 +489,14 @@ namespace RebarX.UI.Tests
             Assert.All(calls.SelectMany(c => c.Lines), l => Assert.True(-1000 * l.Anchor.Y < type.Row.CageLength + 1500, l.Text));
         }
 
+        /// <summary>With the 75 mm box cleared the first turn stands at the head, and the ring's level is measured from there (#298).</summary>
+        [Theory]
+        [InlineData(2250, "(04) \u00B7 5 H20 @2250")]                                // both at the head
+        [InlineData(2212.5, "(04) \u00B7 5 H20 @2213 / TOP \u22122.075")]            // the ring alone 75 down
+        public void The_first_rings_level_is_told_from_the_first_turn_at_the_head_too(double spacing, string expected)
+            => Assert.Equal(expected, Assert.Single(Callouts(BundlePaper(BundleTrialType("E", ringSpacing: spacing, belowHead: false)))
+                .Select(c => string.Join(" / ", c.Lines.Select(l => l.Text))), t => t.Contains(" H20")));
+
         /// <summary>Only the second joint of case 16 loses half the bars.</summary>
         [Fact]
         public void Only_a_partial_lap_names_the_lines_that_lap()
@@ -1470,7 +1478,7 @@ namespace RebarX.UI.Tests
         }
 
         // #2070, A to F. A and B differ only in where the cage is lifted.
-        internal static PileTypeSchedule BundleTrialType(string row, double? pileDiameter = null, double ringSpacing = 2000)
+        internal static PileTypeSchedule BundleTrialType(string row, double? pileDiameter = null, double ringSpacing = 2000, bool belowHead = true)
         {
             double diameter = pileDiameter ?? (row == "D" ? 1500 : 1200);
             double cage = row == "E" ? 9000 : row == "D" || row == "F" || row == "H" || row == "I" ? 24000 : 24900;
@@ -1493,7 +1501,7 @@ namespace RebarX.UI.Tests
                 default: throw new ArgumentOutOfRangeException(nameof(row));
             }
             return PileSchedule.Build(new PileProject(
-                new PilePreferences(12000, 43.75, 50, 48, 80, cover: 100, projection: 53.125, embedment: 75, bottomCover: 100, maxLiftedCageLength: lift),
+                new PilePreferences(12000, 43.75, 50, 48, 80, cover: 100, projection: 53.125, embedment: 75, bottomCover: 100, maxLiftedCageLength: lift, transverseBelowHead: belowHead),
                 new[] { new PileTypeRow(0, "P1", diameter, 100, cage, 1) }, zones.ToArray(),
                 new[] { new SpiralZoneRow(0, "P1", 0, cage, 12, 150) }, new[] { new RingZoneRow(0, "P1", 0, cage, 20, ringSpacing) },
                 new[] { new PileRow(0, "P1-1", "P1", 1000, 2000, -2, -2 - (cage + 100) / 1000, cap: "PC1") }, new[] { new PileCapRow(0, "PC1", 1500) })).Types.Single();
