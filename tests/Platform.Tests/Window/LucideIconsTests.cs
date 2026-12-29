@@ -257,6 +257,17 @@ namespace Platform.Tests.Window
             yield return new object[] { "app-window", 1, 10f, 4f, 10f, 8f };
             yield return new object[] { "app-window", 2, 2f, 8f, 22f, 8f };
             yield return new object[] { "app-window", 3, 6f, 4f, 6f, 8f };
+            yield return new object[] { "save", 0, 3f, 3f, 21f, 21f };
+            yield return new object[] { "save", 1, 7f, 13f, 17f, 21f };
+            yield return new object[] { "save", 2, 7f, 3f, 15f, 8f };
+            yield return new object[] { "excel", 0, 1f, 6f, 13f, 18f };
+            yield return new object[] { "excel", 1, 5f, 9f, 9f, 15f };
+            yield return new object[] { "excel", 2, 5f, 9f, 9f, 15f };
+            yield return new object[] { "excel", 3, 7f, 2f, 23f, 22f };
+            yield return new object[] { "excel", 4, 17f, 2f, 17f, 22f };
+            yield return new object[] { "excel", 5, 13f, 8f, 23f, 8f };
+            yield return new object[] { "excel", 6, 13f, 12f, 23f, 12f };
+            yield return new object[] { "excel", 7, 13f, 16f, 23f, 16f };
             yield return new object[] { "external-link", 0, 15f, 3f, 21f, 9f };
             yield return new object[] { "external-link", 1, 10f, 3f, 21f, 14f };
             yield return new object[] { "external-link", 2, 3f, 6f, 18f, 21f };
