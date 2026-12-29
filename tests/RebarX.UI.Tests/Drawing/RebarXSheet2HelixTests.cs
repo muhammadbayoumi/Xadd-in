@@ -180,8 +180,9 @@ namespace RebarX.UI.Tests.Drawing
                 .SelectMany(id => sheet.Viewports.Where(v => v.Id == id)).SelectMany(v => SpiralStrokes(v.Scene)).ToList();
             Assert.Contains(details, stroke => stroke.Kind == LineKind.Solid);
             Assert.Contains(details, stroke => stroke.Kind == LineKind.Dashed);
-            Assert.All(details, stroke => Assert.Equal(
-                new StrokeStyle(PileRoles.Spiral, stroke.Kind, stroke.Kind == LineKind.Solid ? width : width * Helix.BackShare, SizeUnit.Paper), stroke));
+            Assert.All(details, stroke => Assert.Equal(SizeUnit.Paper, stroke.Unit));
+            Assert.Equal(new[] { 0.55 * width, width * Helix.BackShare, width },
+                         details.Select(s => s.Width).Distinct().OrderBy(w => w));
 
             List<StrokeStyle> sections = Cuts().Select(cut => RebarXSheet2.SectionId(cut))
                 .SelectMany(id => sheet.Viewports.Where(v => v.Id == id)).SelectMany(v => SpiralStrokes(v.Scene)).ToList();
@@ -202,7 +203,7 @@ namespace RebarX.UI.Tests.Drawing
             double[] widths = content.Split('\n').Where(line => line.EndsWith(" w", StringComparison.Ordinal))
                 .Select(line => double.Parse(line.Substring(0, line.Length - 2), CultureInfo.InvariantCulture))
                 .Distinct().OrderBy(w => w).ToArray();
-            Assert.Equal(new[] { PrintPalette.ThinMm, RebarXSheet2.HelixMm, 0.42, PrintPalette.ThickMm, 0.6, 0.84, 1.2 }, widths);
+            Assert.Equal(new[] { PrintPalette.ThinMm, RebarXSheet2.HelixMm, 0.42, PrintPalette.ThickMm, 0.6, 0.66, 0.84, 1.2 }, widths);
         }
 
         [Theory]
@@ -229,7 +230,7 @@ namespace RebarX.UI.Tests.Drawing
             // The details' helix: an H12 at 1:10, 1.2 mm in front and 0.84 behind, the nearest standard lineweights 1.20 and 0.80.
             List<LwPolyline> details = read.Entities.Where(e => e.Layer.Name == "RX-drawing.spiral-details")
                 .OfType<LwPolyline>().ToList();
-            Assert.Equal(new[] { LineWeightType.W80, LineWeightType.W120 }, details.Select(line => line.LineWeight).Distinct().OrderBy(w => (short)w));
+            Assert.Equal(new[] { LineWeightType.W70, LineWeightType.W80, LineWeightType.W120 }, details.Select(line => line.LineWeight).Distinct().OrderBy(w => (short)w));
         }
     }
 }

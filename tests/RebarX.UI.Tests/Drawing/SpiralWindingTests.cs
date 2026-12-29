@@ -191,7 +191,7 @@ namespace RebarX.UI.Tests.Drawing
 
         // Read through a wrapped line break, keeping the printed count with its location.
         private static string DetailText(PileTypeSchedule type, int zone)
-            => string.Join(" ", Details(type, zone, "details.texts").Cast<Label>().Select(l => l.Text));
+            => string.Join(" ", Details(type, zone, "details.texts").Cast<Label>().Where(l => l.Alignment == LabelAlignment.BottomLeft).Select(l => l.Text));
 
         [Theory]
         [InlineData(SpiralAtCageJoint.ClosingTurns)]
@@ -311,7 +311,7 @@ namespace RebarX.UI.Tests.Drawing
             PileTypeSchedule type = Type(9000, ends, (0, 9000, 12, 150));
             Label[] texts = Details(type, 0, "details.texts").Cast<Label>().ToArray();
             Assert.Equal(words, texts.SingleOrDefault(l => l.Text.StartsWith("+", StringComparison.Ordinal))?.Text);
-            if (words != null) Assert.Equal(texts.Min(l => l.Anchor.Y), texts.Single(l => l.Text == words).Anchor.Y);
+            if (words != null) Assert.True(texts.Where(l => l.Text.Contains("L =")).Min(l => l.Anchor.Y) > texts.Single(l => l.Text == words).Anchor.Y);
         }
 
         [Fact]
@@ -319,20 +319,18 @@ namespace RebarX.UI.Tests.Drawing
         {
             PileTypeSchedule type = Type(9000, SpiralEndTurns.OneAndAHalf, (0, 9000, 12, 150));
             CageZone zone = Zones(type).Single();
-            double lap = zone.SpiralLap.Value, radius = type.Bars.First(b => b.Mark == zone.Marks[0]).A.Value / 2;
+            var bar = type.Bars.First(b => b.Mark == zone.Marks[0]);
+            double lap = zone.SpiralLap.Value, radius = (bar.A.Value - bar.Bar) / 2;
+            double length = Math.Sqrt(Math.Pow(2 * Math.PI * radius, 2) + 150 * 150);
             Polyline[] lines = Details(type, 0, "details").Cast<Polyline>().ToArray();
-            Assert.Equal(7, lines.Length);
-            Polyline splice = lines[6];
-            // Seen from the side, a lap round the front covers less than its length: twice r sin(lap / 2r).
-            Assert.Equal(2 * radius * Math.Sin(lap / (2 * radius)) / 1000, splice.Bounds.Width, 6);
-            Assert.Equal((LineKind.Solid, 1.2), (splice.Stroke.Kind, Math.Round(splice.Stroke.Width, 9)));
-            // It runs beside the first front half, two bars over it: a bar's width between them.
-            Point2 middle = splice.Points[6], under = lines[0].Points[6];
-            Assert.Equal(under.X, middle.X, 6);
-            Assert.Equal(0.024, middle.Y - under.Y, 6);
+            Polyline splice = lines.Last();
+            Assert.Equal(2 * radius * Math.Sin(Math.PI * lap / length) / 1000, splice.Bounds.Width, 6);
+            Assert.Equal((LineKind.Solid, 0.66), (splice.Stroke.Kind, Math.Round(splice.Stroke.Width, 9)));
+            Assert.Equal(lines[lines.Length - 2].Points.Last().X, splice.Points.Last().X, 9);
+            Assert.Equal(lap / length * 0.15, splice.Bounds.Height, 9);
             Label words = Details(type, 0, "details.texts").Cast<Label>().Single(l => l.Text.StartsWith("LAP", StringComparison.Ordinal));
             Assert.Equal($"LAP {lap:0} mm ({lap / 12:0.##}d)", words.Text);
-            Assert.True(words.Anchor.Y > lines[0].Points[0].Y);
+            Assert.True(words.Anchor.Y < splice.Bounds.MinY);
         }
 
         [Theory]
@@ -343,13 +341,12 @@ namespace RebarX.UI.Tests.Drawing
         public void TheSplicesWords_StandClearOfAThickBar(double bar, double pitch)
         {
             PileTypeSchedule type = Type(9000, SpiralEndTurns.OneAndAHalf, (0, 9000, bar, pitch));
-            Polyline splice = Details(type, 0, "details").Cast<Polyline>().ElementAt(6);
+            var lines = Details(type, 0, "details").Cast<Polyline>();
             Label words = Details(type, 0, "details.texts").Cast<Label>().Single(l => l.Text.StartsWith("LAP", StringComparison.Ordinal));
-            // Under the words, 14 mm of paper each way at 1:10, the bar's upper edge stays 0.5 mm or more below them.
-            double upper = splice.Points.Where(p => Math.Abs(p.X - words.Anchor.X) <= 0.14).Max(p => p.Y) + bar / 2000;
-            Assert.True(words.Anchor.Y - upper >= 0.005, $"{words.Anchor.Y - upper} m");
-            Label title = Details(type, 0, "details.texts").Cast<Label>().First();
-            Assert.True(title.Anchor.Y - words.Anchor.Y >= 0.0525, "the title keeps its distance");
+            double bottom = lines.Min(l => l.Bounds.MinY) - bar / 2000;
+            Assert.True(bottom - words.Anchor.Y > 0.0525);
+            Label title = Details(type, 0, "details.texts").Cast<Label>().Single(l => l.Text.StartsWith("SPIRAL"));
+            Assert.True(words.Anchor.Y - title.Anchor.Y >= 0.0525, "the title keeps its distance");
             Polyline leader = Details(type, 0, "details.dims").OfType<Polyline>().Single(l => l.Stroke.Kind == LineKind.Solid);
             Assert.True(leader.Points[0].Y > leader.Points[1].Y);
         }
@@ -366,7 +363,7 @@ namespace RebarX.UI.Tests.Drawing
                         PileTypeSchedule type = Type(cage, SpiralEndTurns.OneAndAHalf, diameter, cover, (0, cage, 10, 150));
                         if (type.DrawingStops) continue;
                         foreach (Viewport view in PileBottomTests.Sheet(type).Viewports.Where(v => v.Id == "elevation" || v.Id.StartsWith("details-", StringComparison.Ordinal)))
-                            foreach (Label words in view.Scene.Layers.SelectMany(l => l.Primitives).OfType<Label>().Where(l => l.Text.Contains(" TURNS") || l.Text.StartsWith("AT ", StringComparison.Ordinal)))
+                            foreach (Label words in view.Scene.Layers.SelectMany(l => l.Primitives).OfType<Label>().Where(l => l.Text.Contains(" TURNS") && !l.Text.Contains("TURNS PER") || l.Text.StartsWith("AT ", StringComparison.Ordinal)))
                             {
                                 double right = view.Transform.ToPaper(words.Anchor).X + DetailParts.Width(words.Text);
                                 Assert.True(right <= view.Paper.MaxX, $"{words.Text} on {diameter} mm, cover {cover}, {view.Id}: {right} past {view.Paper.MaxX}");
@@ -395,7 +392,7 @@ namespace RebarX.UI.Tests.Drawing
             }
         }
 
-        // The steps a column short of room takes: the helix, A's line under it and the height the layout keeps all follow the turns drawn.
+        // Compact steps retain the actual ends, including the splice and the full bar's dimensions.
         [Theory]
         [InlineData(6, 1200)]
         [InlineData(4, 1200)]
@@ -403,22 +400,22 @@ namespace RebarX.UI.Tests.Drawing
         [InlineData(6, 600)]
         [InlineData(4, 600)]
         [InlineData(3, 600)]
-        public void ASpiralsDetail_InFewerTurns_EndsWithThem(int halves, double diameter)
+        public void A_shortened_spiral_has_a_break_and_keeps_both_ends(int halves, double diameter)
         {
             PileTypeSchedule type = Type(9000, SpiralEndTurns.OneAndAHalf, diameter, 75, (0, 9000, 12, 150));
             DetailItem[] items = { new DetailItem(DetailKind.Spiral, type.SpiralZones[0], 1000, halves) };
             Scene scene = DetailsScene.Draw(type, items, 10, "v1");
             Polyline[] lines = scene.Layers.Single(l => l.Id == "details").Primitives.Cast<Polyline>().ToArray();
-            Assert.Equal(halves + 1, lines.Length);                     // and the splice
-            double foot = lines.Min(l => l.Bounds.MinY);
-            Assert.Equal(halves * 0.075, lines[0].Points[0].Y - foot, 6);
-            Dimension a = scene.Layers.Single(l => l.Id == "details.dims").Primitives.OfType<Dimension>().Single(d => d.Text.StartsWith("A = ", StringComparison.Ordinal));
-            Assert.Equal((foot, foot), (a.From.Y, a.To.Y), new Close());
-            // The room under the last words is a line's step less 2 mm, 3.2 mm of paper, however many turns stand over them.
-            Label[] labels = scene.Layers.Single(l => l.Id == "details.texts").Primitives.OfType<Label>().ToArray();
-            double last = labels.Min(l => l.Anchor.Y);
-            Assert.Equal(last, labels.Single(l => l.Text == "+1.5 TURNS AT TOP AND TOE").Anchor.Y);
-            Assert.Equal(DetailsScene.Height(type, items, 10), -last / 0.01 + 3.2, 6);
+            var full = Details(type, 0, "details").Cast<Polyline>().ToArray();
+            Assert.Equal(full.First().Points.First().X, lines.First().Points.First().X, 9);
+            Assert.Equal(full.Last().Points.Last().X, lines.Last().Points.Last().X, 9);
+            var breaks = scene.Layers.Single(l => l.Id == "details.dims").Primitives.OfType<Polyline>().Where(l => l.Points.Count > 2);
+            Assert.Equal(halves == 6 ? 0 : 1, breaks.Count());
+            double drawn = lines.First().Points.First().Y - lines.Last().Points.Last().Y;
+            Assert.Equal(halves != 6, drawn < full.First().Points.First().Y - full.Last().Points.Last().Y - 1e-6);
+            var labels = scene.Layers.Single(l => l.Id == "details.texts").Primitives.OfType<Label>().ToArray();
+            Assert.Equal(Details(type, 0, "details.texts").Cast<Label>().First().Text, labels[0].Text);
+            Assert.Equal(DetailsScene.Height(type, items, 10), -labels.Last().Anchor.Y / 0.01, 6);
         }
 
         // The bottom's own words stand under the cage's foot whatever the callouts do, so they are not callouts pushed there.
@@ -444,7 +441,34 @@ namespace RebarX.UI.Tests.Drawing
             PileTypeSchedule one = Type(9000, SpiralEndTurns.OneAndAHalf, (0, 300, 12, 150), (300, 9000, 12, 100));
             Assert.Null(Zones(one)[0].SpiralLap);
             Assert.DoesNotContain(Details(one, 0, "details.texts").Cast<Label>(), l => l.Text.StartsWith("LAP", StringComparison.Ordinal));
-            Assert.Equal(6, Details(one, 0, "details").Length);
+            Assert.All(Details(one, 0, "details").Cast<Polyline>(), line => Assert.True(line.Stroke.Width >= 0.84 - 1e-9));
+        }
+
+        [Fact]
+        public void A_single_cut_shorter_than_a_turn_keeps_its_partial_arc()
+        {
+            var type = Type(9000, SpiralEndTurns.None, (0, 125, 12, 150), (125, 9000, 12, 100));
+            var zone = Zones(type)[0];
+            var bar = Bar(zone).Bar;
+            double turn = Math.Sqrt(Math.Pow(Math.PI * (bar.A.Value - bar.Bar), 2) + 150 * 150);
+            Assert.True(bar.Length < turn);
+            Assert.Null(zone.SpiralLap);
+            var points = Details(type, 0, "details").Cast<Polyline>().SelectMany(l => l.Points).ToArray();
+            Assert.Equal(bar.Length / turn * 0.15, points.First().Y - points.Last().Y, 9);
+            Assert.DoesNotContain(Details(type, 0, "details.texts").Cast<Label>(), l => l.Text.StartsWith("LAP"));
+        }
+
+        [Fact]
+        public void A_lap_longer_than_a_turn_returns_behind_the_cage()
+        {
+            var type = Type(9000, SpiralEndTurns.None, 300, 100, (0, 9000, 12, 150));
+            var zone = Zones(type).Single();
+            var bar = Bar(zone).Bar;
+            double turn = Math.Sqrt(Math.Pow(Math.PI * (bar.A.Value - bar.Bar), 2) + 150 * 150);
+            Assert.True(zone.SpiralLap > turn);
+            var lap = Details(type, 0, "details").Cast<Polyline>().Where(l => l.Stroke.Width < 0.8).ToArray();
+            Assert.Contains(lap, l => l.Stroke.Kind == LineKind.Dashed);
+            Assert.Equal(zone.SpiralLap.Value / turn * 0.15, lap.First().Points.First().Y - lap.Last().Points.Last().Y, 9);
         }
 
         [Fact]
@@ -467,10 +491,10 @@ namespace RebarX.UI.Tests.Drawing
                 new[] { new RingZoneRow(0, "P1", 0, 6000, 20, 2000) }, new PileRow[0]);
             PileTypeSchedule type = PileSchedule.Build(project).Types.Single();
             Assert.Null(RebarXSheet2.DetailsLeftOut(type));
-            int[] drawn = PileBottomTests.Sheet(type).Viewports.Where(v => v.Id.StartsWith("details-", StringComparison.Ordinal))
-                .SelectMany(v => v.Scene.Layers.Single(l => l.Id == "details").Primitives.OfType<Polyline>().GroupBy(l => l.Entity)).Select(g => g.Count()).ToArray();
-            Assert.Equal(2, drawn.Length);
-            Assert.All(drawn, n => Assert.InRange(n, 4, 5));      // three or four half turns, and the splice
+            var views = PileBottomTests.Sheet(type).Viewports.Where(v => v.Id.StartsWith("details-", StringComparison.Ordinal)).ToArray();
+            Assert.Equal(2, views.SelectMany(v => v.Scene.Layers.Single(l => l.Id == "details").Primitives.OfType<Polyline>()).Select(l => l.Entity).Distinct().Count());
+            Assert.Contains(views.SelectMany(v => v.Scene.Layers.Single(l => l.Id == "details.dims").Primitives.OfType<Polyline>()),
+                            line => line.Points.Count > 2);
         }
     }
 }

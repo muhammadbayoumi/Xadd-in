@@ -47,6 +47,7 @@ asks for a release. A release fails when its top heading is not its version. The
 - In RebarX, a long pile whose number of main bars changes many times now gets its sheet 2. Before, the sheet was refused because the pile toe detail had no room beside the pile head detail; it now stands under it, at the same scale.
 - In RebarX, renaming a pile type on Pile types also renames it in its zones and piles. Ctrl+Z takes the whole change back.
 - On RebarX's sheets, where the bar names beside a section covered the bars they point to, they now stand further out as far as the sheet has room. The section keeps its scale.
+- RebarX now draws each spiral beside a pile section at its scheduled diameter, pitch and number of turns, with the bars touching at the lap. A break shows where the whole bar would not fit.
 - In RebarX, more wide piles with many sections now get their sections sheet. Before, the sheet was refused as too wide, or printed without a spiral or ring detail, because it kept room for details beside sections that have none.
 - In RebarX, a wide pile with many sections can now have its sections drawn at 1:30 or 1:40. Before, the sheet was refused where they did not fit at 1:25. Where a section has many bar names close together, their lines now bend so that no name covers another.
 - In RebarX, an Arabic note with ≥ or ≤ now prints the sign facing the right way on the sheet. Before, an Arabic note that asked for a cover of at least 75 mm printed as if it said at most 75 mm.

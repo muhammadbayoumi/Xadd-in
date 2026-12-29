@@ -617,7 +617,7 @@ namespace RebarX.UI.Tests.Drawing
                         new SpiralZoneRow(2, "P1", 15000, 18000, 12, 100) }, null, ThreeRingSizes());
             Assert.Equal(3, PileSections.CutsOf(type).Count);
 
-            Assert.Equal("The spiral and ring details do not fit the middle column (876.77 of 574 mm); the elevation is drawn without them.",
+            Assert.Equal("The spiral and ring details do not fit the middle column (934.12 of 574 mm); the elevation is drawn without them.",
                          RebarXSheet2.DetailsLeftOut(type));
             PlatformSheet sheet = RebarXSheet2.Of(type, Title, Notes, 3, "v1");
             Assert.DoesNotContain(sheet.Viewports, v => v.Id.StartsWith("details-", StringComparison.Ordinal));
@@ -688,7 +688,7 @@ namespace RebarX.UI.Tests.Drawing
         {
             // s2:593 and s2:606: each section's details 6 mm right of the widest unit (xd = 452.52), as wide as the largest A
             // at 1:10 and 20 mm (the spirals' 1050), level with its unit; s2:855: the details' top-left at the box's left,
-            // centred in its height.
+            // with the scale baseline 3 mm above the bottom.
             PileTypeSchedule type = P1();
             PlatformSheet sheet = RebarXSheet2.Of(type, Title, Notes, 3, "v1");
             IReadOnlyList<SectionCut> cuts = PileSections.CutsOf(type);
@@ -703,7 +703,7 @@ namespace RebarX.UI.Tests.Drawing
                 Box(452.52, A1Height - tops[i] - 150.25, 452.52 + 105 + 20, A1Height - tops[i], viewport.Paper);
                 Point2 origin = viewport.Transform.ToPaper(new Point2(0, 0));
                 Level(452.52, origin.X);
-                Level(A1Height - tops[i] - (150.25 - DetailsScene.Height(type, details[i], RebarXSheet2.SectionRatio)) / 2, origin.Y);
+                Level(viewport.Paper.MinY + 3 - SectionUnits.ScaleDescent + DetailsScene.Height(type, details[i], RebarXSheet2.SectionRatio), origin.Y);
                 Assert.True(viewport.Paper.Inflate(1e-6, 1e-6).Contains(OnPaper(viewport, viewport.Scene.Layers.SelectMany(l => l.Primitives))));
             }
 
@@ -720,7 +720,7 @@ namespace RebarX.UI.Tests.Drawing
         public void Sheet2_OneSectionType_HoldsItsSpiralAndRingDetailsInOneTallerUnit()
         {
             // The owner's answer 2 on #1373: a type of one section keeps its elevation sheet; its unit grows to hold both its details,
-            // 3 mm of room above and below them, while its section's box stays the unit's 150.25 mm at the unit's top.
+            // the scale baselines 3 mm above the bottom, while its section's box stays 150.25 mm tall.
             PileTypeSchedule type = Type(1200, 12000, new[] { new LongitudinalZoneRow(0, "P1", 0, 12000, 20, 25) },
                                          new[] { new SpiralZoneRow(0, "P1", 0, 12000, 12, 100) });
             PlatformSheet sheet = RebarXSheet2.Of(type, Title, Notes, 3, "v1");
@@ -731,8 +731,8 @@ namespace RebarX.UI.Tests.Drawing
             Assert.True(height + 6 > 150.25, height + " mm");
             Near(150.25, section.Paper.Height);
             Near(height + 6, details.Paper.Height);
-            Near(section.Paper.MaxY, details.Paper.MaxY);
-            Level(details.Paper.MaxY - 3, details.Transform.ToPaper(new Point2(0, 0)).Y);
+            Near(section.Paper.MinY, details.Paper.MinY);
+            Level(details.Paper.MaxY - 3 - SectionUnits.ScaleDescent, details.Transform.ToPaper(new Point2(0, 0)).Y);
             Assert.DoesNotContain(RebarXSheet2.Slots(type), s => s.Id.StartsWith("details-", StringComparison.Ordinal));
         }
 

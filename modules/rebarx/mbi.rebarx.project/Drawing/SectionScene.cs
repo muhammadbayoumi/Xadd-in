@@ -111,19 +111,14 @@ namespace mbi.rebarx.ui.drawing
         /// a row below the zone name. Where a place holds more bars than a bundle has, the row says AT LAP (#2278).
         /// The names stand <paramref name="wider"/> mm of paper further right than the unit's own width puts them (#2604).
         /// </summary>
-        internal static Scene OnSheet(PileTypeSchedule type, SectionCut cut, double ratio, string version, double wider = 0)
+        internal static Scene OnSheet(PileTypeSchedule type, SectionCut cut, double ratio, string version, double wider = 0, double extraBelow = 0)
         {
             Scene drawn = Draw(type, cut, version);
             var paper = new DetailParts.Paper(ratio);
             var pile = new EntityRef(PileEntities.Type, type.Mark);
             string name = "SECTION " + cut.Letter + "–" + cut.Letter + (cut.AtLap ? " · AT LAP" : "");
-            (double x, double line, double scaleLine) = SectionUnits.TitlePlace(type, ratio, name);
-            Label Line(string text, double y, double size) => new Label(pile, paper.P(x, y - Label.DescentPerEm * size / Label.CapHeightPerEm), text, size,
-                                                                        SizeUnit.Paper, LabelAlignment.BottomCentre, 0, PileRoles.Annotation);
-            var title = new Layer("title", PileRoles.Annotation, new Primitive[]
-            {
-                Line(name, line, RebarXSheet2.TitleMm), Line(SectionUnits.Scale(ratio), scaleLine, RebarXSheet2.TextMm),
-            }, 3);
+            var baseline = paper.P(SectionUnits.TitleX(type, ratio, name), -SectionUnits.TitleDepth(type, ratio) - extraBelow);
+            var title = new Layer("title", PileRoles.Annotation, SectionUnits.Caption(pile, baseline, name, ratio), 3);
             var dimensions = new Layer("dimensions", PileRoles.Annotation, Dimensions(type.Mark, type.Row.Diameter, type.Cover, ratio).ToList<Primitive>(), 3);
             var callouts = new Layer("callouts", PileRoles.Annotation, Callouts(type, cut, drawn, paper, wider).ToList(), 3);
             var layers = drawn.Layers.Concat(new[] { dimensions, callouts, title }).ToList();
