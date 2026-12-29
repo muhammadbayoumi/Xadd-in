@@ -1,0 +1,42 @@
+# excel-run: the hidden steps of the one run in Excel
+
+The list is on [#1956](https://github.com/muhammadbayoumi/Xadd-in/issues/1956#issuecomment-8158753702). This tool runs its steps 1 to 7 and 23, those of a hidden Excel. It is no part of the product: no build and no release holds it.
+
+**Only the one who runs the list starts it,** after the refresh, with every Excel closed. The steps that need a window on the screen (8 to 22) are not here.
+
+## The commands
+From the repository's root, with `<build>` the folder of the refreshed `mbiXaddin.dll` (`mbiXaddin\bin\Debug`):
+
+```powershell
+dotnet build tools/excel-run -c Release
+```
+```powershell
+tools/excel-run/bin/Release/net48/excel-run.exe prepare . <build>
+```
+It makes the copies A to H and P from `docs/rebarx/cases`, in a new folder with the time in its name under `%USERPROFILE%\xadd-excel-run`, and says where. A folder in OneDrive is refused. C is one file: step 3 makes C1 to C9 of it.
+
+```powershell
+pwsh tools/excel-run/run.ps1 -Step check -Copies <copies> -Build <build>
+```
+All that can be tried without Excel: the build's libraries and classes, the copies, a save, and the watch on Excel.
+
+```powershell
+pwsh tools/excel-run/run.ps1 -Step all -Copies <copies> -Build <build>
+```
+Every step in order: 0, 1 to 7, then 23. **One step** is the same with its number: `-Step 3`. Step 0 makes in Excel what only Excel can make for the steps on the screen: D's protected structure, E's last column, F's filter. Run it once, before those.
+
+The result is `result-<step>-<time>.md` in the folder of copies: what was expected, what was seen, and pass, FAIL, seen (only to be known) or not tried. It is written line by line, so a run that is stopped leaves what it had.
+
+## What it does and does not do
+- **It runs the build's own code.** No product library stands beside it, and it refuses to start if one does. It makes the add-in's classes for Excel's workbooks as the add-in does, and presses Save and Open in Excel through the same code as the web window.
+- **It starts an Excel of its own,** in safe mode: no add-in loads in it, and none of the user's settings change. It runs on a desktop that nobody sees, and refuses the one that the user sees.
+- **It ends only that process,** by its handle. If an Excel is open already, it stops and says so.
+- **It stops at once** when Excel shows a dialog, when a step's time is over, when Excel ends by itself, or when a copy changes that the step does not name. Excel's own questions stay on, so that one which the user would get is seen. A dialog that shows how far an export has come goes by itself: a dialog counts from its third second, and one of an export from its 25th.
+- **It leaves the clipboard alone.** Step 1 writes its block by the call that a paste comes to, and says so.
+- **It deletes nothing.** Each case has a copy of its own under `work`.
+
+## What it cannot say
+- Step 2's times are from outside Excel, where every call goes between two processes: inside the add-in it is shorter.
+- Step 6 without a printer is not tried: it would need the user's printers taken away.
+- Excel in safe mode is not the user's Excel with its other add-ins.
+- If it had to end Excel, the next Excel may offer to start in safe mode: the answer is No.
