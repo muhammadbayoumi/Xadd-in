@@ -118,6 +118,16 @@ namespace mbi.rebarx.ui.results
             return Of(input, PileSchedule.Build(input.Project));
         }
 
+        // A type with nothing to write, as an Error or a Warning left all of its bars out.
+        internal static bool LeavesOut(PileTypeSchedule type) => type.Blocked.Count > 0 && type.Bars.Count == 0;
+
+        /// <summary>The type of the schedule with a mark, null for none, for the words of its findings: which of its bars are made (#1904).</summary>
+        internal static Func<string, PileTypeSchedule> TypeOf(PileSchedule schedule)
+        {
+            Dictionary<string, PileTypeSchedule> types = schedule.Types.GroupBy(t => t.Mark, PileMarks.Comparer).ToDictionary(g => g.Key, g => g.First(), PileMarks.Comparer);
+            return mark => types.TryGetValue(mark, out PileTypeSchedule type) ? type : null;
+        }
+
         private static BbsSchedule Of(PileInput input, PileSchedule schedule)
         {
 
@@ -125,7 +135,7 @@ namespace mbi.rebarx.ui.results
             var leftOut = new List<BbsLeftOut>();
             foreach (PileTypeSchedule type in schedule.Types)
             {
-                if (type.Blocked.Count > 0 && type.Bars.Count == 0) leftOut.Add(new BbsLeftOut(type.Mark, NotCalculated(schedule, type)));
+                if (LeavesOut(type)) leftOut.Add(new BbsLeftOut(type.Mark, NotCalculated(schedule, type)));
                 else written.Add(type);
             }
 

@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Reflection;
 using System.Threading;
 using mbi.platform;
 using mbi.platform.editing;
@@ -50,7 +51,7 @@ namespace RebarX.UI.Tests
             => Assert.Equal(new[]
             {
                 "Error: Pitch is 12 mm, not more than its 12 mm bar: the bars run into each other."
-                + " | P1 has no drawings. The bar schedule still lists its bars. Correct Pitch in Spiral zones.",
+                + " | P1 has no drawings. Its bar schedule is still written. Correct Pitch in Spiral zones.",
             }, Of(PileRules.ValueImpossible, Put(PileTables.Spiral, 0, PileTables.Pitch, 12)));
 
         // H12 at 150 and H20 at 150 typed in metres (#1902): over its bar, but far under the least, which the words give.
@@ -68,13 +69,100 @@ namespace RebarX.UI.Tests
             // 200 bars of 25 mm round a 1,200 mm pile overlap; 40 stand under the 100 mm the Settings ask for.
             string[] over = Of(PileRules.ClearSpacing, Put(PileTables.Longitudinal, 0, PileTables.Count, 200));
             Assert.Contains(over, words => words.StartsWith("Error: P1's main bars run into each other", StringComparison.Ordinal)
-                                           && words.EndsWith("| P1 has no drawings. The bar schedule still lists its bars. Type fewer or smaller bars: Count in Longitudinal zones.", StringComparison.Ordinal));
+                                           && words.EndsWith("| P1 has no drawings. Its bar schedule is still written. Type fewer or smaller bars: Count in Longitudinal zones.", StringComparison.Ordinal));
 
             string[] close = Of(PileRules.ClearSpacing, Put(PileTables.Longitudinal, 0, PileTables.Count, 40));
             Assert.NotEmpty(close);
             Assert.All(close, words => Assert.StartsWith("Warning: P1's main bars are ", words));
             Assert.All(close, words => Assert.EndsWith(" mm apart from 0 to 10,000 mm, under the least, 100 mm. | They are made as typed, but concrete may not flow between them. Correct Count or Bar in Longitudinal zones, or Minimum clear spacing in Settings.",
                                                        words.Replace(" at the lap", "").Replace("from 8,500 to 10,000", "from 0 to 10,000")));
+        }
+
+        /// <summary>A lap in the pile cap stands above the cut-off: its levels are said so, never as a depth below nought (#825).</summary>
+        [Theory]
+        [InlineData("-1000", "600", "from 1,000 mm above the cut-off to 600 mm below it")]
+        [InlineData("-1000", "-250.5", "from 1,000 to 250.5 mm above the cut-off")]
+        [InlineData("-1000", "0", "from 1,000 mm above the cut-off down to it")]
+        [InlineData("-1000", "0.01", "from 1,000 mm above the cut-off down to it")]
+        [InlineData("-0.01", "600", "from 0 to 600 mm")]
+        [InlineData("0", "600", "from 0 to 600 mm")]
+        [InlineData("8500", "10000", "from 8,500 to 10,000 mm")]
+        public void A_lap_above_the_cut_off_is_said_so(string from, string to, string where)
+        {
+            var data = new Dictionary<string, string>
+            {
+                ["type"] = "P1", ["from"] = from, ["to"] = to, ["count"] = "24", ["clear"] = "60", ["minimum"] = "100", ["lap"] = "pairs",
+            };
+            var issue = (Issue)typeof(Issue).GetConstructors(BindingFlags.Instance | BindingFlags.NonPublic).Single()
+                .Invoke(new object[] { PileRules.ClearSpacing, IssueSeverity.Warning, null, null, data });
+            Assert.True(IssueWords.TryWord(issue, BarShapeReference.Bs8666Of2020, out string title, out _));
+            Assert.Equal("P1's main bars are 60 mm apart at the lap " + where + ", under the least, 100 mm.", title);
+        }
+
+        /// <summary>
+        /// The bars run into each other at a lap and are close beside it. The Error keeps its own words, and the close bars are
+        /// named without "made as typed", which a type with no drawings contradicts, in the window and in the summary of the bar schedule (#1904).
+        /// </summary>
+        [Fact]
+        public void Close_bars_beside_ones_that_collide_do_not_contradict_the_error()
+        {
+            var crowded = new KeyValuePair<string, object[][]>(PileTables.Longitudinal, new[] { Sheet.Row("P1", 1, 18000, 56, 32) });
+            string words = Assert.Single(Of(PileRules.ClearSpacing, crowded));
+            Assert.StartsWith("Error: P1's main bars run into each other at the lap from ", words);
+            Assert.Contains(" | P1 has no drawings. Its bar schedule is still written. Type fewer or smaller bars: Count in Longitudinal zones. P1's main bars are ", words);
+            const string beside = " mm apart from 0 to 18,000 mm, under the least, 100 mm. Concrete may not flow between them. Correct Count or Bar in Longitudinal zones, or Minimum clear spacing in Settings";
+            Assert.EndsWith(beside + ".", words);
+            Assert.DoesNotContain("made as typed", words);
+            string line = Assert.Single(BbsSummary.Lines(BbsSchedule.Of(PileInput.Read(Workbook(crowded)))), l => l.Contains("run into each other"));
+            Assert.Contains(beside, line);
+            Assert.DoesNotContain("made as typed", line);
+
+            // Fewer bars are close in the zone and at its laps, and none collide: their line stays.
+            string close = Assert.Single(Of(PileRules.ClearSpacing, new KeyValuePair<string, object[][]>(PileTables.Longitudinal, new[] { Sheet.Row("P1", 1, 18000, 32, 32) })));
+            Assert.StartsWith("Warning: ", close);
+            Assert.Contains(" apart at the lap from ", close);
+            Assert.Contains("They are made as typed", close);
+        }
+
+        /// <summary>
+        /// 200 H40 bars run into each other, and their lap can't be cut from a 2,000 mm stock bar, so with no spiral and no rings
+        /// nothing is in the bar schedule, and the Error does not say it is written (#1904).
+        /// </summary>
+        [Theory]
+        [InlineData(false, " | P1 has no drawings and no bar schedule. Type fewer")]
+        [InlineData(true, " | P1 has no drawings. Its bar schedule is still written. Type fewer")]
+        public void Bars_that_collide_name_the_bar_schedule_only_where_there_is_one(bool spiral, string says)
+        {
+            var tables = new List<KeyValuePair<string, object[][]>>
+            {
+                Put(PileTables.Settings, 0, PileTables.StockLength, 2000),
+                new KeyValuePair<string, object[][]>(PileTables.Longitudinal, new[] { Sheet.Row("P1", 1, 18000, 200, 40) }),
+                new KeyValuePair<string, object[][]>(PileTables.Rings, new object[0][]),
+            };
+            if (!spiral) tables.Add(new KeyValuePair<string, object[][]>(PileTables.Spiral, new object[0][]));
+            Assert.Contains(says, Assert.Single(Of(PileRules.ClearSpacing, tables.ToArray())));
+            BbsSchedule bbs = BbsSchedule.Of(PileInput.Read(Workbook(tables.ToArray())));
+            Assert.Equal(spiral, bbs.LeftOut.Count == 0);
+            Assert.Contains(BbsSummary.Lines(bbs), l => l.Contains(says.Substring(3)));
+        }
+
+        /// <summary>Close main bars whose lap can't be cut are left out, though the pile is drawn, so they are not said to be made (#1904).</summary>
+        [Theory]
+        [InlineData(1400, false)]
+        [InlineData(12000, true)]
+        public void Close_bars_that_are_left_out_are_not_said_to_be_made(int stock, bool made)
+        {
+            var tables = new[]
+            {
+                Put(PileTables.Settings, 0, PileTables.StockLength, stock),
+                new KeyValuePair<string, object[][]>(PileTables.Longitudinal, new[] { Sheet.Row("P1", 1, 18000, 32, 25) }),
+            };
+            string words = Assert.Single(Of(PileRules.ClearSpacing, tables));
+            Assert.StartsWith("Warning: ", words);
+            Assert.Equal(made, words.Contains("They are made as typed, but concrete"));
+            Assert.Equal(!made, words.Contains(" | Concrete may not flow between them."));
+            BbsSchedule bbs = BbsSchedule.Of(PileInput.Read(Workbook(tables)));
+            Assert.Equal(made, BbsSummary.Lines(bbs).Any(l => l.Contains("They are made as typed, but concrete")));
         }
 
         [Fact]
@@ -155,7 +243,7 @@ namespace RebarX.UI.Tests
 
             // 60 diameters of 25 mm are 1,500 mm: half a 3,000 mm stock bar, which can still be cut.
             string[] half = Of(PileRules.LapTooLong, Put(PileTables.Settings, 0, PileTables.StockLength, 3000));
-            Assert.Contains(Warning("P1's main bar lap is 1,500 mm, half a 3,000 mm stock bar or more.", "That lap is used, but the laps take much of the steel. Correct Longitudinal lap in Settings, or Stock length in Settings."), half);
+            Assert.Contains(Warning("P1's main bar lap for H25 is 1,500 mm, half a 3,000 mm stock bar or more.", "That lap is used, but where bars lap, it takes much of the steel. Correct Longitudinal lap in Settings, or Stock length in Settings."), half);
         }
 
         [Fact]
@@ -164,7 +252,7 @@ namespace RebarX.UI.Tests
             // 200 diameters of 25 mm are 5,000 mm, more than a 4,000 mm stock bar.
             string[] words = Of(PileRules.LapTooLong, Put(PileTables.Settings, 0, PileTables.StockLength, 4000), Put(PileTables.Settings, 0, PileTables.LapLongitudinal, 200));
             Assert.Contains(words, w => System.Text.RegularExpressions.Regex.IsMatch(w,
-                "^Warning: P1's main bar lap is 5,000 mm, too long for a 4,000 mm stock bar; [0-9,]+ mm is used. \\| A lap must leave at least 300 mm of each stock bar, so the lap of a blank cell is used. Correct Longitudinal lap in Settings.$"));
+                "^Warning: P1's main bar lap for H25 is 5,000 mm, too long for a 4,000 mm stock bar; [0-9,]+ mm is used. \\| A lap must leave at least 300 mm of each stock bar, so the lap of a blank cell is used. Correct Longitudinal lap in Settings.$"));
         }
 
         /// <summary>K-01 keeps the ordinary replacement in the title and gives the longer lap before the stagger warning.</summary>
@@ -175,7 +263,7 @@ namespace RebarX.UI.Tests
                 new[] { Sheet.Row("P1", 1, 6000, 12, 40), Sheet.Row("P1", 2, 12000, 36, 32, 3) });
             string[] words = Of(PileRules.LapTooLong, zones, Put(PileTables.Settings, 0, PileTables.StockLength, 6000),
                 Put(PileTables.Settings, 0, PileTables.LapLongitudinal, 150));
-            Assert.Contains(Warning("P1's main bar lap is 6,000 mm, too long for a 6,000 mm stock bar; 2,400 mm is used.",
+            Assert.Contains(Warning("P1's main bar lap for H40 is 6,000 mm, too long for a 6,000 mm stock bar; 2,400 mm is used.",
                 "A lap must leave at least 300 mm of each stock bar, so the lap of a blank cell is used."
                 + " Beside bundles of three it is 20 % longer, 2,880 mm."
                 + " Where the stock bar is too short for the selected stagger, the bars in each bundle lap at one level."
