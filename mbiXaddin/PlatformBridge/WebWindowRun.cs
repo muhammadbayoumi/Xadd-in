@@ -1,6 +1,7 @@
 #if DEBUG
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.Globalization;
 using System.IO;
 using System.Linq;
@@ -46,7 +47,7 @@ namespace mbiXaddin.PlatformBridge
 
         /// <summary>
         /// Opens the window, or brings the open one to the front, with the project of the workbook in front (<see cref="ProductWindow.Pressed"/>). Gives null when it is
-        /// open, and else why it is not, in words for the user.
+        /// open, and where the user gave up at the card for WebView2; else why it is not, in words for the user.
         /// </summary>
         /// <param name="services">The shell's services: Excel and its workbooks, the log, the hasher, the scheduler and the store of the windows' places.</param>
         /// <param name="excel">The Excel window the press came from.</param>
@@ -80,8 +81,10 @@ namespace mbiXaddin.PlatformBridge
             // Before anything else of WebView2: Excel does not look for its loader in the add-in's folder.
             WebRuntime.UseLoader(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "runtimes",
                                               IntPtr.Size == 8 ? "win-x64" : "win-x86", "native"));
-            string problem = WebRuntime.Problem();
-            if (problem != null) return problem;
+            NativeShellWindowApi api = NativeShellWindowApi.Instance;
+            // Where it is missing the card says why, so the ribbon says nothing more. While it stands Excel can begin to close, or this window can go.
+            if (!WebRuntimeCard.Ask(excel, () => !_ended && api.IsWindow(excel), () => api.DpiOf(excel), () => theme().ThemeFor(services.Settings.ReadWindowSettings() ?? WindowSettings.Install), NativeWindowFrameApi.Instance,
+                                    NativeDpiApi.Instance, services.CreateLog("WebWindow"), address => Process.Start(new ProcessStartInfo(address) { UseShellExecute = true })?.Dispose())) return null;
 
             // Closed by the user, unseen, and still waiting for its browser: it is no window to come back to. The page ends a browser
             // that has not answered by then, so this holds nothing.
@@ -94,7 +97,6 @@ namespace mbiXaddin.PlatformBridge
                                          () => DateTimeOffset.Now, ShellContextValidation.Debounce, _copies);
             }
 
-            NativeShellWindowApi api = NativeShellWindowApi.Instance;
             if (_shown == null) OpenWindow(services, excel, owner, store, results, theme, api);
             else
             {
