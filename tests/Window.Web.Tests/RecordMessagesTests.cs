@@ -401,6 +401,43 @@ namespace Window.Web.Tests
             Assert.Equal("x", Saved(project).Text);
         }
 
+        // Another program fills the empty table in while a value that could not be written stands in the page's row.
+        [Fact]
+        public void A_value_that_was_not_written_outlives_the_row_that_comes()
+        {
+            var (project, store) = OpenChoices(CellValue.Empty);
+            var session = view.SessionOf("settings");
+            int row = Assert.Single(session.Rows);
+            store.FailNext(WriteOutcome.Failed);
+            session.Type(1, row, "Project name", "x");
+            Assert.Empty(project.Edits.Current.Tables["settings"].Rows);
+            Assert.NotNull(session.WhyNotFinished);
+            store.InsertRows(DuctX.Settings, 0, new[] { new Dictionary<string, CellValue> { ["Air density"] = CellValue.FromNumber(2) } });
+            project.Edits.Reload();
+            Assert.Equal(row, Assert.Single(session.Rows));
+            ShownCell Cell(string header) => session.CellsOf(row).Single(c => c.Header == header);
+            Assert.Equal((CellState.Refused, "x"), (Cell("Project name").State, Cell("Project name").Text));
+            Assert.Equal("2", Cell("Air density").Opens);
+            Assert.NotNull(session.WhyNotFinished);
+            session.Type(2, row, "Project name", "x");
+            Assert.Equal("x", Saved(project).Text);
+            Assert.Null(session.WhyNotFinished);
+        }
+
+        [Fact]
+        public void A_draft_in_the_blank_row_goes_with_a_table_that_is_gone()
+        {
+            var (project, store) = OpenChoices(CellValue.Empty);
+            var session = view.SessionOf("settings");
+            session.Draft(Assert.Single(session.Rows), "Project name", "half");
+            Assert.NotNull(session.WhyNotFinished);
+            store.Remove("settings");
+            project.Edits.Reload();
+            Assert.Empty(session.Rows);
+            Assert.Null(session.WhyNotFinished);
+            Assert.False(session.HoldsTyped);
+        }
+
         [Fact]
         public void A_refused_first_value_does_not_hold_the_next_one_back()
         {

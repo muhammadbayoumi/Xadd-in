@@ -1820,8 +1820,11 @@ namespace mbi.window.pages
         {
             if (!_edits.Current.Tables.TryGetValue(Part.Schema.TableId, out TableSnapshot table))
             {
-                foreach (Line lost in _lines.Where(l => !l.Row.IsNew)) Retire(lost.Id);
-                _lines = _lines.Where(l => l.Row.IsNew && !IsKeptEmpty(l)).ToList();
+                foreach (Line lost in _lines.Where(l => !l.Row.IsNew || IsKeptEmpty(l)).ToList())
+                {
+                    _lines.Remove(lost);
+                    Retire(lost.Id);
+                }
                 _problems = new TableProblem[0];
                 CopiedColumns = new string[0];
                 _bodyRows = 0;
@@ -1846,7 +1849,16 @@ namespace mbi.window.pages
                 moved |= !line.Row.IsNew && line.Row.SheetRow != read.SheetRow;
                 held.Remove(line.Row);
                 line.EmptyAt = 0;
-                if (line == empty) line.Reason = null;
+                if (line == empty)
+                {
+                    // A value that was never written stands beside the row's own as a refused one, for the user to say.
+                    foreach (var typed in line.Typed.Where(t => Part.KeepsRow && t.Value.Refused == null && t.Value.Entered && !t.Value.Project.IsBlank && t.Value.Project != read[t.Key]))
+                    {
+                        typed.Value.Refused = _cells.OpeningText(typed.Key, typed.Value.Project);
+                        typed.Value.Reason = line.Reason ?? "This value is not in the table yet. Press Enter in its cell to write it, or Esc to drop it.";
+                    }
+                    line.Reason = null;
+                }
                 line.Row.Key = read.Key ?? string.Empty;
                 line.Row.SheetRow = read.SheetRow;
                 foreach (ColumnSpec column in Part.Schema.Columns)
