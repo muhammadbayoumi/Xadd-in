@@ -38,6 +38,7 @@ asks for a release. A release fails when its top heading is not its version. The
 - In RebarX, text or an Excel error in a Settings cell that needs a number, such as a lap or the embedment, now says what RebarX used in its place and why. Before, it said only that the cell was wrong.
 - The window no longer opens maximized after you closed it at its normal size. This happened when you had maximized it, minimized it, brought it back and then restored it down.
 - In RebarX, a long pile whose number of main bars changes many times now gets its sheet 2. Before, the sheet was refused because the pile toe detail had no room beside the pile head detail; it now stands under it, at the same scale.
+- In RebarX, renaming a pile type on Pile types also renames it in its zones and piles. Ctrl+Z takes the whole change back.
 - On RebarX's sheets, where the bar names beside a section covered the bars they point to, they now stand further out as far as the sheet has room. The section keeps its scale.
 - In RebarX, more wide piles with many sections now get their sections sheet. Before, the sheet was refused as too wide, or printed without a spiral or ring detail, because it kept room for details beside sections that have none.
 - In RebarX, a wide pile with many sections can now have its sections drawn at 1:30 or 1:40. Before, the sheet was refused where they did not fit at 1:25. Where a section has many bar names close together, their lines now bend so that no name covers another.

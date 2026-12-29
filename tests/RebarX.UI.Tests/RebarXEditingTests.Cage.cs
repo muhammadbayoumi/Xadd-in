@@ -942,6 +942,35 @@ namespace RebarX.UI.Tests
         // Two pile types, P1 and P2, each with zones, in the order the sheet holds them. P1's row and zones are the example's.
         private static Store TwoTypes() => new Store(TwoTypesRows());
 
+        [Theory]
+        [InlineData("write")]
+        [InlineData("duplicate")]
+        [InlineData("missing")]
+        [InlineData("locked")]
+        [InlineData("Piles")]
+        [InlineData("SpiralZones")]
+        public void Window_rename_keeps_the_tables_together(string how)
+        {
+            var store = TwoTypes();
+            if (how == "duplicate") store.Tables.SetCell(PileTables.Types, Sheet.HeaderRow + 2, "Type", CellValue.FromText(" p1 "));
+            if (how == "missing") store.Tables.Remove(PileTables.Rings);
+            if (how == "locked") store.Counted.LockedTable = PileTables.Spiral;
+            if (how == "Piles" || how == "SpiralZones") store.Counted.FormulaTable = how;
+            With(store, rig =>
+            {
+                Type(Grid(rig.Open(RebarXContent.PileTypesPage).Single()), 0, "Type", "P9");
+                string First(TableSchema schema) => store.Tables.Read(schema).Snapshot.Rows.First()["Type"].Text;
+                Assert.Equal(how == "write" || how == "duplicate" ? "P9" : "P1", First(RebarXTables.PileTypes));
+                Assert.Equal(how == "write" ? "P9" : "P1", First(RebarXTables.LongitudinalZones));
+                Assert.Equal(how == "write" ? "P9" : "P1", First(RebarXTables.Piles));
+                if (how != "locked") return;
+                store.Counted.LockedTable = null;
+                Service(rig).RetryPending();
+                Assert.Equal("P9", First(RebarXTables.SpiralZones));
+                Assert.Equal("P9", First(RebarXTables.PileTypes));
+            });
+        }
+
         // TwoTypes' rows, for a test that changes one table's before the store is made.
         private static Dictionary<string, object[][]> TwoTypesRows() => new Dictionary<string, object[][]>
         {

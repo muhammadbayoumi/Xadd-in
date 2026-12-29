@@ -190,7 +190,7 @@ namespace mbi.window.pages
             Headers = HeadersOf(part);
             _steps = new TableSteps(edits, part.Schema, this, (ticket, table) => Part.RefusalWords?.Invoke(ticket, table),
                                     post, read => _filling.NewRow?.Invoke(read), deleted => Part.AfterDelete?.Invoke(deleted),
-                                    copy => Part.RowsBeside?.Invoke(copy));
+                                    copy => Part.RowsBeside?.Invoke(copy), part.Related);
             Read();
             Changes();
             _edits.ModelChanged += OnModelChanged;

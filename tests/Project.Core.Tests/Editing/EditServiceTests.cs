@@ -168,6 +168,38 @@ namespace Platform.Tests.Editing
 
         private static Rig Three() => new Rig(Row(1, "a", 10), Row(2, "b", 20), Row(3, "c", 30));
 
+        [Theory]
+        [InlineData("edit")]
+        [InlineData("undo")]
+        [InlineData("redo")]
+        public void A_locked_primary_table_leaves_related_keys_unchanged_until_retry(string when)
+        {
+            var rig = Three();
+            var service = rig.Service;
+            EditTicket Edit() => service.SubmitWithRelated(new EditBatch("Change").Set("items", rig.At(4), "Name", T("d")),
+                "items", (batch, read) =>
+                {
+                    batch.Set("parts", new RowRef("P1", 2), "Part", T("P9"));
+                    return true;
+                });
+            void Check(bool changed)
+            {
+                Assert.Equal(changed ? "P9" : "P1", rig.Store.Read(Parts()).Snapshot.Rows.Single().Key);
+                Assert.Equal(changed ? T("d") : T("a"), rig.Cell(4, "Name"));
+            }
+            if (when != "edit") Assert.Equal(EditStatus.Written, Edit().Status);
+            if (when == "redo") Assert.Equal(EditStatus.Written, service.Undo().Status);
+            rig.Changes.Clear();
+            rig.Script.DuringWrite = () => rig.Store.FailNext(WriteOutcome.Locked);
+            var ticket = when == "edit" ? Edit() : when == "undo" ? service.Undo() : service.Redo();
+            Assert.Equal(EditStatus.Waiting, ticket.Status);
+            Assert.False(ticket.PartlyWritten);
+            Assert.Empty(rig.Changes.SelectMany(c => c.Rekeyed));
+            Check(when == "undo");
+            Assert.Equal(0, service.RetryPending());
+            Check(when != "undo");
+        }
+
         // ---- Rows with no name, and rows that share one (#1001) ----
         // Such a row is known by its place alone. While an edit of it waits for Excel, a row the user inserts, deletes or sorts in
         // the sheet puts another row there, which the edit was written into, and answered as saved.
