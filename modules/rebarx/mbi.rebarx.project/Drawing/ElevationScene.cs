@@ -215,6 +215,18 @@ namespace mbi.rebarx.ui.drawing
             bool under = width != null && width.Offset < 0 || bottom.OfType<Label>().Any(l => l.Anchor.Y < -(toe + mm) / 1000);
             List<Primitive> texts = Texts(pile, type, drawn, stretches.Where(s => !s.Bar.InCap).ToArray(), cuts, across, exaggeration, tall, toe, capReach ?? double.PositiveInfinity, paperRatio, under, refit);
             texts.AddRange(bottom);
+            if (paperRatio.HasValue)
+            {
+                double r = paperRatio.Value, start = type.Row.Diameter / 2 + 2.6 * r, x = start + 2.6 * r;
+                void Right(string words, double at)
+                {
+                    texts.Add(Line(pile, start, at, x + (1.8 + SheetFont.PrintedMm(words)) * r, at, DetailParts.Leader));
+                    texts.Add(ZoneChains.Mark(pile, x / 1000, -at / 1000, r / 1000, r / exaggeration / 1000));
+                    texts.Add(Text(pile, x + 1.8 * r, at, words, LabelAlignment.BottomLeft, true));
+                }
+                if (type.Cap == null) Right("CUT-OFF " + Level(type, 0), 0);
+                if (type.Toe != null) { var (high, low) = ToeLevels(type).Value; Right("TOE " + high + (high == low ? "" : " TO " + low), toe); }
+            }
             var layers = new List<Layer>
             {
                 new Layer("concrete", PileRoles.Concrete, paperRatio.HasValue

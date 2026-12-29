@@ -51,7 +51,7 @@ namespace mbi.rebarx.ui.drawing
             _room = reach / ratio - _face - _mark - 1.8;
         }
 
-        internal double LeftMm(bool planning) => _face + _mark + 1.8 + Rows(planning).Max(r => r.Lines.Max(_width)) + PileBottom.CapitalsMm + _past;
+        internal double LeftMm(bool planning) => _face + _mark;
 
         private IEnumerable<(double Depth, string[] Lines)> Rows(bool planning = false)
         {
@@ -91,7 +91,7 @@ namespace mbi.rebarx.ui.drawing
             void Line(double start, double end, double at) =>
                 notes.Add(new Polyline(pile, new[] { P(start, at), P(end, at) }, false, Leader));
             double previous = double.NegativeInfinity;
-            foreach (var row in Rows())
+            foreach (var row in Rows().Take(0))
             {
                 double right = _mark + 1.8;
                 bool below = row.Depth - previous < row.Lines.Length * Pitch;
