@@ -1505,7 +1505,20 @@ namespace mbi.rebarx.ui.drawing
         {
             double top = CapTop(type.Cap), soffit = Soffit(type.Cap);                                   // mm
             double down = Down(type, tall);                                                             // mm
-            if (paperRatio.HasValue) return new List<Primitive>();
+            if (paperRatio.HasValue)
+            {
+                // Each on one line (the owner, 2026-12-29): the cap's top over the cap, the soffit on a line out of it to the right.
+                double r = paperRatio.Value, up = down * PageWidth / type.Row.Diameter * r / 1000, at = -half + 2.6 * r, out1 = half + 2.6 * r;
+                string topWords = "CAP TOP " + Level(type, top), soffitWords = "SOFFIT " + Level(type, soffit);
+                return new List<Primitive>
+                {
+                    ZoneChains.Mark(pile, at / 1000, -top / 1000, r / 1000, up),
+                    Text(pile, at + 1.8 * r, top, topWords, LabelAlignment.BottomLeft, true),
+                    Line(pile, half, soffit, out1 + (1.8 + SheetFont.PrintedMm(soffitWords)) * r, soffit, DetailParts.Leader),
+                    ZoneChains.Mark(pile, out1 / 1000, -soffit / 1000, r / 1000, up),
+                    Text(pile, out1 + 1.8 * r, soffit, soffitWords, LabelAlignment.BottomLeft, true),
+                };
+            }
             if (paperRatio.HasValue)
             {
                 double mm = paperRatio.Value / 1000, end = Math.Min(half - 8 * across, half - 1.5 * paperRatio.Value) + 1.1 * paperRatio.Value;

@@ -32,8 +32,7 @@ namespace mbi.rebarx.ui.drawing
                 // The second line, "TO −2.000" or "ABOVE CUT-OFF", as its first word and the rest.
                 if (lines.Length > 1) _levels.Add((lines[1].Split(' ')[0], lines[1].Substring(lines[1].IndexOf(' ') + 1), at / down));
             }
-            if (type.Cap != null) Level("CAP TOP", type.Cap.Embedment - type.Cap.Thickness);
-            Level("CUT-OFF", 0);
+            if (type.Cap == null) Level("CUT-OFF", 0);
             double cage = type.Row.CageLength;
             bool above = type.Toe != null && type.CutOff.HasValue && type.Toe.Least > type.CutOff.Value - cage / 1000 + 1e-9;
             if (PileBottom.Broken(type) || type.Toe == null || above) Level("CAGE BOTTOM", cage);
