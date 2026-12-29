@@ -33,8 +33,27 @@ namespace Sync.Tests
         {
             string content = Content();
             Assert.DoesNotContain("ShowTotals", SourceTextGuard.Body(content, "privatestaticvoidEnsureTable("));
-            Assert.Contains("table.ShowTotals=true;WorksheetRenderer.WriteDataBlock(sheet,write.TotalRow,write.TotalValues);",
+            Assert.Contains("ExcelResultSheetSteps.TurnTotals(sheet,table,true);WorksheetRenderer.WriteDataBlock(sheet,write.TotalRow,write.TotalValues);",
                             SourceTextGuard.Body(content, "privatestaticvoidShowTotals("));
+        }
+
+        // Excel moves the cells under a table as its total row appears or goes, in the table's columns alone (#1856). One place turns it,
+        // and puts back what moved.
+        [Fact]
+        public void EveryTotalRowIsTurnedWhereWhatExcelMovesIsPutBack()
+        {
+            string steps = SourceTextGuard.Dense(SourceTextGuard.ReadScrubbed("mbiXaddin", "PlatformBridge", "ExcelResultSheetSteps.cs"));
+            string turn = SourceTextGuard.Body(steps, "internalstaticvoidTurnTotals(");
+            Assert.Contains("table.ShowTotals=shown;moved=cell.Row-under;", turn);
+            Assert.Contains("if(moved==0)return;", turn);
+            Assert.Contains("if(moved>0)WorksheetRenderer.WithRange(sheet,under,1,under,columns,r=>r.Delete(Excel.XlDeleteShiftDirection.xlShiftUp));", turn);
+            Assert.Contains("elseWorksheetRenderer.WithRange(sheet,lastRow,1,lastRow,columns,r=>r.Insert(Excel.XlInsertShiftDirection.xlShiftDown,", turn);
+            foreach (string elsewhere in new[] { steps.Replace(turn, ""), Content() })
+            {
+                Assert.DoesNotContain("ShowTotals=true", elsewhere);
+                Assert.DoesNotContain("ShowTotals=false", elsewhere);
+                Assert.DoesNotContain("ShowTotals=shown", elsewhere);
+            }
         }
 
         // A block written over filtered rows lands in the wrong ones, and the write still ends as written (probed 2026-12-23, #1767).
