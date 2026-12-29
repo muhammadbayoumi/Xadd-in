@@ -29,6 +29,7 @@ namespace mbi.rebarx.pages
                 .WithRefusalWords(KeyFaults.Refused)
                 .WithFaultsInFindings()
                 .WithAddCopyingLast()
+                .WithRelatedEdits(PileTypeRenames.AddTo)
                 .WithRowsBeside(copy => CageZones.CopyZones(read, Source(copy), Name(copy))));
         }
 

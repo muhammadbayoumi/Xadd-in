@@ -390,7 +390,8 @@ namespace RebarX.Pages.Tests
             int source = session.Rows.Last();
             int id = how == "empty line" ? -1 : session.Add();
             if (how == "delete") session.Delete(2, new[] { source });
-            if (how == "rename") session.Type(2, source, "Type", "P9");
+            // A rename outside the window leaves the source with no zones to copy.
+            if (how == "rename") Rename("P3", "P9");
             var counts = ZoneIds.Select(t => _project.Edits.Current.Tables[t].Rows.Count).ToArray();
             session.Type(3, id, "Type", how == "duplicate" ? "p3" : how == "orphan" ? "P3" : "P4");
             Assert.Equal(counts, ZoneIds.Select(t => _project.Edits.Current.Tables[t].Rows.Count));
