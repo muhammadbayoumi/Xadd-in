@@ -136,12 +136,57 @@ namespace Gallery.Tests
                         Assert.Null(WebWindowRun.Open(services, form.Handle, owner, null, null, Signals));
                         Assert.Equal(FormWindowState.Minimized, form.WindowState);
                     }
+                    // Without WebView2 the press shows a card (#2672). The variable is WebView2's own: it looks in that folder alone.
+                    int cards = 0;
+                    bool alone = true;
+                    var labels = new List<string>();
+                    void Answer(string button, Action before)
+                    {
+                        var timer = new Timer { Interval = 50 };
+                        timer.Tick += (s, e) =>
+                        {
+                            var card = Application.OpenForms.OfType<AlertCard>().SingleOrDefault();
+                            if (card == null || !card.Visible) return;
+                            timer.Dispose();
+                            cards++;
+                            // The button again while the card stands: no other card and no window.
+                            WebWindowRun.Open(services, first.Handle, owner, null, null, Signals);
+                            alone &= Application.OpenForms.OfType<AlertCard>().Count() == 1 && !Application.OpenForms.OfType<WebWindow>().Any(w => w.Opacity == 0);
+                            // Read here and asserted below: a failure inside the tick would leave the card standing.
+                            labels.Add(card.Controls.Find("action", true).Single().Text + ", " + card.Controls.Find("second", true).Single().Text);
+                            before();
+                            ((IButtonControl)card.Controls.Find(button, true).Single()).PerformClick();
+                        };
+                        timer.Start();
+                    }
+                    const string folder = "WEBVIEW2_BROWSER_EXECUTABLE_FOLDER";
+                    string had = Environment.GetEnvironmentVariable(folder);
+                    try
+                    {
+                        Environment.SetEnvironmentVariable(folder, Directory.CreateDirectory(Path.Combine(root, "none")).FullName);
+                        first.Show();
+                        Answer("second", () => Answer("cancel", () => { }));
+                        Assert.Null(WebWindowRun.Open(services, first.Handle, owner, null, null, Signals));
+                        Assert.Equal(2, cards);
+                        Assert.Empty(Application.OpenForms.OfType<WebWindow>());
+                        Assert.NotEqual(FormWindowState.Minimized, first.WindowState);
+                        // Installed while the card stands, then Retry: the press goes on.
+                        Answer("second", () => Environment.SetEnvironmentVariable(folder, had));
+                        Press(first, "missing.xlsx", "xl/tables/table2.xml", "RebarX_PileTypes", "Other");
+                        Assert.Equal(3, cards);
+                    }
+                    finally
+                    {
+                        Environment.SetEnvironmentVariable(folder, had);
+                    }
                     // Both copies still open for editing, even without a Pile types table or with a Diameter but no Type.
-                    Press(first, "missing.xlsx", "xl/tables/table2.xml", "RebarX_PileTypes", "Other");
                     var window = Assert.Single(Application.OpenForms.OfType<WebWindow>());
                     Until(() => window.Opacity > 0 && Core(window) != null);
                     Press(second, "blank.xlsx", "xl/worksheets/sheet2.xml", "<t>P1</t>", "<t/>");
-                    Assert.Equal(1, sources);
+                    Assert.True(alone);
+                    Assert.All(labels, two => Assert.Equal("Download from Microsoft, Retry", two));
+                    // One for each card and one for the window.
+                    Assert.Equal(4, sources);
                     Assert.Same(window, Assert.Single(Application.OpenForms.OfType<WebWindow>()));
 
                     // The X while the browser hangs, and the button again while that window still waits, unseen: it goes, and another opens
@@ -177,7 +222,23 @@ namespace Gallery.Tests
                     Until(() => Typed() != null);
                     RowSnapshot row = Typed().Edits.Current.Tables["Piles"].Rows.First();
                     Assert.Equal(EditStatus.Written, Typed().Edits.Submit(new EditBatch("Type").Set("Piles", new RowRef(row.Key, row.SheetRow), "Easting", CellValue.FromNumber(1234))).Status);
-                    WebWindowRun.Close();
+                    // It ends while the card of another press stands. Retry finds WebView2 there, and no window opens for a closing Excel.
+                    try
+                    {
+                        Environment.SetEnvironmentVariable(folder, Path.Combine(root, "none"));
+                        Answer("second", () =>
+                        {
+                            WebWindowRun.Close();
+                            Environment.SetEnvironmentVariable(folder, had);
+                        });
+                        Assert.Null(WebWindowRun.Open(services, first.Handle, owner, null, null, Signals));
+                        Assert.Equal(4, cards);
+                    }
+                    finally
+                    {
+                        Environment.SetEnvironmentVariable(folder, had);
+                    }
+                    Assert.Equal(3, services.Made.Count);
                     Assert.True(window.IsDisposed);
                     Assert.Equal(FormWindowState.Minimized, first.WindowState);
                     Assert.All(services.Made, books => Assert.True(books.IsDisposed && !books.WasHeard));

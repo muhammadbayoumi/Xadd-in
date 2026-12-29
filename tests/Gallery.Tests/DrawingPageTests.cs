@@ -36,6 +36,32 @@ namespace Gallery.Tests
         private const string Options = "document.querySelector('[aria-label=\"Export options\"]')";
         private static string Folder => Environment.GetEnvironmentVariable("MBI_WRITE_PICTURES");
 
+        [RealBrowserTheory]
+        [InlineData("clay.light")]
+        [InlineData("clay.dark")]
+        public void Omitted_type(string look)
+        {
+            Run("01-simple-pile.xlsx", p =>
+            {
+                var type = p.Project.Edits.Current.Tables["PileTypes"].Rows.First();
+                Assert.Equal(EditStatus.Written, p.Project.Edits.Submit(new EditBatch("Bars collide")
+                    .Set("PileTypes", new RowRef(type.Key, type.SheetRow), "Diameter", CellValue.FromNumber(200))).Status);
+                Until(() => !p.Checking);
+                p.Click(Drawing);
+                Until(() => p.Is("!!document.querySelector('.page .pane-none')"));
+                if (!string.IsNullOrEmpty(Folder))
+                    foreach (var size in new[] { (1100, 640), (1200, 720) })
+                    {
+                        p.Size(size.Item1, size.Item2);
+                        File.WriteAllBytes(Path.Combine(Directory.CreateDirectory(Folder).FullName,
+                            $"{look.Replace('.', '-')}-{size.Item1}x{size.Item2}.png"), p.Picture());
+                    }
+                Assert.Equal("P1 isn't drawn: its bars run into each other. Issues says what to change.",
+                    p.Read<string>("document.querySelector('.page .pane-none').innerText"));
+                Assert.Equal("P1 has 1 error.", p.Read<string>("document.querySelector('.page .pane-notes').lastElementChild.innerText"));
+            }, look);
+        }
+
         [RealBrowserFact]
         public void Press_to_sheet()
         {
@@ -122,7 +148,7 @@ namespace Gallery.Tests
                     var type = tables["PileTypes"].Rows.First();
                     var row = new RowRef(type.Key, type.SheetRow);
                     Change(new EditBatch("Bars collide").Set("PileTypes", row, "Diameter", CellValue.FromNumber(200)));
-                    Assert.Contains("Not drawn", p.Read("document.querySelector('.page').innerText"));
+                    Assert.Contains("P1 isn't drawn", p.Read("document.querySelector('.page').innerText"));
                     See(p, "omitted");
                     Change(new EditBatch("Restore diameter").Set("PileTypes", row, "Diameter", CellValue.FromNumber(1200)));
                 }

@@ -14,6 +14,8 @@
     <Nullable>disable</Nullable>
     <IsPackable>false</IsPackable>
     <LangVersion>latest</LangVersion>
+    <!-- CI runs it as x64 and as x86, for a 32-bit Excel (#2675). -->
+    <CiX86Leg>net48</CiX86Leg>
   </PropertyGroup>
 
   <ItemGroup>
@@ -48,6 +50,7 @@
   <ItemGroup>
     <!-- The one list of the folders whose code runs inside Excel beside the add-in. Modules.Tests, Sync.Tests and
          Core.Tests each link it, so their three guards cannot hold different folders. -->
+    <Compile Include="..\Platform.Tests\RuntimeLegTests.cs" Link="RuntimeLegTests.cs" />
     <Compile Include="..\Shared\ModuleCodeFolders.cs" Link="Shared\ModuleCodeFolders.cs" />
     <!-- Pure host enum and bridge map, linked so guard G8 holds both enums and every mapping. -->
     <Compile Include="..\..\mbiXaddin\Core\Modules\ModuleStatus.cs" Link="Host\ModuleStatus.cs" />
