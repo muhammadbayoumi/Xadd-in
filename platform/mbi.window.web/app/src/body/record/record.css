@@ -13,6 +13,8 @@
 
 .record header {
   display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
   align-items: center;
   min-height: 64px;
   background: var(--color-background);
@@ -24,7 +26,8 @@
   z-index: 1;
 }
 
-.record h2 {
+.record header h2 {
+  flex: 1 1 12ch;
   font-size: 22px;
   font-weight: 600;
   margin: 0;
@@ -82,7 +85,7 @@
 }
 
 @container record (max-width: 460px) {
-  .record h2 { font-size: 18px; }
+  .record header h2 { font-size: 18px; }
   .record tr { grid-template-columns: 42% 1fr; }
   .record thead th:last-child { display: none; }
   .record th[scope=row] { grid-row: span 2; }
@@ -121,3 +124,32 @@
   color: inherit;
   background: none;
 }
+
+.record-find { flex: none; margin: 8px 11px 4px; min-height: 36px; }
+.record-find svg { width: 16px; height: 16px; }
+.record-find kbd { padding: 0 6px; border: 1px solid var(--color-border); border-radius: 4px; font-size: 12px; }
+.record header > div { display: flex; align-items: center; margin-inline-start: auto; font-size: 13px; }
+.record .record-group { cursor: default; }
+.record-group th { grid-column: 1 / -1; font-weight: 600; }
+.record-dot {
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  margin-inline-end: 6px;
+  vertical-align: middle;
+  background: var(--color-brand-link);
+}
+.record-blank .button { margin-inline-start: 6px; height: 24px; font-size: 12px; font-weight: 600; visibility: hidden; }
+.record tr:is([aria-current=true], :hover, :focus-within) .record-blank .button { visibility: visible; }
+.record-value[data-state=waiting] { position: relative; isolation: isolate; }
+.record-value[data-state=waiting] > :is(.input, .dropdown) { background: none; }
+.record-value[data-state=waiting]::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: var(--color-warning-300);
+  opacity: .75;
+  z-index: -1;
+}
+.record .empty { height: auto; min-height: calc(100% - 64px); }

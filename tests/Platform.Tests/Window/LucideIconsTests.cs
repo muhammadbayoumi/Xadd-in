@@ -211,6 +211,13 @@ namespace Platform.Tests.Window
             yield return new object[] { "plus", 1, 12f, 5f, 12f, 19f };
             yield return new object[] { "search", 0, 3f, 3f, 19f, 19f };
             yield return new object[] { "search", 1, 16.7f, 16.7f, 21f, 21f };
+            yield return new object[] { "list-filter", 0, 3f, 6f, 21f, 6f };
+            yield return new object[] { "list-filter", 1, 7f, 12f, 17f, 12f };
+            yield return new object[] { "list-filter", 2, 10f, 18f, 14f, 18f };
+            yield return new object[] { "undo-2", 0, 4f, 4f, 9f, 14f };
+            yield return new object[] { "undo-2", 1, 4f, 9f, 20f, 20f };
+            yield return new object[] { "redo-2", 0, 15f, 4f, 20f, 14f };
+            yield return new object[] { "redo-2", 1, 4f, 9f, 20f, 20f };
             yield return new object[] { "archive", 0, 2f, 3f, 22f, 8f };
             yield return new object[] { "archive", 1, 4f, 8f, 20f, 21f };
             yield return new object[] { "archive", 2, 10f, 12f, 14f, 12f };
