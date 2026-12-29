@@ -1,0 +1,196 @@
+{
+  "1015": [
+    {
+      "point": "Which Settings row and what counts as a usable Cover are decided again in the window's derived values",
+      "verdict": "small",
+      "why": "SettingsCover still takes Settings' first row and keeps a number only, while the reading decides the same cell its own way inside PileInput.Read (lines 181-182 and 202). No accessor on PileInput serves both: two deciders, which give the same answer today.",
+      "file": "modules/rebarx/mbi.rebarx.pages/RebarXDerived.cs",
+      "line": 115,
+      "quote": "? settings.Rows[0][RebarXTables.HeaderOf(PileTables.Settings, PileTables.Cover)]"
+    },
+    {
+      "point": "The Pile count and Cover fallbacks are fixed from the read made when the view is built, so they would go stale",
+      "verdict": "done",
+      "why": "PileTypesPage.Follows says a change of any of the piles' seven tables, Settings and Piles among them, changes its body: the window marks the page stale and asks Body again, built from the read then. The native window sets them again too (RebarXContent.cs:1210).",
+      "file": "modules/rebarx/mbi.rebarx.pages/ProductPage.cs",
+      "line": 41,
+      "quote": "RebarXTables.BbsTables.Any(table => change.Tables.Contains(table.TableId));"
+    },
+    {
+      "point": "Which tables are zone tables is written out by hand in several places",
+      "verdict": "small",
+      "why": "The three zone tables are still listed by hand here and in RebarXProperties.cs:34, and in the gallery (TableEditorScenarios.cs:354), beside CageZones.IsZoneTable, which asks the Cage page's tables: four deciders of one list. No user meets it.",
+      "file": "modules/rebarx/mbi.rebarx.pages/RebarXDerived.cs",
+      "line": 34,
+      "quote": "if (table != PileTables.Longitudinal && table != PileTables.Spiral && table != PileTables.Rings)"
+    },
+    {
+      "point": "The window's pile count copies the core's counting loop; the Cover cell is read directly in both places too",
+      "verdict": "small",
+      "why": "The count is shared now: the window calls the core's PileMarks.CountByType (RebarXDerived.cs:129), as the schedule does. The Cover is still read from Settings' first row in two places, this local in the reading and SettingsCover, so only half of the point is done.",
+      "file": "modules/rebarx/mbi.rebarx.project/PileInput.cs",
+      "line": 182,
+      "quote": "Func<string, CellValue> setting = column => settingsRow == null ? CellValue.Empty : Cell(settingsRow, PileTables.Settings, column);"
+    },
+    {
+      "point": "The gallery's From/To headers show no tip while every other gallery column does",
+      "verdict": "native",
+      "why": "The gallery still sets the pending tip on the schema columns alone and adds From-to without one (RebarXDerived.cs:43 passes no tip), so that header shows none. The web table says a column's tip on its heading, a derived one's too; RebarX passes none for any column yet.",
+      "file": "tools/gallery/TableEditorScenarios.cs",
+      "line": 353,
+      "quote": "foreach (ColumnSpec column in schema.Columns) editor.SetTip(column.Header, new ColumnTip(column.Header, TableEditorSamples.TipPending));",
+      "web": {
+        "file": "platform/mbi.window.web/app/src/body/table/table.ts",
+        "line": 728,
+        "quote": "say(cell, column.note ?? column.tip);"
+      }
+    },
+    {
+      "point": "No test pins the cage-limit boundary: a zone whose To is exactly MaxCageLength ends the chain",
+      "verdict": "small",
+      "why": "The only test near the limit gives a Length of MaxCageLength + 50000 (InputReadingTests.cs:1029), over it. No test has a chain whose To equals 200000, so turning the <= into < here still fails nothing.",
+      "file": "modules/rebarx/mbi.rebarx.project/PileInput.cs",
+      "line": 453,
+      "quote": "if (length > 0 && spans[i].To <= PileTables.MaxCageLength) last[type] = i;"
+    },
+    {
+      "point": "The Pile count lookup normalizes the type mark twice",
+      "verdict": "small",
+      "why": "TypeCount still wraps PileInput.MarkOf in PileMarks.Normalize, and MarkOf already returns PileMarks.Normalize(Mark(cell)) (PileInput.cs:549), so the outer call does nothing. Harmless, and still there.",
+      "file": "modules/rebarx/mbi.rebarx.pages/RebarXDerived.cs",
+      "line": 134,
+      "quote": "string mark = PileMarks.Normalize(PileInput.MarkOf(type));"
+    },
+    {
+      "point": "The window counts every raw Piles row and the core its own pile rows; nothing says callers pass every row",
+      "verdict": "small",
+      "why": "CountByType's summary still does not say that callers pass every pile row. The window counts each row of Piles as read (RebarXDerived.cs:129-130) and the schedule the core's piles (PileScheduleBuilder.cs:172); they agree while the reading maps every row.",
+      "file": "modules/rebarx/mbi.rebarx.core/Inputs.cs",
+      "line": 382,
+      "quote": "mark is counted under \"\". The schedule and the window's italic Pile count both count with it (#986)."
+    }
+  ],
+  "1090": [
+    {
+      "point": "At a DPI change the page tree keeps the old DPI's icon and words columns until the top block paints again",
+      "verdict": "native",
+      "why": "ApplyDpi (lines 157-169) still scales rows, indent, fonts and icons but not the two columns B1a reported, so the tree paints once with the old DPI's columns; the fallback here is a second decider of them. The web's rows take their columns from one CSS rule at any zoom.",
+      "file": "platform/mbi.platform/Window/PageTree.cs",
+      "line": 177,
+      "quote": "get => _iconLeft > 0 ? _iconLeft : Scale(Inset + Inset);",
+      "web": {
+        "file": "platform/mbi.window.web/app/src/controls/navigation.css",
+        "line": 27,
+        "quote": "padding: 0 8px 0 11px;"
+      }
+    },
+    {
+      "point": "A group's unknown icon name shows no icon silently, and no test ties a module's glyph to the icon set",
+      "verdict": "small",
+      "why": "A misspelt glyph still shows nothing and nothing says so: the web host takes the shapes of the name and gets none, and the native tree returns null (PageTree.cs:285). The product's tests and the icon's tests each pin their own literal, so a rename on one side fails nothing.",
+      "file": "mbiXaddin/PlatformBridge/WebWindowRun.cs",
+      "line": 179,
+      "quote": "return new FrameProject(project, pages, LucideIcons.ShapesOf(owner.Product.Glyph), ended: () =>"
+    },
+    {
+      "point": "The page tree's fonts-list comment gives a reason that does not hold, and fonts pile up per DPI change",
+      "verdict": "native",
+      "why": "The comment still says a freed font could be drawn by a paint already queued, while a row's words and sign are read from the fonts at draw time, as before. Each DPI change still adds a pair to the list, freed only when the tree goes. The web window holds no fonts.",
+      "file": "platform/mbi.platform/Window/PageTree.cs",
+      "line": 45,
+      "quote": "// A font is kept until the tree goes: a font freed at a DPI change could still be drawn by a paint already queued.",
+      "web": "none"
+    },
+    {
+      "point": "The 2 DIP focus ring is a literal copy in the page tree, beside the named constant",
+      "verdict": "native",
+      "why": "DrawRow still takes Math.Max(1, Scale(2)) for the ring and not DrawingCanvas.FocusRingDip; PageArea.cs:992, WindowRenderer.cs:187 and TableEditorColours.cs:338 keep their own literals. The web writes 2px in each part's stylesheet as well (navigation.css:103).",
+      "file": "platform/mbi.platform/Window/PageTree.cs",
+      "line": 537,
+      "quote": "int width = Math.Max(1, Scale(2));",
+      "web": "none"
+    },
+    {
+      "point": "Two literals are coupled to values set elsewhere: the foot line's 1 px and the icon gap's 8",
+      "verdict": "native",
+      "why": "Sidebar still takes the foot as the status line's height less 1, where the 1 is the foot line's height set apart (line 251), and the tree's fallback words column still adds an unnamed 8 (PageTree.cs:193). The web's foot carries its own line in one rule.",
+      "file": "platform/mbi.platform/Window/Sidebar.cs",
+      "line": 243,
+      "quote": "int foot = Math.Max(row, Scale(WindowSizes.StatusLineHeight) - 1);",
+      "web": {
+        "file": "platform/mbi.window.web/app/src/controls/navigation.css",
+        "line": 113,
+        "quote": "border-top: 1px solid var(--color-border);"
+      }
+    },
+    {
+      "point": "The compact guard on the sidebar's icon and words places has no test",
+      "verdict": "native",
+      "why": "No test draws B1a while the sidebar is compact and checks that the tree's IconLeft and TextLeft keep the open sidebar's values: the compact test (SidebarTests.cs:86) checks the items and B1b's visibility only. So removing the guard fails nothing. The web has no such channel.",
+      "file": "platform/mbi.platform/Window/Sidebar.cs",
+      "line": 157,
+      "quote": "top.IconPlaced += (item, left) => { if (!_compact) _b1b.IconLeft = left; };",
+      "web": "none"
+    },
+    {
+      "point": "The page tree's geometry is tested at 96 and 144 DPI only; 120 and 192 are missing",
+      "verdict": "native",
+      "why": "The three theories the issue names (A_row_s_parts..., B1b_s_icon_column... and A_page_s_words..., SidebarTests.cs:773, 1000 and 1059) still have 96 and 144 rows alone, so the tree's rounding at 120 and 192, where 8 becomes 10 and 16 becomes 20, is unpinned.",
+      "file": "platform/mbi.platform/Window/PageTree.cs",
+      "line": 256,
+      "quote": "internal int WordsLeft(TreeNode node) => TextLeft + (node != null && node.Level >= 2 ? Scale(IndentSize) * (node.Level - 1) : 0);",
+      "web": "none"
+    },
+    {
+      "point": "The row-parts test checks the icon column at the fallback value only, never at a place B1a reports",
+      "verdict": "native",
+      "why": "No test sets IconLeft to a value other than the fallback and checks the icon box or chevron drawn there, so a box drawn at the fallback alone would pass every test. A later test ties the tree's IconLeft to B1a's real ink (SidebarTests.cs:1017-1052), not to the box.",
+      "file": "platform/mbi.platform/Window/PageTree.cs",
+      "line": 226,
+      "quote": "return new Rectangle(row.Left + IconLeft, row.Top + (row.Height - size) / 2, size, size);",
+      "web": "none"
+    },
+    {
+      "point": "File the flaky choice-menu edge test (13 of 29 runs red) as an issue",
+      "verdict": "unclear",
+      "why": "Whether the flake was filed is read on the issue tracker, not in the repository. The test is still there with no note of it, and nothing in the code names the flake; a search of the tracker for its name would tell.",
+      "file": "tests/Platform.Tests/Window/PageAreaTests.cs",
+      "line": 469,
+      "quote": "public void The_choice_menu_is_edged_in_the_window_s_border_and_the_window_s_strips_are_not(bool menu)"
+    },
+    {
+      "point": "The page tree's owner-drawn rows repaint on each hover change without a double buffer",
+      "verdict": "done",
+      "why": "As the tree gets its handle it now asks the native tree for TVS_EX_DOUBLEBUFFER (#1126), so a repaint goes through a buffer and no longer erases the tree on screen first, which was the flicker's cause.",
+      "file": "platform/mbi.platform/Window/PageTree.cs",
+      "line": 303,
+      "quote": "Message m = Message.Create(Handle, TvmSetExtendedStyle, (IntPtr)TvsExDoubleBuffer, (IntPtr)TvsExDoubleBuffer);"
+    },
+    {
+      "point": "RebarX's mark is drawn at stroke 1.5, while the owner chose it from previews at stroke 2",
+      "verdict": "unclear",
+      "why": "The code still draws every icon at 1.5, and the mark's comment records only the owner's choice of the mark. Whether the owner then saw the 16 px mark at 1.5 and confirmed it is read on #1027's comments, not in the repository.",
+      "file": "platform/mbi.platform/Window/LucideIcons.cs",
+      "line": 99,
+      "quote": "private const float StrokeWidth = 1.5f;"
+    },
+    {
+      "point": "A double-click on a parent row folds it twice, so it ends where it started",
+      "verdict": "done",
+      "why": "WndProc now answers the reflected NM_DBLCLK with 1, so Windows skips its own toggle and the row folds once, by the click. A test sends that notice and checks the answer (SidebarTests.cs:812).",
+      "file": "platform/mbi.platform/Window/PageTree.cs",
+      "line": 339,
+      "quote": "m.Result = (IntPtr)1;"
+    }
+  ],
+  "1708": [
+    {
+      "point": "In Mint light a warning row's edge is too faint on the shaded current row (2.76:1, under 3:1)",
+      "verdict": "user",
+      "why": "The web table still edges a warning row in warning-600 on the current row's shade: by the pinned tokens it is 3.11:1 on the card and 2.76:1 on the shade. A user on Mint light moving onto a warning row gets an edge too faint to make out. The native table draws the same token.",
+      "file": "platform/mbi.window.web/app/src/body/table/table.css",
+      "line": 385,
+      "quote": "--row-fault: var(--color-warning-600);"
+    }
+  ]
+}
