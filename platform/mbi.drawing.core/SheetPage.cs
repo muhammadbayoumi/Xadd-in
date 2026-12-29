@@ -14,8 +14,14 @@ namespace mbi.platform.drawing
         /// <summary>The most characters a tab name takes: the limit a CAD program puts on the name of a layout.</summary>
         public const int MostTabNameLength = 255;
 
-        /// <summary>The characters a tab name cannot hold, in a CAD program: it refuses the layout's name otherwise.</summary>
-        public const string RefusedInTabNames = "<>/\\\":;?*|=";
+        /// <summary>
+        /// The characters a tab name cannot hold: AutoCAD 2026's own list, from the message it gives when it refuses a
+        /// layout's name.
+        /// </summary>
+        public const string RefusedInTabNames = "<>/\\\":;?*|,=`";
+
+        /// <summary>The name of the model's own tab in every CAD file, which no page can take, in any case.</summary>
+        public const string ModelTabName = "Model";
 
         private static readonly char[] Refused = RefusedInTabNames.ToCharArray();
 
@@ -26,7 +32,7 @@ namespace mbi.platform.drawing
         /// <param name="paper">The page's own scene, in paper millimetres from the paper's lower left corner at an exaggeration of 1: its title block, notes and tables. Null when the page has nothing of its own.</param>
         /// <param name="views">The views, in drawing order. The list is copied, and may be empty.</param>
         /// <exception cref="ArgumentNullException"><paramref name="size"/> or <paramref name="views"/> is null.</exception>
-        /// <exception cref="ArgumentException">The id is null, empty or white space; the tab name is too, holds a character of <see cref="RefusedInTabNames"/>, or is over <see cref="MostTabNameLength"/> characters; the scene's exaggeration is not 1; a view is null; or a view passes the edge of the paper.</exception>
+        /// <exception cref="ArgumentException">The id is null, empty or white space; the tab name is too, starts or ends with a space, is <see cref="ModelTabName"/>, holds a character of <see cref="RefusedInTabNames"/>, or is over <see cref="MostTabNameLength"/> characters; the scene's exaggeration is not 1; a view is null; or a view passes the edge of the paper.</exception>
         public SheetPage(string id, string tabName, SheetSize size, Scene paper, IReadOnlyList<SheetView> views)
         {
             Id = Require.Text(id, nameof(id));
@@ -49,6 +55,10 @@ namespace mbi.platform.drawing
         private static string TabNameOf(string tabName)
         {
             string name = Require.Text(tabName, nameof(tabName));
+            if (name.Trim().Length != name.Length)
+                throw new ArgumentException("The tab name \"" + name + "\" starts or ends with a space, which a CAD program removes.", nameof(tabName));
+            if (string.Equals(name, ModelTabName, StringComparison.OrdinalIgnoreCase))
+                throw new ArgumentException("The tab name \"" + name + "\" is the one a CAD program gives the model.", nameof(tabName));
             int refused = name.IndexOfAny(Refused);
             if (refused >= 0)
                 throw new ArgumentException("The tab name \"" + name + "\" holds \"" + name[refused]
@@ -62,7 +72,7 @@ namespace mbi.platform.drawing
         /// <summary>The page's lasting id, once in its set, compared ordinal.</summary>
         public string Id { get; }
 
-        /// <summary>The page's name in the file's tabs, once in its set, compared ordinal.</summary>
+        /// <summary>The page's name in the file's tabs, once in its set whatever its case, as a CAD program compares it.</summary>
         public string TabName { get; }
 
         /// <summary>The page's paper.</summary>

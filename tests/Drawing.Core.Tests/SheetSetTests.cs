@@ -165,7 +165,7 @@ namespace Platform.Tests.Drawing
 
         [Fact]
         public void The_characters_a_tab_name_cannot_hold_are_the_ones_CAD_refuses()
-            => Assert.Equal("<>/\\\":;?*|=", SheetPage.RefusedInTabNames);
+            => Assert.Equal("<>/\\\":;?*|,=`", SheetPage.RefusedInTabNames);
 
         [Theory]
         [InlineData("a<b", "<")]
@@ -178,7 +178,9 @@ namespace Platform.Tests.Drawing
         [InlineData("a?b", "?")]
         [InlineData("a*b", "*")]
         [InlineData("a|b", "|")]
+        [InlineData("a,b", ",")]
         [InlineData("a=b", "=")]
+        [InlineData("a`b", "`")]
         public void A_tab_name_is_refused_for_each_character_a_CAD_program_refuses(string tabName, string refused)
         {
             ArgumentException error = Assert.Throws<ArgumentException>(() => SheetSetSamples.Page("p1", tabName, SheetSize.A1));
@@ -200,9 +202,10 @@ namespace Platform.Tests.Drawing
 
         [Theory]
         [InlineData("P1 - Sheet 2")]
-        [InlineData("Road plan, turned to run level")]
+        [InlineData("Road plan - turned to run level")]
         [InlineData("Frame A1 (rev. 3)")]
-        public void A_tab_name_may_hold_spaces_commas_brackets_and_dots(string tabName)
+        [InlineData("Model 2")]
+        public void A_tab_name_may_hold_spaces_brackets_and_dots(string tabName)
             => Assert.Equal(tabName, SheetSetSamples.Page("p1", tabName, SheetSize.A1).TabName);
 
         [Fact]
@@ -211,6 +214,28 @@ namespace Platform.Tests.Drawing
             Assert.Equal("tabName", Assert.Throws<ArgumentException>(() => SheetSetSamples.Page("p1", null, SheetSize.A1)).ParamName);
             Assert.Equal("tabName", Assert.Throws<ArgumentException>(() => SheetSetSamples.Page("p1", "", SheetSize.A1)).ParamName);
             Assert.Equal("tabName", Assert.Throws<ArgumentException>(() => SheetSetSamples.Page("p1", " \t", SheetSize.A1)).ParamName);
+        }
+
+        [Theory]
+        [InlineData("Model")]
+        [InlineData("MODEL")]
+        public void A_tab_name_is_refused_when_it_is_the_model_s_own(string tabName)
+        {
+            ArgumentException error = Assert.Throws<ArgumentException>(() => SheetSetSamples.Page("p1", tabName, SheetSize.A1));
+
+            Assert.Equal("tabName", error.ParamName);
+            Assert.StartsWith("The tab name \"" + tabName + "\" is the one a CAD program gives the model.", error.Message);
+        }
+
+        [Theory]
+        [InlineData(" P1")]
+        [InlineData("P1 ")]
+        public void A_tab_name_is_refused_with_a_space_at_an_end_since_two_names_could_become_one(string tabName)
+        {
+            ArgumentException error = Assert.Throws<ArgumentException>(() => SheetSetSamples.Page("p1", tabName, SheetSize.A1));
+
+            Assert.Equal("tabName", error.ParamName);
+            Assert.StartsWith("The tab name \"" + tabName + "\" starts or ends with a space", error.Message);
         }
 
         [Fact]
@@ -366,13 +391,54 @@ namespace Platform.Tests.Drawing
         }
 
         [Fact]
-        public void Tab_names_and_ids_are_compared_as_written_so_two_that_differ_in_case_only_are_two()
+        public void Two_tab_names_that_differ_in_case_only_are_one_to_a_CAD_program_and_are_refused()
         {
-            SheetPage lower = SheetSetSamples.Page("s2", "sheet 2", SheetSize.A1), upper = SheetSetSamples.Page("S2", "SHEET 2", SheetSize.A1);
+            SheetPage lower = SheetSetSamples.Page("s2", "p1 - Sheet 2", SheetSize.A1), upper = SheetSetSamples.Page("s3", "P1 - Sheet 2", SheetSize.A1);
 
-            SheetSet set = SheetSetSamples.Set(ModelUnit.Millimetres, SheetSetSamples.Frames("A1"), lower, upper);
+            ArgumentException error = Assert.Throws<ArgumentException>(
+                () => SheetSetSamples.Set(ModelUnit.Millimetres, SheetSetSamples.Frames("A1"), lower, upper));
 
-            Assert.Equal(new[] { lower, upper }, set.Pages);
+            Assert.Equal("pages", error.ParamName);
+            Assert.StartsWith("Two pages have the tab name \"p1 - Sheet 2\".", error.Message);
+        }
+
+        [Fact]
+        public void Two_ids_that_differ_in_case_only_are_two()
+        {
+            SheetPage lower = SheetSetSamples.Page("s2", "Sheet 2", SheetSize.A1), upper = SheetSetSamples.Page("S2", "Sheet 3", SheetSize.A1);
+
+            Assert.Equal(new[] { lower, upper }, SheetSetSamples.Set(ModelUnit.Millimetres, SheetSetSamples.Frames("A1"), lower, upper).Pages);
+        }
+
+        [Fact]
+        public void Two_drawings_with_one_id_are_refused_with_a_reason_and_one_seen_twice_is_taken()
+        {
+            ModelDrawing plan = SheetSetSamples.DrawingOf("plan", 50), other = SheetSetSamples.DrawingOf("plan", 20);
+            SheetPage first = SheetSetSamples.Page("s1", "Sheet 1", SheetSize.A1, SheetSetSamples.View(plan, Window, Middle));
+
+            ArgumentException error = Assert.Throws<ArgumentException>(() => SheetSetSamples.Set(ModelUnit.Millimetres, SheetSetSamples.Frames("A1"),
+                first, SheetSetSamples.Page("s2", "Sheet 2", SheetSize.A1, SheetSetSamples.View(other, Window, Middle))));
+
+            Assert.Equal("pages", error.ParamName);
+            Assert.StartsWith("Two drawings have the id \"plan\".", error.Message);
+            Assert.Equal(2, SheetSetSamples.Set(ModelUnit.Millimetres, SheetSetSamples.Frames("A1"),
+                first, SheetSetSamples.Page("s2", "Sheet 2", SheetSize.A1, SheetSetSamples.View(plan, Window, Middle))).Pages.Count);
+        }
+
+        [Theory]
+        [InlineData(900, 594)]
+        [InlineData(841, 500)]
+        public void Two_papers_with_one_size_name_are_refused_with_a_reason(double width, double height)
+        {
+            SheetPage a1 = SheetSetSamples.Page("s1", "Sheet 1", SheetSize.A1), other = SheetSetSamples.Page("s2", "Sheet 2", new SheetSize("A1", width, height));
+
+            ArgumentException error = Assert.Throws<ArgumentException>(
+                () => SheetSetSamples.Set(ModelUnit.Millimetres, SheetSetSamples.Frames("A1"), a1, other));
+
+            Assert.Equal("pages", error.ParamName);
+            Assert.StartsWith("Two paper sizes have the name \"A1\".", error.Message);
+            Assert.Equal(2, SheetSetSamples.Set(ModelUnit.Millimetres, SheetSetSamples.Frames("A1"), a1,
+                SheetSetSamples.Page("s2", "Sheet 2", new SheetSize("A1", 841, 594))).Pages.Count);
         }
 
         [Fact]
