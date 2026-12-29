@@ -41,7 +41,7 @@ namespace mbi.excelrun
                 ("0", 120, new[] { "D.", "E.", "F." }, s => s.Variants()), ("1", 900, new[] { "F." }, s => s.Filtered()), ("2", 1200, new[] { "G." }, s => s.ManyRows()),
                 ("3", 900, new[] { "C." }, s => s.NewColumn()), ("4", 120, new[] { "B." }, s => s.Calculated()), ("5", 240, new[] { Prepare.Made }, s => s.PrintedFile()),
                 ("6", 1800, new[] { "A." }, s => s.PrintedInWorkbook()), ("7", 300, new[] { "B." }, s => s.Saves()), ("23", 240, new[] { "H." }, s => s.ReadOnly()),
-                ("rows", 180, new[] { "C." }, s => s.FirstRowOfAll()), ("hidden", 600, new[] { "F.", "G." }, s => s.HiddenRows()),
+                ("rows", 180, new[] { "C." }, s => s.FirstRowOfAll()), ("hidden", 600, new[] { "F." }, s => s.HiddenRows()),
                 ("probe", 600, new[] { "A.", "B.", "F.", "H.", Prepare.Made }, null),
             };
             var asked = step == "all" ? all.Where(s => s.Name != "23" && s.Name != "probe" && s.Name != "rows" && s.Name != "hidden").ToArray() : all.Where(s => s.Name == step).ToArray();

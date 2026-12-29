@@ -55,21 +55,50 @@ namespace mbi.excelrun
             if ((bool)table.ShowAutoFilter && (bool)table.AutoFilter.FilterMode) table.AutoFilter.ShowAllData();
         }
 
-        // Every pile but the second and the fourth.
-        private static void Filter(object of)
+        private static readonly int[] SecondAndFourth = { 2, 4 };
+
+        // Every pile but those of some rows, the second and the fourth as a rule.
+        private static void Filter(object of, int[] hidden = null)
         {
             dynamic table = of;
-            object[] keep = Cells((object)table).Skip(1).Select(r => r[0]).Where((_, i) => i != 1 && i != 3).Cast<object>().ToArray();
+            object[] keep = Cells((object)table).Skip(1).Select(r => r[0]).Where((_, i) => !(hidden ?? SecondAndFourth).Contains(i + 1)).Cast<object>().ToArray();
             table.Range.AutoFilter(1, keep, XlFilterValues);
         }
 
-        // What the filter has to be for the step to say anything: six rows, of which two are hidden.
-        private static string FilterIsWrong(object of)
+        // The hidden rows of a table, each asked for itself.
+        private static string HiddenOf(object of)
         {
             dynamic table = of;
-            int rows = (int)table.ListRows.Count;
-            string hidden = string.Join(", ", Enumerable.Range(1, rows).Where(r => (bool)table.DataBodyRange.Rows[r].EntireRow.Hidden));
-            return rows == 6 && hidden == "2, 4" ? null : rows + " rows, and the filter hides: " + (hidden.Length == 0 ? "none" : hidden);
+            return string.Join(", ", Enumerable.Range(1, (int)table.ListRows.Count).Where(r => (bool)table.DataBodyRange.Rows[r].EntireRow.Hidden));
+        }
+
+        // What has to be for the step to say anything: six rows, of which these are hidden.
+        private static string FilterIsWrong(object of, int[] due = null)
+        {
+            int rows = (int)((dynamic)of).ListRows.Count;
+            string hidden = HiddenOf(of);
+            return rows == 6 && hidden == string.Join(", ", due ?? SecondAndFourth) ? null : rows + " rows, and hidden are: " + (hidden.Length == 0 ? "none" : hidden);
+        }
+
+        // One case on a copy of its own. Where the step's own calls fail, that is told, and the cases after it are tried all the same.
+        private void Alone(string name, string letter, string what, Action<dynamic> act)
+        {
+            object book = null;
+            try
+            {
+                book = Open(Copy(letter, what));
+                act(book);
+            }
+            catch (Exception e) when (!(e is StopException))
+            {
+                int line = new StackTrace(e, true).GetFrames()?.Select(f => f.GetFileLineNumber()).FirstOrDefault(n => n > 0) ?? 0;
+                Check(name, "the step's own calls go through", e.GetType().Name + " 0x" + e.HResult.ToString("X8") + " at line " + line + " of the program: this case is not answered", false);
+            }
+            finally
+            {
+                try { if (book != null) ((dynamic)book).Close(false); }
+                catch (Exception e) when (!(e is StopException)) { }
+            }
         }
 
         // ---- 1: a table with hidden rows (#2697)
@@ -78,10 +107,19 @@ namespace mbi.excelrun
         private static string HiddenWords(object of) =>
             "The sheet '" + (string)((dynamic)of).Parent.Name + "' is filtered in Excel, so this could go into the wrong rows. Clear the filters on that sheet, then try again.";
 
-        // What hides the rows 2 and 4 of six.
+        // What hides rows of the six.
         private enum By { Filter, Hand, Folded, FilterBeside }
 
         private enum Goes { In, Refused, NotKnown }
+
+        private sealed class Cover
+        {
+            /// <summary>Shows the rows again.</summary>
+            internal Action Show;
+
+            /// <summary>The table beside, whose filter hides them; null where it is not that.</summary>
+            internal object Beside;
+        }
 
         // Six cells under a header, one column off the table's right side, in its own rows.
         private static object Beside(object of)
@@ -93,27 +131,26 @@ namespace mbi.excelrun
             return sheet.ListObjects.Add(1, sheet.Range[sheet.Cells[row, column], sheet.Cells[row + 6, column]], Type.Missing, 1);
         }
 
-        // Hides the rows 2 and 4, and gives what shows them again.
-        private static Action Hide(object of, By by)
+        private static Cover Hide(object of, By by, int[] hidden)
         {
             dynamic table = of, sheet = table.Parent;
             ShowAll(of);
             switch (by)
             {
                 case By.Filter:
-                    Filter(of);
-                    return () => ShowAll(of);
+                    Filter(of, hidden);
+                    return new Cover { Show = () => ShowAll(of) };
                 case By.Hand:
-                    foreach (int row in new[] { 2, 4 }) table.DataBodyRange.Rows[row].EntireRow.Hidden = true;
-                    return () => table.DataBodyRange.EntireRow.Hidden = false;
+                    foreach (int row in hidden) table.DataBodyRange.Rows[row].EntireRow.Hidden = true;
+                    return new Cover { Show = () => table.DataBodyRange.EntireRow.Hidden = false };
                 case By.Folded:
-                    foreach (int row in new[] { 2, 4 }) table.DataBodyRange.Rows[row].EntireRow.Group();
+                    foreach (int row in hidden) table.DataBodyRange.Rows[row].EntireRow.Group();
                     sheet.Outline.ShowLevels(1);
-                    return () => sheet.Outline.ShowLevels(2);
+                    return new Cover { Show = () => sheet.Outline.ShowLevels(2) };
                 default:
                     object beside = Beside(of);
-                    ((dynamic)beside).Range.AutoFilter(1, new object[] { "s1", "s3", "s5", "s6" }, XlFilterValues);
-                    return () => ShowAll(beside);
+                    ((dynamic)beside).Range.AutoFilter(1, Enumerable.Range(1, 6).Where(r => !hidden.Contains(r)).Select(r => (object)("s" + r)).ToArray(), XlFilterValues);
+                    return new Cover { Show = () => ShowAll(beside), Beside = beside };
             }
         }
 
@@ -122,45 +159,52 @@ namespace mbi.excelrun
         private void Filtered()
         {
             TableSchema schema = Schema(Piles);
-            void Case(string name, By by, Goes goes, Action<dynamic> before, Func<ITableStore, TableSnapshot, WriteResult> write, Action<List<string[]>> expected)
+            void Case(string name, By by, Goes goes, Action<dynamic> before, Func<ITableStore, TableSnapshot, WriteResult> write, Action<List<string[]>> expected, int[] rows = null)
             {
-                name += by == By.Filter ? "; a filter" : by == By.Hand ? "; hidden by hand" : by == By.Folded ? "; folded groups" : "; a filter of another table beside it";
-                dynamic book = Open(Copy("F", "1"));
-                dynamic table = Table((object)book, schema);
-                ShowAll((object)table);
-                before(table);
-                Action show = null;
-                string not = null;
-                try { show = Hide((object)table, by); }
-                catch (COMException e) { not = "Excel refused to hide them so, 0x" + e.HResult.ToString("X8"); }
-                List<string[]> was = Cells((object)table), want = Cells((object)table);
-                expected(want);
-                TableSnapshot read = Read(schema);
-                not = not ?? FilterIsWrong((object)table) ?? (read.Rows.Count == 6 && read.BodyRowCount == 6 ? null : "the add-in reads " + read.Rows.Count + " rows of " + read.BodyRowCount);
-                if (not != null) Check(name, "six rows, of which 2 and 4 are hidden", not, false);
-                else
+                rows = rows ?? SecondAndFourth;
+                name += (by == By.Filter ? "; a filter" : by == By.Hand ? "; hidden by hand" : by == By.Folded ? "; folded groups" : "; a filter of another table beside it") + ", rows " + string.Join(", ", rows) + " hidden";
+                Alone(name, "F", "1", book =>
                 {
+                    dynamic table = Table((object)book, schema), sheet = table.Parent;
+                    ShowAll((object)table);
+                    before(table);
+                    Cover cover = Hide((object)table, by, rows);
+                    List<string[]> was = Cells((object)table), want = Cells((object)table), sideWas = cover.Beside == null ? null : Cells(cover.Beside);
+                    expected(want);
+                    TableSnapshot read = Read(schema);
+                    string not = FilterIsWrong((object)table, rows) ?? (read.Rows.Count == 6 && read.BodyRowCount == 6 ? null : "the add-in reads " + read.Rows.Count + " rows of " + read.BodyRowCount);
+                    if (not != null)
+                    {
+                        Check(name, "six rows, with these hidden", not, false);
+                        return;
+                    }
+                    bool wasOn = sheet.FilterMode;
                     WriteResult result = write(_addin.CellsOfActive(), read);
+
+                    // Before anything is shown again: the user's filter is as it was, and where no row came or went the same rows are hidden.
+                    bool isOn = sheet.FilterMode;
+                    string kept = isOn != wasOn ? "the filter is " + (isOn ? "on" : "off") + " now" : (int)table.ListRows.Count == 6 ? FilterIsWrong((object)table, rows) : null;
+                    string side = cover.Beside == null ? null : Differ(sideWas, Cells(cover.Beside));
+                    if (side != null) kept = (kept == null ? "" : kept + "; ") + "the table beside changed: " + side;
+                    cover.Show();
+                    string still = HiddenOf((object)table);
+                    if (still.Length > 0) throw new InvalidOperationException("Rows stay hidden.");
+
+                    string keeps = "; " + (kept ?? "the filter and the hidden rows as they were");
                     if (goes != Goes.Refused)
                     {
-                        show();
-                        string differ = Differ(want, Cells((object)table)), seen = Of(result) + (differ == null ? "; every row as it should be" : "; " + differ);
-                        if (goes == Goes.In) Check(name, "written with the rows 2 and 4 hidden: every value in its own row, no other row changed", seen, result.Outcome == WriteOutcome.Written && differ == null);
-                        else Seen(name, "whether Excel takes it, and whether every value is in its own row then", seen + (Differ(was, Cells((object)table)) == null ? "; nothing changed" : ""));
+                        string differ = Differ(want, Cells((object)table)), seen = Of(result) + (differ == null ? "; every row as it should be" : "; " + differ) + keeps;
+                        if (goes == Goes.In) Check(name, "written: every value in its own row, nothing else changed, the filter neither", seen, result.Outcome == WriteOutcome.Written && differ == null && kept == null);
+                        else Seen(name, "whether the add-in gets it in, and whether every value is in its own row then", seen + (Differ(was, Cells((object)table)) == null ? "; nothing changed" : ""));
+                        return;
                     }
-                    else
-                    {
-                        string hidden = FilterIsWrong((object)table), sentence = HiddenWords((object)table);
-                        show();
-                        string changed = Differ(was, Cells((object)table));
-                        WriteResult again = write(_addin.CellsOfActive(), Read(schema));
-                        string differ = Differ(want, Cells((object)table));
-                        Check(name, "refused: \"" + sentence + "\", with nothing changed and the same rows hidden; and once they show, the same goes in right",
-                              Of(result) + "; " + (changed ?? "nothing changed") + "; " + (hidden ?? "the same rows hidden") + "; once they show: " + Of(again) + (differ == null ? "; every row as it should be" : "; " + differ),
-                              result.Outcome == WriteOutcome.RowsHidden && result.Detail == sentence && changed == null && hidden == null && again.Outcome == WriteOutcome.Written && differ == null);
-                    }
-                }
-                book.Close(false);
+                    string sentence = HiddenWords((object)table), changed = Differ(was, Cells((object)table));
+                    WriteResult again = write(_addin.CellsOfActive(), Read(schema));
+                    string after = Differ(want, Cells((object)table));
+                    Check(name, "refused: \"" + sentence + "\", with nothing changed; and once the rows show, the same goes in right",
+                          Of(result) + "; " + (changed ?? "nothing changed") + keeps + "; once they show: " + Of(again) + (after == null ? "; every row as it should be" : "; " + after),
+                          result.Outcome == WriteOutcome.RowsHidden && result.Detail == sentence && changed == null && kept == null && again.Outcome == WriteOutcome.Written && after == null);
+                });
             }
             void Nothing(dynamic table) { }
             int At(List<string[]> rows, string header) => Array.IndexOf(rows[0], header);
@@ -191,6 +235,10 @@ namespace mbi.excelrun
             const string block = "a block of 2 columns over the rows 1 to 3, by the write that a paste comes to; no clipboard was used";
             Case(block, By.Filter, Goes.Refused, Nothing, Block(0, 3), WithBlock(0, 3));
             Case("the same block", By.FilterBeside, Goes.Refused, Nothing, Block(0, 3), WithBlock(0, 3));
+            // The first two rows alike and the last another one: a look at the first rows alone would miss it.
+            foreach (By by in new[] { By.Filter, By.FilterBeside }) Case("the same block", by, Goes.Refused, Nothing, Block(0, 3), WithBlock(0, 3), new[] { 3 });
+            Case("the same block", By.Filter, Goes.Refused, Nothing, Block(0, 3), WithBlock(0, 3), new[] { 1, 2 });
+            Case("the same block, all of it hidden", By.Filter, Goes.In, Nothing, Block(0, 3), WithBlock(0, 3), new[] { 1, 2, 3 });
             Case("the same block", By.Hand, Goes.In, Nothing, Block(0, 3), WithBlock(0, 3));
             Case("the same block", By.Folded, Goes.In, Nothing, Block(0, 3), WithBlock(0, 3));
             Case("a block over the rows 5 and 6, which both show, one of them higher", By.Filter, Goes.In, table => table.DataBodyRange.Rows[6].RowHeight = 40, Block(4, 2), WithBlock(4, 2));
@@ -222,25 +270,35 @@ namespace mbi.excelrun
             Asked(schema);
         }
 
-        // What the add-in is asked before an edit that changes cells and rows too: it goes in whole or not at all.
+        // What the add-in is asked before an edit of several calls: it goes in whole or not at all. The question itself changes nothing.
         private void Asked(TableSchema schema)
         {
-            dynamic book = Open(Copy("F", "1g"));
-            dynamic table = Table((object)book, schema);
-            ShowAll((object)table);
-            Filter((object)table);
-            string words = WriteOutcome.RowsHidden + ": " + HiddenWords((object)table), taken = WriteOutcome.Written.ToString();
-            string Answers() => _addin.CellsOfActive() is IRowGate gate ? "anywhere " + Of(gate.CanChangeRows(schema, false)) + " | at the end " + Of(gate.CanChangeRows(schema, true)) : "it cannot be asked";
-            string filtered = Answers();
-            ShowAll((object)table);
-            object beside = Beside((object)table);
-            ((dynamic)beside).Range.AutoFilter(1, new object[] { "s1", "s3" }, XlFilterValues);
-            string other = Answers();
-            ShowAll(beside);
-            string cleared = Answers(), due = "anywhere " + words + " | at the end " + taken, free = "anywhere " + taken + " | at the end " + taken;
-            Check("whether the table takes rows now", "with a filter, its own or another table's: " + due + "; without: " + free, "with its own: " + filtered + "; with another's: " + other + "; without: " + cleared,
-                  filtered == due && other == due && cleared == free);
-            book.Close(false);
+            const string name = "whether the table takes rows now";
+            Alone(name, "F", "1g", book =>
+            {
+                dynamic table = Table((object)book, schema);
+                ShowAll((object)table);
+                object beside = Beside((object)table);
+                string words = WriteOutcome.RowsHidden + ": " + HiddenWords((object)table), taken = WriteOutcome.Written.ToString();
+                string All() => string.Join("|", Cells((object)table).Concat(Cells(beside)).Select(r => string.Join(",", r))) + HiddenOf((object)table);
+                bool isSame = true;
+                string Answers()
+                {
+                    string was = All();
+                    string answers = _addin.CellsOfActive() is IRowGate gate ? "anywhere " + Of(gate.CanChangeRows(schema, false)) + " | at the end " + Of(gate.CanChangeRows(schema, true)) : "it cannot be asked";
+                    isSame = isSame && All() == was;
+                    return answers;
+                }
+                Filter((object)table);
+                string filtered = Answers();
+                ShowAll((object)table);
+                ((dynamic)beside).Range.AutoFilter(1, new object[] { "s1", "s3" }, XlFilterValues);
+                string other = Answers();
+                ShowAll(beside);
+                string cleared = Answers(), due = "anywhere " + words + " | at the end " + taken, free = "anywhere " + taken + " | at the end " + taken;
+                Check(name, "with a filter, its own or another table's: " + due + "; without: " + free + "; and nothing changed by asking",
+                      "with its own: " + filtered + "; with another's: " + other + "; without: " + cleared + "; " + (isSame ? "nothing changed" : "SOMETHING CHANGED"), filtered == due && other == due && cleared == free && isSame);
+            });
         }
 
         // ---- 2: many rows (#2617)
@@ -292,10 +350,15 @@ namespace mbi.excelrun
             table.Range.AutoFilter(1, keep, XlFilterValues);
             TableSnapshot read = Read(schema);
             List<string[]> want = Cells((object)table);
-            string sentence = HiddenWords((object)table), due = "3000 rows, of which 1500 show, of the first ten 1,3,5,7,9";
-            // Twelve is Excel's number for the cells that show.
-            string Showing() => (int)table.ListRows.Count + " rows, of which " + (int)table.ListColumns[1].DataBodyRange.SpecialCells(12).Count + " show, of the first ten "
-                + string.Join(",", Enumerable.Range(1, 10).Where(r => !(bool)table.DataBodyRange.Rows[r].EntireRow.Hidden));
+            const string due = "3000 rows, every second one hidden, and the add-in reads 3000";
+            string sentence = HiddenWords((object)table);
+            int[] second = Enumerable.Range(1, 1500).Select(r => 2 * r).ToArray();
+            string Showing()
+            {
+                int rows = (int)table.ListRows.Count;
+                int[] hidden = Enumerable.Range(1, rows).Where(r => (bool)table.DataBodyRange.Rows[r].EntireRow.Hidden).ToArray();
+                return rows + " rows, " + (hidden.SequenceEqual(second) ? "every second one hidden" : hidden.Length + " hidden, and not every second one") + ", and the add-in reads " + read.Rows.Count;
+            }
             string before = Showing();
             if (!Check("the filter for that", due, before, before == due)) { book.Close(false); return; }
             var clock = Stopwatch.StartNew();
@@ -321,57 +384,73 @@ namespace mbi.excelrun
             catch (Exception e) when (!(e is StopException)) { return "REFUSED, " + e.GetType().Name + " 0x" + e.HResult.ToString("X8"); }
         }
 
-        // What the run of 2026-12-29 left open (its answers are on #1956): a hidden column inside a block, and a protected sheet. Questions to Excel: none is judged.
+        // What the run of 2026-12-29 left open (its answers are on #1956). Questions to Excel: none is judged.
         private void HiddenRows()
         {
             TableSchema schema = Schema(Piles);
             foreach (bool isFiltered in new[] { false, true })
             {
-                dynamic book = Open(Copy("F", "hidden"));
-                dynamic table = Table((object)book, schema), sheet = table.Parent;
-                ShowAll((object)table);
-                int left = (int)table.ListColumns["Easting"].Index;
-                dynamic body = table.DataBodyRange;
-                if (isFiltered)
+                string name = "a hidden column inside a block of three rows that all show; " + (isFiltered ? "a filter hides row 5" : "no filter");
+                Alone(name, "F", "hidden", book =>
                 {
-                    object[] names = Cells((object)table).Skip(1).Select(r => (object)r[0]).Where((_, i) => i != 4).ToArray();
-                    table.Range.AutoFilter(1, names, XlFilterValues);
-                }
-                body.Columns[left + 1].EntireColumn.Hidden = true;
-                dynamic block = sheet.Range[body.Cells[1, left], body.Cells[3, left + 2]];
-                string mode = Answer(() => sheet.FilterMode);
-                string taken = Answer(() => { block.Value2 = new object[,] { { 11.0, 12.0, 13.0 }, { 21.0, 22.0, 23.0 }, { 31.0, 32.0, 33.0 } }; return "taken"; });
-                string has = Answer(() => string.Join("/", Enumerable.Range(1, 3).Select(r => string.Join(",", Enumerable.Range(left, 3).Select(k => Plain((object)body.Cells[r, k].Value2))))));
-                Seen("a hidden column inside a block of three rows that all show; " + (isFiltered ? "a filter hides row 5" : "no filter"), "where an array over it goes; right is 11,12,13/21,22,23/31,32,33",
-                     "FilterMode: " + mode + "; the array: " + taken + "; it holds: " + has);
-                book.Close(false);
+                    dynamic table = Table((object)book, schema), sheet = table.Parent;
+                    ShowAll((object)table);
+                    int left = (int)table.ListColumns["Easting"].Index;
+                    dynamic body = table.DataBodyRange;
+                    if (isFiltered) Filter((object)table, new[] { 5 });
+                    body.Columns[left + 1].EntireColumn.Hidden = true;
+                    dynamic block = sheet.Range[body.Cells[1, left], body.Cells[3, left + 2]];
+                    string mode = Answer(() => sheet.FilterMode);
+                    string taken = Answer(() => { block.Value2 = new object[,] { { 11.0, 12.0, 13.0 }, { 21.0, 22.0, 23.0 }, { 31.0, 32.0, 33.0 } }; return "taken"; });
+                    string has = Answer(() => string.Join("/", Enumerable.Range(1, 3).Select(r => string.Join(",", Enumerable.Range(left, 3).Select(k => Plain((object)body.Cells[r, k].Value2))))));
+                    Seen(name, "where an array over it goes; right is 11,12,13/21,22,23/31,32,33", "FilterMode: " + mode + "; the array: " + taken + "; it holds: " + has);
+                });
             }
+
+            // Excel's own answer to rows while only another table's filter is on: the add-in's calls of step 1 may be refused before they reach it.
+            foreach (var call in new (string What, Action<dynamic> Do)[] { ("a row added at 3", t => t.ListRows.Add(3)), ("a row added at the end", t => t.ListRows.Add()), ("row 2 deleted, a hidden one", t => t.ListRows[2].Delete()),
+                                                                          ("row 3 deleted, one that shows", t => t.ListRows[3].Delete()) })
+            {
+                string name = "Excel itself, with another table's filter on: " + call.What;
+                Alone(name, "F", "hidden", book =>
+                {
+                    dynamic table = Table((object)book, schema);
+                    Cover cover = Hide((object)table, By.FilterBeside, SecondAndFourth);
+                    string Names(object of) => string.Join(",", Cells(of).Skip(1).Select(r => r[0].Length == 0 ? "-" : r[0]));
+                    string was = Names((object)table) + " beside " + Names(cover.Beside);
+                    string answer = Answer(() => { call.Do(table); return "taken"; });
+                    Seen(name, "whether it takes it, and what the two tables hold then", "before: " + was + "; " + answer + "; after: " + Names((object)table) + " beside " + Names(cover.Beside));
+                });
+            }
+
             // Whether the sheet speaks for all of its tables, wherever the selection is.
-            dynamic places = Open(Copy("F", "hidden"));
-            dynamic mine = Table((object)places, schema), on = mine.Parent;
-            ShowAll((object)mine);
-            object side = Beside((object)mine);
-            on.Activate();
             foreach (bool isMine in new[] { true, false })
             {
-                if (isMine) Filter((object)mine);
-                else ((dynamic)side).Range.AutoFilter(1, new object[] { "s1", "s3" }, XlFilterValues);
-                var told = new List<string>();
-                foreach (var place in new (string Name, object Cell)[] { ("the table", mine.Range.Cells[1, 1]), ("the other table", ((dynamic)side).Range.Cells[1, 1]), ("an empty cell", on.Cells[200, 1]) })
-                    told.Add("in " + place.Name + ": " + Answer(() => { ((dynamic)place.Cell).Select(); return on.FilterMode; }));
-                Seen("the sheet's FilterMode, with " + (isMine ? "the table" : "another table beside it") + " filtered and the selection in each place", "whether it is on wherever the selection is", string.Join("; ", told));
-                if (isMine) ShowAll((object)mine); else ShowAll(side);
+                string name = "the sheet's FilterMode, with " + (isMine ? "the table" : "another table beside it") + " filtered and the selection in each place";
+                Alone(name, "F", "hidden", book =>
+                {
+                    dynamic mine = Table((object)book, schema), on = mine.Parent;
+                    ShowAll((object)mine);
+                    object side = Beside((object)mine);
+                    on.Activate();
+                    if (isMine) Filter((object)mine);
+                    else ((dynamic)side).Range.AutoFilter(1, new object[] { "s1", "s3" }, XlFilterValues);
+                    var told = new List<string>();
+                    foreach (var place in new (string Name, object Cell)[] { ("the table", mine.Range.Cells[1, 1]), ("the other table", ((dynamic)side).Range.Cells[1, 1]), ("an empty cell", on.Cells[200, 1]) })
+                        told.Add("in " + place.Name + ": " + Answer(() => { ((dynamic)place.Cell).Select(); return on.FilterMode; }));
+                    Seen(name, "whether it is on wherever the selection is", string.Join("; ", told));
+                });
             }
-            places.Close(false);
 
-            dynamic locked = Open(Copy("F", "hidden"));
-            dynamic safe = Table((object)locked, schema);
-            ShowAll((object)safe);
-            Filter((object)safe);
-            safe.Parent.Protect();
-            Seen("a protected sheet, filtered before", "whether it answers there what the add-in asks", "FilterMode: " + Answer(() => safe.Parent.FilterMode) + "; row 1 hidden: " + Answer(() => safe.DataBodyRange.Cells[1, 1].EntireRow.Hidden)
-                + "; row 2 hidden: " + Answer(() => safe.DataBodyRange.Cells[2, 1].EntireRow.Hidden));
-            locked.Close(false);
+            Alone("a protected sheet, filtered before", "F", "hidden", book =>
+            {
+                dynamic safe = Table((object)book, schema);
+                ShowAll((object)safe);
+                Filter((object)safe);
+                safe.Parent.Protect();
+                Seen("a protected sheet, filtered before", "whether it answers there what the add-in asks", "FilterMode: " + Answer(() => safe.Parent.FilterMode) + "; row 1 hidden: " + Answer(() => safe.DataBodyRange.Cells[1, 1].EntireRow.Hidden)
+                    + "; row 2 hidden: " + Answer(() => safe.DataBodyRange.Cells[2, 1].EntireRow.Hidden));
+            });
         }
 
         // ---- rows: the first row of an empty table (#2956)
@@ -390,7 +469,8 @@ namespace mbi.excelrun
                 string Told(Func<string> ask) { try { return ask(); } catch (Exception e) when (!(e is StopException)) { return "NOT READ, " + e.GetType().Name + " 0x" + e.HResult.ToString("X8"); } }
                 string Place(string of, object range) => range == null ? "no " + of : of + " " + (string)((dynamic)range).Address;
                 string Now() => Told(() => ((int)table.ListRows.Count).ToString(CultureInfo.InvariantCulture)) + " row(s), " + Told(() => Place("body", (object)table.DataBodyRange)) + ", "
-                                + Told(() => Place("blank row", (object)table.InsertRowRange));
+                                + Told(() => Place("blank row", (object)table.InsertRowRange))
+                                + Told(() => (int)table.ListRows.Count == 0 ? "" : ", rows: " + string.Join(" / ", Cells((object)table).Skip(1).Take(3).Select(r => string.Join("", r.Where(v => v.Length > 0).DefaultIfEmpty("empty")))));
                 var told = new List<string> { "at first " + Now() };
                 foreach (var call in calls)
                 {
@@ -402,27 +482,35 @@ namespace mbi.excelrun
                 Seen(name, "how many rows Excel counts after each call", string.Join("; ", told));
                 book.Close(false);
             }
-            (string, Action<dynamic>) add = ("the column added", t => t.ListColumns.Add()), row = ("a row added at the end", t => t.ListRows.Add());
+            // The row that Add itself gives, as the add-in takes it: not the first of the table, which may be another one.
+            dynamic added = null;
+            (string, Action<dynamic>) add = ("the column added", t => t.ListColumns.Add()), row = ("a row added at the end", t => added = t.ListRows.Add());
             // The run of 2026-12-29: the plain calls gave one row, and the add-in's own way two. What they did not do is set the three switches around a write, and write a value.
             CellValue owner = CellValue.FromText(own.Columns.First(c => c.Header == LegalOwner).Choices.First());
-            (string, Action<dynamic>) Own(string header, CellValue value) => ("the add-in's row", t =>
+            (string, Action<dynamic>) Own(Func<object, string> header, CellValue value) => ("the add-in's row", t =>
             {
-                WriteResult result = _addin.CellsOfActive().InsertRows(own, 0, new[] { NewRow(new Dictionary<string, CellValue> { [header] = value }) });
+                WriteResult result = _addin.CellsOfActive().InsertRows(own, 0, new[] { NewRow(new Dictionary<string, CellValue> { [header((object)t)] = value }) });
                 if (result.Outcome != WriteOutcome.Written) throw new InvalidOperationException(Of(result));
             });
-            Ask("the add-in's own row, with a column that is not there", Own(LegalOwner, owner));
-            Ask("the add-in's own row, with no new column", Own(own.Columns[0].Header, CellValue.FromText("first")));
-            (string, Action<dynamic>) value27 = ("a value in its last cell", t => t.ListRows[1].Range.Cells[1, (int)t.ListColumns.Count].Value2 = "'x");
+            Ask("the add-in's own row, with a column that is not there", Own(_ => LegalOwner, owner));
+            Ask("the add-in's own row, with no new column", Own(t => Cells(t)[0][0], CellValue.FromText("first")));
+            (string, Action<dynamic>) value27 = ("a value in its last cell", t => added.Range.Cells[1, (int)t.ListColumns.Count].Value2 = "'x");
             Ask("a row and its value, no switch", row, value27);
             Ask("a column, a row and its value, no switch", add, row, value27);
-            void With1(string name, Action<bool> set)
+            // The add-in turns these three off around its write, and back to what they were.
+            var switches = new (string Name, Func<bool> Get, Action<bool> Set)[]
             {
-                bool Off(bool on) { set(on); return on; }
-                Ask("a column, a row and its value, with " + name + " off", (name + " off", t => Off(false)), add, row, value27, (name + " on again", t => Off(true)));
+                ("the screen's updating", () => (bool)App.ScreenUpdating, on => App.ScreenUpdating = on), ("events", () => (bool)App.EnableEvents, on => App.EnableEvents = on),
+                ("Excel's messages", () => (bool)App.DisplayAlerts, on => App.DisplayAlerts = on),
+            };
+            foreach (var off in switches.Select(one => new[] { one }).Concat(new[] { switches }))
+            {
+                bool[] were = off.Select(one => one.Get()).ToArray();
+                string name = string.Join(" and ", off.Select(one => one.Name)) + " off";
+                void Back() { for (int i = 0; i < off.Length; i++) off[i].Set(were[i]); }
+                try { Ask("a column, a row and its value, with " + name, (name, t => { foreach (var one in off) one.Set(false); }), add, row, value27, ("back as they were", t => Back())); }
+                finally { Back(); }
             }
-            With1("the screen's updating", on => App.ScreenUpdating = on);
-            With1("events", on => App.EnableEvents = on);
-            With1("Excel's messages", on => App.DisplayAlerts = on);
         }
 
         // ---- 3: a new column (#2678)
