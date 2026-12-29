@@ -1,0 +1,544 @@
+{
+  "340": [
+    {
+      "point": "The every-cited-cell test blanks each cell only, so the options and two levels are never reached",
+      "verdict": "small",
+      "why": "The test still blanks each cell in turn and never puts a value in each, so the options, Cut-off and Toe are reached only where another test happens to cite them.",
+      "file": "tests/RebarX.UI.Tests/InputReadingTests.cs",
+      "line": 657,
+      "quote": "if (rows.Length > 0 && column < rows[0].Length) rows[0][column] = null;"
+    },
+    {
+      "point": "No test for the null and letter-case branches of the table and column name lookups",
+      "verdict": "small",
+      "why": "No test asks for a null table or column, or for one in another letter case, so the null checks and the Ordinal comparers of RebarXTables are held by no test.",
+      "file": "modules/rebarx/mbi.rebarx.project/RebarXTables.cs",
+      "line": 508,
+      "quote": "return table != null && ByName.TryGetValue(table, out found) ? found.Schema : null;"
+    },
+    {
+      "point": "No test ever calls RebarXModule.Shutdown",
+      "verdict": "done",
+      "why": "This test runs for RebarX's entry type, named as the host names it, and calls Shutdown at its end, so a throw inside it now fails the test.",
+      "file": "tests/Modules.Tests/EntryModuleTests.cs",
+      "line": 142,
+      "quote": "module.Shutdown();"
+    },
+    {
+      "point": "The drift test pools the core names of all tables instead of pinning each table's own list",
+      "verdict": "small",
+      "why": "The test named for it still unions every table's core names, so a name dropped from one table passes it while another table still holds that name.",
+      "file": "tests/RebarX.UI.Tests/TableDefinitionTests.cs",
+      "line": 295,
+      "quote": "used.UnionWith(core.Except(new[]"
+    },
+    {
+      "point": "Static-constructor failures of RebarXTables do not name the bad unit or key",
+      "verdict": "small",
+      "why": "The lookups in Add and in Header are still bare: a bad unit throws a bare key exception and a bad key an empty-sequence one, neither naming it, inside the type's initialization.",
+      "file": "modules/rebarx/mbi.rebarx.project/RebarXTables.cs",
+      "line": 613,
+      "quote": "keys.Select(k => columns.Single(c => c.Core == k).Spec.Header).ToArray(),"
+    },
+    {
+      "point": "The refusal 'RebarX has no table' is written in two places",
+      "verdict": "small",
+      "why": "RebarXTables.Get and PileInput.Find each throw their own key exception with the same words; no single lookup that both use was made.",
+      "file": "modules/rebarx/mbi.rebarx.project/PileInput.cs",
+      "line": 367,
+      "quote": "throw new KeyNotFoundException(\"RebarX has no table '\" + source.Table + \"'.\");"
+    },
+    {
+      "point": "A comment says RebarX's sheet names follow the design's rule, which StationX's own sheets break",
+      "verdict": "small",
+      "why": "The comment still cites the design's 4.2.2 and not the owner's record, as the issue asked.",
+      "file": "modules/rebarx/mbi.rebarx.project/RebarXTables.cs",
+      "line": 611,
+      "quote": "as StationX's sheets are named (design 4.2.2)."
+    },
+    {
+      "point": "A pile type typed as the number 1.1 gives bar marks and issue data in 17 digits",
+      "verdict": "done",
+      "why": "A number typed as a mark now reads in Excel's 15 digits where they are exact, so the type 1.1 is the mark \"1.1\", and a 1.1 row is pinned; how the platform's own key of it is shown the issue sent to #320.",
+      "file": "modules/rebarx/mbi.rebarx.project/PileInput.cs",
+      "line": 519,
+      "quote": "string shown = cell.Number.ToString(\"G15\", CultureInfo.InvariantCulture);"
+    },
+    {
+      "point": "RebarX's tables carry no table layout version",
+      "verdict": "unclear",
+      "why": "No layout version is written for RebarX's tables today, as one is for StationX's. The issue sends the question to the owner with the shell lane's plan, and only that answer tells whether one is wanted."
+    },
+    {
+      "point": "Column widths have no slot in ColumnSpec or TableSheetLayout",
+      "verdict": "done",
+      "why": "A ColumnSpec now takes a width in Excel's column-width units, from 1 to 255, and null lets the host fit the column to its header.",
+      "file": "platform/mbi.project.core/Editing/ColumnSpec.cs",
+      "line": 189,
+      "quote": "public double? Width { get; }"
+    },
+    {
+      "point": "Header's doc claims every column, but it throws for an option's name",
+      "verdict": "small",
+      "why": "The doc is as it was: Header still reads Named alone, which holds no option, so an option's name still throws a bare key exception.",
+      "file": "modules/rebarx/mbi.rebarx.project/RebarXTables.cs",
+      "line": 634,
+      "quote": "The header of the column the core names so, in every table that holds it"
+    },
+    {
+      "point": "A core name missing from Named fails without naming the key",
+      "verdict": "small",
+      "why": "Header and Number still read the Named dictionary directly, so a missing entry throws a bare key exception inside the type's initialization; no lookup that names it was shared.",
+      "file": "modules/rebarx/mbi.rebarx.project/RebarXTables.cs",
+      "line": 635,
+      "quote": "private static string Header(string core) => Named[core].Header;"
+    },
+    {
+      "point": "A test comment lost its subject above the Check assertion",
+      "verdict": "small",
+      "why": "The comment now says why only Bar sizes has a check, but the sentence about the units sentence still sits above the Check assertion alone.",
+      "file": "tests/RebarX.UI.Tests/TableDefinitionTests.cs",
+      "line": 169,
+      "quote": "// The platform writes no unit into the sheet and the owner chose none in the headers, so the units"
+    },
+    {
+      "point": "The blank-lap test filters the core's issues to the Settings cells and reads Settings alone",
+      "verdict": "small",
+      "why": "The test still keeps only the issues that cite Settings and reads that one table: neither the filter was dropped nor all the tables read.",
+      "file": "tests/RebarX.UI.Tests/TableDefinitionTests.cs",
+      "line": 405,
+      "quote": ".Where(i => i.Cells.Any(c => c.Table == PileTables.Settings)).ToList();"
+    },
+    {
+      "point": "Named gives the mark columns a unit that Mark never reads",
+      "verdict": "small",
+      "why": "Mark still makes its text column without the unit, and Named's doc still does not say that a mark has none.",
+      "file": "modules/rebarx/mbi.rebarx.project/RebarXTables.cs",
+      "line": 639,
+      "quote": "=> new Column(core, new ColumnSpec(Header(core), ColumnType.Text, required, keepsTyped: true));"
+    }
+  ],
+  "419": [
+    {
+      "point": "A marker's and a symbol's size in pixels is one rule written in two places",
+      "verdict": "done",
+      "why": "Marker has an internal radius and half-pen, its reach is their sum and the hit test measures a marker by the same two; a symbol's size is one DeviceReach that both ask.",
+      "file": "platform/mbi.drawing.core/Marker.cs",
+      "line": 73,
+      "quote": "internal override double DeviceReach(ViewTransform view) => Radius(view) + HalfPen(view);"
+    },
+    {
+      "point": "Backticks in an XML doc where a paramref belongs",
+      "verdict": "done",
+      "why": "The remarks now name the measure parameter with paramref, and no backtick is left in the XML docs of the file.",
+      "file": "platform/mbi.drawing.core/HitTesting.cs",
+      "line": 29,
+      "quote": "A label's box is the size <paramref name=\"measure\"/> gives"
+    },
+    {
+      "point": "Ends are measured as if round, and the doc did not say so",
+      "verdict": "done",
+      "why": "Distance's remarks now say that ends and corners count as round, and that a flat end is reached up to half the pen's width early.",
+      "file": "platform/mbi.drawing.core/HitTesting.cs",
+      "line": 32,
+      "quote": "and corners count as round: a flat end is reached up to half the pen's width early."
+    },
+    {
+      "point": "An infinite measured size has no guard test",
+      "verdict": "done",
+      "why": "A test now gives the measure an infinite width and an infinite height, and expects Distance to refuse each with a message naming the label.",
+      "file": "tests/Drawing.Core.Tests/HitTestingTests.cs",
+      "line": 162,
+      "quote": "new SizeF(float.PositiveInfinity, 20)"
+    },
+    {
+      "point": "An arc's flattening window has no bound, so a large arc is flattened whole on every call",
+      "verdict": "done",
+      "why": "The window now grows by the less of the distance to the arc's start and the tolerance plus half the pen, and a test times a pick at the centre of a 1,000 m circle.",
+      "file": "platform/mbi.drawing.core/HitTesting.cs",
+      "line": 270,
+      "quote": "double grow = Math.Min(toStart, most + h) + 1;"
+    },
+    {
+      "point": "'Only a candidate is measured' in Pick has no test",
+      "verdict": "small",
+      "why": "No test gives a far label a measure that throws, so deleting the candidate check still passes every test; only the cost and the documented contract go unguarded.",
+      "file": "platform/mbi.drawing.core/HitTesting.cs",
+      "line": 105,
+      "quote": "if (!grown.Contains(point)) continue;"
+    },
+    {
+      "point": "The arc window's one-pixel margin has no test",
+      "verdict": "small",
+      "why": "Every arc test calls Distance, whose window reaches the arc's start anyway; no test puts an arc's nearest point exactly at the tolerance plus half the pen under Pick.",
+      "file": "platform/mbi.drawing.core/HitTesting.cs",
+      "line": 270,
+      "quote": "double grow = Math.Min(toStart, most + h) + 1;"
+    }
+  ],
+  "1239": [
+    {
+      "point": "TableSheetDraft.For lets a null header key in a starting row through",
+      "verdict": "small",
+      "why": "The loop still takes the first unknown key with FirstOrDefault, so a null key reads as no unknown header and its value is dropped without a word; only a custom dictionary can hold one.",
+      "file": "platform/mbi.project.core/Editing/TableSheetDraft.cs",
+      "line": 185,
+      "quote": "string unknown = row.Keys.FirstOrDefault(h => !headers.Contains(h));"
+    },
+    {
+      "point": "No test gives two schema ids that differ only in case, with rows",
+      "verdict": "small",
+      "why": "The plan's test has two such ids without rows, and its case check on ids throws before the rows are copied, so a case-ignoring copy dictionary still passes every test.",
+      "file": "platform/mbi.project.core/Editing/TableCreationPlan.cs",
+      "line": 149,
+      "quote": "var copy = new Dictionary<string, IReadOnlyList<IReadOnlyDictionary<string, CellValue>>>(StringComparer.Ordinal);"
+    }
+  ],
+  "1245": [
+    {
+      "point": "No test pins the Settings sections' lines, the Drawing sheet's included",
+      "verdict": "done",
+      "why": "A test now asserts the line under each of the three section headings, word for word, as a screen reader hears it.",
+      "file": "tests/RebarX.UI.Tests/PageBodyTests.cs",
+      "line": 675,
+      "quote": "What every drawing sheet prints in its title block and notes."
+    },
+    {
+      "point": "No test checks that the Drawing sheet rows have no source",
+      "verdict": "done",
+      "why": "The test now compares every row that shows a source with one list of its own, so a source given to Approved by, or to any other row, fails it.",
+      "file": "tests/RebarX.UI.Tests/PageBodyTests.cs",
+      "line": 722,
+      "quote": "Sources(sections).Where(p => p.Value != string.Empty).OrderBy(p => p.Key, StringComparer.Ordinal));"
+    },
+    {
+      "point": "Settings' description says the title block prints the project, which is its own block",
+      "verdict": "small",
+      "why": "The description still says the title block prints Project, but sheet 2 prints the project name in a project block of its own, and a test pins the old wording.",
+      "file": "modules/rebarx/mbi.rebarx.project/RebarXTables.cs",
+      "line": 259,
+      "quote": "a blank one by none. The drawing sheets' title block prints"
+    },
+    {
+      "point": "The start parameter of RebarXTables.Text has no caller left",
+      "verdict": "done",
+      "why": "Text's start parameter has callers again: the steel grade and the bar sizes columns give the value a new project starts with.",
+      "file": "modules/rebarx/mbi.rebarx.project/RebarXTables.cs",
+      "line": 337,
+      "quote": "Text(PileTables.SteelGrade, CellValue.FromText(PilePreferences.DefaultSteelGrade)),"
+    }
+  ],
+  "1253": [
+    {
+      "point": "Architecture optional 1 of the Drawing tab's gate",
+      "verdict": "unclear",
+      "why": "The issue names this finding by number alone; its words are in the gate's comments on that pull request, which the repository does not hold, so only that page tells what it asks."
+    },
+    {
+      "point": "The Drawing tab's canvas height has a 96 DPI fallback that can never run",
+      "verdict": "done",
+      "why": "The fallback is gone: the height now comes from DpiScale.ToPixels with the canvas's own DPI, a whole number, and follows each DPI the window gives the canvas.",
+      "file": "modules/rebarx/mbi.rebarx.ui/RebarXDrawingTab.cs",
+      "line": 591,
+      "quote": "canvas.Height = DpiScale.ToPixels(heightDip, canvas.Dpi);"
+    },
+    {
+      "point": "Quality optional 2 of the Drawing tab's gate: the scenes' version",
+      "verdict": "done",
+      "why": "Each scene's version is now the snapshot's fingerprint, the inputs' own, and not the module's version, as the correction from this gate asked.",
+      "file": "modules/rebarx/mbi.rebarx.project/RebarXSheets.cs",
+      "line": 42,
+      "quote": "PileDrawings.Draw(read.Schedule, read.Snapshot.Fingerprint)"
+    },
+    {
+      "point": "Quality optional 3 of the Drawing tab's gate: one read rule shared with Calculate",
+      "verdict": "done",
+      "why": "Calculate and the drawings' read both take their snapshot through RebarXInputs.SnapshotOf, and the refused-read rule is RebarXInputs.Usable, one place for both.",
+      "file": "modules/rebarx/mbi.rebarx.project/RebarXInputs.cs",
+      "line": 30,
+      "quote": "internal static WorkbookSnapshot SnapshotOf(IReadOnlyDictionary<TableSchema, ReadResult> reads, long version, IContentHasher hasher) =>"
+    },
+    {
+      "point": "A type left out of the drawings shows its reason as the code's own enum name",
+      "verdict": "user",
+      "why": "A user whose type is left out for an Error, or for a cage too long, reads 'Not drawn: P3 (Error)' or '(Proportion)' on the Drawing tab and the type's line: the enum's name, not words. The code's comment defers the words to #1464.",
+      "file": "modules/rebarx/mbi.rebarx.project/Drawing/PileDrawings.cs",
+      "line": 73,
+      "quote": "default: return Reason.ToString();"
+    },
+    {
+      "point": "The gallery's RebarX pages show 'Nothing to draw yet.' without a hasher",
+      "verdict": "done",
+      "why": "The gallery now gives its RebarX content the sample hasher, and its Drawing tab states are opened through that content, so the pages have a snapshot to draw from.",
+      "file": "tools/gallery/RebarXScenarios.cs",
+      "line": 817,
+      "quote": "new RebarXContent(new Context(view), store, new Sheets(), TableEditorSamples.Hasher.Instance,"
+    },
+    {
+      "point": "Requirements optional 3 of the Drawing tab's gate",
+      "verdict": "unclear",
+      "why": "The issue names this finding by number alone; its words are in the gate's comments on that pull request, which the repository does not hold, so only that page tells what it asks."
+    },
+    {
+      "point": "Tests optional 1 of the Drawing tab's gate",
+      "verdict": "unclear",
+      "why": "The issue names this finding by number alone; its words are in the gate's comments on that pull request, which the repository does not hold, so only that page tells what it asks."
+    },
+    {
+      "point": "Tests optional 2 of the Drawing tab's gate",
+      "verdict": "unclear",
+      "why": "The issue names this finding by number alone; its words are in the gate's comments on that pull request, which the repository does not hold, so only that page tells what it asks."
+    },
+    {
+      "point": "The native drawing canvas never clears a remembered paint failure when its scene is replaced",
+      "verdict": "native",
+      "why": "The canvas keeps a failed paint by the scene's version and shows the failure for the next scene of that version without trying; the tab still works around it by remaking the canvas.",
+      "file": "platform/mbi.platform/Drawing/DrawingCanvas.cs",
+      "line": 642,
+      "quote": "return failedVersion == scene.Version ? Shown.Failed : Shown.Drawing;",
+      "web": {"file": "platform/mbi.window.web/app/src/DrawingPane.tsx", "line": 31, "quote": "view.current!.show(caption, svg, hidden);"}
+    },
+    {
+      "point": "Record on the drawing tab's plan issue the two departures its gate accepted",
+      "verdict": "unclear",
+      "why": "This asks for a comment on another issue, not for code; only that issue's page tells whether the line was written."
+    },
+    {
+      "point": "Round 2 optional of the Drawing tab's gate: one of the two the text gives no words",
+      "verdict": "unclear",
+      "why": "The issue says round 2 left four optionals and names two; this one has neither a number nor words here, and only the gate's comments on that pull request tell what it asks."
+    },
+    {
+      "point": "Round 2 optional of the Drawing tab's gate: the other the text gives no words",
+      "verdict": "unclear",
+      "why": "The issue says round 2 left four optionals and names two; this one has neither a number nor words here, and only the gate's comments on that pull request tell what it asks."
+    }
+  ],
+  "1274": [
+    {
+      "point": "No test reaches the log line that writes a failed table creation's ErrorForLog",
+      "verdict": "small",
+      "why": "The warning's text is still written in the COM file that no test project compiles, and no guard anchors on that line; only the property's own text is tested.",
+      "file": "mbiXaddin/PlatformBridge/ExcelWorkbookTableCreation.cs",
+      "line": 80,
+      "quote": "Creating a module's tables stopped midway ({result.ErrorForLog}); sheets left: {left}."
+    }
+  ],
+  "1306": [
+    {
+      "point": "The drawing assembly now depends on the PDF assembly",
+      "verdict": "done",
+      "why": "There is one drawing assembly today: the shapes and the sheet's PDF are compiled together in mbi.drawing.core, whose only project reference is the project core.",
+      "file": "platform/mbi.drawing.core/mbi.drawing.core.csproj",
+      "line": 31,
+      "quote": "<ProjectReference Include=\"..\\mbi.project.core\\mbi.project.core.csproj\" />"
+    },
+    {
+      "point": "The canvas's zoom cap is set in metres, so a sheet scene allows 1000 times more zoom",
+      "verdict": "done",
+      "why": "The canvas has a cap per world unit, with a thousand times smaller one for a sheet's millimetre, and the tab sets it on the sheet's canvas.",
+      "file": "modules/rebarx/mbi.rebarx.ui/RebarXDrawingTab.cs",
+      "line": 503,
+      "quote": "_sheetCanvas.MostScaleDipPerUnit = DrawingCanvas.MostScaleDipPerMillimetre;"
+    }
+  ],
+  "1307": [
+    {
+      "point": "A block's label and a title-block cell's name are one look, written down twice",
+      "verdict": "small",
+      "why": "SheetBlocks.Frames and SheetBlockContent.IsoName each make the same small gray top-left label; they share the constants but not one helper.",
+      "file": "platform/mbi.drawing.core/SheetBlockContent.cs",
+      "line": 446,
+      "quote": "top - 0.6, name, NameCapMm / Label.CapHeightPerEm, LabelAlignment.TopLeft, SheetRoles.BlockLabel);"
+    },
+    {
+      "point": "The header's text size is patched onto SheetTable's output",
+      "verdict": "small",
+      "why": "SheetTable still draws every cell at one size, and the header's labels are made again over its output, now matched in row order instead of by coordinates.",
+      "file": "platform/mbi.drawing.core/SheetBlockContent.cs",
+      "line": 531,
+      "quote": "SingleLine(result, label.Anchor, label.Text, cap, cell.Width - 1.5, widthAtOne, label.Alignment);"
+    },
+    {
+      "point": "The title block's doc gives one value height for every cell, which the DRAWING cell breaks",
+      "verdict": "done",
+      "why": "The doc now gives each kind its capital height: 1.8 mm in the names and the supplementary title, 2.5 in the values, and 3.5 in the title, the drawing number and the revision.",
+      "file": "platform/mbi.drawing.core/SheetBlockContent.cs",
+      "line": 393,
+      "quote": "1.8 mm high in the names and the supplementary title, 2.5 in the values, and 3.5 in the title, the drawing"
+    },
+    {
+      "point": "EveryPrimitive_InsideItsBox proves only the anchors of the text, not the text",
+      "verdict": "done",
+      "why": "The test now measures each label's ink with a font, holds it inside the block's box and keeps texts apart; the title block's texts get the same measure in tests of their own.",
+      "file": "tests/Drawing.Core.Tests/SheetBlocksTests.cs",
+      "line": 656,
+      "quote": "Assert.True(box.Contains(ink), label.Text);"
+    },
+    {
+      "point": "The party's address and the project's third line print in ink where the example prints them gray",
+      "verdict": "user",
+      "why": "A user who prints a sheet sees the party's address and the project's third line in the ink of the values; the agreed example prints both in its muted gray.",
+      "file": "platform/mbi.drawing.core/SheetBlockContent.cs",
+      "line": 80,
+      "quote": "SingleLine(primitives, new Point2(cx, top - 20.2), address, NameCapMm, box.Width - 6, widthAtOne);"
+    }
+  ],
+  "1355": [
+    {
+      "point": "A doc comment calls the approved V-01 words unapproved and cites the wrong issue",
+      "verdict": "small",
+      "why": "CheckBarSizes' doc still says the words are the owner's to approve and cites #1301 Q4, though the owner approved them on #1334.",
+      "file": "modules/rebarx/mbi.rebarx.project/RebarXTables.cs",
+      "line": 658,
+      "quote": "a cell with none refused gives <c>null</c>. The words are the owner's to"
+    },
+    {
+      "point": "CheckBarSizes' blank or error early return is pinned by no test",
+      "verdict": "small",
+      "why": "No test calls CheckBarSizes with a blank or an error cell directly, and a read never reaches the line, so dropping it still passes every test.",
+      "file": "modules/rebarx/mbi.rebarx.project/RebarXTables.cs",
+      "line": 667,
+      "quote": "if (cell.IsBlank || cell.Kind == CellKind.Error) return null;"
+    },
+    {
+      "point": "A comma first or last in a bar sizes cell has no test row",
+      "verdict": "small",
+      "why": "The refused-value theory still has only the double comma for an empty entry, and number cells of 61, 3, 4 and 60 and a TRUE cell are still untested.",
+      "file": "tests/RebarX.UI.Tests/BarSizesTests.cs",
+      "line": 85,
+      "quote": "[InlineData(\"8,,10\", \"\")]          // an empty entry: two commas with nothing between"
+    }
+  ],
+  "1444": [
+    {
+      "point": "ShowPartlyWritten's doc names EndRowPending, which the window never calls for a written row",
+      "verdict": "native",
+      "why": "The doc still says the written parts are ended with EndRowPending, but the window ends written rows with EndRowAdded and EndRowDeleted; only tests call EndRowPending.",
+      "file": "platform/mbi.platform/Window/Table/TableEditor.Access.cs",
+      "line": 30,
+      "quote": "<see cref=\"EndPending\"/> and <see cref=\"EndRowPending\"/>, and the part it refused is shown with",
+      "web": "none"
+    }
+  ],
+  "1531": [
+    {
+      "point": "A missing optional column shows no mark on a table grid page",
+      "verdict": "native",
+      "why": "The native grid still puts the warning in the header cell's error text and paints only the header's edge, so any icon depends on the room Windows finds in a header fitted to its text.",
+      "file": "platform/mbi.platform/Window/Table/TableEditor.cs",
+      "line": 810,
+      "quote": "_colours.PaintHeaderEdge(e);",
+      "web": {"file": "platform/mbi.window.web/app/src/body/table/table.ts", "line": 631, "quote": "if (column.mark) cell.append(sign(column.mark));"}
+    }
+  ],
+  "1571": [
+    {
+      "point": "PileInput.ZoneSpans' comment still calls a zone's From and To two italic columns",
+      "verdict": "small",
+      "why": "The comment on ZoneSpans still speaks of the window's italic From and To, which are now one derived From-to column.",
+      "file": "modules/rebarx/mbi.rebarx.project/PileInput.cs",
+      "line": 420,
+      "quote": "and the window's italic From and To (#986) both call it."
+    },
+    {
+      "point": "TableEditorSamples.AddFromTo's comment still speaks of two italic columns",
+      "verdict": "native",
+      "why": "The gallery helper adds one derived column, but its doc still calls From and To the window's own italic columns; it adds to the native grid alone.",
+      "file": "tools/gallery/TableEditorSamples.cs",
+      "line": 130,
+      "quote": "the window's own italic columns (<see cref=\"RebarXDerived.ZoneSpans\"/>),",
+      "web": "none"
+    }
+  ],
+  "1659": [
+    {
+      "point": "The ring detail rounds a half-millimetre lap to even; the notes and the BBS round it away from zero",
+      "verdict": "user",
+      "why": "With the round-as-code box cleared and a ring lap whose product with its bar ends in .5 mm, the user reads 1 mm less in the ring's detail than in the lap note on the same sheet and in the BBS.",
+      "file": "modules/rebarx/mbi.rebarx.project/Drawing/BarLabels.cs",
+      "line": 171,
+      "quote": "return LapWords(Math.Round(b), lapInBars);"
+    }
+  ],
+  "1784": [
+    {
+      "point": "A word typed in Bars per bundle is refused as 'value 0'",
+      "verdict": "user",
+      "why": "A user who types a word in Bars per bundle is told the value is 0, where the same word in Count reads blank or not a number; a test pins that the word reaches the core as 0.",
+      "file": "modules/rebarx/mbi.rebarx.project/PileInput.cs",
+      "line": 508,
+      "quote": "private static double Bundle(CellValue cell) => cell.IsBlank ? double.NaN : cell.Kind == CellKind.Number ? cell.Number : 0;"
+    },
+    {
+      "point": "RebarXSheet2.Runs has no test of its own",
+      "verdict": "done",
+      "why": "The method moved to MainBarsScene.Runs, and two tests call it directly: one counts a bundle's columns, the other lists the marks of every run.",
+      "file": "tests/RebarX.UI.Tests/Drawing/RebarXSheet2Tests.cs",
+      "line": 1152,
+      "quote": "string[] marks = MainBarsScene.Runs(type).SelectMany(run => run).Select(bar => bar.Mark).OrderBy(mark => mark, StringComparer.Ordinal).ToArray();"
+    }
+  ],
+  "1856": [
+    {
+      "point": "A total row on a table wider than one under it still moves the lower table down a row",
+      "verdict": "small",
+      "why": "The Excel writer is as it was when the gate ran it: total rows show after every table is there, with no care for a wider table over a narrower one. No module writes such a sheet today.",
+      "file": "mbiXaddin/PlatformBridge/ExcelResultSheetContent.cs",
+      "line": 45,
+      "quote": "ShowTotals(sheet, table);"
+    },
+    {
+      "point": "The plan still orders a kept table's total row before the creation of the other tables",
+      "verdict": "done",
+      "why": "The plan's stated order is now to write the kept tables, create every other table, and only then show and write the total rows.",
+      "file": "platform/mbi.project.core/Editing/ResultSheetPlan.cs",
+      "line": 571,
+      "quote": "create every other table, and only then show and write the total rows (#1765)."
+    },
+    {
+      "point": "Notes under the results move by one row in the last table's columns when its total row appears",
+      "verdict": "user",
+      "why": "Showing a total row moves the cells under its table down a row in that table's columns alone, and nothing puts them back: after an empty schedule, a write with rows tears notes typed under the results.",
+      "file": "mbiXaddin/PlatformBridge/ExcelResultSheetContent.cs",
+      "line": 160,
+      "quote": "table.ShowTotals = true;"
+    }
+  ],
+  "1905": [
+    {
+      "point": "At the page's least width the page's edge hides the right end of the numbers",
+      "verdict": "done",
+      "why": "A narrow record now keeps every column's width and the page scrolls to the columns' end; a test asserts a bar across the bottom where the columns overflow.",
+      "file": "tests/Platform.Tests/Window/TableRecordTypingTests.Resize.cs",
+      "line": 103,
+      "quote": "Assert.True(record.DisplayRectangle.Width >= grid.Columns.GetColumnsWidth(DataGridViewElementStates.Visible));"
+    },
+    {
+      "point": "A paste longer than a cell holds reaches the store",
+      "verdict": "native",
+      "why": "The record's paste reader still puts the clipboard's text into the box with TextBox.Paste, and nothing checks its length before the value is committed.",
+      "file": "platform/mbi.platform/Window/Table/TableRecord.cs",
+      "line": 1475,
+      "quote": "if (!string.IsNullOrEmpty(value)) _box.Paste(value);",
+      "web": "none"
+    },
+    {
+      "point": "After a long text is typed the page's scroll range follows only at the next read",
+      "verdict": "done",
+      "why": "When the fit at the end of typing changes a row's height or a column's width, the page is laid out at once, and that layout sets its scroll range.",
+      "file": "platform/mbi.platform/Window/Table/TableRecord.cs",
+      "line": 1317,
+      "quote": "if (resized) PerformLayout();"
+    },
+    {
+      "point": "Shift+Insert in the record's editor has no test of its own",
+      "verdict": "native",
+      "why": "The tests send a paste message to the box; none sends the Insert key with Shift, so the branch that takes it as a paste is held by no test.",
+      "file": "platform/mbi.platform/Window/Table/TableRecord.cs",
+      "line": 1455,
+      "quote": "bool shiftInsert = m.Msg == WmKeyDown && (int)(long)m.WParam == VkInsert && Control.ModifierKeys == Keys.Shift;",
+      "web": {"file": "platform/mbi.window.web/app/src/body/table/table.ts", "line": 612, "quote": "grid.addEventListener('paste', event => {"}
+    }
+  ]
+}
