@@ -56,7 +56,7 @@ namespace mbi.excelrun
         internal string Press(ProjectActions project, PageAction button)
         {
             var slot = new ButtonSlot(ButtonScope.PerProduct, button.Id, null, button.Action);
-            if (!slot.Press()) return "The button " + button.Label + " is off. " + Says(project);
+            if (!slot.Press()) return "The button " + button.Label + " is off: " + (slot.ReasonText ?? slot.Reason.ToString()) + " " + Says(project);
             string said = null;
             var still = Stopwatch.StartNew();
             Until(() =>

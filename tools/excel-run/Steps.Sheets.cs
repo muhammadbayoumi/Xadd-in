@@ -100,7 +100,7 @@ namespace mbi.excelrun
                 Wider();
                 string first = Save();
                 Forms("the first write", "saved; one form for each type, each value, width (within 0.4 points), height and page as the results say", first);
-                if (Wrong() != null) return;
+                if (Sheets((object)book).All(s => NameOf(s) != FormOf(Prepare.Marks(one.Project).First()))) return;
 
                 Dictionary<string, string> before = All();
                 string file = Report.HashOf(path), off = Save();
@@ -322,22 +322,6 @@ namespace mbi.excelrun
                     string said = desk.Press(one, one.Save), came = Events(), has = DiameterIn(path);
                     Check("a save through the workbook", "saved; Excel says that it saved, the add-in hears it, and the file has 1310", said + ". " + came + ". The file has " + has,
                           said.StartsWith("Saved", StringComparison.Ordinal) && came.Contains("Success True") && came.Contains(heard) && has == "1310");
-                    foreach (var share in new[] { (How: FileShare.ReadWrite | FileShare.Delete, Words: "that lets others write", Value: 1320d), (How: FileShare.Read, Words: "that lets others only read", Value: 1330d) })
-                    {
-                        string name = "a save while another program reads the file, one " + share.Words;
-                        Change(share.Value);
-                        FileStream reader = null;
-                        try { reader = new FileStream(path, FileMode.Open, FileAccess.Read, share.How); }
-                        catch (IOException e) { NotTried(name, "Excel holds the file so that no such reader can come: " + e.Message); }
-                        if (reader != null)
-                        {
-                            using (reader) said = desk.Press(one, one.Save);
-                            Seen(name, "what is said, and what each event says", said + ". " + Events());
-                        }
-                        said = desk.Press(one, one.Save);
-                        has = DiameterIn(path);
-                        Check("the save after that", "the file has " + Plain(share.Value), said + ". " + Events() + ". The file has " + has, has == Plain(share.Value));
-                    }
                     book.SaveCopyAs(Own("7-copy.xlsx"));
                     Seen("SaveCopyAs", "what each event says, and what the window says", Events() + ". " + Desk.Says(one));
                     book.SaveAs(Own("7-as.xlsx"));
@@ -352,6 +336,33 @@ namespace mbi.excelrun
                     book.Close(false);
                     came = Events() + "; " + Events();
                     Check("a close", "the add-in hears it once", came, System.Text.RegularExpressions.Regex.Matches(came, closed).Count == 1 && (int)App.Workbooks.Count == open - 1);
+                }
+
+                // Last, and the stricter one last of all: Excel may answer it with a dialog, and that stops the run.
+                foreach (var share in new[] { (How: FileShare.ReadWrite | FileShare.Delete, Words: "that lets others write"), (How: FileShare.Read, Words: "that lets others only read") })
+                {
+                    string name = "a save while another program reads the file, one " + share.Words, read = Copy("B", "7");
+                    book = Open(read);
+                    using (var desk = new Desk(_addin, books, Path.Combine(_work, "unsaved-7"), _excel.MustLive))
+                    {
+                        ProjectActions one = desk.Open(read);
+                        desk.Change(one.Project, b => b.Set(Types, FirstRow(one.Project, Types), Diameter(one.Project), CellValue.FromNumber(1320)));
+                        string Events() { desk.Pump(1.5); string all = events.Count == 0 ? "no event" : string.Join("; ", events); events.Clear(); return all; }
+                        Events();
+                        string said, has;
+                        FileStream reader = null;
+                        try { reader = new FileStream(read, FileMode.Open, FileAccess.Read, share.How); }
+                        catch (IOException e) { NotTried(name, "Excel holds the file so that no such reader can come: " + e.Message); }
+                        if (reader == null) { book.Close(false); continue; }
+                        using (reader) said = desk.Press(one, one.Save);
+                        has = DiameterIn(read);
+                        Check(name, "saved, and the file has it; or not saved, and the window says so", said + ". " + Events() + ". The file has " + has, said.StartsWith("Saved", StringComparison.Ordinal) == (has == "1320"));
+                        said = desk.Press(one, one.Save);
+                        has = DiameterIn(read);
+                        Check("the save after that", "the file has 1320", said + ". " + Events() + ". The file has " + has, has == "1320");
+                        book.Close(false);
+                        desk.Pump(1);
+                    }
                 }
             }
             finally

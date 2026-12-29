@@ -62,7 +62,7 @@ namespace mbi.excelrun
             foreach (dynamic one in App.COMAddIns) if ((bool)one.Connect) running.Add((string)one.ProgId);
             if (running.Count > 0) throw new StopException("This Excel is not in safe mode: an add-in runs in it (" + string.Join(", ", running) + ").");
             foreach (dynamic book in App.Workbooks)
-                if (!string.Equals((string)book.FullName, starter, StringComparison.OrdinalIgnoreCase) && ((string)book.Path).Length > 0)
+                if (!((string)book.FullName).EndsWith("\\" + Path.GetFileName(starter), StringComparison.OrdinalIgnoreCase) && ((string)book.Path).Length > 0)
                     throw new StopException("This Excel is not in safe mode: it opened a workbook by itself.");
         }
 
