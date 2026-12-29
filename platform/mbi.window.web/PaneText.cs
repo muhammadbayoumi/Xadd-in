@@ -15,6 +15,7 @@ namespace mbi.window.web
                 .Select(v => new JsonText().Add("id", v.Id).Add("title", v.Title)))
                 .Add("view", body.Shown.Id)
                 .Add("notes", body.Notes.Select(n => new JsonText().Add("text", n.Text).Add("go", n.GoTo != null)));
+            if (body.FirstGroup != null) pane.Add("firstGroup", body.FirstGroup);
             return Optional(pane, "none", body.Shown.WhyNone).ToString();
         }
 

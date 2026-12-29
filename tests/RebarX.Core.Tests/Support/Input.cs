@@ -247,10 +247,13 @@ namespace RebarX.Core.Tests.Support
             foreach (Issue issue in schedule.Issues.Where(i => i.RuleId == PileRules.BarsOutsideZone && i.Data["type"] == type.Mark))
             {
                 Assert.Equal(IssueSeverity.Warning, issue.Severity);
-                Assert.Equal(Number(issue, "zones"), (double)issue.Cells.Count);
+                // One cell a zone, though two groups of its bars can each have an entry (#2191).
+                List<double> levels = Enumerable.Range(1, (int)Number(issue, "zones"))
+                    .Select(i => Number(issue, "typed" + i.ToString(CultureInfo.InvariantCulture))).Distinct().ToList();
+                Assert.Equal(levels.Count, issue.Cells.Count);
                 for (int i = 0; i < issue.Cells.Count; i++)
                 {
-                    double typed = Number(issue, "typed" + (i + 1).ToString(CultureInfo.InvariantCulture));
+                    double typed = levels[i];
                     string problem = issue.Data["problem"];
                     var zone = type.LongitudinalZones.Single(z => (problem == "added" || problem == "lapAbove" ? z.From : z.To) == typed);
                     Cell(issue.Cells[i], PileTables.Longitudinal, zone.Row,

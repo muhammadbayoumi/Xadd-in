@@ -105,6 +105,73 @@ namespace Gallery.Tests
             }
         }, theme);
 
+        // The user's own colours (#2920), chosen as a user does: the pane and the Drawing page take them at once, and what is
+        // selected keeps the look's.
+        [RealBrowserTheory]
+        [InlineData("clay.light")]
+        [InlineData("clay.dark")]
+        [InlineData("supabase.light")]
+        [InlineData("supabase.dark")]
+        public void Chosen_colours(string theme) => Run("05-two-spiral-pitches.xlsx", p =>
+        {
+            bool dark = theme.EndsWith(".dark");
+            string[] light = { "rgb(128, 96, 10)", "rgb(11, 110, 120)", "rgb(176, 32, 127)" };
+            string[] chosen = dark ? new[] { "rgb(224, 176, 64)", "rgb(76, 195, 207)", "rgb(240, 122, 200)" } : light;
+            string[] Strokes(string at) => new[] { "bar", "spiral", "ring" }.Select(role =>
+                p.Read<string>("getComputedStyle(" + at + ".querySelector('path[data-entity][stroke*=\"--drawing-" + role + "\"]')).stroke")).ToArray();
+            void Shot(string name)
+            {
+                string folder = Environment.GetEnvironmentVariable("MBI_WRITE_PICTURES");
+                if (!string.IsNullOrEmpty(folder))
+                    File.WriteAllBytes(Path.Combine(Directory.CreateDirectory(folder).FullName, theme.Replace("supabase", "mint") + "-" + name + ".png"), p.Picture());
+            }
+            void Choose(int row, string value)
+            {
+                p.Press("Ctrl+,");
+                // A list is placed at its button, so the card has to stand still first.
+                Until(() => p.Is("document.querySelector('.settings[open]') != null && document.getAnimations().every(a => a.timeline !== document.timeline)"));
+                p.Click($"document.querySelectorAll('.settings .dropdown')[{row}]");
+                const string Options = "[...document.querySelectorAll('.settings [role=option]')].filter(e=>e.checkVisibility())";
+                Until(() => p.Is(Options + ".length===4"));
+                p.Paint();
+                Assert.True(p.Is(Options + ".every(e=>{const r=e.getBoundingClientRect();return r.top>=0&&r.bottom<=innerHeight})"));
+                Assert.True(p.Is($"Math.abs({Options}[0].closest('.list').getBoundingClientRect().left-document.querySelectorAll('.settings .dropdown')[{row}].getBoundingClientRect().left)<1"));
+                if (row == 4) Shot("list");
+                p.Click(Options + $".find(e=>e.textContent==='{value}')");
+                Until(() => p.Is($"document.querySelectorAll('.settings .dropdown')[{row}].textContent==='{value}'"));
+                if (row == 4) Shot("card");
+                p.Press("Escape");
+                Until(() => p.Is("document.querySelector('.settings') == null"));
+            }
+            const string First = "document.querySelector('.pane .drawing-first')";
+            Open(p);
+            p.Click(Pane);
+            p.Size(1100, 640);
+            p.Click(Cell(0, 2));
+            Until(() => p.Is(First + "?.querySelector('.mark.ink path') != null"));
+            const string Mark = "getComputedStyle(" + First + ".querySelector('.mark.ink path')).stroke";
+            string[] standard = Strokes(First);
+            string selected = p.Read<string>(Mark);
+            Shot("standard");
+            p.Read("window.drawn = " + First + ".querySelector('svg')");
+            Choose(2, "Ochre");
+            Assert.Equal(new[] { chosen[0], standard[1], standard[2] }, Strokes(First));
+            Choose(3, "Teal");
+            Choose(4, "Magenta");
+            Assert.Equal(chosen, Strokes(First));
+            Assert.Equal(selected, p.Read<string>(Mark));
+            Assert.True(p.Is("window.drawn.isConnected"));
+            Shot("chosen");
+            p.Click(Nav("Drawing"));
+            Until(() => p.Is("document.querySelector('.page svg.sheet') != null"));
+            Assert.Equal(light, Strokes("document.querySelector('.page svg.sheet')"));
+            Shot("sheet");
+            Choose(2, "Standard");
+            string[] back = Strokes("document.querySelector('.page svg.sheet')");
+            Assert.NotEqual(light[0], back[0]);
+            Assert.Equal(light.Skip(1), back.Skip(1));
+        }, theme);
+
         private const string Add = ".querySelector('[data-kind=add]')";
 
         [RealBrowserTheory]
