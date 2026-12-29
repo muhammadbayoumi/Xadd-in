@@ -78,7 +78,7 @@ namespace Window.Web.Tests
             public string Name => sample.Name;
             public EditService Edits => edits;
             public IContentHasher Hasher => sample;
-            public string ReadOnlyReason => null;
+            public string ReadOnlyReason { get; set; }
             public ProjectFileResults Results => null;
             public ReadResult ReadResults(TableSchema schema) => sample.ReadResults(schema);
             public ResultSheetsWrite WriteResults(ResultSheetSet results, string inputFingerprint) => throw new NotSupportedException();
@@ -93,21 +93,35 @@ namespace Window.Web.Tests
             }
         }
 
-        [Fact]
-        public void Waiting_values_and_findings_follow_the_session()
+        // What the Settings page shows, for a test that changes it.
+        private PageData settings;
+        private WindowTalkTests.WithBody shown;
+
+        private (BusyProject Project, InMemoryTableStore Store) OpenSettings(RecordBody body, CellValue name, CellValue density)
         {
-            using var sample = DuctX.Sample(this);
+            var sample = DuctX.Sample(this);
             var store = new InMemoryTableStore(sample);
             store.Add("settings", "DuctX_Settings", 1, new[] { "Project name", "Air density" },
-                new[] { new[] { CellValue.FromText("Test"), CellValue.Empty } });
+                new[] { new[] { name, density } });
             var edits = new EditService(new[] { DuctX.Settings }, new GateStore(store), sample);
             edits.Reload();
             var project = new BusyProject(sample, edits);
             var pages = new DuctX().CreatePages(sample, sample.Open);
             ends.Add(pages);
-            frame.Add(new FrameProject(project, new WindowTalkTests.WithBody(pages, _ => Body(true)), Shapes));
+            ends.Add(sample);
+            settings = body;
+            shown = new WindowTalkTests.WithBody(pages, id => id == "settings" ? settings : pages.Body(id));
+            frame.Add(new FrameProject(project, shown, Shapes));
             frame.Open(project.Key, "settings");
             Run();
+            return (project, store);
+        }
+
+        [Fact]
+        public void Waiting_values_and_findings_follow_the_session()
+        {
+            var (project, store) = OpenSettings(Body(true), CellValue.FromText("Test"), CellValue.Empty);
+            var edits = project.Edits;
             store.FailNext(WriteOutcome.Busy);
             view.SessionOf("settings").Type(1, 1, "Project name", Html);
             Assert.Single(edits.Pending);
@@ -124,6 +138,131 @@ namespace Window.Web.Tests
             Assert.Contains("\"fault\":\"warning\",\"rows\"", Record(Run()));
             project.Tell();
             Assert.DoesNotContain("\"fault\"", Record(Run()));
+        }
+
+        private (BusyProject Project, InMemoryTableStore Store) OpenChoices()
+        {
+            var choices = new RecordChoices("Project name", new RecordChoiceWords("N", "V", "U", "One", "All", "Note"),
+                new[] { new RecordChoice("x", "g", "X", "X", new[] { "On", "Off" }, 0),
+                    new RecordChoice("y", "g", "Y", "Y", new[] { "On", "Off" }, 0),
+                    RecordChoice.Always("f", "g", "F", "Words", "Yes") },
+                (v, id) => v.ToString().Contains(id) ? 1 : 0,
+                (v, id, option) => v.ToString().Replace(id, "") + (option == 1 ? id : ""),
+                v => v.ToString());
+            return OpenSettings(new RecordBody(new TablePart(DuctX.Settings),
+                new[] { Body().Topics.First(), new RecordTopic("b", "G", "Pick", Shapes, choices) }, "b"), CellValue.Empty, CellValue.FromNumber(1));
+        }
+
+        private FrameAnswer Switch(BusyProject project, int edit, string line, int option = 1, string topic = "b") =>
+            view.Receive(PageMessage.Read(WebMessages.Message("switch").Add("page", WindowFrame.PlaceOf(project.Key, "settings"))
+                .Add("table", "settings").Add("edit", edit).Add("topic", topic).Add("line", line).Add("option", option).ToString()));
+
+        private static CellValue Saved(BusyProject project) => project.Edits.Current.Tables["settings"].Rows.Single()["Project name"];
+
+        [Fact]
+        public void Switching_writes_the_products_text_and_can_clear_and_undo_it()
+        {
+            var (project, _) = OpenChoices();
+            Assert.Equal(FrameAnswer.Done, Switch(project, 1, "x"));
+            var changed = Run();
+            Assert.Contains("\"edit\":1,", changed[0]);
+            Assert.Contains("\"chosen\":1", Record(changed));
+            Assert.Equal("x", Saved(project).Text);
+            Assert.Equal(FrameAnswer.Done, Switch(project, 2, "x", 0));
+            Assert.Equal(CellValue.Empty, Saved(project));
+            Assert.DoesNotContain("\"chosen\":1", Record(Run()));
+            project.Edits.Undo();
+            Assert.Equal("x", Saved(project).Text);
+        }
+
+        [Fact]
+        public void Two_switches_use_the_waiting_text_and_answer_both_edits()
+        {
+            var (project, store) = OpenChoices();
+            store.FailNext(WriteOutcome.Busy);
+            Assert.Equal(FrameAnswer.Done, Switch(project, 1, "x"));
+            Assert.Single(project.Edits.Pending);
+            Assert.Equal(FrameAnswer.Done, Switch(project, 2, "y"));
+            project.Edits.RetryPending();
+            var answers = Run().Where(m => m.StartsWith("{\"t\":\"answer\"")).ToArray();
+            Assert.Contains(answers, m => m.Contains("\"edit\":1,"));
+            Assert.Contains(answers, m => m.Contains("\"edit\":2,"));
+            Assert.Equal("xy", Saved(project).Text);
+        }
+
+        [Theory]
+        [InlineData("unknown", "x", 1)]
+        [InlineData("a", "x", 1)]
+        [InlineData("b", "unknown", 1)]
+        [InlineData("b", "f", 0)]
+        [InlineData("b", "x", -1)]
+        [InlineData("b", "x", 2)]
+        public void A_dropped_switch_still_answers(string topic, string line, int option)
+        {
+            var (project, _) = OpenChoices();
+            Assert.Equal(FrameAnswer.Dropped, Switch(project, 17, line, option, topic));
+            var answer = Assert.Single(Run());
+            Assert.Equal("{\"t\":\"answer\",\"v\":1,\"id\":\"settings\",\"edit\":17,\"cells\":[]}", answer);
+            Assert.False(project.Edits.CanUndo);
+            Assert.Equal(CellValue.Empty, Saved(project));
+        }
+
+        [Fact]
+        public void A_switch_in_flight_reaches_the_record_just_left()
+        {
+            var (project, _) = OpenChoices();
+            frame.Open(project.Key, "ducts");
+            Run();
+            Assert.Equal(FrameAnswer.Done, Switch(project, 1, "x"));
+            Assert.Equal("x", Saved(project).Text);
+        }
+
+        [Fact]
+        public void Spreadsheet_target_uses_the_settings_or_results_table_on_the_page()
+        {
+            using var selection = new PageSelections(frame, view.SessionOf, sent.Add);
+            OpenChoices();
+            Assert.Equal("DuctX_Settings", selection.CurrentTableName);
+            ResultBlock Block(string name) => new ResultBlock(name, table: new ResultTable(name,
+                new[] { new ResultColumn("Mark", ResultColumnKind.Text) }, new[] { new[] { CellValue.FromText("D-01") } }));
+            var blocks = new[] { Block("Summary"), Block("Schedule") };
+            settings = new ResultsBody(blocks, "Schedule");
+            shown.TellBody("settings");
+            Run();
+            Assert.Equal("Schedule", selection.CurrentTableName);
+            settings = new ResultsBody(blocks);
+            shown.TellBody("settings");
+            Run();
+            Assert.Equal("Summary", selection.CurrentTableName);
+        }
+
+        // The page is the same, and shows no list any more: only an answer of the page itself is heard there.
+        [Fact]
+        public void A_refused_switch_is_heard_where_the_page_has_lost_its_record()
+        {
+            var (project, _) = OpenChoices();
+            project.ReadOnlyReason = "Locked";
+            project.Edits.ReadOnly = true;
+            settings = new ResultsBody(new[] { new ResultBlock("Losses", table: new ResultTable("Losses",
+                new[] { new ResultColumn("Mark", ResultColumnKind.Text) }, new[] { new[] { CellValue.FromText("D-01") } })) });
+            shown.TellBody("settings");
+            Run();
+            Assert.Equal(FrameAnswer.Done, Switch(project, 1, "x"));
+            string answer = Assert.Single(Run(), m => m.StartsWith("{\"t\":\"answer\"") && m.Contains("\"state\":\"refused\""));
+            Assert.Contains("\"says\":\"Locked\"", answer);
+            Assert.Contains("\"page\":\"" + WindowFrame.PlaceOf(project.Key, "settings"), answer);
+            Assert.Equal(CellValue.Empty, Saved(project));
+        }
+
+        [Fact]
+        public void A_read_only_switch_gets_the_typing_refusal()
+        {
+            var (project, _) = OpenChoices();
+            project.ReadOnlyReason = "Locked";
+            project.Edits.ReadOnly = true;
+            Assert.Equal(FrameAnswer.Done, Switch(project, 1, "x"));
+            Assert.Contains("\"state\":\"refused\",\"reason\":\"Locked\"", Assert.Single(Run(), m => m.StartsWith("{\"t\":\"answer\"")));
+            Assert.Equal(CellValue.Empty, Saved(project));
         }
 
         private static readonly TableSchema Cover = new TableSchema("settings", "DuctX_Settings", new string[0], new[]

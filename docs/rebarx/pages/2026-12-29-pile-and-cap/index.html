@@ -1,0 +1,86 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Pile, Pile cap and Pier in the RebarX window</title>
+<meta name="claude:search" content="A design proposal in Arabic: pictures of the RebarX web window for a made-up bridge with three elements, Pile, Pile cap and Pier. Each has its own tables, drawing and bar schedule, with optional links between them. Eight screens in light and dark, and what is still to decide.">
+<style>
+:root { color-scheme: light dark; --paper: #faf9f5; --ink: #141413; --soft: #5e5d59; --line: #dedcd1; --mark: #ae5630; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --paper: #262624; --ink: #faf9f5; --soft: #bfbdb4; --line: #45443f; --mark: #d97757; } }
+:root[data-theme="dark"] { color-scheme: dark; --paper: #262624; --ink: #faf9f5; --soft: #bfbdb4; --line: #45443f; --mark: #d97757; }
+:root[data-theme="light"] { color-scheme: light; }
+body { margin: 0; background: var(--paper); color: var(--ink); font: 17px/1.75 "Segoe UI", Tahoma, sans-serif; }
+main { max-width: 1120px; margin: 0 auto; padding: 32px 16px 64px; }
+h1 { font-size: 28px; line-height: 1.35; margin: 0 0 8px; }
+h2 { font-size: 21px; margin: 48px 0 4px; }
+p, li { max-width: 68ch; }
+p { margin: 0 0 12px; }
+.soft { color: var(--soft); }
+figure { margin: 16px 0 0; }
+img { display: block; width: 100%; height: auto; border: 1px solid var(--line); border-radius: 8px; }
+.dark { display: none; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .dark { display: block; } :root:not([data-theme="light"]) .light { display: none; } }
+:root[data-theme="dark"] .dark { display: block; }
+:root[data-theme="dark"] .light { display: none; }
+bdi { font-weight: 600; }
+.wide { overflow-x: auto; }
+table { border-collapse: collapse; margin-top: 12px; }
+th, td { border-bottom: 1px solid var(--line); padding: 8px 14px; text-align: start; }
+a { color: var(--mark); }
+h3 { font-size: 18px; margin: 36px 0 4px; }
+.gap { margin-top: 48px; }
+.lists { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 24px 16px; }
+.crop { overflow: hidden; direction: ltr; border: 1px solid var(--line); border-radius: 8px; aspect-ratio: 289 / 750; max-width: 290px; }
+.crop img { width: 510.4%; max-width: none; border: 0; border-radius: 0; }
+figcaption { margin-top: 8px; font-size: 15px; line-height: 1.6; }
+</style>
+</head>
+<body>
+<main>
+<h1>كوبري بتلات عناصر: Pile و Pile cap و Pier</h1>
+<p class="soft">اقتراح للمراجعة، 29 ديسمبر 2026. الصور من صفحة نافذة الويب نفسها، والمشروع والأرقام مثال. صفحات الـ Pile cap والـ Pier لسه ما اتبنتش.</p>
+<p class="soft">النسخ السابقة: <a href="rev-2.html">أشكال القايمة</a> · <a href="rev-1.html">قبل أشكال القايمة</a></p>
+<p>كوبري بأربع ركايز على المحاور 2 لـ 5. كل ركيزة قطرها 1500 مم على pile cap فوق 4 خوازيق.</p>
+<div class="wide"><table>
+<tr><th>العنصر</th><th>Geometry</th><th>Reinforcement</th><th>مربوط بـ</th></tr>
+<tr><td><bdi>Pile</bdi></td><td><span dir="ltr">Pile types, Piles</span></td><td><span dir="ltr">Cage</span></td><td>الـ pile cap اللي فوقه</td></tr>
+<tr><td><bdi>Pile cap</bdi></td><td><span dir="ltr">Cap types, Pile caps</span></td><td><span dir="ltr">Cap reinforcement, Cap starters</span></td><td></td></tr>
+<tr><td><bdi>Pier</bdi></td><td><span dir="ltr">Pier types, Piers</span></td><td><span dir="ltr">Vertical bars, Hoops</span></td><td>الـ pile cap اللي تحته</td></tr>
+</table></div>
+<p class="gap">الربط اختياري في الاتجاهين. أي عنصر يشتغل لوحده.</p>
+<!-- pictures -->
+<h2>1. Pile: الخوازيق</h2>
+<p>16 خازوق، كل 4 تحت pile cap. الربط هو خانة <bdi>Pile cap</bdi> في آخر الجدول، وتقدر تسيبها فاضية.</p>
+<figure><img class="light" src="sheets/bridge-piles-clay-light.png" alt="1. Pile: الخوازيق"><img class="dark" src="sheets/bridge-piles-clay-dark.png" alt="1. Pile: الخوازيق"></figure>
+<h2>2. Pile cap: الأبعاد</h2>
+<p>4 من نوع واحد. الأبعاد مكتوبة مرة واحدة في <bdi>Cap types</bdi>، والرسم بيبيّن الخوازيق والـ pier فوقها.</p>
+<figure><img class="light" src="sheets/bridge-pile-caps-clay-light.png" alt="2. Pile cap: الأبعاد"><img class="dark" src="sheets/bridge-pile-caps-clay-dark.png" alt="2. Pile cap: الأبعاد"></figure>
+<h2>3. Pile cap: التسليح</h2>
+<p>سيخ وتباعد لكل طبقة. الطبقة الفاضية ما بتترسمش.</p>
+<figure><img class="light" src="sheets/bridge-cap-bars-clay-light.png" alt="3. Pile cap: التسليح"><img class="dark" src="sheets/bridge-cap-bars-clay-dark.png" alt="3. Pile cap: التسليح"></figure>
+<h2>4. Pile cap: الأشاير جاية من الـ Pier</h2>
+<p>العدد والقطر والبروز جايين من نوع الـ pier، فمش هتكتبهم مرتين. السهم الصغير معناه إن القيمة جاية من مكان تاني. لو كتبت رقم مختلف، يترسم زي ما كتبته ومعاه تحذير.</p>
+<figure><img class="light" src="sheets/bridge-starters-clay-light.png" alt="4. Pile cap: الأشاير جاية من الـ Pier"><img class="dark" src="sheets/bridge-starters-clay-dark.png" alt="4. Pile cap: الأشاير جاية من الـ Pier"></figure>
+<h2>5. Pier: كل محور في صف</h2>
+<p>تختار الـ pile cap، فالمنسوب السفلي ييجي منها. وتكتب المنسوب العلوي، فالارتفاع يتحسب.</p>
+<figure><img class="light" src="sheets/bridge-piers-clay-light.png" alt="5. Pier: كل محور في صف"><img class="dark" src="sheets/bridge-piers-clay-dark.png" alt="5. Pier: كل محور في صف"></figure>
+<h2>6. Pier: الأسياخ الرأسية</h2>
+<p>عدد الأسياخ وقطرها، ووصلتها على الأشاير. نفس طول الوصلة هو بروز الأشاير في الـ pile cap.</p>
+<figure><img class="light" src="sheets/bridge-vertical-bars-clay-light.png" alt="6. Pier: الأسياخ الرأسية"><img class="dark" src="sheets/bridge-vertical-bars-clay-dark.png" alt="6. Pier: الأسياخ الرأسية"></figure>
+<h2>7. Pier: الكانات</h2>
+<p>التكثيف تحت وفوق بطول ثابت، والجزء اللي في النص بياخد الباقي. كده نوع واحد يكفي ارتفاع 8 متر و9.5 متر.</p>
+<figure><img class="light" src="sheets/bridge-hoops-clay-light.png" alt="7. Pier: الكانات"><img class="dark" src="sheets/bridge-hoops-clay-dark.png" alt="7. Pier: الكانات"></figure>
+<h2>8. Pile cap لوحدها</h2>
+<p>نفس المشروع من غير خوازيق ولا pier: القايمة فيها عنصر واحد، والرسم بيطلع كامل من غير تحذير.</p>
+<figure><img class="light" src="sheets/pile-cap-alone-clay-light.png" alt="8. Pile cap لوحدها"><img class="dark" src="sheets/pile-cap-alone-clay-dark.png" alt="8. Pile cap لوحدها"></figure>
+<!-- end -->
+<h2>الأشاير تتكتب فين؟ اخترت أ</h2>
+<ul>
+<li><strong>أ · تيجي من الـ Pier (اختيارك):</strong> العدد والقطر والوصلة يتكتبوا مرة واحدة في الـ Pier، والـ pile cap تاخدهم. لو مفيش Pier مربوط، تكتبهم في الـ pile cap.</li>
+<li><strong>ب · تتكتب في الـ Pile cap دايمًا:</strong> أبسط في البناء، بس نفس الأرقام هتتكتب مرتين، وممكن يختلفوا.</li>
+</ul>
+<p class="soft">الرسومات توضيحية. الكراسي مش مرسومة، ونهاية أسياخ الـ Pier من فوق هتتحدد مع الـ Pier cap. الوصلة 1750 مم رقم مثال، مش محسوبة من الكود.</p>
+</main>
+</body>
+</html>

@@ -37,6 +37,10 @@ namespace mbi.platform.window
             // B1a's top block (W-S6 part 2b, #807): New, Search, Projects, Artifacts and Plugins.
             { "plus", new[] { "path M5 12h14", "path M12 5v14" } },
             { "search", new[] { "circle 11 11 8", "path m21 21-4.3-4.3" } },
+            { "list-filter", new[] { "path M3 6h18", "path M7 12h10", "path M10 18h4" } },
+            { "lock", new[] { "rect 3 11 18 11 2", "path M7 11V7a5 5 0 0 1 10 0v4" } },
+            { "undo-2", new[] { "path M9 14 4 9l5-5", "path M4 9h10.5a5.5 5.5 0 0 1 5.5 5.5a5.5 5.5 0 0 1-5.5 5.5H11" } },
+            { "redo-2", new[] { "path m15 14 5-5-5-5", "path M20 9H9.5A5.5 5.5 0 0 0 4 14.5A5.5 5.5 0 0 0 9.5 20H13" } },
             { "archive", new[] { "rect 2 3 20 5 1", "path M4 8v11a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8", "path M10 12h4" } },
             { "layers-2", new[] { "path m16.02 12 5.48 3.13a1 1 0 0 1 0 1.74L13 21.74a2 2 0 0 1-2 0l-8.5-4.87a1 1 0 0 1 0-1.74L7.98 12", "path M13 13.74a2 2 0 0 1-2 0L2.5 8.87a1 1 0 0 1 0-1.74L11 2.26a2 2 0 0 1 2 0l8.5 4.87a1 1 0 0 1 0 1.74Z" } },
             // D, D5 and the menus G5 and G6 (W-S6 part 4, #900), as lucide-static@0.436.0 writes them.
@@ -45,6 +49,14 @@ namespace mbi.platform.window
             { "panel-top", new[] { "rect 3 3 18 18 2", "path M3 9h18" } },
             { "panel-bottom", new[] { "rect 3 3 18 18 2", "path M3 15h18" } },
             { "app-window", new[] { "rect 2 4 20 16 2", "path M10 4v4", "path M2 8h20", "path M6 4v4" } },
+            // Settings' theme choices, from lucide-static@0.436.0.
+            { "monitor", new[] { "rect 2 3 20 14 2", "line 8 21 16 21", "line 12 17 12 21" } },
+            { "sun", new[] { "circle 12 12 4", "path M12 2v2", "path M12 20v2", "path m4.93 4.93 1.41 1.41", "path m17.66 17.66 1.41 1.41", "path M2 12h2", "path M20 12h2", "path m6.34 17.66-1.41 1.41", "path m19.07 4.93-1.41 1.41" } },
+            { "moon", new[] { "path M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z" } },
+            // The project bar. Save is lucide-static@0.436.0's.
+            { "save", new[] { "path M15.2 3a2 2 0 0 1 1.4.6l3.8 3.8a2 2 0 0 1 .6 1.4V19a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z", "path M17 21v-7a1 1 0 0 0-1-1H8a1 1 0 0 0-1 1v7", "path M7 3v4a1 1 0 0 0 1 1h7" } },
+            // Not Lucide's, which has no Excel: an X before a sheet of cells, drawn for this window from plain lines and rectangles.
+            { "excel", new[] { "rect 1 6 12 12 1.5", "line 5 9 9 15", "line 9 9 5 15", "path M7 6V4a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v16a2 2 0 0 1-2 2H9a2 2 0 0 1-2-2v-2", "line 17 2 17 22", "line 13 8 23 8", "line 13 12 23 12", "line 13 16 23 16" } },
             { "external-link", new[] { "path M15 3h6v6", "path M10 14 21 3", "path M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6" } },
             { "diff", new[] { "path M12 3v14", "path M5 10h14", "path M5 21h14" } },
             { "globe", new[] { "circle 12 12 10", "path M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20", "path M2 12h20" } },

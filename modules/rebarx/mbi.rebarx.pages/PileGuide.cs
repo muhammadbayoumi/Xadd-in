@@ -101,7 +101,7 @@ namespace mbi.rebarx.pages
                 && p.SheetRow == row.SheetRow && StringComparer.OrdinalIgnoreCase.Equals(p.Header, column.Header))
                 ? RebarXResults.DashText : "";
             if (column.Type == ColumnType.Number)
-                return RebarXDetails.Format(Number(id), numbers, column.NumberFormat, string.IsNullOrEmpty(column.Unit) ? "" : " " + column.Unit);
+                return RebarXProperties.Format(Number(id), numbers, column.NumberFormat, string.IsNullOrEmpty(column.Unit) ? "" : " " + column.Unit);
             return cell.Kind == CellKind.Text || Number(id).HasValue ? PileInput.Mark(cell) : RebarXResults.DashText;
         }
 
@@ -116,7 +116,7 @@ namespace mbi.rebarx.pages
             string caption = string.IsNullOrEmpty(mark) ? title : title + " · " + Fit(mark, 126);
             string says = string.Join(", ", shapes.OfType<Label>().Select(l => l.Text));
             var layer = new Layer(title, Light.Role, shapes, 0);
-            return new GuideSketch(caption, says, new Scene(default, new[] { layer }, 1, title), 248, height);
+            return new GuideSketch(caption, says, new Scene(default, new[] { layer }, 1, title), 248, height, RebarXPrint.Palette);
         }
 
         internal string Fit(string text, int room)

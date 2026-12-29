@@ -2,6 +2,8 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
+using System.Text.RegularExpressions;
+using System.Xml.Linq;
 using mbi.platform;
 using mbi.platform.editing;
 using mbi.platform.window;
@@ -50,6 +52,32 @@ namespace RebarX.Pages.Tests
             string page = table == "PileTypes" ? "pile-types" : "cage";
             string column = table == "PileTypes" ? "Type" : "Length";
             Send(talk, "select", $",\"page\":\"{_project.Key.Length}:{_project.Key}{page}\",\"table\":\"{table}\",\"here\":true,\"went\":false,\"row\":{row},\"column\":\"{column}\"");
+        }
+
+        [Theory]
+        [InlineData("elevation", 0)]
+        [InlineData("section", 1)]
+        [InlineData("guide", 0)]
+        public void Page_stroke_weights(string drawing, int index)
+        {
+            using var talk = CageDrawing();
+            bool guide = drawing == "guide";
+            if (guide)
+            {
+                Show(talk, "cage");
+                Cell(talk, "LongitudinalZones", 1);
+                Send(talk, "open", $",\"project\":\"{_project.Key}\",\"page\":\"\",\"tab\":\"rebarx.help\"");
+            }
+            string message = _sent.Last(m => m.Contains("<svg "));
+            var svg = XElement.Parse(Regex.Matches(message, "<svg .*?</svg>")[index].Value.Replace("\\\"", "\""));
+            void Width(string role, string width)
+            {
+                var paths = svg.Descendants().Where(e => (string)e.Attribute("stroke") == $"var(--drawing-{role},var(--drawing-ink))");
+                Assert.Equal(new[] { width }, paths.Select(e => (string)e.Attribute("stroke-width")).Distinct());
+            }
+            Width(guide ? "structure" : "concrete", "0.25");
+            // Longitudinal bars are filled dots in section. The ring bar has a stroke.
+            Width(guide ? "bar" : drawing == "section" ? "ring" : "bar-1", "0.5");
         }
 
         private void Pick(WindowTalk talk, string key) =>
@@ -159,7 +187,7 @@ namespace RebarX.Pages.Tests
             Assert.DoesNotContain("Spacing 1500 mm", _sent.Last(m => m.StartsWith("{\"t\":\"facts\"")));
         }
 
-        // Each page that opens sends the pane's Details or Help once, and only the tab that is shown.
+        // Each page that opens sends the pane's Properties or Help once, and only the tab that is shown.
         [Theory]
         [InlineData("rebarx.details", "Ring zone 1", "Pile P-01")]
         [InlineData("rebarx.help", "About", "About")]
@@ -179,6 +207,34 @@ namespace RebarX.Pages.Tests
             Assert.Contains(ofCage, Assert.Single(_sent, IsFacts));
             Show(talk, "cage");
             Assert.DoesNotContain(_sent, IsFacts);
+        }
+
+        // The tab was called Details. A window that chose it by its id still shows it, as Properties, once the pages are
+        // made anew (#2959).
+        [Fact]
+        public void The_tab_chosen_as_details_is_shown_as_properties_after_the_pages_change()
+        {
+            const string named = "\"id\":\"rebarx.details\",\"title\":\"Properties\"";
+            const string shown = "\"page\":\"piles\",\"tab\":\"rebarx.details\"";
+            using var talk = CageDrawing("12-three-types");
+            Show(talk, "piles");
+            Send(talk, "select", $",\"page\":\"{_project.Key.Length}:{_project.Key}piles\",\"table\":\"Piles\",\"here\":true,\"went\":false,\"row\":1,\"column\":\"Pile\"");
+            Send(talk, "open", $",\"project\":\"{_project.Key}\",\"page\":\"\",\"tab\":\"rebarx.details\"");
+            string frame = Assert.Single(_sent, m => m.StartsWith("{\"t\":\"frame\""));
+            Assert.True(frame.Contains(named), frame);
+            Assert.True(frame.Contains(shown), frame);
+            string pile = "\"tab\":\"rebarx.details\",\"title\":\"Pile " + Piles.Rows[0].Key + "\"";
+            string facts = Assert.Single(_sent, m => m.StartsWith("{\"t\":\"facts\""));
+            Assert.True(facts.Contains(pile), facts);
+            // The pages are made anew, as the status line of a saved file makes them: the tab chosen is still the one
+            // shown, by its old id.
+            _ = Sheets;
+            _sent.Clear();
+            Assert.True(Pdf().Press());
+            while (_later.Count > 0) _later.Dequeue()();
+            frame = Assert.Single(_sent, m => m.StartsWith("{\"t\":\"frame\""));
+            Assert.True(frame.Contains(named), frame);
+            Assert.True(frame.Contains(shown), frame);
         }
 
         [Fact]

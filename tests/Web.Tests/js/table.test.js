@@ -1017,8 +1017,9 @@ test('The columns fit when a scrollbar comes with rows', async () => {
 });
 
 // The Piles table as RebarX has it, beside the sidebar and the pane where the window has them.
-async function openPiles(count, width, height, theme) {
-  const titles = ['Pile', 'Type', 'Easting (m)', 'Northing (m)', 'Cut-off (m)', 'Toe (m)', 'Working platform (m)', 'On key plan', 'Cap'], words = [0, 1, 7];
+// As wide in square brackets, a unit is no unit to the table: so the columns do not stand closer (issue 2543).
+async function openPiles(count, width, height, theme, closer = width === 1100) {
+  const titles = ['Pile', 'Type', 'Easting (m)', 'Northing (m)', 'Cut-off (m)', 'Toe (m)', 'Working platform (m)', 'On key plan', 'Cap'].map(title => closer ? title : title.replace('(m)', '[m]')), words = [0, 1, 7];
   const values = ['', 'P1', '512340.200', '2731118.450', '-12.75', '-120.50', '0.50', 'Yes', 'C-10'];
   const lists = { 1: ['P1', 'P2'], 7: ['Yes', 'No'], 8: ['C-10'] };
   const piles = await openTables(tableOf(count, 9, { name: (row) => `A-${row}`, text: (row, at) => (row === 3 && at === 4 ? '' : values[at]),
@@ -1262,6 +1263,58 @@ test('Cut-off is whole at 1100 beside the plan', async () => {
   for (const count of [4, 500]) for (const theme of ['clay.light', 'supabase.dark', 'contrast']) {
     const { cell, bin, place, wrong } = await openPiles(count, 1100, 640, theme), at = [count, theme];
     equal([at, cell(1, 4).dataset.cut, cell(2, 4).dataset.cut, place(cell(1, 4)).right <= bin().left + 0.5, wrong()], [at, undefined, undefined, true, []]);
+  }
+});
+
+test('Toe and its heading are whole beside the plan', async () => {
+  for (const count of [4, 500]) for (const theme of ['clay.light', 'supabase.dark', 'contrast']) {
+    const { page, card, cell, head, bin, place, wrong } = await openPiles(count, 1100, 640, theme), at = [count, theme];
+    equal([at, cell(1, 5).dataset.cut, cell(2, 5).dataset.cut, place(cell(1, 5)).right <= bin().left + 0.5, card.dataset.tight, wrong()], [at, undefined, undefined, true, 'more', []]);
+    equal([at, bin().width >= 24], [at, true]);
+    for (const each of head().filter(each => each.textContent).slice(0, 6)) {
+      const range = page.document.createRange();
+      range.selectNodeContents(each.firstElementChild);
+      const words = range.getBoundingClientRect(), box = place(each);
+      equal([at, each.textContent, words.left >= box.left, words.right <= box.right + 0.5, words.top >= box.top, words.bottom <= box.bottom], [at, each.textContent, true, true, true, true]);
+    }
+  }
+});
+
+test('A closer number that is cut has its mark', async () => {
+  const { page, card, cell, bin, place, wrong } = await openPiles(4, 1100, 640, 'clay.light'), seen = [];
+  // Narrower by a pixel at a time, for as long as the columns stand closer: Toe, then Cut-off, goes under the bin.
+  for (let width = 1100; width >= 1010; width--) {
+    page.frameElement.style.width = `${width}px`;
+    await painted(page);
+    await painted(page);
+    if (card.dataset.tight !== 'more') continue;
+    const cut = [4, 5].filter(at => cell(2, at).dataset.cut && place(cell(2, at)).left < bin().left);
+    if (cut.length) seen.push(width);
+    equal([width, wrong()], [width, []]);
+  }
+  equal(seen.length > 3, true);
+});
+
+test('Pile count is whole beside the drawing', async () => {
+  const titles = ['Type', 'Diameter (mm)', 'Cover (mm)', 'Cage length (mm)', 'Pile count', 'Mass per pile (kg)', 'Mass (kg)', 'Checks', 'Bottom cover (mm)'];
+  const values = ['', '1,200', '75', '18,000', '24', '1,724.7', '41,392.8', '3 warnings', '75'];
+  const { page, card, cell, head, rows, place } = await openTables(tableOf(3, 9, { name: (row) => `P${row}`, text: (row, at) => values[at], rows: { 1: { more: [{ at: 3, mark: 'warning', note: 'Too long.' }] } },
+    head: { deletes: true, keys: [0], columns: titles.map((title, at) => ({ title, side: at === 0 || at === 7 ? 'left' : 'right' })) } }), { width: 1100, height: 640 });
+  page.say({ t: 'widths', v: 1, sidebar: { width: 320, over: false, edge: null }, pane: { width: 332, expanded: false, left: false, edge: null } });
+  await painted(page);
+  await painted(page);
+  const bin = place(rows()[0].querySelector('.table-action')).left;
+  equal([card.dataset.tight, [1, 2, 3, 4].map(at => [cell(1, at).textContent, cell(1, at).dataset.cut, place(cell(1, at)).right <= bin + 0.5])],
+    ['more', ['1,200', '75', '18,000', '24'].map(text => [text, undefined, true])]);
+  for (const each of head().filter(each => each.textContent)) equal([each.textContent, each.firstElementChild.scrollHeight <= 34], [each.textContent, true]);
+});
+
+test('Columns stand closer only for one more', async () => {
+  // At 600 by 400 with no pane the same table has room for as many either way, or for more: the card says which it took.
+  for (const width of [1600, 600]) {
+    const { card, cell, bin, place } = await openPiles(4, width, 400, 'clay.light', true);
+    const seen = [0, 1, 2, 3, 4, 5, 6, 7, 8].filter(at => place(cell(1, at)).right <= bin().left + 0.5).length;
+    equal([width, card.dataset.tight === 'more', seen >= (width === 1600 ? 9 : 6)], [width, width === 600 && card.dataset.tight === 'more', true]);
   }
 });
 

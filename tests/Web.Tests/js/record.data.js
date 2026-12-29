@@ -24,7 +24,7 @@ export const values = {
 };
 
 export const editing = { ...settings, topics: [{ ...settings.topics[0], rows: [
-  { ...rows[0], name: 'Cover', control: 'text', unitColumn: 'C5', blank: '75 mm' },
+  { ...rows[0], name: 'Cover', control: 'text', unit: 'mm', unitColumn: 'C5', blank: '75 mm' },
   form.topics[0].rows[2],
   { ...rows[1], name: 'Length', control: 'text', unit: 'mm' },
   { ...rows[2], name: 'Round', control: 'box' },
@@ -37,3 +37,34 @@ export const inputs = { ...values, last: 9,
   })) },
   rows: [{ id: 7, texts: ['50.0', '', '', '', '', 'mm'], more: [{ at: 0, open: '50' }] }],
 };
+
+export const searchable = { ...settings, undo: true, topics: [
+  { ...settings.topics[0], title: 'Loads', own: 1, rows: [
+    { ...editing.topics[0].rows[0], name: 'Air density', own: true }, editing.topics[0].rows[4],
+  ] },
+  { ...settings.topics[1], title: 'Spacing', own: 1, rows: [
+    { ...editing.topics[0].rows[2], name: 'Air gap', own: true },
+  ] },
+  { ...settings.topics[0], id: 'c', title: 'Heating', choices: {
+    items: [{ id: 'H7', group: 'Warm', title: 'Rate', words: 'Flow', options: ['Low', 'High'], chosen: 0, usual: 0 }],
+  } },
+] };
+
+const choice = { group: 'First', options: ['On', 'Off'], chosen: 0, usual: 0 };
+export const choices = { ...settings, opening: 'b', topics: [
+  searchable.topics[0],
+  { ...settings.topics[1], title: 'Warnings', own: 1, choices: {
+    name: 'Warning', value: 'Show', usual: 'Recommended', one: 'rule', all: 'All groups',
+    note: 'These choices only affect what you see.', line: '1 off · 1 always on',
+    items: [
+      { ...choice, id: 'A-01', title: 'Air flow', words: 'The rate exceeds the limit.', note: 'Info' },
+      { ...choice, id: 'A-02', title: 'Speed', words: 'The speed varies.', options: ['Low', 'Medium', 'High'], chosen: 1 },
+      { ...choice, id: 'B-01', title: literal, words: literal, group: 'Second', always: 'Always on', options: [], chosen: -1, usual: -1 },
+    ],
+  } },
+] };
+
+export const locked = { ...inputs, head: { ...inputs.head, readOnly: 'The project is locked.' },
+  rows: [{ id: 7, texts: ['50', '9', 'TRUE', 'Tie', 'Notes', 'mm'] }] };
+export const unread = { ...inputs, rows: [], head: { columns: [],
+  none: 'Settings are unavailable. The file is missing. Restore the file.' } };

@@ -388,8 +388,18 @@ namespace RebarX.UI.Tests.Drawing
                 Assert.Equal(id == "10", sheet.Find("main-bars").Scene.Layers.SelectMany(l => l.Primitives).OfType<Label>().Any(l => l.Text == "MAIN BARS"));
             if (id.Length == 2 || id.Contains("-"))
             {
-                Assert.Equal(id == "20" ? 25 : 20, sheet.Find("detail-pile-head").Transform.Ratio);
-                Assert.Equal(id == "20" ? 25 : 20, sheet.Find("detail-pile-toe").Transform.Ratio);
+                // Case 12's third pile and the longer capped piles have less room for the pair.
+                bool enlarged = id switch
+                {
+                    "01" or "03" or "04" or "05" or "06" or "07" or "08" or "09" or "11" or "15" or "17" or "20" => true,
+                    "12" => type.Row.Diameter != 1500,
+                    "600-6000-" or "600-6000-1500" or "600-18000-" or "600-18000-1500" or "600-30000-" => true,
+                    "1200-6000-" or "1200-6000-1500" or "1200-18000-" or "1200-30000-" => true,
+                    _ => false
+                };
+                double scale = 1000.0 / (enlarged ? 15 : 20);
+                Assert.Equal(scale, sheet.Find("detail-pile-head").Transform.Scale);
+                Assert.Equal(scale, sheet.Find("detail-pile-toe").Transform.Scale);
                 double section = type.Row.Diameter >= 2150 || id == "10" || id == "1800-6000-1500" ? 20 : 10;
                 Assert.All(sheet.Viewports.Where(v => v.Id.StartsWith("section-") || v.Id.StartsWith("details-")),
                            v => Assert.True(v.Transform.Ratio <= section, id + " " + v.Id));

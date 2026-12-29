@@ -11,6 +11,9 @@ namespace mbi.window.pages
     /// </summary>
     public interface IProjectWindow
     {
+        /// <summary>The workbook table shown or selected on this project's current page, or null if there is none.</summary>
+        string CurrentTableName(OpenProject project);
+
         /// <summary>Whether a cell or a new row of the project is open and holds something typed, which is not in its tables yet.</summary>
         bool IsTyping(OpenProject project);
 
