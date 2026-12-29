@@ -47,6 +47,7 @@ asks for a release. A release fails when its top heading is not its version. The
 - RebarX's drawings write the same spiral pitch everywhere: the one that is made.
 - The window now opens at the size you left it on a second screen that uses another scaling. Before, it could open there at the wrong size, and change again each time you closed and opened it.
 - RebarX: each sheet has a legend above its notes, which explains the symbols and abbreviations on that sheet. The line under its title says DIAMETER in full.
+- RebarX now keeps bundled main bars inside the cage in the elevation on sheet 2, the Drawing page and the side pane, even where several bundles meet.
 - In RebarX, a cell no longer keeps saying "Waiting for Excel" when you typed over a paste that was still waiting.
 - In a Windows contrast theme, Delete in the window's menus can now be read while the pointer is on it.
 - In RebarX, when fewer main bars continue down a pile, the sections spread the continuing bars around the cage and keep them in their original positions. The spacing check uses the same positions, including at laps.
