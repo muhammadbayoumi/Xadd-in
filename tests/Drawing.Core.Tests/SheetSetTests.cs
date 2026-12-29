@@ -46,17 +46,9 @@ namespace Platform.Tests.Drawing
             return frames;
         }
 
-        /// <summary>The weights a set is given unless a test gives its own: one role's.</summary>
-        public static readonly IReadOnlyDictionary<string, double> Weights = new Dictionary<string, double> { [Role] = 0.35 };
-
-        /// <summary>A set of the pages in the given unit, with a frame for each size named and one role's weight.</summary>
+        /// <summary>A set of the pages in the given unit, with a frame for each size named.</summary>
         public static SheetSet Set(ModelUnit unit, IReadOnlyDictionary<string, Scene> frames, params SheetPage[] pages)
-            => Set(unit, frames, Weights, pages);
-
-        /// <summary>A set of the pages in the given unit, with a frame for each size named and the given weights.</summary>
-        public static SheetSet Set(ModelUnit unit, IReadOnlyDictionary<string, Scene> frames, IReadOnlyDictionary<string, double> weights,
-                                   params SheetPage[] pages)
-            => new SheetSet(pages, frames, "T-", weights, unit);
+            => new SheetSet(pages, frames, PrintPalette.Default, unit);
     }
 
     /// <summary>
@@ -314,22 +306,23 @@ namespace Platform.Tests.Drawing
             Scene frameA1 = SheetSetSamples.SceneOf(1, SheetSetSamples.Square(10, 10, 20, 20)), frameA3 = SheetSetSamples.Paper();
             SheetPage first = SheetSetSamples.Page("s1", "P1 - Sheet 1", SheetSize.A1), second = SheetSetSamples.Page("s2", "P1 - Sheet 2", SheetSize.A3);
             var frames = new Dictionary<string, Scene> { ["A1"] = frameA1, ["A3"] = frameA3 };
-            var weights = new Dictionary<string, double> { [SheetSetSamples.Role] = 0.5, ["drawing.wall"] = 0.7 };
+            var roles = new[] { SheetSetSamples.Role };
+            var print = new PrintPalette("T-", roles);
             var pages = new List<SheetPage> { first, second };
 
-            SheetSet set = new SheetSet(pages, frames, "T-", weights, ModelUnit.Millimetres);
+            SheetSet set = new SheetSet(pages, frames, print, ModelUnit.Millimetres);
             pages.Clear();
             frames["A1"] = null;
-            weights["drawing.wall"] = 99;
+            roles[0] = "drawing.wall";
 
             Assert.Equal(new[] { first, second }, set.Pages);
             Assert.Same(frameA1, set.Frames["A1"]);
             Assert.Same(frameA3, set.Frames["A3"]);
             Assert.Equal(2, set.Frames.Count);
-            Assert.Equal("T-", set.LayerPrefix);
-            Assert.Equal(0.5, set.RoleWeights[SheetSetSamples.Role]);
-            Assert.Equal(0.7, set.RoleWeights["drawing.wall"]);
-            Assert.Equal(2, set.RoleWeights.Count);
+            Assert.Same(print, set.Print);
+            Assert.Equal("T-", set.Print.LayerPrefix);
+            Assert.Equal(0.5, set.Print.WeightMm(SheetSetSamples.Role));
+            Assert.Equal(0.25, set.Print.WeightMm("drawing.wall"));
             Assert.Equal(ModelUnit.Millimetres, set.Unit);
             Assert.Equal(1000, set.UnitsPerMetre);
             Assert.Equal(1, SheetSetSamples.Set(ModelUnit.Metres, SheetSetSamples.Frames("A1"), first).UnitsPerMetre);
@@ -346,24 +339,20 @@ namespace Platform.Tests.Drawing
         }
 
         [Fact]
-        public void A_set_is_refused_without_its_pages_its_frames_or_its_weights_or_with_a_page_missing()
+        public void A_set_is_refused_without_its_pages_its_frames_or_its_palette_or_with_a_page_missing()
         {
             SheetPage page = SheetSetSamples.Page("s1", "Sheet 1", SheetSize.A1);
 
             Assert.Equal("pages", Assert.Throws<ArgumentNullException>(
-                () => new SheetSet(null, SheetSetSamples.Frames("A1"), "T-", new Dictionary<string, double>(), ModelUnit.Millimetres)).ParamName);
+                () => new SheetSet(null, SheetSetSamples.Frames("A1"), PrintPalette.Default, ModelUnit.Millimetres)).ParamName);
             Assert.Equal("pages", Assert.Throws<ArgumentException>(
-                () => new SheetSet(new SheetPage[] { page, null }, SheetSetSamples.Frames("A1"), "T-", new Dictionary<string, double>(), ModelUnit.Millimetres)).ParamName);
+                () => new SheetSet(new SheetPage[] { page, null }, SheetSetSamples.Frames("A1"), PrintPalette.Default, ModelUnit.Millimetres)).ParamName);
             Assert.Equal("frames", Assert.Throws<ArgumentNullException>(
-                () => new SheetSet(new[] { page }, null, "T-", new Dictionary<string, double>(), ModelUnit.Millimetres)).ParamName);
-            Assert.Equal("roleWeights", Assert.Throws<ArgumentNullException>(
-                () => new SheetSet(new[] { page }, SheetSetSamples.Frames("A1"), "T-", null, ModelUnit.Millimetres)).ParamName);
-            Assert.Equal("layerPrefix", Assert.Throws<ArgumentException>(
-                () => new SheetSet(new[] { page }, SheetSetSamples.Frames("A1"), null, new Dictionary<string, double>(), ModelUnit.Millimetres)).ParamName);
-            Assert.Equal("layerPrefix", Assert.Throws<ArgumentException>(
-                () => new SheetSet(new[] { page }, SheetSetSamples.Frames("A1"), " ", new Dictionary<string, double>(), ModelUnit.Millimetres)).ParamName);
+                () => new SheetSet(new[] { page }, null, PrintPalette.Default, ModelUnit.Millimetres)).ParamName);
+            Assert.Equal("print", Assert.Throws<ArgumentNullException>(
+                () => new SheetSet(new[] { page }, SheetSetSamples.Frames("A1"), null, ModelUnit.Millimetres)).ParamName);
             Assert.Equal("unit", Assert.Throws<ArgumentOutOfRangeException>(
-                () => new SheetSet(new[] { page }, SheetSetSamples.Frames("A1"), "T-", new Dictionary<string, double>(), (ModelUnit)7)).ParamName);
+                () => new SheetSet(new[] { page }, SheetSetSamples.Frames("A1"), PrintPalette.Default, (ModelUnit)7)).ParamName);
         }
 
         [Fact]
@@ -484,25 +473,11 @@ namespace Platform.Tests.Drawing
         }
 
         [Fact]
-        public void A_weight_is_refused_when_it_is_no_width_or_is_given_for_no_role()
+        public void A_set_can_use_the_default_palette()
         {
-            SheetPage page = SheetSetSamples.Page("s1", "Sheet 1", SheetSize.A1);
-
-            Assert.Equal("roleWeights", Assert.Throws<ArgumentOutOfRangeException>(() => new SheetSet(
-                new[] { page }, SheetSetSamples.Frames("A1"), "T-", new Dictionary<string, double> { ["r"] = 0 }, ModelUnit.Millimetres)).ParamName);
-            Assert.Equal("roleWeights", Assert.Throws<ArgumentOutOfRangeException>(() => new SheetSet(
-                new[] { page }, SheetSetSamples.Frames("A1"), "T-", new Dictionary<string, double> { ["r"] = -0.25 }, ModelUnit.Millimetres)).ParamName);
-            Assert.Equal("roleWeights", Assert.Throws<ArgumentOutOfRangeException>(() => new SheetSet(
-                new[] { page }, SheetSetSamples.Frames("A1"), "T-", new Dictionary<string, double> { ["r"] = double.NaN }, ModelUnit.Millimetres)).ParamName);
-            Assert.Equal("roleWeights", Assert.Throws<ArgumentOutOfRangeException>(() => new SheetSet(
-                new[] { page }, SheetSetSamples.Frames("A1"), "T-", new Dictionary<string, double> { ["r"] = 1e10 }, ModelUnit.Millimetres)).ParamName);
-            Assert.Equal("roleWeights", Assert.Throws<ArgumentException>(() => new SheetSet(
-                new[] { page }, SheetSetSamples.Frames("A1"), "T-", new Dictionary<string, double> { [" "] = 0.25 }, ModelUnit.Millimetres)).ParamName);
+            var set = SheetSetSamples.Set(ModelUnit.Millimetres, SheetSetSamples.Frames("A1"),
+                                          SheetSetSamples.Page("s1", "Sheet 1", SheetSize.A1));
+            Assert.Same(PrintPalette.Default, set.Print);
         }
-
-        [Fact]
-        public void A_set_with_no_weight_for_a_role_is_taken()
-            => Assert.Empty(SheetSetSamples.Set(ModelUnit.Millimetres, SheetSetSamples.Frames("A1"), new Dictionary<string, double>(),
-                                                SheetSetSamples.Page("s1", "Sheet 1", SheetSize.A1)).RoleWeights);
     }
 }

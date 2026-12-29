@@ -126,8 +126,9 @@ namespace mbi.platform.drawing.pdf
         /// <param name="font">The screen font. FontMeasure reads the same rounded advances directly
         /// without walking the scene twice and building an embedded font for each SVG.</param>
         /// <param name="page">The page drawn on.</param>
-        internal static void DrawScene(Scene scene, PaperTransform paper, TrueTypeFont font, IPaperPage page)
-            => new Writer(page, font, null, PrintPalette.Default).DrawScene(scene, paper);
+        /// <param name="print">The scene's print weights.</param>
+        internal static void DrawScene(Scene scene, PaperTransform paper, TrueTypeFont font, IPaperPage page, PrintPalette print)
+            => new Writer(page, font, null, print).DrawScene(scene, paper);
 
         // One sheet's writing, or one scene's: the content it writes to and the graphics state written so far, so that a
         // width, a dash or a gray level is written only when it changes. Without a font it only gathers the text.

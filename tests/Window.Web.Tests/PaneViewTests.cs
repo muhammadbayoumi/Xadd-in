@@ -85,6 +85,23 @@ namespace Window.Web.Tests
             Assert.Contains("\"table\":\"ducts\",\"row\":2,\"column\":\"Length\",\"stay\":false", sent.Last());
         }
 
+        [Fact]
+        public void Page_stroke_weights_follow_the_products_palette()
+        {
+            const string role = "drawing.pipe";
+            var print = new PrintPalette("P-", new[] { role });
+            var pipe = new Polyline(new EntityRef("row", "1"), new[] { new Point2(0, 0), new Point2(1, 1) }, false,
+                new StrokeStyle(role, LineKind.Solid, 1, SizeUnit.Device));
+            var scene = new Scene(default, new[] { new Layer("pipes", role, new[] { pipe }, 0) }, 1, "v");
+            DrawingBody Body(PrintPalette palette) => new(new[] { DrawingView.Of("v", "View", scene, palette) }, "v");
+            Open(Body(PrintPalette.Default));
+            Assert.Contains("stroke-width=\\\"0.25\\\"", sent.Last());
+            drawing = Body(print);
+            BodyChanged("drawing");
+            Flush();
+            Assert.Contains("stroke=\\\"var(--drawing-pipe,var(--drawing-ink))\\\" stroke-width=\\\"0.5\\\"", sent.Last());
+        }
+
         private static DrawingPart Elevation(string name)
         {
             var entity = new EntityRef("row", "1");
@@ -100,7 +117,7 @@ namespace Window.Web.Tests
                 Words("Proportions", -44).WithAnnotation(AnnotationKind.Note), Words(name, -42).WithAnnotation(AnnotationKind.Title)
             };
             var scene = new Scene(default, new[] { new Layer("words", role, shapes, 1) }, 1, "v");
-            return new DrawingPart(name, scene, 300, layout: AnnotationFit.ForLayer("words"));
+            return new DrawingPart(name, scene, 300, PrintPalette.Default, layout: AnnotationFit.ForLayer("words"));
         }
 
         /// <summary>The browser fixture is the drawing message sent for the narrow pane.</summary>
@@ -170,7 +187,7 @@ namespace Window.Web.Tests
                 calls++;
                 return (size.Height < clearAt ? empty : scene, LabelledFit.Of(scene, size, dpi, most, measure));
             };
-            var parts = new[] { new DrawingPart("First", whole, 858, layout: arrange), new DrawingPart("Next", empty, 240) };
+            var parts = new[] { new DrawingPart("First", whole, 858, PrintPalette.Default, layout: arrange), new DrawingPart("Next", empty, 240, PrintPalette.Default) };
             Open(new DrawingBody(new[] { DrawingView.Of("v", "View", parts) }, "v"));
             Assert.InRange(calls, 1, limit);
             Assert.Contains("\"height\":" + clearAt, sent.Last());
@@ -189,7 +206,7 @@ namespace Window.Web.Tests
                 calls++;
                 return (all, LabelledFit.Of(all, size, dpi, most, measure));
             };
-            var parts = new[] { new DrawingPart("First", scene, 480, layout: arrange), new DrawingPart("Next", scene, 240) };
+            var parts = new[] { new DrawingPart("First", scene, 480, PrintPalette.Default, layout: arrange), new DrawingPart("Next", scene, 240, PrintPalette.Default) };
             Open(new DrawingBody(new[] { DrawingView.Of("v", "View", parts) }, "v"));
             regions.Change(s => s.ToggleExpand());
             regions.Resize(320 + width);
@@ -211,7 +228,7 @@ namespace Window.Web.Tests
         {
             var scene = new Scene(default, Array.Empty<Layer>(), 1, "v");
             AnnotationLayout stays = (all, size, dpi, most, measure, zoom) => (all, LabelledFit.Of(all, size, dpi, most, measure));
-            var parts = new[] { new DrawingPart("First", scene, 480, layout: stays), new DrawingPart("Next", scene, 90) };
+            var parts = new[] { new DrawingPart("First", scene, 480, PrintPalette.Default, layout: stays), new DrawingPart("Next", scene, 90, PrintPalette.Default) };
             room = 300;
             Open(new DrawingBody(new[] { DrawingView.Of("v", "View", parts) }, "v",
                 choice: choice ? new RowChoice("Type", new[] { new ChoiceRowItem("A") }, "A", _ => { }) : null,
@@ -235,7 +252,7 @@ namespace Window.Web.Tests
             Scene first = Elevation("Name").Scene, next = new Scene(first.LocalOrigin, first.Layers, 1, " next ");
             AnnotationLayout one = Says("one"), two = Says("two");
             DrawingBody Body(Scene scene, AnnotationLayout layout) =>
-                new(new[] { DrawingView.Of("v", "View", new[] { new DrawingPart("Name", scene, 300, layout: layout) }) }, "v");
+                new(new[] { DrawingView.Of("v", "View", new[] { new DrawingPart("Name", scene, 300, PrintPalette.Default, layout: layout) }) }, "v");
             void Show(DrawingBody body) { drawing = body; BodyChanged("drawing"); Flush(); }
 
             Open(Body(first, one));
@@ -340,7 +357,7 @@ namespace Window.Web.Tests
             var line = new Polyline(entity, new[] { new Point2(0, 0), new Point2(1, 8) }, false,
                 new StrokeStyle("drawing.structure", LineKind.Solid, 1, SizeUnit.Device));
             var scene = new Scene(default, new[] { new Layer("a", "drawing.structure", new[] { line }, 0) }, 1, "v");
-            var view = DrawingView.Of("v", "View", new[] { new DrawingPart("One", scene, 480, "{shown}/{all}"), new DrawingPart("Two", scene, 240), new DrawingPart("Rest", scene, 0) });
+            var view = DrawingView.Of("v", "View", new[] { new DrawingPart("One", scene, 480, PrintPalette.Default, "{shown}/{all}"), new DrawingPart("Two", scene, 240, PrintPalette.Default), new DrawingPart("Rest", scene, 0, PrintPalette.Default) });
             var picks = new List<EntityRef>();
             Open(new DrawingBody(new[] { view }, "v", picked: e => { picks.Add(e); return PagePlace.Of("settings"); }));
             Assert.Contains(" 118.533\\\"", sent[1]);
@@ -362,7 +379,7 @@ namespace Window.Web.Tests
             Assert.Contains("New", Assert.Single(sent));
 
             // The same scene under another caption, or with other words for what it hides, is another drawing.
-            foreach (var part in new[] { new DrawingPart("Other", scene, 480, "{shown}/{all}"), new DrawingPart("Other", scene, 480, "{all}"), new DrawingPart("Third", scene, 480, "{all}") })
+            foreach (var part in new[] { new DrawingPart("Other", scene, 480, PrintPalette.Default, "{shown}/{all}"), new DrawingPart("Other", scene, 480, PrintPalette.Default, "{all}"), new DrawingPart("Third", scene, 480, PrintPalette.Default, "{all}") })
             {
                 sent.Clear();
                 drawing = new DrawingBody(new[] { DrawingView.Of("v", "View", new[] { part }) }, "v", notes: drawing.Notes, picked: drawing.Picked);
@@ -407,7 +424,7 @@ namespace Window.Web.Tests
             var line = new Polyline(entity, new[] { new Point2(0, 0), new Point2(1, 8) }, false,
                 new StrokeStyle("drawing.structure", LineKind.Solid, 1, SizeUnit.Paper));
             var scene = new Scene(default, new[] { new Layer("a", "drawing.structure", new[] { line }, 0) }, 1, "v");
-            var sheet = new Sheet(SheetSize.A4, new[] { new Viewport("one", scene, PaperTransform.AtRatio(new Bounds(20, 20, 120, 120), 100, 1, default)) });
+            var sheet = new Sheet(SheetSize.A4, new[] { new Viewport("one", scene, PaperTransform.AtRatio(new Bounds(20, 20, 120, 120), 100, 1, default)) }, PrintPalette.Default);
             var picks = new List<EntityRef>();
             Open(new DrawingBody(new[] { DrawingView.Of("v", "Sheet", sheet) }, "v", picked: e => { picks.Add(e); return null; }));
             Assert.Equal(FrameAnswer.Done, pane.Receive(PageMessage.Read(new JsonText().Add("t", "picked").Add("v", 1).Add("room", "side").Add("project", project.Key).Add("tab", "drawing").Add("entity", "row:D-01").ToString())));

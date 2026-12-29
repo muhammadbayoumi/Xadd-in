@@ -26,7 +26,7 @@ namespace Platform.Tests.Drawing.Pdf
 
         // The one layer's role. No shape has it, so a call that names it took the layer's role by mistake.
         private const string Structure = "drawing.structure";
-        private const string Bars = "drawing.bar.1", Bars2 = "drawing.bar.2";
+        private const string Bars = "drawing.rail.1", Bars2 = "drawing.rail.2";
         private const string Concrete = "drawing.concrete", Annotation = "drawing.annotation";
 
         private static StrokeStyle Stroke(string role) => new StrokeStyle(role, LineKind.Solid, 1, SizeUnit.Device);

@@ -8,20 +8,27 @@ namespace Platform.Tests.Drawing
 {
     internal static class SamplePrint
     {
-        internal static readonly PrintPalette Palette = new PrintPalette("RX-",
-            new[] { "drawing.bar", "drawing.bar.1", "drawing.bar.2", "drawing.bar.3", "drawing.bar.4",
-                "drawing.ring", "drawing.spiral" }, new[] { "drawing.spiral" });
+        internal static readonly PrintPalette Palette = new PrintPalette("T-",
+            new[] { "drawing.rail", "drawing.rail.1", "drawing.rail.2", "drawing.hoop", "drawing.coil" }, new[] { "drawing.coil" });
     }
 
-    /// <summary>
-    /// The print palette (#1115, #1106 T2): black ink on white paper, at ISO 128-20 line group 0.5's two weights, which
-    /// the owner chose for the approval sheet (#1106 issuecomment-7886138002, Q1). The reinforcement prints thick and
-    /// the concrete outline thin, as ISO 3766 draws them (the coordinator's ruling, #1106 issuecomment-7886184799).
-    /// A weight is compared exactly, as the constant it is, and a colour by <c>ToArgb()</c>, as DrawingPalettesTests
-    /// compares them.
-    /// </summary>
+    /// <summary>Standard line weights and print colours, with a sample product's extra roles.</summary>
     public class PrintPaletteTests
     {
+        [Fact]
+        public void A_CAD_prefix_identifies_each_refused_character()
+        {
+            Assert.Throws<ArgumentNullException>(() => new PrintPalette(null));
+            Assert.Equal("", new PrintPalette("").LayerPrefix);
+            Assert.Equal("A 1-_.$", new PrintPalette("A 1-_.$").LayerPrefix);
+            foreach (char c in "<>/\\\":;?*|,=`\0\t\n\r\u007f\u009f")
+            {
+                var error = Assert.Throws<ArgumentException>(() => new PrintPalette("A" + c + "B"));
+                Assert.Equal("layerPrefix", error.ParamName);
+                Assert.Contains(char.IsControl(c) ? $"U+{(int)c:X4}" : $"'{c}'", error.Message);
+            }
+        }
+
         [Fact]
         public void The_weights_are_ISO_128_20_line_group_0_5()
         {
@@ -39,13 +46,11 @@ namespace Platform.Tests.Drawing
         }
 
         [Theory]
-        [InlineData("drawing.bar")]
-        [InlineData("drawing.bar.1")]
-        [InlineData("drawing.bar.2")]
-        [InlineData("drawing.bar.3")]
-        [InlineData("drawing.bar.4")]
-        [InlineData("drawing.spiral")]
-        [InlineData("drawing.ring")]
+        [InlineData("drawing.rail")]
+        [InlineData("drawing.rail.1")]
+        [InlineData("drawing.rail.2")]
+        [InlineData("drawing.coil")]
+        [InlineData("drawing.hoop")]
         [InlineData("drawing.concrete")]
         [InlineData("drawing.concrete.area")]
         [InlineData("drawing.structure")]
@@ -64,7 +69,7 @@ namespace Platform.Tests.Drawing
         [InlineData("drawing.unknown")]
         [InlineData("")]
         [InlineData(null)]
-        [InlineData("DRAWING.BAR")]   // a thick role's name in another case: the match is ordinal, as the screen palette's is
+        [InlineData("DRAWING.RAIL")]   // a thick role's name in another case: the match is ordinal, as the screen palette's is
         public void A_role_it_does_not_know_prints_thin(string role)
         {
             Assert.Equal(0.25, SamplePrint.Palette.WeightMm(role));

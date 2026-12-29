@@ -92,7 +92,7 @@ namespace Platform.Tests.Drawing.Pdf
             {
                 Viewport.PaperSpace("paper", paper, size),
                 new Viewport("model", model, PaperTransform.AtRatio(ModelPaper, 50, 1, new Point2(0, 0))),
-            });
+            }, PrintPalette.Default);
         }
 
         private static Sheet LatinSheet()
@@ -176,7 +176,7 @@ namespace Platform.Tests.Drawing.Pdf
                     new Label(default(EntityRef), new Point2(0, 0), Name, 3.5, SizeUnit.Paper, LabelAlignment.BottomLeft, 0, Dimensions, true),
                 }, 0),
             }, 1, "model");
-            var sheet = new Sheet(SheetSize.A4, new[] { new Viewport("model", scene, PaperTransform.AtRatio(ModelPaper, 50, 1, new Point2(0, 0))) });
+            var sheet = new Sheet(SheetSize.A4, new[] { new Viewport("model", scene, PaperTransform.AtRatio(ModelPaper, 50, 1, new Point2(0, 0))) }, PrintPalette.Default);
             FontSubset subset = FontSubset.Of(SegoeUI, SheetPdf.TextOf(sheet));
 
             // The label's box stands on (70, 70), so its baseline is the font's descent above that.

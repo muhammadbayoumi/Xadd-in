@@ -13,10 +13,10 @@ namespace mbi.platform.drawing
         /// <summary>Creates a sheet. The list of viewports is copied.</summary>
         /// <param name="size">The sheet's paper.</param>
         /// <param name="viewports">The viewports, in drawing order, each id once, each inside the paper.</param>
-        /// <param name="print">The sheet's CAD prefix and print weights, or null for the platform defaults.</param>
-        /// <exception cref="ArgumentNullException"><paramref name="size"/> or <paramref name="viewports"/> is null.</exception>
+        /// <param name="print">The sheet's CAD prefix and print weights.</param>
+        /// <exception cref="ArgumentNullException"><paramref name="size"/>, <paramref name="viewports"/> or <paramref name="print"/> is null.</exception>
         /// <exception cref="ArgumentException">A viewport is null, two viewports share an id, or a viewport passes the edge of the sheet.</exception>
-        public Sheet(SheetSize size, IReadOnlyList<Viewport> viewports, PrintPalette print = null)
+        public Sheet(SheetSize size, IReadOnlyList<Viewport> viewports, PrintPalette print)
         {
             if (size == null) throw new ArgumentNullException(nameof(size));
             Viewports = Require.Items(viewports, nameof(viewports));
@@ -27,7 +27,7 @@ namespace mbi.platform.drawing
             if (outside != null)
                 throw new ArgumentException("The viewport \"" + outside.Id + "\" passes the edge of the sheet.", nameof(viewports));
             Size = size;
-            Print = print ?? PrintPalette.Default;
+            Print = print ?? throw new ArgumentNullException(nameof(print));
         }
 
         /// <summary>The sheet's paper.</summary>

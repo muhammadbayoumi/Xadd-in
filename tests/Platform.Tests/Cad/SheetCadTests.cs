@@ -23,9 +23,8 @@ namespace Platform.Tests.Cad
 {
     internal static class SamplePrint
     {
-        internal static readonly PrintPalette Palette = new PrintPalette("RX-",
-            new[] { "drawing.bar", "drawing.bar.1", "drawing.bar.2", "drawing.bar.3", "drawing.bar.4",
-                "drawing.ring", "drawing.spiral" }, new[] { "drawing.spiral" });
+        internal static readonly PrintPalette Palette = new PrintPalette("T-",
+            new[] { "drawing.rail", "drawing.rail.1", "drawing.rail.2", "drawing.hoop", "drawing.coil" }, new[] { "drawing.coil" });
     }
 
     /// <summary>
@@ -37,7 +36,7 @@ namespace Platform.Tests.Cad
     {
         // The model viewport: 200 × 200 mm at (40, 60), 1:50 (20 mm a metre), the scene's (0, 0) at its centre (140, 160).
         private static readonly Bounds ModelPaper = new Bounds(40, 60, 240, 260);
-        private const string Bars = "drawing.bar", Concrete = "drawing.concrete", Dimensions = "drawing.dimension";
+        private const string Bars = "drawing.rail", Concrete = "drawing.concrete", Dimensions = "drawing.dimension";
 
         public static IEnumerable<object[]> Formats => new[] { new object[] { "dwg" }, new object[] { "dxf" } };
 
@@ -61,7 +60,7 @@ namespace Platform.Tests.Cad
             var bars = new Layer("bars", Bars, new Primitive[]
             {
                 new Polyline(default(EntityRef), new[] { new Point2(-1.5, -1.5), new Point2(-1.5, 1.5) }, false, new StrokeStyle(Bars, LineKind.Solid, 2, SizeUnit.Device)),
-                new Arc(default(EntityRef), new Point2(0, 0), 1, 0, 2 * Math.PI, new StrokeStyle("drawing.ring", LineKind.Solid, 2, SizeUnit.Device)),
+                new Arc(default(EntityRef), new Point2(0, 0), 1, 0, 2 * Math.PI, new StrokeStyle("drawing.hoop", LineKind.Solid, 2, SizeUnit.Device)),
                 new Polygon(default(EntityRef), Square(1, -1, 1.5, 1), null, Bars, null, FillPattern.Hatch45),
             }, 1);
             var notes = new Layer("dims", Dimensions, new Primitive[]
@@ -90,7 +89,7 @@ namespace Platform.Tests.Cad
             var other = new PrintPalette("XY-", new[] { Concrete });
             CadDocument read = RoundTrip(format, new Sheet(sample.Size, sample.Viewports, other));
             Assert.Equal(LineWeightType.W50, read.Layers["XY-drawing.concrete-outline"].LineWeight);
-            Assert.Equal(LineWeightType.W25, read.Layers["XY-drawing.bar-bars"].LineWeight);
+            Assert.Equal(LineWeightType.W25, read.Layers["XY-drawing.rail-bars"].LineWeight);
             Assert.Contains(read.TextStyles, t => t.Name == "XY-Segoe UI");
             Assert.Contains(read.LineTypes, t => t.Name == "XY-DASHED");
             Assert.Contains(read.DimensionStyles, t => t.Name == "XY-DIM-3.5");
@@ -98,10 +97,10 @@ namespace Platform.Tests.Cad
             var names = read.Layers.Select(l => l.Name).Concat(read.TextStyles.Select(t => t.Name))
                 .Concat(read.LineTypes.Select(t => t.Name)).Concat(read.DimensionStyles.Select(t => t.Name))
                 .Concat(read.Entities.OfType<Hatch>().Select(h => h.Pattern.Name));
-            Assert.DoesNotContain(names, name => name.StartsWith("RX-", StringComparison.Ordinal));
+            Assert.DoesNotContain(names, name => name.StartsWith("T-", StringComparison.Ordinal));
 
-            CadDocument plain = RoundTrip(format, new Sheet(sample.Size, sample.Viewports));
-            Assert.Equal(LineWeightType.W25, plain.Layers["drawing.bar-bars"].LineWeight);
+            CadDocument plain = RoundTrip(format, new Sheet(sample.Size, sample.Viewports, PrintPalette.Default));
+            Assert.Equal(LineWeightType.W25, plain.Layers["drawing.rail-bars"].LineWeight);
             Assert.Equal(LineWeightType.W50, plain.Layers["drawing.sheet.frame-sheet.frame"].LineWeight);
         }
 
@@ -162,11 +161,11 @@ namespace Platform.Tests.Cad
 
             var expected = new Dictionary<string, LineWeightType>
             {
-                { "RX-drawing.sheet.frame-sheet.frame", LineWeightType.W50 },
-                { "RX-drawing.sheet.table-sheet.title", LineWeightType.W50 },
-                { "RX-drawing.concrete-outline", LineWeightType.W25 },
-                { "RX-drawing.bar-bars", LineWeightType.W50 },
-                { "RX-drawing.dimension-dims", LineWeightType.W25 },
+                { "T-drawing.sheet.frame-sheet.frame", LineWeightType.W50 },
+                { "T-drawing.sheet.table-sheet.title", LineWeightType.W50 },
+                { "T-drawing.concrete-outline", LineWeightType.W25 },
+                { "T-drawing.rail-bars", LineWeightType.W50 },
+                { "T-drawing.dimension-dims", LineWeightType.W25 },
             };
             foreach (KeyValuePair<string, LineWeightType> layer in expected)
             {
@@ -174,7 +173,7 @@ namespace Platform.Tests.Cad
                 Assert.Equal(layer.Value, cad.LineWeight);
             }
 
-            Assert.Equal(expected.Count, read.Layers.Count(l => l.Name.StartsWith("RX-", StringComparison.Ordinal)));
+            Assert.Equal(expected.Count, read.Layers.Count(l => l.Name.StartsWith("T-", StringComparison.Ordinal)));
         }
 
         [Theory]
@@ -233,12 +232,12 @@ namespace Platform.Tests.Cad
         {
             CadDocument read = RoundTrip(format, Sample());
 
-            Assert.True(read.TextStyles.TryGetValue("RX-Segoe UI", out TextStyle style));
+            Assert.True(read.TextStyles.TryGetValue("T-Segoe UI", out TextStyle style));
             Assert.Equal("segoeui.ttf", style.Filename);
 
             List<MText> texts = read.Entities.OfType<MText>().ToList();
             Assert.NotEmpty(texts);
-            Assert.All(texts, t => Assert.Equal("RX-Segoe UI", t.Style.Name));
+            Assert.All(texts, t => Assert.Equal("T-Segoe UI", t.Style.Name));
             // AutoCAD AUDIT changes an unset DWG spacing style to AtLeast, the value it reads from a DXF.
             Assert.All(texts, t => Assert.Equal(LineSpacingStyleType.AtLeast, t.LineSpacingStyle));
 
@@ -274,11 +273,11 @@ namespace Platform.Tests.Cad
             Assert.Equal(110, dimension.DefinitionPoint.Y, 9);
             Assert.Equal(LineWeightType.ByLayer, dimension.LineWeight);
             // A dimension's 3.5 mm is its text's capital height (owner, #1200 2026-12-21), in the style's name and height.
-            Assert.Equal("RX-DIM-3.5", dimension.Style.Name);
+            Assert.Equal("T-DIM-3.5", dimension.Style.Name);
             Assert.Equal(3.5, dimension.Style.TextHeight, 9);
             Assert.Equal(LineWeightType.W25, dimension.Style.DimensionLineWeight);
             Assert.Equal(LineWeightType.W25, dimension.Style.ExtensionLineWeight);
-            Assert.Equal("RX-Segoe UI", dimension.Style.Style.Name);
+            Assert.Equal("T-Segoe UI", dimension.Style.Style.Name);
         }
 
         [Theory]
@@ -319,7 +318,7 @@ namespace Platform.Tests.Cad
             // its middle at (140, 160), and the text's place the letters' middle, 131 of the capitals' 1434 units off the
             // box's, as the font's descent, 514, and what it has over the capitals, 776, differ by twice that.
             DimensionAligned inside = dimensions.Single(d => d.Text == "6000");
-            Assert.Equal(("RX-DIM-3.5-INSIDE", DimensionTextVerticalAlignment.Centered), (inside.Style.Name, inside.Style.TextVerticalAlignment));
+            Assert.Equal(("T-DIM-3.5-INSIDE", DimensionTextVerticalAlignment.Centered), (inside.Style.Name, inside.Style.TextVerticalAlignment));
             Assert.Equal(140, inside.TextMiddlePoint.X, 6);
             Assert.Equal(160 - 3.5 * 131 / 1434, inside.TextMiddlePoint.Y, 6);
             var pieces = inside.Block.Entities.OfType<LwPolyline>().Where(l => l.Vertices[0].Location.Y == l.Vertices[1].Location.Y)
@@ -334,11 +333,11 @@ namespace Platform.Tests.Cad
             DimensionStyle below = dimensions.Single(d => d.Text == "4000").Style;
             Assert.Equal(DimensionTextVerticalAlignment.Above, above.TextVerticalAlignment);
             Assert.Equal(DimensionTextVerticalAlignment.Below, below.TextVerticalAlignment);
-            Assert.Equal("RX-DIM-3.5", above.Name);
-            Assert.Equal("RX-DIM-3.5-BELOW", below.Name);
+            Assert.Equal("T-DIM-3.5", above.Name);
+            Assert.Equal("T-DIM-3.5-BELOW", below.Name);
             Assert.Equal(3.5, above.TextHeight, 9);
             Assert.Equal(3.5, below.TextHeight, 9);
-            Assert.Equal(3, read.DimensionStyles.Count(s => s.Name.StartsWith("RX-DIM-", StringComparison.Ordinal)));
+            Assert.Equal(3, read.DimensionStyles.Count(s => s.Name.StartsWith("T-DIM-", StringComparison.Ordinal)));
         }
 
         [Theory]
@@ -578,7 +577,7 @@ namespace Platform.Tests.Cad
             Assert.Equal(centre.Y, dimension.DefinitionPoint.Y, 6);
 
             Assert.Equal(lap.Text, dimension.Text);
-            Assert.Equal("RX-DIM-3.5", dimension.Style.Name);
+            Assert.Equal("T-DIM-3.5", dimension.Style.Name);
         }
 
         [Fact]
@@ -678,7 +677,7 @@ namespace Platform.Tests.Cad
 
             Hatch lines = On(read, Bars, "bars").OfType<Hatch>().Single();
             Assert.False(lines.IsSolid);
-            Assert.Equal("RX-HATCH45", lines.Pattern.Name);
+            Assert.Equal("T-HATCH45", lines.Pattern.Name);
             HatchPattern.Line line = lines.Pattern.Lines.Single();
             Assert.Equal(Math.PI / 4, line.Angle, 9);
             // Polygon.HatchSpacingDip, 6 DIP, square to the lines: 1.5875 mm.
@@ -801,10 +800,10 @@ namespace Platform.Tests.Cad
         {
             CadDocument read = RoundTrip(format, Sample());
 
-            LwPolyline dashed = On(read, Concrete, "outline").OfType<LwPolyline>().Single(p => p.LineType.Name == "RX-DASHED");
+            LwPolyline dashed = On(read, Concrete, "outline").OfType<LwPolyline>().Single(p => p.LineType.Name == "T-DASHED");
             Assert.Equal(140, dashed.Vertices.Min(v => v.Location.X), 9);
             Assert.Equal(ModelPaper.MaxX, dashed.Vertices.Max(v => v.Location.X), 9);
-            Assert.True(read.LineTypes.TryGetValue("RX-DASHED", out LineType type));
+            Assert.True(read.LineTypes.TryGetValue("T-DASHED", out LineType type));
             Assert.Equal((6 + 4) * 25.4 / 96, type.PatternLength, 9);
         }
 
@@ -834,7 +833,7 @@ namespace Platform.Tests.Cad
             CadDocument document = SheetCad.Build(Sample(2));
 
             Assert.Empty(document.Entities.OfType<Circle>());
-            LwPolyline ring = document.Entities.OfType<LwPolyline>().Single(p => p.Layer.Name == "RX-drawing.bar-bars" && p.IsClosed);
+            LwPolyline ring = document.Entities.OfType<LwPolyline>().Single(p => p.Layer.Name == "T-drawing.rail-bars" && p.IsClosed);
             // 1 m across at 20 mm a metre, and 2 m up at 40 mm: an ellipse 20 mm by 40 mm about (140, 160).
             Assert.Equal(160, ring.Vertices.Max(v => v.Location.X), 6);
             Assert.Equal(200, ring.Vertices.Max(v => v.Location.Y), 6);
@@ -958,15 +957,15 @@ namespace Platform.Tests.Cad
         [Fact]
         public void Layer_names_take_the_prefix_role_and_id_and_drop_what_CAD_refuses()
         {
-            Assert.Equal("RX-drawing.bar-bars", SheetCad.LayerName(SamplePrint.Palette, "drawing.bar", "bars"));
-            Assert.Equal("RX-a_b_c-d_e_f", SheetCad.LayerName(SamplePrint.Palette, "a<b>c", "d/e:f"));
+            Assert.Equal("T-drawing.rail-bars", SheetCad.LayerName(SamplePrint.Palette, "drawing.rail", "bars"));
+            Assert.Equal("T-a_b_c-d_e_f", SheetCad.LayerName(SamplePrint.Palette, "a<b>c", "d/e:f"));
             // Every character a CAD layer name refuses, and every control character, each turned to "_".
             foreach (char refused in "<>/\\\":;?*|,=`")
-                Assert.Equal("RX-a_b-c", SheetCad.LayerName(SamplePrint.Palette, "a" + refused + "b", "c"));
+                Assert.Equal("T-a_b-c", SheetCad.LayerName(SamplePrint.Palette, "a" + refused + "b", "c"));
             for (char control = '\0'; control < ' '; control++)
-                Assert.Equal("RX-a_b-c", SheetCad.LayerName(SamplePrint.Palette, "a" + control + "b", "c"));
+                Assert.Equal("T-a_b-c", SheetCad.LayerName(SamplePrint.Palette, "a" + control + "b", "c"));
             // A space and the characters a name keeps stay as they are.
-            Assert.Equal("RX-a b.c_d-e$f", SheetCad.LayerName(SamplePrint.Palette, "a b.c_d", "e$f"));
+            Assert.Equal("T-a b.c_d-e$f", SheetCad.LayerName(SamplePrint.Palette, "a b.c_d", "e$f"));
             Assert.Throws<ArgumentNullException>(() => SheetCad.LayerName(SamplePrint.Palette, null, "x"));
             Assert.Throws<ArgumentNullException>(() => SheetCad.LayerName(SamplePrint.Palette, "x", null));
         }
@@ -974,7 +973,7 @@ namespace Platform.Tests.Cad
         [Fact]
         public void The_lineweight_is_the_print_palettes()
         {
-            Assert.Equal(LineWeightType.W50, SheetCad.LineWeight(SamplePrint.Palette, "drawing.bar"));
+            Assert.Equal(LineWeightType.W50, SheetCad.LineWeight(SamplePrint.Palette, "drawing.rail"));
             Assert.Equal(LineWeightType.W50, SheetCad.LineWeight(SamplePrint.Palette, SheetRoles.Frame));
             Assert.Equal(LineWeightType.W25, SheetCad.LineWeight(SamplePrint.Palette, SheetRoles.TableRule));
             Assert.Equal(LineWeightType.W25, SheetCad.LineWeight(SamplePrint.Palette, null));

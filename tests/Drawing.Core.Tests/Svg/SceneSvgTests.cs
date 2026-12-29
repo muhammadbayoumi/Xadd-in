@@ -34,12 +34,12 @@ namespace Platform.Tests.Drawing.Svg
         private static Scene SceneOf(double exaggeration, params Primitive[] primitives)
             => new Scene(Origin, new[] { new Layer("layer", "drawing.structure", primitives, 0) }, exaggeration, "model");
 
-        private static string Svg(params Primitive[] primitives) => SceneSvg.Write(SceneOf(1, primitives), Pane, SegoeUI);
+        private static string Svg(params Primitive[] primitives) => SceneSvg.Write(SceneOf(1, primitives), Pane, SegoeUI, PrintPalette.Default);
 
         private static XElement Read(params Primitive[] primitives) => XDocument.Parse(Svg(primitives)).Root;
 
         private static Polyline Line(double toX) => new Polyline(default(EntityRef), new[] { Origin, new Point2(toX, 0) }, false,
-                                                                 new StrokeStyle("drawing.bar.1", LineKind.Solid, 1, SizeUnit.Device));
+                                                                 new StrokeStyle("drawing.rail.1", LineKind.Solid, 1, SizeUnit.Device));
 
         private static Label TheLabel(string text, double size, SizeUnit unit, double angle = 0, bool halo = false)
             => new Label(Bar, new Point2(0, 1), text, size, unit, LabelAlignment.BottomLeft, angle, Annotation, halo);
@@ -56,19 +56,19 @@ namespace Platform.Tests.Drawing.Svg
         {
             var scene = SceneOf(2, new Polyline(Bar, new[] { new Point2(-4.000123, 3), new Point2(1, 7.000002) }, false,
                 new StrokeStyle(Annotation, LineKind.Solid, 1, SizeUnit.Device)));
-            Assert.Equal("-4.000123 -14.000004", At(XElement.Parse(SceneSvg.Write(scene, SceneSvg.PaperOf(scene, 10), SegoeUI)), "data-at"));
+            Assert.Equal("-4.000123 -14.000004", At(XElement.Parse(SceneSvg.Write(scene, SceneSvg.PaperOf(scene, 10), SegoeUI, PrintPalette.Default)), "data-at"));
         }
 
         [Fact]
         public void A_scene_with_no_layer_is_an_empty_svg_of_its_rectangle()
         {
-            Assert.Equal(Root + "</svg>", SceneSvg.Write(new Scene(Origin, new Layer[0], 1, "model"), Pane, SegoeUI));
+            Assert.Equal(Root + "</svg>", SceneSvg.Write(new Scene(Origin, new Layer[0], 1, "model"), Pane, SegoeUI, PrintPalette.Default));
         }
 
         [Fact]
         public void The_view_starts_at_the_rectangles_left_edge_and_its_top()
         {
-            string svg = SceneSvg.Write(SceneOf(1, Line(1)), PaperTransform.AtRatio(new Bounds(10, 20, 70, 120), 50, 1, Origin), SegoeUI);
+            string svg = SceneSvg.Write(SceneOf(1, Line(1)), PaperTransform.AtRatio(new Bounds(10, 20, 70, 120), 50, 1, Origin), SegoeUI, PrintPalette.Default);
 
             Assert.Contains("viewBox=\"10 0 60 100\"", svg);
             Assert.Contains("d=\"M40 50L60 50\"", svg);
@@ -87,7 +87,7 @@ namespace Platform.Tests.Drawing.Svg
         [Fact]
         public void A_whole_circle_is_one_closed_curve()
         {
-            XElement svg = Read(new Arc(default(EntityRef), Origin, 1, 0, 2 * Math.PI, new StrokeStyle("drawing.bar.1", LineKind.Solid, 1, SizeUnit.Device)));
+            XElement svg = Read(new Arc(default(EntityRef), Origin, 1, 0, 2 * Math.PI, new StrokeStyle("drawing.rail.1", LineKind.Solid, 1, SizeUnit.Device)));
 
             string path = At(Assert.Single(Of(svg, "path")), "d");
             Assert.StartsWith("M50 50C", path);
@@ -199,7 +199,7 @@ namespace Platform.Tests.Drawing.Svg
         public void An_exaggeration_moves_the_mark_and_does_not_squeeze_the_text()
         {
             string svg = SceneSvg.Write(SceneOf(0.5, TheLabel("P1", 3.5, SizeUnit.Paper)),
-                                        PaperTransform.AtRatio(new Bounds(0, 0, 60, 100), 50, 0.5, Origin), SegoeUI);
+                                        PaperTransform.AtRatio(new Bounds(0, 0, 60, 100), 50, 0.5, Origin), SegoeUI, PrintPalette.Default);
 
             XElement group = TheGroup(XDocument.Parse(svg).Root);
             Assert.Equal("30 40", At(group, "data-anchor"));
@@ -209,7 +209,7 @@ namespace Platform.Tests.Drawing.Svg
         [Fact]
         public void A_marker_sized_on_the_screen_is_a_group_marked_with_its_point_and_any_other_is_not()
         {
-            Marker Ring(SizeUnit unit, double size) => new Marker(Bar, new Point2(0, 1), MarkerKind.Ring, size, unit, "drawing.bar.1");
+            Marker Ring(SizeUnit unit, double size) => new Marker(Bar, new Point2(0, 1), MarkerKind.Ring, size, unit, "drawing.rail.1");
 
             XElement group = TheGroup(Read(Ring(SizeUnit.Device, 18)));
             Assert.Equal("data-anchor", Assert.Single(group.Attributes()).Name.LocalName);
@@ -227,7 +227,7 @@ namespace Platform.Tests.Drawing.Svg
             var sheet = new Sheet(SheetSize.A4, new[]
             {
                 new Viewport("model", new Scene(Origin, new[] { new Layer("layer", "drawing.structure", KindSamples.All(unit, Origin).Concat(new[] { TheLabel("Long", 4, unit).WithShort("L") }).ToArray(), 3) }, 1, "model"), PaperTransform.AtRatio(new Bounds(20, 20, 120, 120), 50, 1, Origin)),
-            });
+            }, PrintPalette.Default);
 
             string svg = SheetSvg.Write(sheet, SegoeUI, "p");
             Assert.DoesNotContain("data-anchor", svg);
@@ -255,7 +255,7 @@ namespace Platform.Tests.Drawing.Svg
         [Fact]
         public void A_shape_and_a_label_say_their_layers_priority_when_it_is_not_0()
         {
-            var line = new Polyline(Bar, new[] { Origin, new Point2(1, 0) }, false, new StrokeStyle("drawing.bar.1", LineKind.Solid, 1, SizeUnit.Device));
+            var line = new Polyline(Bar, new[] { Origin, new Point2(1, 0) }, false, new StrokeStyle("drawing.rail.1", LineKind.Solid, 1, SizeUnit.Device));
             Label label = TheLabel("P1", 3.5, SizeUnit.Paper);
             var scene = new Scene(Origin, new[]
             {
@@ -264,7 +264,7 @@ namespace Platform.Tests.Drawing.Svg
                 new Layer("low again", "drawing.structure", new Primitive[] { line }, 0),
             }, 1, "model");
 
-            XElement svg = XDocument.Parse(SceneSvg.Write(scene, Pane, SegoeUI)).Root;
+            XElement svg = XDocument.Parse(SceneSvg.Write(scene, Pane, SegoeUI, PrintPalette.Default)).Root;
 
             Assert.Equal(new[] { null, "2", null, null }, Of(svg, "path").Select(p => At(p, "data-hit")));   // the third stands for nothing
             Assert.Equal(new[] { null, "2" }, Of(svg, "text").Select(t => At(t, "data-hit")));
@@ -312,10 +312,11 @@ namespace Platform.Tests.Drawing.Svg
         {
             Scene scene = SceneOf(1, Line(1));
 
-            Assert.Equal("scene", Assert.Throws<ArgumentNullException>(() => SceneSvg.Write(null, Pane, SegoeUI)).ParamName);
-            Assert.Equal("paper", Assert.Throws<ArgumentNullException>(() => SceneSvg.Write(scene, null, SegoeUI)).ParamName);
-            Assert.Equal("font", Assert.Throws<ArgumentNullException>(() => SceneSvg.Write(scene, Pane, null)).ParamName);
-            Assert.Equal("paper", Assert.Throws<ArgumentException>(() => SceneSvg.Write(SceneOf(0.5, Line(1)), Pane, SegoeUI)).ParamName);
+            Assert.Equal("scene", Assert.Throws<ArgumentNullException>(() => SceneSvg.Write(null, Pane, SegoeUI, PrintPalette.Default)).ParamName);
+            Assert.Equal("paper", Assert.Throws<ArgumentNullException>(() => SceneSvg.Write(scene, null, SegoeUI, PrintPalette.Default)).ParamName);
+            Assert.Equal("print", Assert.Throws<ArgumentNullException>(() => SceneSvg.Write(scene, Pane, SegoeUI, null)).ParamName);
+            Assert.Equal("font", Assert.Throws<ArgumentNullException>(() => SceneSvg.Write(scene, Pane, null, PrintPalette.Default)).ParamName);
+            Assert.Equal("paper", Assert.Throws<ArgumentException>(() => SceneSvg.Write(SceneOf(0.5, Line(1)), Pane, SegoeUI, PrintPalette.Default)).ParamName);
             Assert.Equal("text", Assert.Throws<ArgumentException>(() => Svg(TheLabel("A\ud800", 11, SizeUnit.Device))).ParamName);
         }
     }

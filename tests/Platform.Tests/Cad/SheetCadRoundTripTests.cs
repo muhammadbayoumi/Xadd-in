@@ -37,7 +37,7 @@ namespace Platform.Tests.Cad
         private static readonly string Minus = char.ConvertFromUtf32(0x2212), Diameter = char.ConvertFromUtf32(0x00D8);
         private static readonly string DimensionText = Minus + "1.250", LabelText = Diameter + "16";
 
-        private const string Bars = "drawing.bar", Concrete = "drawing.concrete", Dimensions = "drawing.dimension";
+        private const string Bars = "drawing.rail", Concrete = "drawing.concrete", Dimensions = "drawing.dimension";
 
         // The model viewport: 300 by 300 mm at (100, 100) on the A1, 1:50, the scene's (0, 0) at its centre. It shows the
         // scene from -7.5 m to 7.5 m on both axes, and every shape of the scene lies whole inside it.
@@ -219,7 +219,7 @@ namespace Platform.Tests.Cad
                 Assert.True(read.Layers.TryGetValue(name, out ACadSharp.Tables.Layer cad), "The " + format + " file has no layer " + name + ".");
 
             // They are every layer of the writer's the file holds.
-            IEnumerable<string> written = read.Layers.Select(layer => layer.Name).Where(name => name.StartsWith("RX-", StringComparison.Ordinal))
+            IEnumerable<string> written = read.Layers.Select(layer => layer.Name).Where(name => name.StartsWith("T-", StringComparison.Ordinal))
                                                 .OrderBy(name => name, StringComparer.Ordinal);
             Assert.Equal(names.OrderBy(name => name, StringComparer.Ordinal), written);
         }

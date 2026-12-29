@@ -21,20 +21,21 @@ namespace Window.Pages.Tests
         public void A_guide_needs_two_names_and_room_for_its_scene()
         {
             var scene = DuctX.SizeGuide().Scene;
-            Assert.Throws<ArgumentException>(() => new GuideSketch(" ", "Read", scene, 240, 128));
-            Assert.Throws<ArgumentException>(() => new GuideSketch("Size", null, scene, 240, 128));
-            Assert.Throws<ArgumentNullException>(() => new GuideSketch("Size", "Read", null, 240, 128));
-            Assert.Throws<ArgumentOutOfRangeException>(() => new GuideSketch("Size", "Read", scene, 281, 128));
-            Assert.Throws<ArgumentOutOfRangeException>(() => new GuideSketch("Size", "Read", scene, 280, 0));
-            Assert.Throws<ArgumentException>(() => new GuideSketch("Size", "Read", scene, 206, 128));
-            Assert.Throws<ArgumentException>(() => new GuideSketch("Size", "Read", scene, 280, 105));
-            Assert.Equal(280, new GuideSketch("Size", "Read", scene, 280, 128).Width);
+            Assert.Throws<ArgumentException>(() => new GuideSketch(" ", "Read", scene, 240, 128, PrintPalette.Default));
+            Assert.Throws<ArgumentException>(() => new GuideSketch("Size", null, scene, 240, 128, PrintPalette.Default));
+            Assert.Throws<ArgumentNullException>(() => new GuideSketch("Size", "Read", scene, 280, 128, null));
+            Assert.Throws<ArgumentNullException>(() => new GuideSketch("Size", "Read", null, 240, 128, PrintPalette.Default));
+            Assert.Throws<ArgumentOutOfRangeException>(() => new GuideSketch("Size", "Read", scene, 281, 128, PrintPalette.Default));
+            Assert.Throws<ArgumentOutOfRangeException>(() => new GuideSketch("Size", "Read", scene, 280, 0, PrintPalette.Default));
+            Assert.Throws<ArgumentException>(() => new GuideSketch("Size", "Read", scene, 206, 128, PrintPalette.Default));
+            Assert.Throws<ArgumentException>(() => new GuideSketch("Size", "Read", scene, 280, 105, PrintPalette.Default));
+            Assert.Equal(280, new GuideSketch("Size", "Read", scene, 280, 128, PrintPalette.Default).Width);
             Scene Point(double x, double y, double up = 1) => new Scene(default, new[] { new Layer("at", "at",
                 new Primitive[] { new Label(default, new Point2(x, y), "A", 9, SizeUnit.Device, LabelAlignment.Centre, 0, "drawing.structure") }, 0) }, up, "at");
-            Assert.Equal(128, new GuideSketch("Size", "Read", Point(0, 0), 240, 128).Height);
-            Assert.Throws<ArgumentException>(() => new GuideSketch("Size", "Read", Point(-1, 0), 240, 128));
-            Assert.Throws<ArgumentException>(() => new GuideSketch("Size", "Read", Point(0, -1), 240, 128));
-            Assert.Throws<ArgumentException>(() => new GuideSketch("Size", "Read", Point(0, 0, 2), 240, 128));
+            Assert.Equal(128, new GuideSketch("Size", "Read", Point(0, 0), 240, 128, PrintPalette.Default).Height);
+            Assert.Throws<ArgumentException>(() => new GuideSketch("Size", "Read", Point(-1, 0), 240, 128, PrintPalette.Default));
+            Assert.Throws<ArgumentException>(() => new GuideSketch("Size", "Read", Point(0, -1), 240, 128, PrintPalette.Default));
+            Assert.Throws<ArgumentException>(() => new GuideSketch("Size", "Read", Point(0, 0, 2), 240, 128, PrintPalette.Default));
         }
 
         [Fact]
@@ -140,8 +141,8 @@ namespace Window.Pages.Tests
         public void A_drawing_shows_one_of_its_views_and_that_one_is_made()
         {
             var scene = new Scene(new Point2(0, 0), new Layer[0], 1, "v1");
-            var sheet = new Sheet(SheetSize.A4, new[] { Viewport.PaperSpace("paper", new Scene(new Point2(0, 0), new[] { SheetFrame.Build(SheetSize.A4, SheetFrame.DefaultMarginMm) }, 1, "p"), SheetSize.A4) });
-            DrawingView one = DrawingView.Of("1", "Drawing", scene), two = DrawingView.None("2", "Sheet 2", "This type has no cage yet."),
+            var sheet = new Sheet(SheetSize.A4, new[] { Viewport.PaperSpace("paper", new Scene(new Point2(0, 0), new[] { SheetFrame.Build(SheetSize.A4, SheetFrame.DefaultMarginMm) }, 1, "p"), SheetSize.A4) }, PrintPalette.Default);
+            DrawingView one = DrawingView.Of("1", "Drawing", scene, PrintPalette.Default), two = DrawingView.None("2", "Sheet 2", "This type has no cage yet."),
                         three = DrawingView.Of("3", "Sheet 3", sheet), later = DrawingView.NotMade("4", "Sheet 4");
             Action<string> show = id => { };
             var body = new DrawingBody(new[] { one, two, three, later }, "2", show);
@@ -155,14 +156,15 @@ namespace Window.Pages.Tests
             Assert.Equal(("Drawing", 0, (string)null), (one.Parts[0].Caption, one.Parts[0].Height, one.Parts[0].Hidden));
             Assert.Throws<ArgumentException>(() => DrawingView.Of("1", "Plan", Array.Empty<DrawingPart>()));
             Assert.Throws<ArgumentException>(() => DrawingView.Of("1", "Plan", new DrawingPart[] { null }));
-            Assert.Throws<ArgumentException>(() => new DrawingPart(" ", scene, 0));
-            Assert.Throws<ArgumentNullException>(() => new DrawingPart("Plan", null, 0));
-            Assert.Throws<ArgumentOutOfRangeException>(() => new DrawingPart("Plan", scene, -1));
-            Assert.Throws<ArgumentException>(() => new DrawingPart("Plan", scene, 0, " "));
+            Assert.Throws<ArgumentException>(() => new DrawingPart(" ", scene, 0, PrintPalette.Default));
+            Assert.Throws<ArgumentNullException>(() => new DrawingPart("Plan", scene, 0, null));
+            Assert.Throws<ArgumentNullException>(() => new DrawingPart("Plan", null, 0, PrintPalette.Default));
+            Assert.Throws<ArgumentOutOfRangeException>(() => new DrawingPart("Plan", scene, -1, PrintPalette.Default));
+            Assert.Throws<ArgumentException>(() => new DrawingPart("Plan", scene, 0, PrintPalette.Default, " "));
             Assert.Throws<ArgumentException>(() => new DrawingBody(new[] { one, two }, "3", show));
             Assert.Throws<ArgumentException>(() => new DrawingBody(new[] { one, later }, "4", show));   // it would show nothing, and not say why
             Assert.Throws<ArgumentException>(() => new DrawingBody(new[] { one, two }, "1"));           // a choice that nobody hears
-            Assert.Throws<ArgumentException>(() => new DrawingBody(new[] { one, DrawingView.Of("1", "Again", scene) }, "1", show));
+            Assert.Throws<ArgumentException>(() => new DrawingBody(new[] { one, DrawingView.Of("1", "Again", scene, PrintPalette.Default) }, "1", show));
             Assert.Throws<ArgumentException>(() => new DrawingBody(new DrawingView[0], null));
             Assert.Throws<ArgumentException>(() => DrawingView.None("2", "Sheet 2", " "));
 
@@ -207,7 +209,7 @@ namespace Window.Pages.Tests
         [Fact]
         public void Results_refuse_incomplete_or_repeated_blocks()
         {
-            var table = new ResultTable("RebarX_BBS", new[] { new ResultColumn("Mark", ResultColumnKind.Text) }, Array.Empty<CellValue[]>());
+            var table = new ResultTable("DuctSchedule", new[] { new ResultColumn("Mark", ResultColumnKind.Text) }, Array.Empty<CellValue[]>());
             var schedule = new ResultBlock("Schedule", table: table);
             Assert.Throws<ArgumentException>(() => new ResultsBody(Array.Empty<ResultBlock>()));
             Assert.Throws<ArgumentException>(() => new ResultsBody(new[] { null, schedule }));

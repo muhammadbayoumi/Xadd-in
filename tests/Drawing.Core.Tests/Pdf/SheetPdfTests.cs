@@ -29,7 +29,7 @@ namespace Platform.Tests.Drawing.Pdf
         // It shows the scene from -2.5 m to 2.5 m on both axes.
         private static readonly Bounds ModelPaper = new Bounds(20, 20, 120, 120);
 
-        private const string Bars = "drawing.bar", Concrete = "drawing.concrete", Dimensions = "drawing.dimension";
+        private const string Bars = "drawing.rail", Concrete = "drawing.concrete", Dimensions = "drawing.dimension";
 
         // A DIP on paper: 25.4 / 96 mm.
         private const double Dip = 25.4 / 96;
@@ -81,7 +81,7 @@ namespace Platform.Tests.Drawing.Pdf
             Sheet model = ModelOnly(role, 1, line);
             var other = new Sheet(model.Size, model.Viewports, new PrintPalette("XY-", new[] { role }));
             Assert.Contains("0.5 w\n", ContentOf(other));
-            Assert.Contains("0.25 w\n", ContentOf(new Sheet(model.Size, model.Viewports)));
+            Assert.Contains("0.25 w\n", ContentOf(new Sheet(model.Size, model.Viewports, PrintPalette.Default)));
         }
 
         private static string ContentOf(Sheet sheet)
@@ -269,7 +269,7 @@ namespace Platform.Tests.Drawing.Pdf
         {
             // A circle of 1 m round (0, 0): 20 mm round (70, 70), four quarters.
             string content = ContentOf(ModelOnly(Bars, 1,
-                new Arc(default(EntityRef), new Point2(0, 0), 1, 0, 2 * Math.PI, Stroke("drawing.ring"))));
+                new Arc(default(EntityRef), new Point2(0, 0), 1, 0, 2 * Math.PI, Stroke("drawing.hoop"))));
 
             double k = 4.0 / 3 * Math.Tan(Math.PI / 8) * 20;
             Assert.Contains("0.5 w\n[] 0 d\n0 G\n90 70 m\n90 " + N(70 + k) + " " + N(70 + k) + " 90 70 90 c\n", content);

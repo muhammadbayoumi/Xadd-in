@@ -7,7 +7,7 @@ namespace mbi.platform.drawing
     /// <summary>A sheet's CAD names and print weights in paper millimetres, ISO 128-20 line group 0.5.</summary>
     public sealed class PrintPalette
     {
-        /// <summary>The thin line's width on paper, in millimetres.</summary>
+        /// <summary>Hatches, dimensions and leaders always print thin, whatever their role (#1106). Width in millimetres.</summary>
         public const double ThinMm = 0.25;
 
         /// <summary>The thick line's width on paper, in millimetres.</summary>
@@ -18,7 +18,8 @@ namespace mbi.platform.drawing
 
         private readonly HashSet<string> thick = new HashSet<string>(StringComparer.Ordinal)
         {
-            SheetRoles.Frame, SheetRoles.TableBorder, "drawing.section-cut",
+            SheetRoles.Frame, SheetRoles.TableBorder,
+            "drawing.section-cut", // ISO 128-44, the wide ends of a cutting plane.
         };
         private readonly HashSet<string> own = new HashSet<string>(StringComparer.Ordinal);
 
@@ -26,6 +27,12 @@ namespace mbi.platform.drawing
         public PrintPalette(string layerPrefix, IEnumerable<string> thickRoles = null, IEnumerable<string> ownWidthRoles = null)
         {
             LayerPrefix = layerPrefix ?? throw new ArgumentNullException(nameof(layerPrefix));
+            foreach (char c in layerPrefix)
+                if (char.IsControl(c) || "<>/\\\":;?*|,=`".IndexOf(c) >= 0)
+                {
+                    string refused = char.IsControl(c) ? "U+" + ((int)c).ToString("X4") : "'" + c + "'";
+                    throw new ArgumentException("A CAD prefix cannot contain " + refused + ".", nameof(layerPrefix));
+                }
             if (thickRoles != null) thick.UnionWith(thickRoles);
             if (ownWidthRoles != null) own.UnionWith(ownWidthRoles);
         }

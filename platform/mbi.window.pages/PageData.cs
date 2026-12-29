@@ -75,11 +75,12 @@ namespace mbi.window.pages
     public sealed class GuideSketch
     {
         /// <summary>Gives the scene in its frame. Nothing is fitted, centred or zoomed.</summary>
-        public GuideSketch(string caption, string says, Scene scene, int width, int height)
+        public GuideSketch(string caption, string says, Scene scene, int width, int height, PrintPalette print)
         {
             Caption = FactsBody.Need(caption, nameof(caption));
             Says = FactsBody.Need(says, nameof(says));
             Scene = scene ?? throw new ArgumentNullException(nameof(scene));
+            Print = print ?? throw new ArgumentNullException(nameof(print));
             if (width < 1 || width > 280) throw new ArgumentOutOfRangeException(nameof(width));
             if (height < 1) throw new ArgumentOutOfRangeException(nameof(height));
             var bounds = scene.Extents;
@@ -95,6 +96,8 @@ namespace mbi.window.pages
         public string Says { get; }
         /// <summary>The lines and labels of the guide.</summary>
         public Scene Scene { get; }
+        /// <summary>The scene's print weights.</summary>
+        public PrintPalette Print { get; }
         /// <summary>The width in logical pixels, at most 280.</summary>
         public int Width { get; }
         /// <summary>The height in logical pixels.</summary>
@@ -319,13 +322,14 @@ namespace mbi.window.pages
     public sealed class DrawingPart
     {
         /// <summary>Creates a drawing with its own caption, height and optional count of crowded names.</summary>
-        public DrawingPart(string caption, Scene scene, int height, string hidden = null, AnnotationLayout layout = null)
+        public DrawingPart(string caption, Scene scene, int height, PrintPalette print, string hidden = null, AnnotationLayout layout = null)
         {
             if (string.IsNullOrWhiteSpace(caption)) throw new ArgumentException("The caption is missing.", nameof(caption));
             if (height < 0) throw new ArgumentOutOfRangeException(nameof(height));
             if (hidden != null && string.IsNullOrWhiteSpace(hidden)) throw new ArgumentException("The count is blank.", nameof(hidden));
             Caption = caption;
             Scene = scene ?? throw new ArgumentNullException(nameof(scene));
+            Print = print ?? throw new ArgumentNullException(nameof(print));
             Height = height;
             Hidden = hidden;
             Layout = layout;
@@ -339,6 +343,8 @@ namespace mbi.window.pages
 
         /// <summary>The scene to fit.</summary>
         public Scene Scene { get; }
+        /// <summary>The scene's print weights.</summary>
+        public PrintPalette Print { get; }
 
         /// <summary>Logical pixels, or zero for all the available height.</summary>
         public int Height { get; }
@@ -361,8 +367,8 @@ namespace mbi.window.pages
 
         /// <summary>A view of a scene, drawn on the pack's paper and zoomed freely.</summary>
         /// <exception cref="ArgumentNullException"><paramref name="scene"/> is null.</exception>
-        public static DrawingView Of(string id, string title, Scene scene)
-            => Of(id, title, new[] { new DrawingPart(title, scene, 0) });
+        public static DrawingView Of(string id, string title, Scene scene, PrintPalette print)
+            => Of(id, title, new[] { new DrawingPart(title, scene, 0, print) });
 
         /// <summary>A view of one or more drawings, each at its own scale.</summary>
         public static DrawingView Of(string id, string title, IEnumerable<DrawingPart> parts)

@@ -11,7 +11,7 @@ namespace mbi.rebarx.ui.drawing
     /// </summary>
     internal static class RebarXPrint
     {
-        private static readonly PrintPalette Palette = new PrintPalette("RX-",
+        internal static readonly PrintPalette Palette = new PrintPalette("RX-",
             new[] { "drawing.bar", "drawing.bar.1", "drawing.bar.2", "drawing.bar.3", "drawing.bar.4",
                 PileRoles.Ring, PileRoles.Spiral }, new[] { PileRoles.Spiral });
 

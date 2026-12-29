@@ -30,7 +30,7 @@ namespace Platform.Tests.Drawing.Pdf
 
         private const double PointsPerMm = 72 / 25.4;
 
-        private const string Bars = "drawing.bar", Concrete = "drawing.concrete", Dimensions = "drawing.dimension";
+        private const string Bars = "drawing.rail", Concrete = "drawing.concrete", Dimensions = "drawing.dimension";
 
         // The model viewport: 300 × 300 mm at (100, 100) on the A1, 1:50, the scene's (0, 0) at its centre. It shows the
         // scene from -7.5 m to 7.5 m on both axes.

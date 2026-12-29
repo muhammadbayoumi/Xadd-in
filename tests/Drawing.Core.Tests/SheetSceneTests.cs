@@ -20,7 +20,7 @@ namespace Platform.Tests.Drawing
         // It shows the scene from -2.5 m to 2.5 m on both axes.
         private static readonly Bounds ModelPaper = new Bounds(20, 20, 120, 120);
 
-        private const string Bars = "drawing.bar", Concrete = "drawing.concrete", Dimensions = "drawing.dimension";
+        private const string Bars = "drawing.rail", Concrete = "drawing.concrete", Dimensions = "drawing.dimension";
 
         private static readonly EntityRef Pile = new EntityRef("pile", "P1");
 
@@ -53,7 +53,7 @@ namespace Platform.Tests.Drawing
         [Fact]
         public void EmptySheet_GivesThePaperEdgeOnly()
         {
-            Scene scene = SheetScene.Of(new Sheet(SheetSize.A1, new Viewport[0]));
+            Scene scene = SheetScene.Of(new Sheet(SheetSize.A1, new Viewport[0], PrintPalette.Default));
 
             Layer paper = Assert.Single(scene.Layers);
             Assert.Equal("sheet.paper", paper.Id);

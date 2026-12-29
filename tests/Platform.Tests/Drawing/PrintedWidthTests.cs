@@ -26,7 +26,7 @@ namespace Platform.Tests.Drawing
     /// </summary>
     public class PrintedWidthTests
     {
-        private const string Spiral = "drawing.spiral", Bars = "drawing.bar", Concrete = "drawing.concrete";
+        private const string Spiral = "drawing.coil", Bars = "drawing.rail", Concrete = "drawing.concrete";
 
         // The model viewport: 100 × 100 mm at (20, 20), 1:50 (20 mm a metre), the scene's (0, 0) at its centre (70, 70).
         private static readonly Bounds ModelPaper = new Bounds(20, 20, 120, 120);
