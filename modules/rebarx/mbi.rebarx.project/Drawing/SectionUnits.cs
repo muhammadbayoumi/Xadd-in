@@ -117,10 +117,15 @@ namespace mbi.rebarx.ui.drawing
         /// <summary>Section, spiral and ring use the same two centred lines, measured from the title's baseline in the scene.</summary>
         internal static Label[] Caption(EntityRef pile, Point2 baseline, string title, double ratio)
         {
+            return Caption(pile, baseline, title, Scale(ratio), ratio / 1000);
+        }
+
+        internal static Label[] Caption(EntityRef pile, Point2 baseline, string title, string scale, double unitsPerMm = 1)
+        {
             Label Line(string text, double down, double size)
-                => new Label(pile, new Point2(baseline.X, baseline.Y - (down + Label.DescentPerEm * size / Label.CapHeightPerEm) * ratio / 1000),
+                => new Label(pile, new Point2(baseline.X, baseline.Y - (down + Label.DescentPerEm * size / Label.CapHeightPerEm) * unitsPerMm),
                              text, size, SizeUnit.Paper, LabelAlignment.BottomCentre, 0, PileRoles.Annotation);
-            return new[] { Line(title, 0, RebarXSheet2.TitleMm), Line(Scale(ratio), ScaleUnder, RebarXSheet2.TextMm) };
+            return new[] { Line(title, 0, RebarXSheet2.TitleMm), Line(scale, ScaleUnder, RebarXSheet2.TextMm) };
         }
 
         /// <summary>Where the section's axis stands in its unit's box, at 1:<paramref name="ratio"/>.</summary>

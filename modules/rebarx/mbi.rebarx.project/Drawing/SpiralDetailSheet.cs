@@ -14,12 +14,16 @@ namespace mbi.rebarx.ui.drawing
     /// </summary>
     internal sealed class SpiralDetailSheet
     {
-        private static readonly SheetSize Size = SheetSize.A3;
-        private const double Left = SheetFrame.DefaultMarginMm, Right = 420 - Left - RebarXSheet2.ColumnWidthMm;
-        private const double Header = 24, Split = 138, Foot = 200;
-        private const double Text = 2.8, Heading = RebarXSheet2.TextMm;
+        private static readonly SheetSize Size = SheetSize.A2;
+        private const double Margin = SheetFrame.DefaultMarginMm, Clear = SheetFrame.CentringMarkReachMm + 1, Left = Margin + Clear;
+        private static readonly double Column = Size.Width - Margin - RebarXSheet2.ColumnWidthMm;
+        private static readonly double Right = Column - Clear;
+        private const double Text = RebarXSheet2.TextMm, Heading = RebarXSheet2.TitleMm;
+        private const double Header = Left + 12, Foot = Header + 268;
         private const double Turn = 2 * Math.PI;
 
+        // A3 would leave just 57 mm per lower view, too little for the 78 mm splice and its leaders.
+        // A2 gives each 100.5 mm and fits the ten-column schedule at section text height.
         // The sheet has no scale. Use the same pitch/radius and limits P and Q
         // in every projection, including the unrolled length.
         private const double Pitch = 0.4, HalfLap = 1.0 / 6, Outer = 4.5 + HalfLap;
@@ -29,7 +33,7 @@ namespace mbi.rebarx.ui.drawing
         private readonly List<Primitive> _dims = new List<Primitive>();
         private readonly List<Primitive> _labels = new List<Primitive>();
 
-        private const double RowHeight = 8, TableHeader = 14;
+        private const double RowHeight = 10, TableHeader = 23;
         private static readonly int FirstRows = Capacity(Foot), OtherRows = Capacity(Header);
         private static int Capacity(double top) => (int)((Size.Height - Left - TableHeader - top) / RowHeight);
         private static readonly CultureInfo Invariant = CultureInfo.InvariantCulture;
@@ -101,9 +105,14 @@ namespace mbi.rebarx.ui.drawing
                     var page = new SpiralDetailSheet(width);
                     int number = project.Read.Numbers.TypeSheets + i + 1;
                     page.Frame(project, number);
-                    if (i == 0) page.Views(_zones);
                     int count = Math.Min(_rows.Count - start, i == 0 ? FirstRows : OtherRows);
-                    page.Table(i == 0 ? Foot : Header, _rows.GetRange(start, count));
+                    double top = Header;
+                    if (i == 0)
+                    {
+                        double spare = Size.Height - Left - Foot - TableHeader - count * RowHeight;
+                        top = page.Views(_zones, spare);
+                    }
+                    page.Table(top, _rows.GetRange(start, count));
                     start += count;
                     yield return page.Finish(project.Version);
                 }
@@ -112,11 +121,7 @@ namespace mbi.rebarx.ui.drawing
 
         private void Frame(RebarXSheets project, int number)
         {
-            _layers.Add(SheetFrame.Build(Size, Left));
-            Word(Left + 5, 17, "SPIRAL DETAIL", RebarXSheet2.TitleMm, LabelAlignment.MiddleLeft);
-            Word(Right - 5, 17, "NTS", Text, LabelAlignment.MiddleRight);
-            Rule(Left, Header, Right, Header);
-            Rule(Right, Left, Right, Size.Height - Left);
+            _layers.Add(SheetFrame.Build(Size, Margin));
             var title = project.Title;
             var latest = project.Revisions.LastOrDefault();
             const int rows = RebarXSheet2.RevisionRows;
@@ -128,7 +133,7 @@ namespace mbi.rebarx.ui.drawing
                 new SheetBlock("project", "PROJECT", SheetBlockContent.ProjectHeightMm()),
                 new SheetBlock("revisions", "REVISIONS", SheetBlockContent.RevisionsHeightMm(rows, revisions.Length))
             };
-            var boxes = SheetBlocks.Stack(new Bounds(Right, Left, Size.Width - Left, Size.Height - Left), blocks, SheetBlocks.GapMm);
+            var boxes = SheetBlocks.Stack(new Bounds(Column, Margin, Size.Width - Margin, Size.Height - Margin), blocks, SheetBlocks.GapMm);
             _layers.Add(SheetBlocks.Frames("sheet.blocks", boxes));
             _layers.Add(new Layer("block.title", SheetRoles.Text, SheetBlockContent.IsoTitleBlock(boxes[0].Box,
                 title.LegalOwner, "REINFORCEMENT SHOP DRAWING", "SPIRAL DETAIL", "ALL PILE TYPES",
@@ -143,9 +148,15 @@ namespace mbi.rebarx.ui.drawing
 
         private void Table(double top, List<(string Mark, CageZone Zone, int Number, string Reason)> rows)
         {
-            double[] widths = { 40, 16, 16, 16, 16, 32, 25, 20, 24, 45 };
-            string[] columns = { "PILE TYPE", "ZONE", "BAR", "A", "B", "CENTRELINE\nDIAMETER",
-                "TURNS\nPER BAR", "LAP", "LAP\nANGLE \u03B8", "RISE OVER LAP" };
+            Word((Left + Right) / 2, top - 7, "SPIRAL SCHEDULE", Heading);
+            double[] widths = { 62, 26, 36, 28, 28, 54, 42, 30, 32, 64 };
+            string[] columns = { "PILE TYPE", "ZONE", "BAR", "A\n(mm)", "B\n(mm)", "CENTRELINE\nDIAMETER\n(mm)",
+                "TURNS\nPER BAR", "LAP\n(mm)", "θ", "RISE OVER LAP\n(mm)" };
+            var grid = new List<Primitive>();
+            void Line(double x, double y, double u, double v, bool border = false)
+                => grid.Add(new Polyline(default, new[] { P(x, y), P(u, v) }, false,
+                    new StrokeStyle(border ? SheetRoles.TableBorder : SheetRoles.TableRule, LineKind.Solid,
+                                    border ? RebarXPrint.BorderMm : RebarXPrint.RuleMm, SizeUnit.Paper)));
             void Cells(double y, string[] values)
             {
                 double x = Left;
@@ -158,18 +169,19 @@ namespace mbi.rebarx.ui.drawing
                     x += widths[i];
                 }
             }
-            Rule(Left, top, Right, top);
+            Line(Left, top, Right, top, true);
             Cells(top + TableHeader / 2, columns);
             double bottom = top + TableHeader;
+            double last = bottom + rows.Count * RowHeight;
             void Grid(double y)
             {
                 double x = Left;
                 foreach (double width in widths.Take(widths.Length - 1))
                 {
                     x += width;
-                    Rule(x, y, x, bottom);
+                    Line(x, y, x, bottom);
                 }
-                Rule(Left, bottom, Right, bottom);
+                Line(Left, bottom, Right, bottom, bottom == top + TableHeader || bottom == last);
             }
             Grid(top);
             foreach (var row in rows)
@@ -183,7 +195,7 @@ namespace mbi.rebarx.ui.drawing
                     string note = mark + (row.Number == 0 ? "" : " ZONE " + zone) + " OMITTED - " + row.Reason;
                     double em = _width?.Invoke(note) ?? note.Length * 0.7;
                     Word(Left + 3, y, note, Math.Min(Text, (Right - Left - 6) * Label.CapHeightPerEm / em), LabelAlignment.MiddleLeft);
-                    Rule(Left, bottom, Right, bottom);
+                    Line(Left, bottom, Right, bottom, bottom == last);
                     continue;
                 }
                 var bar = DetailsScene.StockBar(row.Zone.Placements);
@@ -195,9 +207,12 @@ namespace mbi.rebarx.ui.drawing
                     helix.LapRise.ToString("0.00", Invariant) });
                 Grid(bottom - RowHeight);
             }
+            Line(Left, top, Left, bottom, true);
+            Line(Right, top, Right, bottom, true);
+            _layers.Add(new Layer("spiral.grid", SheetRoles.TableRule, grid, 1));
         }
 
-        private void Views(List<CageZone> zones)
+        private double Views(List<CageZone> zones, double spare)
         {
             bool lap = zones.Any(z => z.SpiralLap > 0);
             // The same closing detail serves all cages. Joint-only closures must
@@ -208,37 +223,41 @@ namespace mbi.rebarx.ui.drawing
             var upper = head ?? stretches.FirstOrDefault(s => s.UpperTurns != null)?.UpperTurns;
             var lower = toe ?? stretches.FirstOrDefault(s => s.LowerTurns != null)?.LowerTurns;
 
-            double end = Right;
-            double width = (end - Left) / (lap ? 3 : 2);
-            double bottom = lap ? Split : Foot;
-            for (int i = 1; i < (lap ? 3 : 2); i++)
-                Rule(Left + width * i, Header, Left + width * i, bottom);
-            double middle = (Header + bottom) / 2 + 5;
-            Caption(Left, Header, "SPIRAL BAR");
-            Caption(Left + width, Header, "ELEVATION");
-            Stock(Left + width / 2, middle, true, lap);
-            Stock(Left + width * 1.5, lap ? middle + 3 : middle - 1, false, lap);
-
+            var second = new List<(string Title, Action<double, double> Draw)>();
             if (lap)
             {
-                double divider = (Left + end) / 2;
-                Rule(Left, Split, end, Split);
-                Rule(divider, Split, divider, Foot);
-                Caption(Left + 2 * width, Header, "LAP IN PLAN");
-                Plan(end - width / 2, middle - 5, Math.Min(31, width / 2 - 10));
-                Caption(Left, Split, "SPLICE IN CONTACT");
-                Contact(Left, divider);
-                Caption(divider, Split, "DEVELOPED LAP");
-                Developed(divider, end);
+                second.Add(("SPLICE IN CONTACT", Contact));
+                second.Add(("DEVELOPED LAP", Developed));
             }
-            if (upper != null || lower != null)
+            if (upper != null) second.Add((head != null ? "HEAD TURNS" : "UPPER JOINT",
+                (x, y) => Closing(x, y, upper.Turns, true)));
+            if (lower != null) second.Add((toe != null ? "TOE TURNS" : "LOWER JOINT",
+                (x, y) => Closing(x, y, lower.Turns, false)));
+
+            // Distribute unused schedule depth between rows and the two margins.
+            double gap = second.Count == 0 ? (spare + 100) / 3 : spare / 4;
+            double middle = Left + 71 + gap;
+            void Row(double y, double baseline, params (string Title, Action<double, double> Draw)[] views)
             {
-                Caption(end, Left, "CLOSING TURNS");
-                bool pair = upper != null && lower != null;
-                double centre = end + RebarXSheet2.ColumnWidthMm / 2;
-                if (upper != null) Closing(centre - (pair ? 36 : 0), 87, upper.Turns, true, head != null ? "HEAD TURNS" : "UPPER JOINT");
-                if (lower != null) Closing(centre + (pair ? 36 : 0), 87, lower.Turns, false, toe != null ? "TOE TURNS" : "LOWER JOINT");
+                double step = (Right - Left) / views.Length;
+                for (int i = 0; i < views.Length; i++)
+                {
+                    double x = Left + (i + 0.5) * step;
+                    views[i].Draw(x, y);
+                    _labels.AddRange(SectionUnits.Caption(default, P(x, baseline), views[i].Title, "NTS"));
+                }
             }
+            var first = new List<(string Title, Action<double, double> Draw)>
+            {
+                ("SPIRAL BAR", (x, y) => Stock(x, y, true, lap)),
+                ("ELEVATION", (x, y) => Stock(x, y, false, lap))
+            };
+            if (lap) first.Add(("LAP IN PLAN", (x, y) => Plan(x, y, 43)));
+            Row(middle, middle + 79, first.ToArray());
+            if (second.Count == 0) return Foot - 100 + 2 * gap;
+            double next = middle + 132 + gap;
+            Row(next, next + 46, second.ToArray());
+            return Foot + 3 * gap;
         }
 
         private Sheet Finish(string version)
@@ -254,8 +273,6 @@ namespace mbi.rebarx.ui.drawing
         private void Word(double x, double y, string text, double size = Text, LabelAlignment align = LabelAlignment.Centre)
             => _labels.Add(new Label(default, P(x, y), text, size, SizeUnit.Paper, align, 0, PileRoles.Annotation));
 
-        private void Caption(double left, double top, string text) => Word(left + 5, top + 7.5, text, Heading, LabelAlignment.MiddleLeft);
-
         private void Rule(double x, double y, double u, double v)
             => _dims.Add(new Polyline(default, new[] { P(x, y), P(u, v) }, false, DetailParts.Leader));
 
@@ -265,8 +282,11 @@ namespace mbi.rebarx.ui.drawing
         private static StrokeStyle Pen(double width, LineKind kind = LineKind.Solid)
             => new StrokeStyle(PileRoles.Spiral, kind, width, SizeUnit.Paper);
 
+        private static readonly StrokeStyle Bar = Pen(0.9), Back = Pen(Bar.Width * Helix.BackShare, LineKind.Dashed);
+        private static readonly StrokeStyle Axis = new StrokeStyle(PileRoles.Annotation, LineKind.DashDot, DetailParts.Leader.Width, SizeUnit.Paper);
+
         private void Dot(Point2 point)
-            => _dims.Add(new Marker(default, point, MarkerKind.Dot, 1.38, SizeUnit.Paper, PileRoles.Annotation));
+            => _dims.Add(new Marker(default, point, MarkerKind.Dot, 1, SizeUnit.Paper, PileRoles.Annotation));
 
         private void Leader(Point2 point, double x, double y)
         {
@@ -277,7 +297,7 @@ namespace mbi.rebarx.ui.drawing
         // Split at tangencies so each return is one native dashed polyline in elevation.
         // A half turn uses equal angle increments, with exact ends for fractional cuts.
         private void Wind(List<Primitive> bars, double from, double to, Func<double, Point2> project,
-                          double weight, bool elevation, Func<double, Point2, bool> hidden = null)
+                          Func<double, Point2, bool> hidden = null)
         {
             double at = from;
             double next = (Math.Floor(2 * at + 0.5) + 0.5) / 2;
@@ -285,7 +305,7 @@ namespace mbi.rebarx.ui.drawing
             {
                 double stop = Math.Min(next, to);
                 bool front = Math.Cos(Math.PI * (at + stop)) > 0;
-                var pen = Pen(front ? weight : weight * Helix.BackShare, front || !elevation ? LineKind.Solid : LineKind.Dashed);
+                var pen = front ? Bar : Back;
                 int count = (int)Math.Ceiling((stop - at) * 192);
                 var points = new List<Point2>(count + 1);
                 for (int i = 0; i <= count; i++)
@@ -314,11 +334,23 @@ namespace mbi.rebarx.ui.drawing
         private void Stock(double x, double y, bool oblique, bool lap)
         {
             var bars = new List<Primitive>();
-            double r = lap ? (oblique ? 22 : 22.6) : 36;
+            const double r = 29;
             double tilt = oblique ? Math.Atan(Pitch) : 0;
             double depthInTurns = 2 * Math.Tan(tilt) / Pitch;
             double shift = lap ? Offset / 2 : 0;
-            Point2 At(double t, int side) => Project(x, y, r, tilt, t, t * Pitch + side * shift);
+            // Fit the oblique projection between the same two levels as the elevation.
+            double extent = Outer * Pitch + shift;
+            double Depth(double t, int side) => Math.Cos(Turn * t) * Math.Sin(tilt) + (t * Pitch + side * shift) * Math.Cos(tilt);
+            double low = Depth(-Outer, -1), high = Depth(Outer, 1);
+            if (oblique)
+            {
+                double peak = Math.Asin(Pitch / (Turn * Math.Tan(tilt))) / Turn;
+                low = Math.Min(low, Depth(-4.5 - peak, -1));
+                high = Math.Max(high, Depth(4 + peak, 1));
+            }
+            Point2 At(double t, int side) => P(x + r * Math.Sin(Turn * t),
+                y + r * extent * (2 * (Depth(t, side) - low) / (high - low) - 1));
+            _dims.Add(new Polyline(default, new[] { P(x, y - r * extent - 3), P(x, y + r * extent + 3) }, false, Axis));
             // Leave a paper gap in the rear turn at a crossing. At the same
             // projected x, front and rear angles sum to a half turn modulo one.
             bool Hidden(double t, Point2 back)
@@ -332,31 +364,31 @@ namespace mbi.rebarx.ui.drawing
                     || (lap && f >= -HalfLap && Math.Abs(At(f, 1).Y - back.Y) < clearance);
             }
             Func<double, Point2, bool> gap = oblique ? (Func<double, Point2, bool>)Hidden : null;
-            Wind(bars, -Outer, lap ? HalfLap : Outer, t => At(t, -1), 0.9, !oblique, gap);
+            Wind(bars, -Outer, lap ? HalfLap : Outer, t => At(t, -1), gap);
             if (lap)
             {
-                Wind(bars, -HalfLap, Outer, t => At(t, 1), 0.64, !oblique, gap);
+                Wind(bars, -HalfLap, Outer, t => At(t, 1), gap);
                 foreach (int side in new[] { -1, 1 })
                 {
                     var edge = At(side * HalfLap, -side);
-                    double level = Size.Height - edge.Y;
-                    if (side < 0 && !oblique) level += 5;
-                    Leader(edge, x + side * (r + 4.2), level);
-                    Word(x + side * (r + 7.1), level, side < 0 ? "P" : "Q");
+                    double reach = r + 6 - Math.Abs(edge.X - x);
+                    double level = Size.Height - edge.Y - side * reach;
+                    Leader(edge, x + side * (r + 6), level);
+                    Word(x + side * (r + 10), level, side < 0 ? "P" : "Q");
                 }
             }
             if (!oblique)
             {
-                double a = r + 0.45, top = y - r * (Outer * Pitch + shift);
-                _dims.Add(new Dimension(default, P(x - a, top), P(x + a, top), 5,
+                double a = r + Bar.Width / 2, top = y - r * (Outer * Pitch + shift);
+                _dims.Add(new Dimension(default, P(x - a, top), P(x + a, top), 8,
                           "A", Text, SizeUnit.Paper, null, PileRoles.Annotation));
-                _dims.Add(new Dimension(default, At(-3.75, -1), At(-2.75, -1), 4,
+                _dims.Add(new Dimension(default, At(-3.75, -1), At(-2.75, -1), 7,
                           "B", Text, SizeUnit.Paper, null, PileRoles.Annotation, DimensionTextSide.Below));
                 double end = y + r * ((lap ? HalfLap : Outer) * Pitch - shift);
-                _dims.Add(new Dimension(default, P(x - r, top), P(x - r, end), -5,
+                _dims.Add(new Dimension(default, P(x - r - 3, top), P(x - r - 3, end), -6,
                           "TURNS PER BAR", Text, SizeUnit.Paper, null, PileRoles.Annotation));
                 if (!lap)
-                    _dims.Add(new Dimension(default, P(x - r, end), P(x + r, end), -5, "CENTRELINE DIAMETER",
+                    _dims.Add(new Dimension(default, P(x - r, end), P(x + r, end), -8, "CENTRELINE DIAMETER",
                               Text, SizeUnit.Paper, null, PileRoles.Annotation, DimensionTextSide.Below));
             }
             Ink(oblique ? "oblique" : "elevation", bars);
@@ -368,93 +400,94 @@ namespace mbi.rebarx.ui.drawing
             var centre = P(x, y);
             var curves = new List<Primitive>
             {
-                new Arc(default, centre, radius, 0, Turn, Pen(0.72)),
-                new Arc(default, centre, radius - 1.35, start, 2 * half, Pen(0.64)),
+                new Arc(default, centre, radius, 0, Turn, Bar),
+                new Arc(default, centre, radius - 1.35, start, 2 * half, Bar),
             };
             double reach = radius + 3;
-            var axis = new StrokeStyle(PileRoles.Annotation, LineKind.DashDot, 0.25, SizeUnit.Paper);
-            _dims.Add(new Polyline(default, new[] { P(x - reach, y), P(x + reach, y) }, false, axis));
-            _dims.Add(new Polyline(default, new[] { P(x, y - reach), P(x, y) }, false, axis));
+            _dims.Add(new Polyline(default, new[] { P(x - reach, y), P(x + reach, y) }, false, Axis));
+            _dims.Add(new Polyline(default, new[] { P(x, y - reach), P(x, y + reach) }, false, Axis));
             foreach (int side in new[] { -1, 1 })
             {
                 double u = side * Math.Sin(half), v = Math.Cos(half);
                 Rule(x, y, x + radius * u, y + radius * v);
                 Dot(P(x + radius * u, y + radius * v));
-                Word(x + (radius - 7) * u, y + (radius - 7) * v + 4, side < 0 ? "P" : "Q");
+                Word(x + (radius - 10) * u, y + (radius - 10) * v + 6, side < 0 ? "P" : "Q");
             }
-            _dims.Add(new Arc(default, centre, 9, start, 2 * half, DetailParts.Leader));
-            _dims.Add(new ArcDimension(default, centre, radius, start, 2 * half, 5.5, "ARC IN PLAN", Text,
+            _dims.Add(new Arc(default, centre, 16, start, 2 * half, DetailParts.Leader));
+            _dims.Add(new ArcDimension(default, centre, radius, start, 2 * half, 5.5, "LAP", Text,
                                        SizeUnit.Paper, PileRoles.Annotation));
             _dims.Add(new Dimension(default, P(x - radius, y), P(x + radius, y), radius + 7,
                       "CENTRELINE DIAMETER", Text, SizeUnit.Paper, null, PileRoles.Annotation));
-            Word(x, y + 5, "\u03B8", 3.25);
-            Word(x, y + 14, "LAP ANGLE");
+            Word(x + 5, y + 10, "θ");
             Ink("plan", curves);
         }
 
-        private void Contact(double left, double right)
+        // A fractional winding need not extend equally above and below its axis.
+        // Centre the visible outline, including both ends, on the row's middle line.
+        private static Bounds Outline(double from, double to, Func<double, Point2> at)
         {
-            double x = (left + right) / 2, y = Split + 22, radius = (right - left - 14) / 2;
+            int count = (int)Math.Ceiling((to - from) * 192);
+            return Bounds.Of(Enumerable.Range(0, count + 1).Select(i => at(from + (to - from) * i / count)));
+        }
+
+        private void Contact(double x, double y)
+        {
+            const double radius = 39;
             Point2 At(double t, int side) => Project(x, y, radius, Math.PI / 9, t, Pitch * t + side * Offset / 2);
             var bars = new List<Primitive>();
-            Wind(bars, -0.23, HalfLap, t => At(t, -1), 1.6, false);
-            Wind(bars, -HalfLap, 0.23, t => At(t, 1), 1.15, false);
+            var outline = Outline(-0.23, HalfLap, t => At(t, -1)).Union(Outline(-HalfLap, 0.23, t => At(t, 1)));
+            y += outline.Centre.Y - P(x, y).Y;
+            Wind(bars, -0.23, HalfLap, t => At(t, -1));
+            Wind(bars, -HalfLap, 0.23, t => At(t, 1));
             var p = At(-HalfLap, 1);
             var q = At(HalfLap, -1);
-            Leader(p, p.X, Foot - 11);
-            Leader(q, q.X, Split + 17);
-            Word(left + 6, Foot - 7, "P  \u00B7  START OF LOWER BAR", Text, LabelAlignment.MiddleLeft);
-            Word(right - 6, Split + 13, "Q  \u00B7  END OF UPPER BAR", Text, LabelAlignment.MiddleRight);
+            Leader(p, p.X + 12, Size.Height - p.Y + 12);
+            Leader(q, q.X - 12, Size.Height - q.Y - 12);
+            Word(x, Size.Height - p.Y + 17, "P  ·  START OF LOWER BAR");
+            Word(x, Size.Height - q.Y - 17, "Q  ·  END OF UPPER BAR");
             Ink("contact", bars);
         }
 
-        private void Developed(double left, double right)
+        private void Developed(double x, double y)
         {
-            double a = left + 11, b = right - 38, y = Split + 32;
-            // Unroll the cylinder without stretching the steel. The slope is
-            // the pitch divided by the centreline circumference.
-            double rise = (b - a) * Pitch / Turn;
-            var p = P(a, y);
-            var q = P(b, y + rise);
-            var edge = P(b, y);
-            var dash = new StrokeStyle(PileRoles.Annotation, LineKind.Dashed, 0.25, SizeUnit.Paper);
+            const double span = 66, rise = span * Pitch / Turn;
+            double a = x - 40, b = a + span;
+            var p = P(a, y - rise / 2);
+            var q = P(b, y + rise / 2);
+            var edge = P(b, y - rise / 2);
+            var dash = new StrokeStyle(PileRoles.Annotation, LineKind.Dashed, DetailParts.Leader.Width, SizeUnit.Paper);
             _dims.Add(new Polyline(default, new[] { p, edge, q }, false, dash));
-            _dims.Add(new Polyline(default, new[] { P(b - 1.8, y), P(b - 1.8, y + 1.8), P(b, y + 1.8) }, false, DetailParts.Leader));
-            Ink("developed", new List<Primitive> { new Polyline(default, new[] { p, q }, false, Pen(0.9)) });
+            Ink("developed", new List<Primitive> { new Polyline(default, new[] { p, q }, false, Bar) });
             Dot(p);
             Dot(q);
-            Word(a - 3.5, y, "P");
-            Word(b - 1.5, y + rise + 4.5, "Q");
-            Word((a + b) / 2, y - 4.5, "ARC IN PLAN");
-            Word((a + b) / 2, y + rise / 2 + 5, "LAP");
-            _dims.Add(new Dimension(default, edge, q, 21, "VERTICAL RISE OVER LAP", Text, SizeUnit.Paper,
-                                    P(right - 42, Foot - 7), PileRoles.Annotation));
+            Word(a - 4, y - rise / 2, "P");
+            Word(b - 5, y + rise / 2 + 5, "Q");
+            _dims.Add(new Dimension(default, p, q, -10, "LAP", Text, SizeUnit.Paper, null,
+                                    PileRoles.Annotation, DimensionTextSide.Below));
+            _dims.Add(new Dimension(default, edge, q, 9, "RISE OVER LAP", Text, SizeUnit.Paper, null,
+                                    PileRoles.Annotation, DimensionTextSide.Below));
         }
 
-        private void Closing(double x, double y, double turns, bool head, string title)
+        private void Closing(double x, double y, double turns, bool head)
         {
-            const double r = 27, tilt = Math.PI / 6, run = 1.35;
-            // A single bar changes pitch at the end. Its closing part is heavier,
-            // with the same exaggerated separation as the pile-end views.
-            double flat = 0.9 * SpiralWinding.ApartInBars / r;
-            double centre = (turns * flat + (head ? run : -run) * Pitch) / 2;
+            const double r = 34, tilt = Math.PI / 6, run = 1.35;
+            double flat = Bar.Width * SpiralWinding.ApartInBars / r;
             Point2 At(double t)
             {
                 double u = t + 0.25;
                 double closed = Math.Max(0, Math.Min(turns, u));
-                double depth = closed * flat + (u - closed) * Pitch - centre;
+                double depth = closed * flat + (u - closed) * Pitch;
                 return Project(x, y, r, tilt, t, depth);
             }
             var lines = new List<Primitive>();
             double start = -0.25, finish = start + turns;
-            Wind(lines, head ? finish : start - run, head ? finish + run : start, At, 0.55, false);
-            Wind(lines, start, finish, At, 1.08, false);
-            var free = At(head ? start : finish);
-            double level = y + (head ? -29 : 29);
-            Leader(free, free.X, level);
-            double half = (_width?.Invoke(title) ?? title.Length * 0.6) * Text / (2 * Label.CapHeightPerEm);
-            Rule(free.X, level, x + Math.Sign(free.X - x) * (half + 1), level);
-            Word(x, level, title);
+            double from = head ? start : start - run, to = head ? finish + run : finish;
+            var outline = Outline(from, to, At);
+            double reach = outline.Height / 2 + 3;
+            _dims.Add(new Polyline(default, new[] { P(x, y - reach), P(x, y + reach) }, false, Axis));
+            y += outline.Centre.Y - P(x, y).Y;
+            Wind(lines, from, to, At);
+            Dot(At(head ? start : finish));
             Ink(head ? "head" : "toe", lines);
         }
     }

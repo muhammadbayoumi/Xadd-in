@@ -67,15 +67,42 @@ namespace RebarX.UI.Tests
         {
             var sheets = Sheets(await Case(16, null));
             var page = Assert.Single(sheets.SpiralDetails());
-            Picture("case-16", page);
+            Picture("case-16-2", page);
+            Drawing.SheetTextFitTests.SpiralLayout(page);
             Assert.Same(RebarXPrint.Palette, page.Print);
             Assert.Contains("03-A", Drawing.RebarXScheduleSheetTests.Title(page));
             Assert.Contains("3 OF 3", Labels(page));
             string words = string.Join(" ", Labels(page));
             Assert.Contains("H16 800 150 784 4.8631 800 116.71\u00B0 48.63", words);
             Assert.Contains("H12 795 150 783 4.8693 600 87.65\u00B0 36.52", words);
-            foreach (var title in new[] { "SPIRAL BAR", "ELEVATION", "LAP IN PLAN", "SPLICE IN CONTACT", "DEVELOPED LAP", "CLOSING TURNS", "NTS" })
+            foreach (var title in new[] { "SPIRAL BAR", "ELEVATION", "LAP IN PLAN", "SPLICE IN CONTACT", "DEVELOPED LAP", "HEAD TURNS", "TOE TURNS", "NTS" })
                 Assert.Contains(title, Labels(page));
+        }
+
+        [Fact]
+        public void SpiralProjectNoClosingTurns()
+        {
+            var settings = Example.SettingsRow();
+            settings[10] = "None";
+            var page = Assert.Single(Sheets(Example.Workbook(Example.Settings(settings))).SpiralDetails());
+            Picture("no-closing-turns-2", page);
+            Drawing.SheetTextFitTests.SpiralLayout(page);
+            Assert.DoesNotContain("HEAD TURNS", Labels(page));
+            Assert.DoesNotContain("TOE TURNS", Labels(page));
+        }
+
+        [Fact]
+        public void SpiralProjectOnePiece()
+        {
+            var settings = Example.SettingsRow();
+            settings[10] = "None";
+            var sheets = Sheets(Example.Workbook(Example.Settings(settings),
+                Sheet.Read(RebarXTables.SpiralZones, Sheet.Row("P1", 1, 450, 12, 150))));
+            var page = Assert.Single(sheets.SpiralDetails());
+            Drawing.SheetTextFitTests.SpiralLayout(page);
+            Assert.Equal(2, Labels(page).Count(s => s == "NTS") - 1); // also in the title block
+            Assert.DoesNotContain("LAP IN PLAN", Labels(page));
+            Assert.DoesNotContain("DEVELOPED LAP", Labels(page));
         }
 
         /// <summary>One shared last file, even when a different type is selected next.</summary>
@@ -84,7 +111,8 @@ namespace RebarX.UI.Tests
         {
             var sheets = Sheets(Example.Workbook(RebarXSheetsTests.Copies(3)));
             var page = Assert.Single(sheets.SpiralDetails());
-            Picture("three-types", page);
+            Picture("three-types-2", page);
+            Drawing.SheetTextFitTests.SpiralLayout(page);
             Assert.Contains("7 OF 7", Labels(page));
             foreach (var type in sheets.Schedule.Types)
             {
@@ -128,6 +156,7 @@ namespace RebarX.UI.Tests
             var sheets = Sheets(Example.Workbook(RebarXSheetsTests.Copies(24)));
             var pages = sheets.SpiralDetails().ToArray();
             Assert.True(pages.Length > 1);
+            foreach (var page in pages) Drawing.SheetTextFitTests.SpiralLayout(page, page == pages[0]);
             Assert.Equal(48 + pages.Length, sheets.Read.Numbers.Total);
             for (int i = 0; i < pages.Length; i++)
                 Assert.Contains((49 + i) + " OF " + sheets.Read.Numbers.Total, Labels(pages[i]));
