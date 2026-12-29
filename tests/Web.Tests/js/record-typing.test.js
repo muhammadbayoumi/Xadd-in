@@ -149,3 +149,72 @@ test('Record keeps a refusal supplied on the answer', async () => {
   await press('Escape');
   equal(cover.value, '50');
 });
+
+test('Record Enter selects the text of the next field', async () => {
+  const { page, cover, length } = await start({ ...inputs, rows: [{ ...inputs.rows[0], texts: ['50.0', '9', '', '', '', 'mm'] }] });
+  cover.focus();
+  await press('Enter');
+  await type('4');
+  equal([page.document.activeElement === length, length.value], [true, '4']);
+  equal(['autocomplete', 'spellcheck', 'maxlength'].map(name => length.getAttribute(name)), ['off', 'false', '32767']);
+});
+
+test('Record undo leaves the keyboard with who types on', async () => {
+  const { page, cover, length, sent } = await start();
+  const go = edit => page.say({ t: 'go', v: 1, page: editing.page, table: editing.id, row: 7, column: 'C0', edit });
+  const active = () => page.document.activeElement;
+  length.focus();
+  await press('Ctrl+z');
+  await type('9');
+  go(10);
+  equal([active() === length, length.value, sent('typed')], [true, '9', []]);
+  await press('Enter');
+  const next = active();
+  go(10);
+  equal([sent('typed').map(m => m.edit), active() === next], [[11], true]);
+  go(12);
+  equal(active() === cover.closest('tr'), true);
+});
+
+test('Record keeps half a text when the window is left', async () => {
+  const { page, cover, sent } = await start();
+  cover.select();
+  await type('6');
+  cover.dispatchEvent(new page.FocusEvent('focusout', { bubbles: true }));
+  equal([cover.value, sent('typed')], ['6', []]);
+  await type('0');
+  await press('Tab');
+  equal(sent('typed').map(m => m.text), ['60']);
+});
+
+test('Record box fills only when it is on', async () => {
+  const { page, get, answer } = await start();
+  const box = get('[role=checkbox]');
+  box.style.setProperty('--button-main', 'rgb(1, 2, 3)');
+  const said = () => [box.getAttribute('aria-checked'), box.textContent,
+    page.getComputedStyle(box, '::before').backgroundColor === 'rgb(1, 2, 3)'];
+  const states = [said()];
+  for (const text of ['TRUE', 'FALSE', 'maybe']) {
+    answer(9, { row: 7, at: 2, text });
+    states.push(said());
+  }
+  equal(states, [['mixed', 'Blank', false], ['true', 'On', true], ['false', 'Off', false], ['mixed', 'maybe', false]]);
+});
+
+test('Record unit in use, its faults and a move to it', async () => {
+  const { page, cover, length, get, sent, answer } = await start();
+  const unit = get('.dropdown'), said = element => element.getAttribute('aria-describedby').split(' ')
+    .map(id => page.document.getElementById(id).textContent);
+  equal([length.value, length.closest('td').textContent], ['', 'mm']);
+  answer(9, { row: 7, at: 0, text: '50', mark: 'warning', note: 'Low.' }, { row: 7, at: 5, text: '', mark: 'error', note: 'No unit.' },
+    { row: 8, at: 0, text: '1' });
+  equal([cover.value, unit.textContent, said(cover), said(unit)],
+    ['50', 'mm', ['If blank · 75 mm', 'Low.'], ['If blank · 75 mm', 'No unit.']]);
+  equal([...page.document.querySelectorAll('.record-note td')].map(td => td.dataset.tone), ['warning', 'error']);
+  await click(unit);
+  equal([...page.document.querySelectorAll('[role=option]')].map(option => option.textContent), ['mm', 'cm']);
+  await press('Enter');
+  equal([sent('typed'), sent('clear')], [[], []]);
+  page.say({ t: 'go', v: 1, page: editing.page, table: editing.id, row: 7, column: 'C5' });
+  equal(sent('select').at(-1).column, 'C5');
+});

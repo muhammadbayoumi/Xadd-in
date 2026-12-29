@@ -156,12 +156,14 @@ export function confirmRecord(cancel = false) {
 
 export function recordGo(place: ToPage['go']) {
   if (!current?.data || current.record.page !== place.page || current.record.id !== place.table) return false;
+  // Who has typed since the undo has gone on, and the keyboard stays with them.
+  if (place.edit !== undefined && (changedDraft() || current.data.pending.typedSince(place.edit))) return true;
   if (place.column) {
     const topic = current.record.topics.find(t => t.rows?.some(matches(place.column)));
     const row = topic?.rows?.find(matches(place.column));
     if (!topic || !row) return true;
     open(topic.id, row.id);
-    choose(row);
+    choose(row, true, place.column);
   } else show({ ...current, focus: current.focus + 1 });
   return true;
 }

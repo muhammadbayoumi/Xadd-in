@@ -7,13 +7,13 @@ import '../../controls/checkbox.css';
 
 type Props = { row: RecordRow; column: string; description: string; unit?: boolean };
 
-function List({ value, choices, select, said }: {
-  value: string; choices: string[]; select: (text: string) => void;
+function List({ value, choices, blank, select, said }: {
+  value: string; choices: string[]; blank: boolean; select: (text: string) => void;
   said: { 'aria-label': string; 'aria-describedby': string };
 }) {
   const button = useRef<HTMLButtonElement>(null), popup = useRef<HTMLDivElement>(null);
-  const read = useEffectEvent(() => ({ texts: ['Blank', ...choices], value: value || 'Blank' }));
-  const pick = useEffectEvent((text: string, index: number) => select(index ? text : ''));
+  const read = useEffectEvent(() => ({ texts: blank ? ['Blank', ...choices] : choices, value: value || 'Blank' }));
+  const pick = useEffectEvent((text: string, index: number) => select(blank && !index ? '' : text));
   useLayoutEffect(() => putDropDownOn(button.current!, popup.current!, {
     read: () => read(), choose: (text, index) => pick(text, index),
     words: { search: 'Search', none: 'No matches', left: count => String(count) },
@@ -46,19 +46,26 @@ export function RecordField({ row, column, description, unit }: Props) {
       else confirmRecord(true);
     },
   };
-  if (unit || row.control === 'list') return <List value={value} choices={head?.list ?? []} said={said}
-    select={text => { if (text !== value) take(column, text); }} />;
+  if (unit || row.control === 'list') {
+    const choices = head?.list ?? [];
+    // A unit is never blank to the user: the first choice is the one in use until another is taken.
+    const shown = unit ? value || choices[0] : value;
+    return <List value={shown} choices={choices} blank={!unit} said={said}
+      select={text => { if (text !== shown) take(column, text); }} />;
+  }
   if (row.control === 'box') return <button className="checkbox" role="checkbox" {...said}
-    aria-checked={value ? value === 'TRUE' : 'mixed'} onClick={() => take(column, value === 'TRUE' ? 'FALSE' : 'TRUE')}>
-    {value ? value === 'TRUE' ? 'On' : 'Off' : 'Blank'}
+    aria-checked={value === 'TRUE' || (value === 'FALSE' ? false : 'mixed')} onClick={() => take(column, value === 'TRUE' ? 'FALSE' : 'TRUE')}>
+    {value === 'TRUE' ? 'On' : value === 'FALSE' ? 'Off' : value || 'Blank'}
   </button>;
 
   const lines = row.control === 'lines';
   const input = {
-    ...said, value,
+    ...said, value, spellCheck: false, autoComplete: 'off', maxLength: 32767,
     onChange: (event: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) =>
       writeDraft(column, before, event.currentTarget.value),
     onBlur: (event: React.FocusEvent) => {
+      // When the window itself lost the keyboard, Edge still has this field as the active element: its text is not finished.
+      if (document.activeElement === event.currentTarget) return;
       // The frame gives the focus back when the expanded pane closes.
       if (!event.currentTarget.closest('.frame[data-expanded]')) confirmRecord();
     },
@@ -69,8 +76,11 @@ export function RecordField({ row, column, description, unit }: Props) {
       confirmRecord();
       const tr = event.currentTarget.closest('tr')!;
       const rows = Array.from(tr.parentElement!.children);
-      rows.slice(rows.indexOf(tr) + 1).find(next => next.querySelector('.record-value'))
-        ?.querySelector<HTMLElement>('.record-value input, .record-value textarea, .record-value button')?.focus();
+      const next = rows.slice(rows.indexOf(tr) + 1).find(next => next.querySelector('.record-value'))
+        ?.querySelector<HTMLElement>('.record-value input, .record-value textarea, .record-value button');
+      next?.focus();
+      // As Tab does: what is typed takes the place of the text there.
+      if (next instanceof HTMLInputElement) next.select();
     },
   };
   return <label className="input">

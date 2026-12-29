@@ -16,9 +16,13 @@ export function RecordRows({ rows, cells, chosen }: Props) {
       const suffix = unit?.text ?? row.unit;
       const editable = row.control !== 'words' && row.column;
       const fields = editable ? [recordCell(editable), recordCell(row.unitColumn ?? '')] : [cell, unit];
-      const fault = fields.find(c => c?.state === 'refused') ?? fields.find(c => c?.mark);
-      const refused = fault?.state === 'refused', note = refused ? fault.reason : fault?.note;
-      const blank = prefix + i, reason = blank + '-note', description = note ? blank + ' ' + reason : blank;
+      const blank = prefix + i;
+      // The value and its unit can each have a fault: one line each, linked to its own control.
+      const faults = fields.map((field, at) => {
+        const refused = field?.state === 'refused';
+        return { id: blank + '-' + at, tone: refused ? 'error' : field?.mark, note: refused ? field.reason : field?.note };
+      });
+      const described = (at: number) => faults[at].note ? blank + ' ' + faults[at].id : blank;
       return <Fragment key={row.id}>
         <tr tabIndex={row.id === chosen ? 0 : -1} aria-current={row.id === chosen}
           onClick={event => { if (!(event.target as Element).closest('.record-value')) choose(row); }}
@@ -31,14 +35,14 @@ export function RecordRows({ rows, cells, chosen }: Props) {
           }}>
           <th scope="row" dir="auto">{row.name}</th>
           {editable ? <td className="record-value">
-            <RecordField row={row} column={editable} description={description} />
-            {row.unitColumn && <RecordField row={row} column={row.unitColumn} description={description} unit />}
+            <RecordField row={row} column={editable} description={described(0)} />
+            {row.unitColumn && <RecordField row={row} column={row.unitColumn} description={described(1)} unit />}
           </td> : <td dir="auto">{words(cell?.text ?? row.value)}{suffix && <span> {suffix}</span>}</td>}
           <td id={blank} className="record-blank"><strong>If blank · </strong>{words(row.blank)}</td>
         </tr>
-        {note && <tr className="record-note" onClick={() => choose(row)}>
-          <td id={reason} colSpan={3} data-tone={refused ? 'error' : fault?.mark}><Icon name={refused || fault?.mark === 'error' ? 'circle-x' : 'triangle-alert'} />{note}</td>
-        </tr>}
+        {faults.map(({ id, tone, note }) => note && <tr key={id} className="record-note" onClick={() => choose(row)}>
+          <td id={id} colSpan={3} data-tone={tone}><Icon name={tone === 'error' ? 'circle-x' : 'triangle-alert'} />{note}</td>
+        </tr>)}
       </Fragment>;
     })}</tbody>
   </table>;
