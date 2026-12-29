@@ -62,9 +62,27 @@ test('Held Ctrl+Enter presses once and keeps the row', async () => {
   equal(get('[data-cursor]').parentElement.dataset.row, '1');
 });
 
+test('History and side keys work on an Arabic keyboard', async () => {
+  const { page, get } = await open();
+  get(grid).focus();
+  page.sent.length = 0;
+  const presses = () => page.sent.filter(m => m.t === 'press').map(m => m.button);
+  await press('Alt+ArrowLeft');
+  await press('Alt+ArrowRight');
+  await press('Ctrl+Alt+b');
+  equal(presses(), []);
+
+  page.say({ ...full, back: { ...full.back, on: true, why: null }, forward: { ...full.forward, on: true, why: null } });
+  await press('Ctrl+b', { times: 3, as: 'لا' });
+  await browser('Input.dispatchKeyEvent', { type: 'rawKeyDown', modifiers: 2, key: 'ذ', code: 'Backslash', windowsVirtualKeyCode: 220 });
+  await press('Alt+ArrowLeft');
+  await press('Alt+ArrowRight');
+  equal(presses(), [5, 6, 3, 4]);
+});
+
 test('Other frame keys leave an open cell alone', async () => {
   const { page, get } = await open();
-  page.say({ ...full, sidebar: { ...full.sidebar, key: 'Ctrl+B' }, back: { ...full.back, key: 'Alt+ArrowLeft', on: true } });
+  page.say({ ...full, back: { ...full.back, on: true, why: null } });
   get(grid).focus();
   await type('77');
   await press('Ctrl+B');
@@ -783,7 +801,7 @@ test('Sidebar ends and letters on two layouts', async () => {
   }
   let taken;
   page.addEventListener('keydown', event => { taken = event.defaultPrevented; });
-  await press('Alt+ArrowLeft');
+  await press('Alt+ArrowUp');
   equal(taken, false);
   page.say({ ...full, projects: [{ ...full.projects[0], title: 'برج' }] });
   await press('f', { as: 'ب' });

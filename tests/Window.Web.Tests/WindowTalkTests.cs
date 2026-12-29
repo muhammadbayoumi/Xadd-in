@@ -569,6 +569,22 @@ namespace Window.Web.Tests
         }
 
         [Fact]
+        public void The_active_side_drawing_gains_half_the_sidebar_until_reopened_without_saving_a_width()
+        {
+            WindowTalk talk = Ducts(WindowSettings.Install.WithSidePaneAtStart(true));
+            int toggle = Button(Ready(talk, Run)[2], "Collapse navigation");
+            Say(talk, "press", @",""button"":" + toggle + @",""confirmed"":false,""paneActive"":true");
+            var collapsed = Run();
+            Assert.Contains(@"""pane"":{""width"":492,", collapsed[0]);
+            Assert.Contains("drawing", Kinds(collapsed));
+            Press(talk, toggle);
+            Assert.Contains(@"""pane"":{""width"":332,", Run()[0]);
+            Press(talk, toggle);
+            Assert.Contains(@"""pane"":{""width"":332,", Run()[0]);
+            Assert.Equal(0, kept);
+        }
+
+        [Fact]
         public void The_window_opens_as_its_settings_say()
         {
             WindowTalk talk = Ducts(WindowSettings.Install.WithSidebarAtStart(false).WithSidePaneAtStart(true));

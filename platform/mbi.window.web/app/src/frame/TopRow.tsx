@@ -18,6 +18,7 @@ interface Shown {
 // A button of the row. With an icon alone its words are its name.
 function RowButton({ button, kind, pressed, hidden }: { button: FrameButton; kind?: string; pressed?: boolean; hidden?: boolean }) {
   return <button className="button" data-kind={kind} aria-label={kind === 'icon' ? button.label : undefined} aria-pressed={pressed} hidden={hidden}
+    aria-keyshortcuts={button.key?.replace('Ctrl+', 'Control+')}
     aria-disabled={!button.on || undefined} aria-description={button.why ?? undefined} data-key={button.key ?? undefined} onClick={() => pressButton(button)}
     // Its plate is a pixel wider than itself, which a tooltip would take for words that are cut.
     data-tip={kind === 'main' ? '' : undefined}>
@@ -46,12 +47,14 @@ function Row({ frame, widths, drags }: Shown) {
   // What gives way when the row has no room, in this order: the project's buttons from the first, the export, the main action.
   // Which of them stand in the page's menu now, by the number of each.
   const [folded, setFolded] = useState<number[]>([]);
+  const [cut, setCut] = useState(false);
   // What has the focus in the row. The browser tells nobody when an element with the focus is hidden or taken away.
   const held = useRef<{ element: Element; menu: Element | null } | null>(null);
 
   const open = frame?.open ?? null, page = frame?.page ?? null;
   const project = frame?.projects.find(({ id }) => id === open?.project);
   const title = project?.elements.flatMap(({ pages }) => pages).find(({ id }) => id === open?.page)?.title;
+  const heading = page?.title ?? (project && title !== undefined ? `${project.title} / ${title}` : undefined);
   const own = (project?.menu ?? []).flatMap(({ buttons }) => buttons).filter(({ from }) => from > 0);
   const giving: (FrameButton & { from?: number })[] = [...own, ...(page?.export ? [page.export] : []), ...(page?.main ? [page.main] : [])];
   const away = (button: FrameButton) => folded.includes(button.press);
@@ -73,6 +76,8 @@ function Row({ frame, widths, drags }: Shown) {
     for (draw(); box.scrollWidth > box.clientWidth && out.includes(false); draw()) out[out.indexOf(false)] = true;
     const now = giving.filter((_, at) => out[at]).map(({ press }) => press);
     if (now.join() !== folded.join()) setFolded(now);
+    const clipped = Array.from(box.querySelectorAll('.top-title .cut')).some((part) => part.scrollWidth > part.clientWidth);
+    if (clipped !== cut) setCut(clipped);
   };
 
   // The page's menu: what the row has no room for, the rest of the project's first group, the page's own, then the project's others.
@@ -117,14 +122,14 @@ function Row({ frame, widths, drags }: Shown) {
     <div className="top-page">
       <div className="top-row" ref={row}>
         {/* A tooltip takes the dragging away while it is open, and one here would keep it away under the pointer. */}
-        {page?.title !== undefined ? <h1 className="top-title" data-tip={drags ? undefined : page.title}>
-          <span className="cut" dir="auto">{page.title}</span>
-        </h1> : project && title !== undefined && <h1 className="top-title" data-tip={drags ? undefined : `${project.title} / ${title}`}>
-          <bdi className="cut top-project">{project.title}</bdi><span className="top-between"> / </span><span className="cut" dir="auto">{title}</span>
+        {heading !== undefined && <h1 className="top-title" data-tip={drags ? undefined : heading}>
+          {page?.title === undefined && project && <><bdi className="cut top-project" dir="auto">{project.title}</bdi><span className="top-between"> / </span></>}
+          <span className="cut" dir="auto">{page?.title ?? title}</span>
         </h1>}
         {/* A menu whose button folds is made new, and so closed: hidden while it is open, it would come back with its button. */}
         <span className="top-more" hidden={groups.length === 0}>
-          <WithMenu key={String(groups.length === 0)} name="More for this page" label="More for this page" groups={groups} className="button" kind="icon" placing={() => ({})}><Icon name="ellipsis" /></WithMenu>
+          <WithMenu key={String(groups.length === 0)} name="More for this page" label="More for this page" groups={groups} className="button" kind="icon"
+            tip={cut && heading ? `More for this page\n${heading}` : undefined} placing={() => ({})}><Icon name="ellipsis" /></WithMenu>
         </span>
         <span className="top-drag" />
         {page?.projects && (page.projects.open.menu === undefined

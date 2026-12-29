@@ -43,6 +43,9 @@ namespace mbi.window.core
         private int _sidebarWidth;
         private int _width;
         private int _sidePaneWidth;
+        private bool _paneDragged;
+        // For one collapse only. The user's own width stays in _sidePaneWidth, even if the window narrows.
+        private int? _sharedPaneWidth;
         private bool _sidebarOn = true;
         private bool _sidebarOverPage;
         private bool _sidePaneOpen;
@@ -92,7 +95,7 @@ namespace mbi.window.core
             return new WidthShare(width,
                 Math.Max(WindowSizes.SidebarNarrowest, Math.Min(WindowSizes.SidebarWidest, sidebarWidth ?? WindowSizes.SidebarWidth)),
                 Math.Max(WindowSizes.DraggedSidePaneNarrowest, sidePaneWidth ?? WindowSizes.DraggedSidePaneNarrowest),
-                true);
+                true) { _paneDragged = sidePaneWidth.HasValue };
         }
 
         /// <summary>The window's width now.</summary>
@@ -100,7 +103,7 @@ namespace mbi.window.core
 
         /// <summary>
         /// The user's choice to show the sidebar, which shows wherever it has room. The window's width can hide it
-        /// without changing the choice; the toggle's latest press sets it, at any width (<see cref="ToggleSidebar"/>).
+        /// without changing the choice; the toggle's latest press sets it, at any width (<see cref="ToggleSidebar()"/>).
         /// </summary>
         public bool SidebarOn => _sidebarOn;
 
@@ -254,10 +257,22 @@ namespace mbi.window.core
         /// as Microsoft's NavigationView does. The owner chose this on 2026-12-09 (#281); it stays provisional until
         /// Claude's toggle is measured at 700 or narrower.
         /// </summary>
-        public void ToggleSidebar()
+        public void ToggleSidebar() => ToggleSidebar(false);
+
+        /// <summary>
+        /// In the web window a collapse beside the active drawing gives it half the space the sidebar frees
+        /// until the user chooses a pane width. Opening the sidebar returns both to their usual widths.
+        /// </summary>
+        public void ToggleSidebar(bool shareWithPane)
         {
             if (SidebarHasRoom())
             {
+                _sharedPaneWidth = null;
+                if (shareWithPane && _edgesDragged && !_paneDragged && _sidebarOn && _sidePaneOpen && !Expanded)
+                {
+                    int left = _collapse == SidebarCollapse.Icons ? WindowSizes.SidebarCompactWidth : 0;
+                    _sharedPaneWidth = SidePane() + (SidebarBeside() - left) / 2;
+                }
                 _sidebarOn = !_sidebarOn;
             }
             else
@@ -300,8 +315,11 @@ namespace mbi.window.core
             if (!SidePaneIsDragged())
                 return;
             int to = Math.Max(WindowSizes.DraggedSidePaneNarrowest, Math.Min(width, SidePaneDragLimit));
-            if (to != SidePane())
-                _sidePaneWidth = to;
+            if (to == SidePane())
+                return;
+            _paneDragged = true;
+            _sharedPaneWidth = null;
+            _sidePaneWidth = to;
         }
 
         /// <summary>
@@ -323,6 +341,8 @@ namespace mbi.window.core
         public void RestoreSidePaneWidth()
         {
             RequireDraggedEdges();
+            _paneDragged = false;
+            _sharedPaneWidth = null;
             _sidePaneWidth = WindowSizes.DraggedSidePaneNarrowest;
         }
 
@@ -337,6 +357,7 @@ namespace mbi.window.core
         /// <summary>Closes the side pane.</summary>
         public void CloseSidePane()
         {
+            _sharedPaneWidth = null;
             _sidePaneOpen = false;
             _expanded = false;
             Settle();
@@ -345,6 +366,7 @@ namespace mbi.window.core
         /// <summary>Opens the Activity panel, and closes the side pane.</summary>
         public void OpenActivityPanel()
         {
+            _sharedPaneWidth = null;
             _activityPanelOpen = true;
             _sidePaneOpen = false;
             _expanded = false;
@@ -431,7 +453,7 @@ namespace mbi.window.core
             if (Expanded)
                 return Math.Max(0, _width - SidebarBeside());
             int pane = Math.Max(WindowSizes.SidePaneNarrowest,
-                Math.Min(_sidePaneWidth, _width - SidebarBeside() - WindowSizes.PageFloor));
+                Math.Min(_sharedPaneWidth ?? _sidePaneWidth, _width - SidebarBeside() - WindowSizes.PageFloor));
             return Math.Min(_width, pane);
         }
 
@@ -440,7 +462,10 @@ namespace mbi.window.core
         private void Settle()
         {
             if (SidebarHasRoom())
+            {
                 _sidebarOverPage = false;
+                if (_sidebarOn) _sharedPaneWidth = null;
+            }
         }
 
         private static void RequireWidth(int width)

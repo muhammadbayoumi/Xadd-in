@@ -46,6 +46,7 @@ namespace mbi.window.web
         private string page, tab, chosen, last;
         private PageData pageBody;
         private bool sidebarOpen, stalePage, staleTab, pending, disposed;
+        private bool drawingShown, drawingActive;
 
         internal WindowFrame(Action<string> send, Action<Action> later, WindowRegions regions, FramePlaces places = null)
         {
@@ -63,7 +64,7 @@ namespace mbi.window.web
                 Move(WindowButtons.ExpandId, "Expand", share => share.ToggleExpand(),
                     new ButtonShortcut(ConsoleKey.Oem5, ConsoleModifiers.Control | ConsoleModifiers.Shift))
             };
-            text = new FrameText(history, ShowCurrent, () => regions.Change(s => s.ToggleSidebar()),
+            text = new FrameText(history, ShowCurrent, () => regions.Change(s => s.ToggleSidebar(drawingShown && drawingActive)),
                 () => ShowPane(!regions.SidePaneOpen));
             regions.Changed += RegionsChanged;
             this.places = places;
@@ -281,7 +282,8 @@ namespace mbi.window.web
             switch (message.Name)
             {
                 case WebMessages.Press:
-                    return Press(message.Number("button"), message.Flag("confirmed"));
+                    return Press(message.Number("button"), message.Flag("confirmed"),
+                        message.Has("paneActive") && message.Flag("paneActive"));
                 case WebMessages.Open:
                     string project = message.Text("project");
                     string target = message.Text("page");
@@ -344,7 +346,7 @@ namespace mbi.window.web
             return go.ToString();
         }
 
-        private FrameAnswer Press(int number, bool confirmed)
+        private FrameAnswer Press(int number, bool confirmed, bool paneActive = false)
         {
             // A dialog can turn the message loop inside a button job. The card has already closed on the page.
             if (!disposed && !confirmed && Question != null && text.TakeAnswer(Question, number, out var answer))
@@ -369,6 +371,7 @@ namespace mbi.window.web
                 // The product can have put another action there and not have said so yet: a yes runs only what was asked about.
                 var asked = text.Asked(number);
                 if (slot.State == ButtonState.Active && (confirmed ? asked != null && asked == slot.Action : slot.Confirm == null)) Pressing?.Invoke();
+                drawingActive = paneActive;
                 bool ran = confirmed ? asked != null && slot.PressConfirmed(asked) : slot.Confirm == null && slot.Press();
                 if (!ran) return FrameAnswer.Dropped;
                 // Its own button is off while it runs. The rest of the window stays free, as in today's window.
@@ -377,6 +380,7 @@ namespace mbi.window.web
             }
             finally
             {
+                drawingActive = false;
                 busy = false;
                 Changed();
             }
@@ -585,6 +589,8 @@ namespace mbi.window.web
                     return;
                 }
                 if (readTab && tabBody == null) staleTab = true;
+                if (readTab || tab == null)
+                    drawingShown = tabBody is DrawingBody drawing && drawing.Shown.Parts.Count > 0;
 
                 string message = text.Write(projects, current, page, tab, pageBody, places, regions.SidebarOpen, move, Question, going?.Turn);
                 if (message != last)

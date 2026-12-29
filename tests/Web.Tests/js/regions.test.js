@@ -1,6 +1,9 @@
-import { test, equal, mouse, press, browser } from './run.js';
+import { test, equal, click, mouse, press, browser, until } from './run.js';
 import { openPage } from './page.js';
 import { say as draw, drag, resize, SHEET, box } from './drawing.js';
+import { frame } from './frame.data.js';
+import { pane } from './pane.data.js';
+import { ducts } from './tables.js';
 
 // The regions of the built page. The test stands in for the window: it says each message of the widths itself.
 const edges = { sidebar: { least: 216, most: 420 }, pane: { least: 332, most: 460 } };
@@ -37,6 +40,20 @@ test('With no widths the page has the window alone', async () => {
   page.say({ t: 'words', v: 1, text: 'Words' });
   const at = get('#words').getBoundingClientRect();
   equal([Math.round(at.x + at.width / 2), Math.round(at.y + at.height / 2), get('main').className], [550, 320, 'page']);
+});
+
+test('Resize tips explain the keys and stay clear', async () => {
+  const { get, say, edge } = await openRegions();
+  say();
+  for (const name of ['sidebar', 'pane']) {
+    const handle = edge(name), bounds = handle.getBoundingClientRect();
+    handle.focus();
+    await until(() => get('.tip')?.textContent === handle.getAttribute('aria-description'));
+    const tip = get('.tip').getBoundingClientRect();
+    equal(tip.height > 0 && (tip.right <= bounds.left || tip.left >= bounds.right), true);
+    await press('Escape');
+    await until(() => !get('.tip'));
+  }
 });
 
 test('The regions stand at the widths they are given', async () => {
@@ -105,6 +122,26 @@ test('A drawing keeps its zoom when the pane opens', async () => {
   say();
   await new Promise((resolve) => page.requestAnimationFrame(() => page.requestAnimationFrame(resolve)));
   equal([zoomed > whole, scale()], [true, zoomed]);
+});
+
+test('Ctrl+B and the toggle recall the last work area', async () => {
+  const { page, get, say } = await openRegions();
+  say();
+  page.say(frame);
+  page.say(ducts);
+  page.say(pane);
+  draw(page, 'Plan', SHEET);
+  const toggle = get('.top-side > button'), work = get('[role=grid]');
+  page.sent.length = 0;
+  work.focus();
+  await press('Ctrl+B');
+  get('.pane .drawing').focus();
+  await press('Ctrl+B');
+  await click(toggle);
+  work.focus();
+  await click(toggle);
+  equal(page.sent.filter(m => m.t === 'press').map(m => [m.button, m.paneActive ?? false]),
+    [false, true, true, false].map(active => [frame.sidebar.press, active]));
 });
 
 test('A dragged edge asks, and does not move by itself', async () => {
