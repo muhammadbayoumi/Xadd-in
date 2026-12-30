@@ -349,7 +349,7 @@ namespace mbi.rebarx.ui.drawing
         }
 
         // A short first cage can precede the stock cuts. All cuts still appear in the mark list.
-        private static ScheduleBar StockBar(List<BarPlacement> bars)
+        internal static ScheduleBar StockBar(List<BarPlacement> bars)
             => bars.OrderByDescending(p => p.Bar.Length).First().Bar;
 
         internal static IEnumerable<DetailItem> ByDiameter(PileTypeSchedule type, DetailItem item)
@@ -373,17 +373,19 @@ namespace mbi.rebarx.ui.drawing
             return (bar.Bar, bar.A.Value, bar.B.Value, Lap(type, item, bars), bar.Length);
         }
 
-        private static string StockWords(ScheduleBar bar)
+        internal static string RiseWords(StockHelix helix) => helix.Rise.ToString("0.00", CultureInfo.InvariantCulture) + " RISE";
+
+        internal static string StockWords(ScheduleBar bar)
             => bar.C.Value.ToString("0.0000", CultureInfo.InvariantCulture) + " TURNS PER " + Whole(bar.Length) + " mm BAR";
 
-        private static string CentrelineWords(ScheduleBar bar)
+        internal static string CentrelineWords(ScheduleBar bar)
             => "CENTRELINE DIAMETER = " + DetailParts.Length(bar.A.Value - bar.Bar) + " mm";
 
-        private static string LapGeometry(StockHelix helix)
+        internal static string LapGeometry(StockHelix helix)
             => string.Format(CultureInfo.InvariantCulture, "ANGLE {0:0.00}° · RISE {1:0.00} mm", helix.LapAngle, helix.LapRise);
 
-        private static string PitchWords(ScheduleBar bar) => "B = " + DetailParts.Length(bar.B.Value);
-        private static string AWords(ScheduleBar bar) => "A = " + DetailParts.Length(bar.A.Value);
+        internal static string PitchWords(ScheduleBar bar) => "B = " + DetailParts.Length(bar.B.Value);
+        internal static string AWords(ScheduleBar bar) => "A = " + DetailParts.Length(bar.A.Value);
 
         private const double FigureRoom = TextMm * (Label.AscentPerEm + Label.DescentPerEm) / Label.CapHeightPerEm + 0.6;
         private const double NoteMm = RebarXSheet2.UnderDimensionMm;
@@ -567,7 +569,7 @@ namespace mbi.rebarx.ui.drawing
                 // The windings and diameter describe one scheduled bar. Keep these with
                 // the steel and its dimensions, separate from the splice dimension.
                 double drop = Helix.Rise / ratio;
-                Rise = Helix.Rise.ToString("0.00", CultureInfo.InvariantCulture) + " RISE";
+                Rise = RiseWords(Helix);
                 (Turns, RiseOffset, Short) = TurnNotes(Bar, drop);
                 // Align all spiral axes in the column, including the shorter pitches.
                 double shift = Math.Min(5.5, Math.Max(0, (Width - AngleWidth) / 2));
