@@ -409,7 +409,7 @@ namespace Gallery.Tests
                         var split = pages.Content.Page("drawing").Export;
                         var read = project.Work.GetType().GetProperty("Read", hidden).GetValue(project.Work);
                         var sheets = pages.GetType().GetProperty("Sheets", hidden).PropertyType.GetMethod("Of", BindingFlags.NonPublic | BindingFlags.Static)
-                            .Invoke(null, new[] { read, log });
+                            .Invoke(null, new[] { read, log, null });
                         foreach (var action in new[] { split, split.Alternatives.Single() })
                         {
                             bool cad = action != split;
