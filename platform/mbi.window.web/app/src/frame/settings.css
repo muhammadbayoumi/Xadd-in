@@ -1,28 +1,27 @@
-/* The window's settings: a card over the whole window. Sizes are the drawn frame's of 2026-12-26 and Xadd-in issue
-   2332's. The card is the browser's own dialog; its rows come from the window, and nothing here knows one. */
+/* The two sizes measured in Xadd-in issue 961. Keep room for controls on short screens and cap the card on tall ones. */
 .settings[open] {
-  --settings-room: 32px;
+  --settings-header: 44px;
   position: fixed;
   inset: 0;
   box-sizing: border-box;
   display: grid;
-  grid-template: 45px minmax(0, 1fr) / 212px minmax(0, 1fr);
-  width: min(1026px, 100vw - 2 * var(--settings-room));
+  grid-template: var(--settings-header) minmax(0, 1fr) / 220px minmax(0, 1fr);
+  width: min(1024px, 100vw - 32px);
   max-width: none;
-  height: calc(100vh - 2 * var(--settings-room));
+  height: clamp(min(368px, 100vh - 32px), 83vh, 800px);
   max-height: none;
   margin: auto;
   padding: 0;
   overflow: hidden;
-  border: 1px solid var(--color-border);
+  border: 1px solid var(--window-settings-edge, var(--color-border));
   border-radius: 16px;
   outline: none;
-  background: var(--color-background);
-  color: var(--color-foreground);
+  background: var(--window-settings-background, var(--color-background));
+  color: var(--window-settings-words, var(--color-foreground));
 }
 
 .settings::backdrop {
-  background: var(--window-dim);              /* the top row too: the owner, Xadd-in issue 2332, 2026-12-27 */
+  background: var(--window-settings-dim, var(--window-dim)); /* cover the top row too, issue 2332 */
 }
 
 .settings > header {
@@ -31,7 +30,13 @@
   align-items: center;
   justify-content: space-between;
   padding: 0 8px 0 16px;
-  border-bottom: 1px solid var(--color-border);
+  border-bottom: 1px solid var(--window-settings-header, var(--color-border));
+}
+
+/* Enlarge just the glyph inside the shared 28 px close button. */
+.settings > header .button svg {
+  width: 24px;
+  height: 24px;
 }
 
 .settings h2,
@@ -42,9 +47,18 @@
 
 .settings-sections {
   grid-area: 2 / 1;
-  padding: 8px;
+  padding: 16px;
   overflow: auto;
-  border-inline-end: 1px solid var(--color-border);
+  background: var(--window-settings-side, var(--color-background));
+  border-inline-end: 1px solid var(--window-settings-divider, var(--color-border));
+}
+
+.settings-sections > .nav-row {
+  color: inherit;
+}
+
+.settings-sections > .nav-row[aria-current="page"] {
+  background: var(--window-settings-current, var(--color-tertiary));
 }
 
 .settings-rows {
@@ -85,7 +99,7 @@
   min-height: 68px;
   margin: 0 16px;
   padding: 8px 0;
-  border-bottom: 1px solid var(--color-border);
+  border-bottom: 1px solid var(--window-settings-edge, var(--color-border));
 }
 
 .settings-words {
@@ -117,18 +131,32 @@
   overflow-wrap: anywhere;
 }
 
+/* The section icon sits 18 px from the start of the row, and its text starts at 40 px. */
+@media (width >= 760px) {
+  .settings-sections > .nav-row {
+    padding-left: 8px;
+    margin-bottom: 1px;
+  }
+
+  .settings-sections > .nav-row > svg:first-child {
+    width: 20px;
+    height: 20px;
+    margin-right: 12px;
+  }
+}
+
 @media (width < 760px) {
   .settings[open] {
-    --settings-room: 16px;
-    grid-template: 45px auto minmax(0, 1fr) / minmax(0, 1fr);
+    grid-template: var(--settings-header) auto minmax(0, 1fr) / minmax(0, 1fr);
   }
 
   .settings-sections {
     display: flex;
     gap: 4px;
+    padding: 8px;
     overflow: auto hidden;
     border-inline-end: 0;
-    border-bottom: 1px solid var(--color-border);
+    border-bottom: 1px solid var(--window-settings-divider, var(--color-border));
   }
 
   .settings-sections > .nav-row {
@@ -139,6 +167,21 @@
 
   .settings-rows {
     grid-area: 3 / 1;
+  }
+}
+
+/* Fit all three sections at 320 px, keeping the icons clear of the optional page mark. */
+@media (width < 360px) {
+  .settings-sections {
+    padding-inline: 4px;
+  }
+
+  .settings-sections > .nav-row {
+    padding-inline: 9px 4px;
+  }
+
+  .settings-sections > .nav-row > svg:first-child {
+    margin-right: 4px;
   }
 }
 

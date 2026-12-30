@@ -16,6 +16,7 @@ asks for a release. A release fails when its top heading is not its version. The
 
 ## Unreleased
 
+- Settings now fits split-screen windows better and takes up less height on large screens. The dark mbi look highlights the selected section more clearly.
 - RebarX draws a section in every cage by default. Choose **Same steel once** in **Cage sections** to draw one section for all the cages with the same steel. **Lap sections** are off by default. Choose **Where needed** for short spacing or a changed bar count, or **Every lap** for every cage joint. Spacing warnings stay on.
 - RebarX sheets now draw each cage's spiral and ring as they are bent: the real turns, pitch and lap, with the centreline diameter, the rise and the turns in one stock bar beside them. Sections name the main bars, the spiral and the ring in words, at the bars' real thickness.
 - The update is about 30% smaller to download. The license works as before.

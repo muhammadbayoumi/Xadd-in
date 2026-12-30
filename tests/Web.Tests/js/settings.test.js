@@ -55,12 +55,12 @@ test('A press asks the window, and opens nothing itself', async () => {
 test('It opens on its first section, over the window', async () => {
   const { page, get, all, box, active, rows } = await openSettings();
   const card = get('.settings');
-  equal([card.matches(':modal'), page.document.getElementById(card.getAttribute('aria-labelledby')).textContent, box(card)], [true, 'Settings', [37, 32, 1026, 576]]);
+  equal([card.matches(':modal'), page.document.getElementById(card.getAttribute('aria-labelledby')).textContent, box(card)], [true, 'Settings', [38, 54, 1024, 531]]);
   equal(all('.settings .nav-row').map((each) => [each.textContent, each.getAttribute('aria-current'), each.querySelectorAll('svg > *').length > 0]),
     [['Appearance', 'page', true], ['Window', null, true], ['About', null, true]]);
   equal([active().textContent, get('.settings h3').textContent], ['Appearance', 'Appearance']);
   // Written last, for Tab, and drawn first.
-  equal([box('.settings > header'), box('.settings-sections'), box('.settings-rows')], [[38, 33, 1024, 45], [38, 78, 212, 529], [250, 78, 812, 529]]);
+  equal([box('.settings > header'), box('.settings-sections'), box('.settings-rows')], [[39, 55, 1022, 44], [39, 99, 220, 485], [259, 99, 802, 485]]);
   equal(rows(), [['Look', 'The colours of the window.', 'Clay'], ['Theme', 'The same as Office, until you choose.'], ['Bar beside the open page', 'Marks the open page in the sidebar.'],
     ['Main bars in the drawing', 'On the screen. The PDF and CAD files keep theirs.', 'Standard'],
     ['Spiral in the drawing', 'Standard'], ['Rings in the drawing', 'Standard'], ['Selected zone in the drawing', 'Theme colour']]);
@@ -68,6 +68,54 @@ test('It opens on its first section, over the window', async () => {
   equal(page.document.getElementById(group.getAttribute('aria-labelledby')).textContent, 'Theme');
   equal([...group.children].map(item => [item.ariaLabel, item.ariaChecked, item.tabIndex, !!item.querySelector('svg > *')]),
     [['Same as Office', 'true', 0, true], ['Light', 'false', -1, true], ['Dark', 'false', -1, true]]);
+});
+
+test('Settings fits the full and snapped frames', async () => {
+  // The snapped window measures 960 by 516 including the Windows edges.
+  for (const [width, height, bounds] of [[1920, 1032, [448, 116, 1024, 800]], [958, 515, [16, 44, 926, 427]]]) {
+    const { box, get, all, active } = await openSettings(width, height);
+    equal(box('.settings'), bounds);
+    const [x, y] = bounds, pane = get('.settings-rows');
+    equal(box('.settings-sections').slice(0, 3), [x + 1, y + 45, 220]);
+    equal(box(active()), [x + 17, y + 61, 187, 32]);
+    equal([box('.settings-sections svg').slice(2), box('.settings-sections .fade')[0]], [[20, 20], x + 57]);
+    equal([box(pane)[2], box('.settings-row')[0], box('.settings-row')[2]], [bounds[2] - 222, x + 237, pane.clientWidth - 32]);
+    equal([box('.settings > header button').slice(2), box('.settings > header svg').slice(2)], [[28, 28], [24, 24]]);
+    const last = all('.settings-row').at(-1), header = box('.settings > header');
+    last.scrollIntoView({ block: 'nearest' });
+    equal([last.getBoundingClientRect().bottom <= pane.getBoundingClientRect().bottom, box('.settings > header')], [true, header]);
+  }
+});
+
+test('Settings colours change only inside the card', async () => {
+  const { page, get, theme } = await openSettings();
+  const style = (selector, part) => page.getComputedStyle(get(selector), part);
+  const paint = () => [
+    style('.settings').backgroundColor, style('.settings h2').color, style('.settings-sections').backgroundColor,
+    style('.settings [aria-current=page]').backgroundColor, style('.settings').borderTopColor,
+    style('.settings-row').borderBottomColor, style('.settings > header').borderBottomColor,
+    style('.settings-sections').borderInlineEndColor, style('.settings', '::backdrop').backgroundColor,
+  ];
+  const colour = n => `rgb(${n}, ${n}, ${n})`;
+  const base = { '--color-background': colour(10), '--color-foreground': colour(11), '--color-tertiary': colour(12),
+    '--color-border': colour(13), '--window-dim': colour(14) };
+  const keys = ['background', 'words', 'side', 'current', 'edge', 'header', 'divider', 'dim'];
+  const card = Object.fromEntries(keys.map((name, i) => ['--window-settings-' + name, colour(i + 1)]));
+  theme('mbi.dark', { ...base, ...card });
+  equal(paint(), [1, 2, 3, 4, 5, 5, 6, 7, 8].map(colour));
+  equal(style('.sidebar [aria-current=page]').backgroundColor, colour(12));
+  theme('contrast', { '--window-settings-current': 'Highlight', '--window-settings-dim': 'transparent' });
+  const probe = page.document.createElement('i');
+  probe.style.cssText = 'background: Highlight; color: HighlightText';
+  page.document.body.append(probe);
+  const selected = style('.settings [aria-current=page]'), system = page.getComputedStyle(probe);
+  equal([selected.backgroundColor, selected.color, style('.settings', '::backdrop').backgroundColor],
+    [system.backgroundColor, system.color, 'rgba(0, 0, 0, 0)']);
+  probe.remove();
+  for (const id of ['mbi.light', 'clay.dark', 'supabase.light']) {
+    theme(id, base);
+    equal(paint(), [10, 11, 10, 12, 13, 13, 13, 13, 14].map(colour));
+  }
 });
 
 test('The switch marks open pages and sections live', async () => {
@@ -368,6 +416,17 @@ test('A contrast theme shows the note', async () => {
   equal([seen(), find('Clay').ariaDisabled, find('Same as Office').ariaDisabled], [true, null, null]);
   theme('clay.dark');
   equal(seen(), false);
+});
+
+test('All sections fit at the narrowest width', async () => {
+  const { get, all, active } = await openSettings(320, 256);
+  const bar = get('.settings-sections');
+  equal(bar.scrollWidth, bar.clientWidth);
+  for (const button of all('.settings-sections button')) {
+    equal(active() === button, true);
+    equal(button.lastElementChild.scrollWidth <= button.lastElementChild.clientWidth, true);
+    await press('Tab');
+  }
 });
 
 test('A small window has the sections in one line', async () => {

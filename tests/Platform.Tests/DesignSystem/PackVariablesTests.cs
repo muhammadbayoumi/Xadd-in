@@ -116,6 +116,27 @@ namespace Platform.Tests.DesignSystem
             Assert.Equal(Sorted(PackVariables.Contrast()).Select(pair => pair.Key), Sorted(variables).Select(pair => pair.Key));
         }
 
+        [Theory]
+        [InlineData("background", "#1f1f1f", "--color-background")]
+        [InlineData("words", "#efefef", "--color-foreground")]
+        [InlineData("side", "#191919", "--color-background")]
+        [InlineData("current", "#3b3b3b", "--color-tertiary")]
+        [InlineData("edge", "#2a2a2a", "--color-border")]
+        [InlineData("header", "#3a3a3a", "--color-border")]
+        [InlineData("divider", "#303030", "--color-border")]
+        [InlineData("dim", "#00000080", "--window-dim")]
+        public void Only_dark_mbi_uses_the_measured_settings_surfaces(string part, string measured, string normal)
+        {
+            string name = "--window-settings-" + part;
+            foreach (Pack pack in PackRegistry.All)
+            {
+                var variables = PackVariables.Of(pack);
+                Assert.Equal(pack.Id == "mbi.dark" ? measured : variables[normal], variables[name]);
+            }
+            var contrast = PackVariables.Contrast();
+            Assert.Equal(contrast[normal], contrast[name]);
+        }
+
         // The owner's words, 2026-12-29 (#2932): mbi's colours are white and black, with blue nowhere.
         [Theory]
         [InlineData("mbi.light")]
