@@ -111,6 +111,9 @@ namespace mbi.rebarx.ui
             read.TryZone(table, index, out var type, out var zone);
             var bars = zone?.Placements;
             var first = bars?.FirstOrDefault()?.Bar;
+            ScheduleBar drawn = null;
+            bool showsLap = false;
+            var drawing = spiral && bars != null ? SpiralGuide.Scheduled(type, zone, out drawn, out showsLap) : null;
             var facts = new List<Fact>();
             void Add(string name, string value) => facts.Add(new Fact(name, string.IsNullOrEmpty(value) ? DashText : value));
             string Whole(double value) => value.ToString(TableNumbers.Whole, numbers);
@@ -138,17 +141,18 @@ namespace mbi.rebarx.ui
             else if (spiral)
             {
                 Add("Shape code", first == null ? null : first.ShapeCode + ", helix");
-                Add("A, outer diameter", Format(first?.A, numbers));
-                Add("B, pitch", Format(first?.B, numbers));
+                if (drawn == null || drawn.A != first?.A) Add("A, outer diameter", Format(first?.A, numbers));
+                if (drawn == null || drawn.B != first?.B) Add("B, pitch", Format(first?.B, numbers));
                 Add("Bar on one turn", first?.A == null || first.B == null ? null :
                     Format(BarCutting.HelixTurn(first.A.Value - first.Bar, first.B.Value), numbers, "#,##0.0"));
                 Add(Turns, Format(zone?.Turns, numbers, "#,##0.0", ""));
                 Add(SpiralLength, Format(zone?.SpiralLength, numbers));
-                if (zone?.SpiralLap != null) Add("Lap", Lap(BarLabels.SpiralLap(zone.SpiralLap.Value, zone.SpiralLapInBars.Value), numbers));
+                if (!showsLap && zone?.SpiralLap != null)
+                    Add("Lap", Lap(BarLabels.SpiralLap(zone.SpiralLap.Value, zone.SpiralLapInBars.Value), numbers));
                 Add(Bars, bars == null ? null : bars.Count == 0 ? Whole(0) : string.Join(" + ", bars.Select(b => Whole(b.PerPile) + " × " + Whole(b.Bar.Length))) + " mm");
-                // A zone has a last bar in each cage, so only one with another after it in its cage is a full one.
-                var full = bars?.GroupBy(b => b.From).FirstOrDefault(cage => cage.Count() > 1)?.First().Bar;
-                if (full != null) Add("C of a full bar", Format(full.C, numbers, "0.000", " turns"));
+                // A last bar on each side of a cage joint does not make a full bar.
+                var full = bars?.GroupBy(b => (b.From, b.To)).FirstOrDefault(g => g.Sum(b => b.PerPile) > 1)?.First().Bar;
+                if (full != null && (drawn == null || drawn.C != full.C)) Add("C of a full bar", Format(full.C, numbers, "0.000", " turns"));
             }
             else
             {
@@ -166,7 +170,8 @@ namespace mbi.rebarx.ui
                 // By the same question as the sheet's note COVER TO THE MAIN BARS (#1839).
                 : type?.IsBlocked(BarRole.Spiral) == true ? "Cover is to the main bars; the rings sit inside them."
                 : "Cover is to the spiral; the bars sit inside it and the rings inside the bars.";
-            return new FactsBody(title, new[] { new FactSection(null, facts, note: note) });
+            var values = new FactSection(null, facts, note: note);
+            return new FactsBody(title, drawing == null ? new[] { values } : new[] { values, drawing });
         }
 
         // A pile's values, as Details showed them (#2659). Its sketch and the words of its columns are Help's (#2959).

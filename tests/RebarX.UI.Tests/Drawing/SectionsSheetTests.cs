@@ -611,10 +611,10 @@ namespace RebarX.UI.Tests.Drawing
                                       new[] { Spiral(0, 0, 3000, 100), Spiral(1, 3000, 15000, 150), Spiral(2, 15000, 18000, 100) });
 
         private static PlatformSheet Sheet2(PileTypeSchedule type, int sheets)
-            => RebarXSheet2.Of(SheetSize.A1, type, Title, Notes, Array.Empty<Party>(), Array.Empty<Revision>(), Array.Empty<Reference>(), null, sheets, "v1");
+            => RebarXSheet2.Of(SheetSize.A1, type, Title, Notes, Array.Empty<Party>(), Array.Empty<Revision>(), Array.Empty<Reference>(), null, sheets, "v1", new List<string>().AddRange);
 
         private static PlatformSheet Sheet3(PileTypeSchedule type, int sheets = 4)
-            => RebarXSheet3.Of(SheetSize.A1, type, Title, Notes, Array.Empty<Party>(), Array.Empty<Revision>(), Array.Empty<Reference>(), null, sheets, "v1");
+            => RebarXSheet3.Of(SheetSize.A1, type, Title, Notes, Array.Empty<Party>(), Array.Empty<Revision>(), Array.Empty<Reference>(), null, sheets, "v1", new List<string>().AddRange);
 
         /// <summary>The spiral details in the six workbook cases give turns only to the scheduled marks.</summary>
         [Theory]
@@ -701,8 +701,8 @@ namespace RebarX.UI.Tests.Drawing
             // No key plan or user-entered notes. The paper viewport includes both notes and title.
             var sheets = new[]
             {
-                RebarXSheet2.Of(SheetSize.A1, type, Title, notes, 4, "v1"),
-                RebarXSheet3.Of(SheetSize.A1, type, Title, notes, Array.Empty<Party>(), Array.Empty<Revision>(), Array.Empty<Reference>(), null, 4, "v1")
+                RebarXSheet2.Of(SheetSize.A1, type, Title, notes, [], [], [], null, 4, "v1", new List<string>().AddRange),
+                RebarXSheet3.Of(SheetSize.A1, type, Title, notes, Array.Empty<Party>(), Array.Empty<Revision>(), Array.Empty<Reference>(), null, 4, "v1", new List<string>().AddRange)
             };
             foreach (var sheet in sheets)
             {
@@ -977,7 +977,7 @@ namespace RebarX.UI.Tests.Drawing
 
         private static PlatformSheet[] SectionSheets(PileTypeSchedule type)
             => Enumerable.Range(0, RebarXSheet3.Count(SheetSize.A1, type)).Select(i => RebarXSheet3.Of(SheetSize.A1, type, Title, Notes, Array.Empty<Party>(),
-                Array.Empty<Revision>(), Array.Empty<Reference>(), null, ProjectSheets.ScheduleOf(SheetSize.A1, type), "v1", page: i)).ToArray();
+                Array.Empty<Revision>(), Array.Empty<Reference>(), null, ProjectSheets.ScheduleOf(SheetSize.A1, type), "v1", new List<string>().AddRange, page: i)).ToArray();
 
         [Fact]
         public void Additional_sections_sheets_precede_the_bar_schedule()
@@ -1301,7 +1301,7 @@ namespace RebarX.UI.Tests.Drawing
                               Assert.Throws<ArgumentOutOfRangeException>(() => Sheet3(Four(1200), 2)).Message);
             Assert.Throws<ArgumentNullException>(() => RebarXSheet3.Needed(SheetSize.A1, null));
             Assert.Throws<ArgumentNullException>(() => RebarXSheet3.Of(SheetSize.A1, Four(1200), null, Notes, Array.Empty<Party>(), Array.Empty<Revision>(),
-                                                                        Array.Empty<Reference>(), null, 4, "v1"));
+                                                                        Array.Empty<Reference>(), null, 4, "v1", new List<string>().AddRange));
         }
 
         [Fact]

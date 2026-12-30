@@ -65,10 +65,8 @@ namespace mbi.rebarx.ui
         private Sheet _sheet;
         // Why that mark has no elevation sheet (NoSheetText), or null where it has one.
         private string _noSheet;
-        // The sections sheet of the mark last asked of (#1521), kept as the elevation sheet is.
-        private string _sectionsMark;
-        private Sheet _sectionsSheet;
-        private string _noSectionsSheet;
+        // Preview and export share the result of each numbered sections page, including refusals.
+        private readonly Dictionary<int, (Sheet Sheet, string Reason)> _sections = new Dictionary<int, (Sheet, string)>();
         private string _scheduleMark;
         private Sheet _scheduleSheet;
         private string _noScheduleSheet;
@@ -214,7 +212,7 @@ namespace mbi.rebarx.ui
                 {
                     var fit = Fit(written);
                     return RebarXSheet2.Of(Size, written, Title, fit.Notes, Parties, Revisions, fit.References,
-                                           Schedule.KeyPlan(type), Numbers.Total, Version, ProjectWidth(), fit.First, WarnOfColumn(type, fit.First));
+                                           Schedule.KeyPlan(type), Numbers.Total, Version, WarnOfColumn(type, fit.First), ProjectWidth(), fit.First);
                 }
                 Sheet sheet;
                 string levels = null;
@@ -269,10 +267,14 @@ namespace mbi.rebarx.ui
                 // Reuse both successful previews and refusals. Check other types without evicting the previews.
                 string why = _noSheet;
                 if (!PileMarks.Comparer.Equals(_sheetMark, type.Mark)) Compose(type, out why);
-                if (why == null && RebarXSheet3.Needed(Size, type))
+                if (why == null)
                 {
-                    why = _noSectionsSheet;
-                    if (!PileMarks.Comparer.Equals(_sectionsMark, type.Mark)) ComposeSections(type, out why);
+                    int pages = RebarXSheet3.Count(Size, type);
+                    for (int page = 0; page < pages; page++)
+                    {
+                        SectionsSheetOf(type.Mark, out string reason, page);
+                        if (why == null) why = reason;
+                    }
                 }
                 if (why == null)
                 {
@@ -289,51 +291,46 @@ namespace mbi.rebarx.ui
             return _noSheets = none;
         }
 
-        // The type's sections sheet (#1521), or null with the reason where the sheet does not compose (RebarXSheet3.Of refuses
-        // the type); null with no reason for a mark the schedule does not have, and for a type that needs no sections sheet. Kept for
-        // the mark it was made of, as the elevation sheet is.
         internal Sheet SectionsSheetOf(string mark, out string noSheet, int page = 0)
         {
             noSheet = null;
             if (mark == null) return null;
-            if (page > 0) return ComposeSections(Schedule.Types.Single(t => PileMarks.Comparer.Equals(t.Mark, mark)), out noSheet, page);
-            if (_sectionsMark == mark)
-            {
-                noSheet = _noSectionsSheet;
-                return _sectionsSheet;
-            }
-            _sectionsMark = mark;
-            _sectionsSheet = null;
-            _noSectionsSheet = null;
-            PileTypeSchedule type = Schedule.Types.FirstOrDefault(t => PileMarks.Comparer.Equals(t.Mark, mark));
+            var type = Schedule.Types.FirstOrDefault(t => PileMarks.Comparer.Equals(t.Mark, mark));
             if (type == null || !RebarXSheet3.Needed(Size, type)) return null;
-            _sectionsSheet = ComposeSections(type, out _noSectionsSheet);
-            noSheet = _noSectionsSheet;
-            return _sectionsSheet;
-        }
-
-        // A type's sections sheet, or null with the reason where it does not compose.
-        private Sheet ComposeSections(PileTypeSchedule type, out string noSheet, int page = 0)
-        {
             var fit = Fit(type);
             if (fit == null)
             {
                 noSheet = MissingFit(type);
                 return null;
             }
+            int number = fit.Sections + page;
+            if (page < 0 || page >= RebarXSheet3.Count(Size, type)) throw new ArgumentOutOfRangeException(nameof(page));
+            if (!_sections.TryGetValue(number, out var result))
+            {
+                var sheet = ComposeSections(type, out string reason, page);
+                _sections.Add(number, result = (sheet, reason));
+            }
+            noSheet = result.Reason;
+            return result.Sheet;
+        }
+
+        // A type's sections sheet, or null with the reason where it does not compose.
+        private Sheet ComposeSections(PileTypeSchedule type, out string noSheet, int page)
+        {
+            var fit = Fit(type);
             noSheet = null;
             try
             {
                 Made++;
                 Sheet sheet = RebarXSheet3.Of(Size, type, Title, fit.Notes, Parties, Revisions, fit.References,
-                                              Schedule.KeyPlan(type), Numbers.Total, Version, ProjectWidth(), fit.First, page, WarnOfColumn(type, fit.Sections + page));
+                                              Schedule.KeyPlan(type), Numbers.Total, Version, WarnOfColumn(type, fit.Sections + page), ProjectWidth(), fit.First, page);
                 WarnOfDetails(type);
                 return sheet;
             }
             catch (Exception ex) when (ex is ArgumentException || ex is InvalidOperationException)
             {
                 // The type alone: a message may hold a cell's text.
-                _log?.Warning("RebarX has no sheet " + Fit(type).Sections + " for " + Location(type) + " (" + ex.GetType().Name + ").");
+                _log?.Warning("RebarX has no sheet " + (fit.Sections + page) + " for " + Location(type) + " (" + ex.GetType().Name + ").");
                 noSheet = NoSheetText(Size, type.Mark, SectionsView(type.Mark, page), type, ex);
                 return null;
             }
@@ -405,7 +402,7 @@ namespace mbi.rebarx.ui
                 var fit = Fit(type);
                 Made++;
                 return RebarXScheduleSheet.Of(Size, type, Title, fit.Notes, Parties, Revisions, fit.References,
-                                              Schedule.KeyPlan(type), Numbers.Total, Version, ProjectWidth(), fit.First, WarnOfColumn(type, fit.Schedule));
+                                              Schedule.KeyPlan(type), Numbers.Total, Version, WarnOfColumn(type, fit.Schedule), ProjectWidth(), fit.First);
             }
             catch (Exception ex) when (ex is ArgumentException || ex is InvalidOperationException)
             {
@@ -446,7 +443,7 @@ namespace mbi.rebarx.ui
             try
             {
                 Made++;
-                var extra = RebarXListsSheet.Of(Size, fit, Title, Parties, Version, ProjectWidth(), Numbers.Total, WarnOfColumn(type, fit.Sheets));
+                var extra = RebarXListsSheet.Of(Size, fit, Title, Parties, Version, WarnOfColumn(type, fit.Sheets), ProjectWidth(), Numbers.Total);
                 ListWarnings[type.Mark] = (fit.Sheets, results.ProjectWarnings.ListDetail(
                     fit.DocumentsLeft, References.Count, fit.ProjectNotesLeft, Notes.Count, fit.Sheets, extra.Unprinted, extra.UnprintedNotes));
                 return extra.Sheet;

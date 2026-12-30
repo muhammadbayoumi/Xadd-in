@@ -167,7 +167,7 @@ namespace mbi.rebarx.ui.results
                     for (int number = fit.First; number <= fit.Sheets; number++)
                         if (columnWarnings.TryGetValue(number, out string column))
                             ofType[type.Mark].Add(new Finding("Sheet " + Counts.Number(number) + " column", Severity.Warning, column,
-                                "Shorten the Project notes or References list, or choose a larger sheet size.", null, null, null, null));
+                                ColumnAdvice(read.Input), null, null, null, null));
                 // Its sheets run from the elevation to the bar schedule's, and to the lists' where it has one.
                 int last = fit.Sheets;
                 if (listWarnings != null && listWarnings.TryGetValue(type.Mark, out var lists))
@@ -182,6 +182,17 @@ namespace mbi.rebarx.ui.results
             }
             if (ofProject.Count > 0) types.Add(new TypeWarnings(null, true, null, Ordered(ofProject)));
             return new ProjectWarnings(types.AsReadOnly(), read.TurnedOff);
+        }
+
+        private static string ColumnAdvice(PileInput input)
+        {
+            if (input.ProjectNotes.Count > 0)
+                return input.References.Count > 0 ? "Shorten the Project notes or the References list." : "Shorten the Project notes.";
+            if (input.References.Count > 0) return "Shorten the References list.";
+            if (input.Parties.Count > 0)
+                return input.Revisions.Count > 0 ? "Shorten or clear cells in Parties or Revisions." : "Shorten or clear cells in Parties.";
+            if (input.Revisions.Count > 0) return "Shorten or clear cells in Revisions.";
+            return "Check the boxes listed above before issuing the drawing.";
         }
 
         internal static string ListDetail(int documents, int totalDocuments, int notes, int totalNotes, int sheet,

@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using ACadSharp.IO;
@@ -110,7 +111,7 @@ namespace RebarX.UI.Tests.Drawing
         public void CentreMarkKeepsItsLengthWhereNoTextStands()
         {
             var size = SheetSize.A1;
-            var sheet = RebarXSheet2.Of(size, ZoneChainsTests.Types(1).Single(), Blank, new[] { "NOTE" }, 2, "v");
+            var sheet = RebarXSheet2.Of(size, ZoneChainsTests.Types(1).Single(), Blank, new[] { "NOTE" }, [], [], [], null, 2, "v", new List<string>().AddRange);
             var mark = sheet.Viewports[0].Scene.Layers.Single(l => l.Id == "sheet.grid").Primitives.OfType<Polyline>()
                 .Single(l => l.Bounds.MaxX == size.Width && l.Bounds.MinY == size.Height / 2);
             Assert.True(mark.Bounds.MinX < RebarXSheet2.BlocksColumn(size).MaxX);
@@ -129,14 +130,15 @@ namespace RebarX.UI.Tests.Drawing
             }
         }
 
-        private static RebarXSheets FullProject(SheetSize size, int parties = 6)
+        private static RebarXSheets FullProject(SheetSize size, int parties = 6, object[] settings = null, bool references = true)
         {
             var roles = new[] { "Owner", "PMO", "Contractor", "Owner's designer", "Contractor's designer", "Owner's consultant" };
             var book = Example.Workbook(
+                Sheet.Read(RebarXTables.Settings, settings ?? Example.ExampleDrawingSettings()),
                 Sheet.Read(RebarXTables.Parties, roles.Take(parties).Select(r => Sheet.Row(r, "Example " + r)).ToArray()),
                 Sheet.Read(RebarXTables.Revisions, Sheet.Row("A", "2026-01-01", "FOR REVIEW", "AB", "CD", "EF"),
                     Sheet.Row("B", "2026-01-02", "FOR ISSUE", "GH", "IJ", "KL")),
-                Sheet.Read(RebarXTables.References, Sheet.Row("GENERAL ARRANGEMENT", "GA-1")));
+                Sheet.Read(RebarXTables.References, references ? new[] { Sheet.Row("GENERAL ARRANGEMENT", "GA-1") } : Array.Empty<object[]>()));
             var read = RebarXRead.Of(RebarXTables.All.ToDictionary(t => t, t => ReadResult.Of(book.Tables[t.TableId])), TextHasher.Instance);
             return RebarXSheets.Of(read, size: size);
         }
@@ -151,10 +153,10 @@ namespace RebarX.UI.Tests.Drawing
             var warning = Assert.Single(project.Types.SelectMany(t => t.Findings), f => f.RuleId.EndsWith(" column"));
             Assert.Equal(Severity.Warning, warning.Severity);
             Assert.DoesNotMatch("(?i)please|invalid|failed to|!", warning.Title + warning.Detail);
-            Assert.Contains("height", warning.Title);
-            Assert.Contains("left out", warning.Title);
+            Assert.Equal("The boxes need more height than the A3 column has. RebarX left out KEY PLAN (NTS), LEGEND, NOTES on Sheet "
+                + sheets.Numbers["P1"].Schedule + ".", warning.Title);
             Assert.Contains("Shorten", warning.Detail);
-            Assert.Contains("References", warning.Detail);
+            Assert.Equal("Shorten the References list.", warning.Detail);
             var pdf = string.Join(" ", CadSheetText.FromPdf(WarningsPdf.Write(project, "", RebarXIssues.Place, SheetFont.Read(out _))));
             foreach (string id in new[] { "notes", "legend", "references", "revisions" })
             {
@@ -164,10 +166,26 @@ namespace RebarX.UI.Tests.Drawing
             }
         }
 
+        [Theory]
+        [InlineData(false, false, "Shorten or clear cells in Parties or Revisions.")]
+        [InlineData(true, false, "Shorten the Project notes.")]
+        [InlineData(true, true, "Shorten the Project notes or the References list.")]
+        public void ColumnAdviceUsesOnlyTypedLists(bool notes, bool references, string advice)
+        {
+            var settings = Example.ExampleDrawingSettings();
+            if (notes) settings[RebarXTables.CoreColumns(PileTables.Settings).ToList().IndexOf(RebarXTables.Notes)] = "CHECK LEVELS";
+            var project = FullProject(SheetSize.A3, settings: settings, references: references);
+            Assert.NotNull(project.ScheduleSheetOf("P1", out _));
+            var warnings = ProjectWarnings.Of(project.Size, project.Read, project.Drawings.LeftOut, columnWarnings: project.ColumnWarnings);
+            var warning = Assert.Single(warnings.Types.SelectMany(t => t.Findings), f => f.RuleId.EndsWith(" column"));
+            Assert.Equal(advice, warning.Detail);
+            Assert.Equal(Severity.Warning, warning.Severity);
+        }
+
         [Fact]
         public void EmptyInputsLeaveOnlyGeneratedBoxes()
         {
-            var sheet = RebarXSheet2.Of(SheetSize.A1, ZoneChainsTests.Types(1).Single(), Blank, new[] { "NOTE" }, 2, "v");
+            var sheet = RebarXSheet2.Of(SheetSize.A1, ZoneChainsTests.Types(1).Single(), Blank, new[] { "NOTE" }, [], [], [], null, 2, "v", new List<string>().AddRange);
             Check(sheet);
             var scene = sheet.Viewports[0].Scene;
             Assert.Equal(new[] { "NOTES", "LEGEND" }, scene.Layers.Single(l => l.Id == "sheet.blocks")
@@ -181,7 +199,7 @@ namespace RebarX.UI.Tests.Drawing
             var type = schedule.Types.Single();
             var sheet = RebarXScheduleSheet.Of(SheetSize.A1, type, Blank, new[] { "NOTE" },
                 new[] { new Party(0, PartyRole.Owner, "Example", "", "") }, Array.Empty<Revision>(),
-                Array.Empty<Reference>(), schedule.KeyPlan(type), 3, "v");
+                Array.Empty<Reference>(), schedule.KeyPlan(type), 3, "v", new List<string>().AddRange);
             var parts = SheetScene.Of(sheet).Layers.SelectMany(l => l.Primitives).ToArray();
             var north = Assert.Single(parts.OfType<Label>(), l => l.Text == "N");
             var tip = Assert.Single(parts.OfType<Polygon>(), p => p.FillRole == SheetRoles.Symbol).Outer[0];
@@ -216,6 +234,44 @@ namespace RebarX.UI.Tests.Drawing
                 var letter = Assert.Single(cad.Entities.OfType<ACadSharp.Entities.MText>(), t => t.Value == "N");
                 Assert.Equal(tip.X, letter.InsertPoint.X, 9);
                 Assert.True(letter.InsertPoint.Y > tip.Y);
+            }
+        }
+
+        [Theory]
+        [InlineData(1)]
+        [InlineData(24)]
+        [InlineData(64)]
+        public void KeyPlanKeepsPilePositionsAndFitsMarks(int length)
+        {
+            var box = new Bounds(0, 0, 150, 34);
+            var page = SheetSize.A1.Paper;
+            var paper = new PaperTransform(page, 1, 1, page.Centre);
+            var font = SheetFont.Read(out _);
+            foreach (var (dx, dy, count) in new[] { (2, 0, 3), (0, 2, 3), (0, 0, 1), (4, 0, 2) })
+            {
+                var schedule = RebarXSheet2Tests.Schedule(Enumerable.Range(0, count).Select(i =>
+                    new PileRow(i, new string('W', length - 1) + (char)('W' - i), "P1", 1000 + dx * i, 2000 + dy * i, -2.5, -20.5)).ToArray());
+                var type = schedule.Types.Single();
+                var parts = RebarXSheet2.KeyPlan(box, type, schedule.KeyPlan(type));
+                var dots = parts.OfType<Marker>().Select(m => m.Bounds.Centre).ToArray();
+                Assert.Equal(count, dots.Distinct().Count());
+                if (dx > 0) Assert.Equal(80, dots.Max(p => p.X) - dots.Min(p => p.X), 6);
+                if (dy > 0) Assert.Equal(4, dots.Max(p => p.Y) - dots.Min(p => p.Y), 6);
+                var north = Assert.Single(parts.OfType<Symbol>()).Bounds.Inflate(9d / 4, 9);
+                var labels = parts.OfType<Label>().ToArray();
+                Assert.Equal(count + 1, labels.Length);
+                for (int i = 0; i < count; i++)
+                {
+                    var ink = FontMeasure.OnPaper(labels[i], paper, font, fromCapitals: true);
+                    Assert.True(box.Contains(ink));
+                    Assert.False(north.Intersects(ink));
+                    // Placement uses the font advances before PDF rounding.
+                    double half = SheetFont.Width(font)(labels[i].Text) * labels[i].Em / 2;
+                    double right = north.MinX - SheetBlocks.LabelInsetMm;
+                    double expected = Math.Max(box.MinX + half, Math.Min(dots[i].X, right - half));
+                    Assert.Equal(expected, labels[i].Anchor.X, 6);
+                    if (length == 64) Assert.True(ink.Width > 120);
+                }
             }
         }
 

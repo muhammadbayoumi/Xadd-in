@@ -182,7 +182,7 @@ namespace RebarX.UI.Tests.Drawing
             var type = PileSchedule.Build(BarScheduleFormTests.Case("01-simple-pile")).Types.Single();
             var page = RebarXScheduleSheet.Of(SheetSize.A1, type, title, Array.Empty<string>(), Array.Empty<Party>(),
                 new[] { new Revision(0, "B", "", "Second", "", "", "") }, Array.Empty<mbi.rebarx.core.Reference>(),
-                null, int.MaxValue, "v1", SheetFont.Width(Font), int.MaxValue - 1);
+                null, int.MaxValue, "v1", new List<string>().AddRange, SheetFont.Width(Font), int.MaxValue - 1);
             Assert.Contains(prefix + "-2147483647-B", RebarXScheduleSheetTests.Title(page));
             var failures = new List<string>();
             Check("schedule", page, failures);
@@ -379,7 +379,7 @@ namespace RebarX.UI.Tests.Drawing
             var failures = new List<string>();
             var type = SectionsSheetTests.FiveChanges(diameter, cap);
             Check("sheet 2", RebarXSheet2.Of(SheetSize.A1, type, new TitleBlock("", "Long pile", "", "AB", "CD", "EF", TitleBlock.DefaultStatus, "", null),
-                new string[0], 4, "v1"), failures);
+                new string[0], [], [], [], null, 4, "v1", new List<string>().AddRange), failures);
             Assert.True(failures.Count == 0, string.Join(Environment.NewLine, failures));
         }
 
@@ -391,7 +391,7 @@ namespace RebarX.UI.Tests.Drawing
         {
             var failures = new List<string>();
             Check("sheet 3", RebarXSheet3.Of(SheetSize.A1, SectionsSheetTests.Counts(counts, diameter), new TitleBlock("", "Wide pile", "", "AB", "CD", "EF", TitleBlock.DefaultStatus, "", null),
-                new string[0], new Party[0], new Revision[0], new mbi.rebarx.core.Reference[0], null, 4, "v1"), failures);
+                new string[0], new Party[0], new Revision[0], new mbi.rebarx.core.Reference[0], null, 4, "v1", new List<string>().AddRange), failures);
             Assert.True(failures.Count == 0, string.Join(Environment.NewLine, failures));
         }
 
@@ -401,9 +401,9 @@ namespace RebarX.UI.Tests.Drawing
         {
             var failures = new List<string>();
             var title = new TitleBlock("", "Names", "", "AB", "CD", "EF", TitleBlock.DefaultStatus, "", null);
-            Check("sheet 2", RebarXSheet2.Of(SheetSize.A1, SectionsSheetTests.OnSheet2(), title, new string[0], 3, "v1"), failures);
+            Check("sheet 2", RebarXSheet2.Of(SheetSize.A1, SectionsSheetTests.OnSheet2(), title, new string[0], [], [], [], null, 3, "v1", new List<string>().AddRange), failures);
             foreach (double diameter in new[] { 1800.0, 2600 })
-                Check("sheet 3", RebarXSheet3.Of(SheetSize.A1, SectionsSheetTests.Counts(5, diameter), title, new string[0], new Party[0], new Revision[0], new mbi.rebarx.core.Reference[0], null, 4, "v1"), failures);
+                Check("sheet 3", RebarXSheet3.Of(SheetSize.A1, SectionsSheetTests.Counts(5, diameter), title, new string[0], new Party[0], new Revision[0], new mbi.rebarx.core.Reference[0], null, 4, "v1", new List<string>().AddRange), failures);
             Assert.True(failures.Count == 0, string.Join(Environment.NewLine, failures));
         }
 

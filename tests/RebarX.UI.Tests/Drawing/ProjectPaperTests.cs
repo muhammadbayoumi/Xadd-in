@@ -79,6 +79,46 @@ namespace RebarX.UI.Tests.Drawing
         private static string[] Words(PlatformSheet sheet) =>
             sheet.Viewports.SelectMany(v => v.Scene.Layers).SelectMany(l => l.Primitives).OfType<Label>().Select(l => l.Text).ToArray();
 
+        internal static async Task<RebarXRead> TwoTypes()
+        {
+            var sample = await SheetTextFitTests.Book(11);
+            var types = new[] { "P1", "P2" };
+            var roles = new[] { "Owner", "PMO", "Contractor", "Owner's designer", "Contractor's designer", "Owner's consultant" };
+            return Read(Example.Workbook(sample.Tables[PileTables.Settings], sample.Tables[PileTables.Revisions],
+                sample.Tables[PileTables.References], Sheet.Read(RebarXTables.Parties, roles.Select(r => Sheet.Row(r, r)).ToArray()),
+                Sheet.Read(RebarXTables.PileTypes, types.Select(m => Sheet.Row(m, 1200, 100, 9000, 4)).ToArray()),
+                Sheet.Read(RebarXTables.LongitudinalZones, types.SelectMany(m => new[] {
+                    Sheet.Row(m, 1, 4500, 12, 25), Sheet.Row(m, 2, 4500, 6, 25) }).ToArray()),
+                Sheet.Read(RebarXTables.SpiralZones, types.SelectMany(m => new[] {
+                    Sheet.Row(m, 1, 3000, 12, 100), Sheet.Row(m, 2, 3000, 12, 150), Sheet.Row(m, 3, 3000, 12, 100) }).ToArray()),
+                Sheet.Read(RebarXTables.RingZones, types.Select(m => Sheet.Row(m, 1, 9000, 20, 2000)).ToArray()),
+                Sheet.Read(RebarXTables.Piles, types.Select((m, i) => Sheet.Row("A" + i, m, 1000 + 4 * i, 2000, -2, -11.1, null, "PC1")).ToArray())));
+        }
+
+        [Fact]
+        public async Task WarningsCoverEverySectionsPage()
+        {
+            var read = await TwoTypes();
+            string[] Warnings(params int[] previews)
+            {
+                var sheets = RebarXSheets.Of(read, size: SheetSize.A3);
+                Assert.Equal(2, sheets.SectionPages("P2"));
+                foreach (int page in previews) Assert.NotNull(sheets.SectionsSheetOf("P2", out _, page));
+                Assert.Empty(sheets.NoSheets());
+                int first = sheets.Numbers["P2"].Sections;
+                foreach (int number in new[] { first, first + 1 })
+                    Assert.Equal("The boxes need more height than the A3 column has. RebarX left out KEY PLAN (NTS), LEGEND, NOTES, REVISIONS on Sheet "
+                        + number + ".", sheets.ColumnWarnings[number]);
+                Assert.Equal(sheets.Numbers.Total, sheets.Made);
+                return sheets.ColumnWarnings.Values.OrderBy(w => w).ToArray();
+            }
+            var all = Warnings();
+            Assert.Equal(all, Warnings(0));
+            Assert.Equal(all, Warnings(1));
+            Assert.Equal(all, Warnings(0, 1));
+            Assert.Equal(all, Warnings(1, 0));
+        }
+
         [Fact]
         public async Task SectionsArePlannedForEachPaper()
         {

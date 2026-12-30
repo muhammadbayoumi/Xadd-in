@@ -156,7 +156,7 @@ namespace RebarX.UI.Tests.Drawing
             Save(PileBottomTests.Sheet(type), 1);
             for (int page = 0; page < RebarXSheet3.Count(SheetSize.A1, type); page++)
                 Save(RebarXSheet3.Of(SheetSize.A1, type, new TitleBlock("[Legal owner]", "[Project]", "[Client]", "[AB]", "[CD]", "[EF]", TitleBlock.DefaultStatus, "PRJ-RX", null),
-                    new[] { "NOTE" }, Array.Empty<Party>(), Array.Empty<Revision>(), Array.Empty<Reference>(), null, RebarXSheet3.SheetsOf(SheetSize.A1, type), "v1", page: page), page + 2);
+                    new[] { "NOTE" }, Array.Empty<Party>(), Array.Empty<Revision>(), Array.Empty<Reference>(), null, RebarXSheet3.SheetsOf(SheetSize.A1, type), "v1", new List<string>().AddRange, page: page), page + 2);
             Assert.Equal(4450, cuts.First().At);
             Assert.Equal(count, cuts.Count);
         }

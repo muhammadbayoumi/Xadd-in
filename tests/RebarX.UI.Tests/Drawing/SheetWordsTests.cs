@@ -190,7 +190,7 @@ namespace RebarX.UI.Tests.Drawing
             Assert.Contains(pane.Layers.SelectMany(l => l.Primitives).OfType<Label>(), l => l.Text == "(02, 03) H12@150");
         }
 
-        // Sheet 2 at ab12fc7ce355ec389b3dcffa650968be2bd97b23, with the sections, details and titles of #3114. Each | separates
+        // Sheet 2 at ab12fc7ce355ec389b3dcffa650968be2bd97b23, with the sections, details and titles of #3114 and without the empty boxes of #2912. Each | separates
         // printed labels or dimensions. Minus and plus rows are the agreed changes
         // to that viewport, retaining duplicate words and the other views intact.
         [Fact]

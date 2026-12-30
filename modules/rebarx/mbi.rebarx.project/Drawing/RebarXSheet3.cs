@@ -158,8 +158,9 @@ namespace mbi.rebarx.ui.drawing
         /// <param name="leftOut">Receives the names of column boxes that did not fit.</param>
         public static Sheet Of(SheetSize size, PileTypeSchedule type, TitleBlock titleBlock, IReadOnlyList<string> notes, IReadOnlyList<Party> parties,
                                IReadOnlyList<Revision> revisions, IReadOnlyList<Reference> references, IReadOnlyList<KeyPlanPile> keyPlan,
-                               int sheets, string version, Func<string, double> projectWidth = null, int first = 1, int page = 0, Action<IReadOnlyList<string>> leftOut = null)
+                               int sheets, string version, Action<IReadOnlyList<string>> leftOut, Func<string, double> projectWidth = null, int first = 1, int page = 0)
         {
+            if (leftOut == null) throw new ArgumentNullException(nameof(leftOut));
             if (type == null) throw new ArgumentNullException(nameof(type));
             if (titleBlock == null) throw new ArgumentNullException(nameof(titleBlock));
             if (notes == null) throw new ArgumentNullException(nameof(notes));

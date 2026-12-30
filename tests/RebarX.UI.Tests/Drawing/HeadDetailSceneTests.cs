@@ -50,7 +50,7 @@ namespace RebarX.UI.Tests.Drawing
 
         private static PlatformSheet Sheet(PileTypeSchedule type)
             => RebarXSheet2.Of(SheetSize.A1, type, new TitleBlock("[Legal owner]", "[Project]", "[Client]", "[AB]", "[CD]", "[EF]", TitleBlock.DefaultStatus, "PRJ-RX", null),
-                               new[] { "ALL DIMENSIONS ARE IN mm AND LEVELS IN m. DO NOT SCALE." }, 3, "v1");
+                               new[] { "ALL DIMENSIONS ARE IN mm AND LEVELS IN m. DO NOT SCALE." }, [], [], [], null, 3, "v1", new List<string>().AddRange);
 
         private static Viewport Detail(PileTypeSchedule type) => Sheet(type).Find(RebarXSheet2.HeadDetailSlot);
 

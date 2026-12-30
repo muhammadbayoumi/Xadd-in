@@ -18,8 +18,9 @@ namespace mbi.rebarx.ui.drawing
         /// <summary>Places the schedule in the room left of the type's usual blocks column.</summary>
         public static Sheet Of(SheetSize size, PileTypeSchedule type, TitleBlock titleBlock, IReadOnlyList<string> notes, IReadOnlyList<Party> parties,
                                IReadOnlyList<Revision> revisions, IReadOnlyList<Reference> references, IReadOnlyList<KeyPlanPile> keyPlan,
-                               int sheets, string version, Func<string, double> projectWidth = null, int first = 1, Action<IReadOnlyList<string>> leftOut = null)
+                               int sheets, string version, Action<IReadOnlyList<string>> leftOut, Func<string, double> projectWidth = null, int first = 1)
         {
+            if (leftOut == null) throw new ArgumentNullException(nameof(leftOut));
             if (type == null) throw new ArgumentNullException(nameof(type));
             if (titleBlock == null) throw new ArgumentNullException(nameof(titleBlock));
             if (notes == null) throw new ArgumentNullException(nameof(notes));
