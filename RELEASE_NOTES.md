@@ -28,7 +28,7 @@ asks for a release. A release fails when its top heading is not its version. The
 - Settings, under Appearance, now lets you choose the colour of the main bars, the spiral and the rings in the drawing: Standard, Ochre, Teal or Magenta. It is for the screen alone: PDF and CAD files keep theirs.
 - On the screen, RebarX now draws the bars in grey. Printed and exported drawings do not change.
 - On the screen, a lap is now grey in every look, so the bars and the spiral over it stand out. Printed and exported drawings do not change.
-- Settings, under Appearance, has a third look: mbi, in neutral greys and blue. Clay stays the default, and the look you chose stays.
+- Settings, under Appearance, has a third look: mbi, from white to black. Clay stays the default, and the look you chose stays.
 - In RebarX, the pile head detail now shows the lap above the cut-off when the projection exceeds one stock bar and gives the full projection even when only part fits.
 - On RebarX's sheets, a note now says how the laps of bundled main bars stand: where they are level, and how far apart they are elsewhere.
 - In RebarX tables, a paste now warns you when Excel offers the full numbers but only the displayed values can be read. If the copied text cannot be read, you are asked to try again.
