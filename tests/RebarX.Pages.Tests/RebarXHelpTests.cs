@@ -61,7 +61,10 @@ namespace RebarX.Pages.Tests
             Assert.All(none, s => Assert.DoesNotContain("·", s.Caption));
             Assert.Equal(none.Select(g => g.Says), Guides(schema, -1).Select(g => g.Says));
             foreach (var column in schema.Columns.Where(c => !new[] { "Test pile", "On key plan" }.Contains(c.Header)))
-                if (column.Header != "Type" || schema == RebarXTables.Piles) Assert.Contains(column.Header, Texts(none.ToArray()));
+            {
+                if (schema == RebarXTables.SpiralZones && column.Header == "No.") Assert.DoesNotContain(column.Header, Texts(none.ToArray()));
+                else if (column.Header != "Type" || schema == RebarXTables.Piles) Assert.Contains(column.Header, Texts(none.ToArray()));
+            }
         }
 
         [Fact]
@@ -70,12 +73,14 @@ namespace RebarX.Pages.Tests
             Open("12-three-types");
             var row = _project.Edits.Current.Tables["SpiralZones"].Rows.Last();
             Write(new EditBatch("Delete").DeleteRow("SpiralZones", Ref(row)));
-            Assert.Contains("Pitch 150 mm", Texts(Guides(RebarXTables.SpiralZones)));
+            var before = Assert.Single(Guides(RebarXTables.SpiralZones));
+            // Help explains without numbers. The real ones are in Properties.
+            Assert.DoesNotMatch("[0-9]", string.Join("|", Texts(before)));
             _events.Clear();
             Cage.Choice.Choose("P3");
             Assert.Contains("rebarx.help", _events);
             var zone = Assert.Single(Help.Sections.Last().Sketches);
-            Assert.Equal("Spiral zones down the cage", zone.Caption);
+            Assert.Equal(before.Says, zone.Says);
             Assert.Contains("Pitch", Texts(zone));
         }
 
@@ -147,10 +152,23 @@ namespace RebarX.Pages.Tests
             Assert.StartsWith("Toe", Help.Sections.Last().Facts.Single(f => f.Current).Name);
         }
 
-        // #2959: Properties shows the values of the row and nothing else. On every page, with a row and without,
-        // every tab of the window is asked for its body: the guide sketches and the words of the columns are Help's alone.
         [Fact]
-        public void Only_Help_holds_the_sketches_and_the_words()
+        public void Selected_spiral_updates_in_Properties_and_clears_on_a_ring()
+        {
+            Open("16-bundled-bars");
+            _pages.Opened("cage");
+            var cursor = _pages.Content.Page("cage").Selection;
+            cursor.Select(ZoneCell("SpiralZones", 0), SelectionSource.Page);
+            Assert.Equal("(03) H16", Details.Sections[1].Sketches[0].Caption);
+            cursor.Select(ZoneCell("SpiralZones", 1), SelectionSource.Page);
+            Assert.Equal("(06) H12", Details.Sections[1].Sketches[0].Caption);
+            cursor.Select(ZoneCell("RingZones", 0), SelectionSource.Page);
+            Assert.Empty(Assert.Single(Details.Sections).Sketches);
+        }
+
+        // Only Properties for a scheduled spiral adds a drawing below the values.
+        [Fact]
+        public void Only_Help_holds_the_input_guides_and_the_words()
         {
             Open("12-three-types");
             var work = (RebarXProject)_project.Work;
@@ -185,7 +203,7 @@ namespace RebarX.Pages.Tests
                         }
                         else
                         {
-                            Assert.False(sketch, where + " holds a sketch.");
+                            Assert.Equal(tab.Id == RebarXTabs.DetailsId && place?.TableId == PileTables.Spiral, sketch);
                             Assert.False(word, where + " holds a word of Help.");
                             Assert.Equal(FactsLook.Values, body.Look);
                             // With a row chosen on a page of tables, Properties shows it; with none, it says so.
