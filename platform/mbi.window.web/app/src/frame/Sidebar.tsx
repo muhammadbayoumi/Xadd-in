@@ -44,7 +44,7 @@ function runsOf(pages: PageRow[]) {
 
 const Words = ({ children }: { children: ReactNode }) => <span className="fade" dir="auto">{children}</span>;
 
-function Fold({ open, level, words, children, onFold }: { open: boolean; level?: number; words: string; children?: ReactNode; onFold: () => void }) {
+export function Fold({ open, level, words, children, onFold }: { open: boolean; level?: number; words: string; children?: ReactNode; onFold: () => void }) {
   return <button className="nav-row" data-level={level} aria-expanded={open} onClick={onFold}>
     {children}
     <Words>{words}</Words>
