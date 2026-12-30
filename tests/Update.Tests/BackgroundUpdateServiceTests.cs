@@ -24,7 +24,7 @@ namespace Update.Tests
         private readonly string _folder, _manifest, _oldDll, _destination;
         private readonly byte[] _original;
         private readonly byte[] _binary = Encoding.UTF8.GetBytes("new payload");
-        private byte[] _nextManifest;
+        private byte[] _nextManifest, _package;
 
         public BackgroundUpdateServiceTests()
         {
@@ -41,7 +41,9 @@ namespace Update.Tests
         [Fact]
         public async Task Stages_at_original_url_with_backup_and_previous_payload_intact()
         {
-            await Stage();
+            var result = await Stage();
+            Assert.False(result.RequiresManualInstall);
+            Assert.Null(result.ManualPublisher);
             Assert.Equal(_nextManifest, File.ReadAllBytes(_manifest));
             Assert.Equal(_original, File.ReadAllBytes(_manifest + ".previous"));
             Assert.Equal(_binary, File.ReadAllBytes(Path.Combine(_destination, Dll)));
@@ -71,12 +73,113 @@ namespace Update.Tests
             Assert.Equal(_original, File.ReadAllBytes(_manifest + ".previous"));
         }
 
-        public enum Fault { None, ZipHash, OtherPublisher, TamperedSignature, PayloadDigest, ZipPath, Cancel, Exe, ExtraFile, ChangedRegistration }
+        [Theory]
+        [InlineData(false)]
+        [InlineData(true)]
+        public async Task New_certificate_requires_manual_install_even_for_the_same_key(bool reuseKey)
+        {
+            using var key = reuseKey ? _publisher.GetRSAPrivateKey() : RSA.Create(2048);
+            using var renewed = Issue(key, -1, 30);
+            var result = await Stage(signer: renewed);
+            Assert.True(result.RequiresManualInstall);
+            Assert.Equal(Fingerprint(renewed), result.ManualPublisher, ignoreCase: true);
+            AssertUnchanged();
+        }
+
+        [Fact]
+        public async Task Background_install_resumes_only_after_registered_and_pinned_certificates_both_match()
+        {
+            using var renewed = Certificate();
+            // Updating the pin alone must not silently switch an old subscription.
+            var before = await Stage(signer: renewed, pinned: renewed);
+            Assert.True(before.RequiresManualInstall);
+            AssertUnchanged();
+
+            var registered = Sign(renewed, Manifest, Old, "");
+            File.WriteAllBytes(_manifest, registered);
+            var stalePin = await Stage(signer: renewed);
+            Assert.True(stalePin.RequiresManualInstall);
+            AssertUnchanged(registered);
+
+            var after = await Stage(signer: renewed, pinned: renewed);
+            Assert.False(after.RequiresManualInstall);
+            Assert.Equal(_nextManifest, File.ReadAllBytes(_manifest));
+            Assert.Equal(registered, File.ReadAllBytes(_manifest + ".previous"));
+        }
+
+        [Fact]
+        public async Task Manual_install_rechecks_the_approved_certificate_and_zip_before_using_the_package()
+        {
+            using var replacement = Certificate();
+            var result = await Stage(signer: replacement);
+            string zip = Path.Combine(_root, "download.zip");
+            File.WriteAllBytes(zip, _package);
+            string hash = Convert.ToHexString(SHA256.HashData(_package));
+            string root = Path.Combine(_root, "manual", Next);
+            string path = BackgroundUpdateService.PrepareManualInstall(zip, root, Next, hash, result.ManualPublisher);
+            Assert.Equal(Path.Combine(root, Manifest), path);
+            Assert.Equal(_nextManifest, File.ReadAllBytes(path));
+            Assert.Equal(_binary, File.ReadAllBytes(Path.Combine(root, "Application Files", Payload, Dll)));
+
+            Assert.Throws<CryptographicException>(() => BackgroundUpdateService.PrepareManualInstall(
+                zip, Path.Combine(_root, "other", Next), Next, hash, Fingerprint(_publisher)));
+            Assert.Throws<CryptographicException>(() => BackgroundUpdateService.PrepareManualInstall(
+                zip, Path.Combine(_root, "bad", Next), Next, new string('0', 64), result.ManualPublisher));
+            AssertUnchanged();
+        }
+
+        [Fact]
+        public async Task Expired_installed_certificate_allows_manual_renewal()
+        {
+            using var key = RSA.Create(2048);
+            using var expired = Issue(key, -30, -1);
+            var original = Sign(expired, Manifest, Old, "");
+            File.WriteAllBytes(_manifest, original);
+            var result = await Stage(pinned: expired, signer: _publisher);
+            Assert.True(result.RequiresManualInstall);
+            Assert.Equal(Fingerprint(_publisher), result.ManualPublisher, ignoreCase: true);
+            AssertUnchanged(original);
+        }
+
+        [Theory]
+        [InlineData(-30, -1)]
+        [InlineData(1, 30)]
+        public async Task Rejects_incoming_certificate_outside_validity_window(int start, int end)
+        {
+            using var key = RSA.Create(2048);
+            using var invalid = Issue(key, start, end);
+            await Assert.ThrowsAsync<CryptographicException>(() => Stage(signer: invalid));
+            AssertUnchanged();
+        }
+
+        [Theory]
+        [InlineData(true)]
+        [InlineData(false)]
+        public async Task Both_manifests_must_have_the_same_signer(bool changedDeployment)
+        {
+            using var other = Certificate();
+            await Assert.ThrowsAsync<CryptographicException>(() =>
+                Stage(signer: changedDeployment ? other : _publisher, appSigner: changedDeployment ? _publisher : other));
+            AssertUnchanged();
+        }
+
+        public enum Fault { None, ZipHash, TamperedSignature, TamperedDeployment, PayloadDigest, ZipPath, Cancel, Exe, ExtraFile, ChangedRegistration }
+
+        [Theory]
+        [InlineData(Fault.TamperedSignature)]
+        [InlineData(Fault.TamperedDeployment)]
+        [InlineData(Fault.PayloadDigest)]
+        public async Task Changed_publisher_still_requires_intact_manifests_and_payload(Fault fault)
+        {
+            using var other = Certificate();
+            await Assert.ThrowsAsync<CryptographicException>(() => Stage(fault, signer: other));
+            AssertUnchanged();
+        }
 
         [Theory]
         [InlineData(Fault.ZipHash, typeof(CryptographicException))]
-        [InlineData(Fault.OtherPublisher, typeof(CryptographicException))]
         [InlineData(Fault.TamperedSignature, typeof(CryptographicException))]
+        [InlineData(Fault.TamperedDeployment, typeof(CryptographicException))]
         [InlineData(Fault.PayloadDigest, typeof(CryptographicException))]
         [InlineData(Fault.ZipPath, typeof(InvalidDataException))]
         [InlineData(Fault.Cancel, typeof(OperationCanceledException))]
@@ -86,24 +189,29 @@ namespace Update.Tests
         public async Task Failed_stage_leaves_original_subscription_untouched(Fault fault, Type expected)
         {
             await Assert.ThrowsAsync(expected, () => Stage(fault));
-            Assert.Equal(_original, File.ReadAllBytes(_manifest));
+            AssertUnchanged();
+        }
+
+        private void AssertUnchanged(byte[] original = null)
+        {
+            Assert.Equal(original ?? _original, File.ReadAllBytes(_manifest));
             Assert.Equal("old payload", File.ReadAllText(_oldDll));
             Assert.False(File.Exists(_manifest + ".previous"));
             Assert.False(Directory.Exists(_destination));
             Assert.Empty(Directory.GetDirectories(_folder, ".stage-*"));
         }
 
-        private async Task Stage(Fault fault = Fault.None)
+        private async Task<BackgroundStageResult> Stage(Fault fault = Fault.None,
+            X509Certificate2 signer = null, X509Certificate2 appSigner = null, X509Certificate2 pinned = null)
         {
-            using var other = fault == Fault.OtherPublisher ? Certificate() : null;
-            var signer = other ?? _publisher;
-            var app = Sign(signer, "mbiXaddin.dll", Next,
+            signer ??= _publisher;
+            var app = Sign(appSigner ?? signer, "mbiXaddin.dll", Next,
                 $"<dependency><dependentAssembly codebase='mbiXaddin.dll'>{Digest(_binary)}</dependentAssembly></dependency>");
-            if (fault == Fault.TamperedSignature)
-                app = Encoding.UTF8.GetBytes(Encoding.UTF8.GetString(app).Replace("<assembly ", "<assembly changed='yes' "));
+            if (fault == Fault.TamperedSignature) app = Tamper(app);
 
             _nextManifest = Sign(signer, Manifest, Next,
                 $@"<dependency><dependentAssembly codebase='Application Files\{Payload}\{App}'>{Digest(app)}</dependentAssembly></dependency>");
+            if (fault == Fault.TamperedDeployment) _nextManifest = Tamper(_nextManifest);
             var prefix = $"{Next}/Application Files/{Payload}/";
             using var data = new MemoryStream();
             using (var zip = new ZipArchive(data, ZipArchiveMode.Create, leaveOpen: true))
@@ -121,19 +229,24 @@ namespace Update.Tests
                 if (fault == Fault.ZipPath) Add(prefix + "../escape.deploy", _binary);
             }
 
-            var package = data.ToArray();
-            var hash = fault == Fault.ZipHash ? new string('0', 64) : Convert.ToHexString(SHA256.HashData(package));
-            var service = new BackgroundUpdateService(Convert.ToHexString(SHA256.HashData(_publisher.RawData)));
+            _package = data.ToArray();
+            var hash = fault == Fault.ZipHash ? new string('0', 64) : Convert.ToHexString(SHA256.HashData(_package));
+            var service = new BackgroundUpdateService(Fingerprint(pinned ?? _publisher));
             using var cancel = new CancellationTokenSource();
             var registered = new Uri(_manifest).AbsoluteUri;
-            await service.StageAsync(_root, () => registered, Old, Next, hash, path =>
+            return await service.StageAsync(_root, () => registered, Old, Next, hash, path =>
             {
-                File.WriteAllBytes(path, package);
+                File.WriteAllBytes(path, _package);
                 if (fault == Fault.Cancel) cancel.Cancel();
                 if (fault == Fault.ChangedRegistration) registered = null;
                 return Task.CompletedTask;
             }, cancel.Token);
         }
+
+        private static byte[] Tamper(byte[] xml) =>
+            Encoding.UTF8.GetBytes(Encoding.UTF8.GetString(xml).Replace("<assembly ", "<assembly changed='yes' "));
+
+        private static string Fingerprint(X509Certificate2 cert) => Convert.ToHexString(SHA256.HashData(cert.RawData));
 
         private static string Digest(byte[] bytes) =>
             $"<hash><ds:DigestMethod Algorithm='{SignedXml.XmlDsigSHA256Url}'/>" +
@@ -142,8 +255,13 @@ namespace Update.Tests
         private static X509Certificate2 Certificate()
         {
             using var key = RSA.Create(2048);
+            return Issue(key, -1, 1);
+        }
+
+        private static X509Certificate2 Issue(RSA key, int start, int end)
+        {
             var request = new CertificateRequest("CN=Test", key, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
-            return request.CreateSelfSigned(DateTimeOffset.UtcNow.AddDays(-1), DateTimeOffset.UtcNow.AddDays(1));
+            return request.CreateSelfSigned(DateTimeOffset.UtcNow.AddDays(start), DateTimeOffset.UtcNow.AddDays(end));
         }
 
         private static byte[] Sign(X509Certificate2 cert, string name, string version, string body)

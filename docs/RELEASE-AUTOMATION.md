@@ -192,9 +192,9 @@ The certificate is stored as two GitHub secrets. `release.yml` imports it into t
 before the build and **removes it again afterwards**, in a step that runs whether the build succeeded or
 failed. The decoded `.pfx` is deleted in a `finally` block, so it does not survive a failed import either.
 
-The workflow also checks that the imported thumbprint matches the one pinned in the csproj. A certificate
-that signs correctly but is not the pinned one would produce a package Windows treats as a **different
-publisher** — installs would break rather than update.
+Before publishing, the workflow verifies two fingerprints of the same certificate. The Windows
+thumbprint selects the signer in the project file. The SHA-256 digest of the DER certificate in
+`BackgroundUpdateService.Publisher` identifies the signer the new client accepts for background updates.
 
 <details>
 <summary>How the certificate secrets were created — and how to redo them</summary>
@@ -235,20 +235,13 @@ certificate — no secret needed. That requires the machine's Windows password a
 
 For this project the exposure is bounded: the certificate is self-signed, so its only power is to sign
 packages that appear to continue this publisher's line, and distributing them would also require write
-access to a delivery repo. If it ever leaks, generate a new certificate and update the thumbprint in the
-csproj — see below.
+access to a delivery repo. If it ever leaks, rotate the certificate and both fingerprints as described
+in [§10.1](#101-renewing-the-signing-certificate).
 
 ### When it expires (2027-03-12)
 
-Builds stop. Nothing already installed breaks, but you cannot publish until you have a new certificate:
-
-1. Create one — Visual Studio: project properties → Signing → *Create Test Certificate*, or PowerShell's
-   `New-SelfSignedCertificate`.
-2. Update `<ManifestCertificateThumbprint>` in `mbiXaddin.csproj`.
-3. Re-export and re-upload the two secrets (see the collapsed section above).
-
-> Changing the certificate changes the publisher identity. Existing installations may need a manual
-> uninstall and reinstall rather than updating in place. Plan it before the date, not after.
+Plan a manual transition before expiry. Background staging checks certificate validity on the
+user's machine. Follow [§10.1](#101-renewing-the-signing-certificate) for every renewal.
 
 ---
 
@@ -522,7 +515,7 @@ build step, and adding one to a VSTO publishing pipeline is riskier than a test 
 1. Reads `addinVersion` from `Directory.Build.props`.
 2. Refuses to continue unless it is **newer than every** published endpoint.
 3. `nuget restore`.
-4. Imports the signing certificate from secrets; verifies the thumbprint matches the csproj.
+4. Imports the signing certificate and verifies the project thumbprint and the client's SHA-256 certificate pin.
 5. `msbuild /t:Publish`.
 6. Refuses to continue unless the **built DLL** reports that exact version.
 7. Zips the publish output, **excluding `setup.exe`** (the ClickOnce bootstrapper — the updater never uses
@@ -577,14 +570,12 @@ Two things expire. Both procedures are here in full so you do not have to recons
 Do this **before** 2027-03-12, or any time the key is compromised or you move to a paid certificate.
 
 > #### ⚠️ Read this first
-> Changing the certificate changes the **publisher identity**. ClickOnce may treat the new build as a
-> different application: users can be asked to uninstall and reinstall rather than updating in place.
->
-> Plan it for a release you are ready to support, not as an emergency fix on the day it expires. Renewing
-> **early** is free — the old certificate keeps working until its date, and packages signed while it was
-> valid stay valid afterwards.
+> Every replacement certificate has a new SHA-256 fingerprint, even with the same subject or key.
+> Ship the first build signed by the replacement as a **manual update**. Users may need to confirm
+> the new publisher in VSTO or reinstall. That build must already pin its own signer for subsequent
+> background updates.
 
-**Step 1 — Create the new certificate.** On the machine where you keep the key, in PowerShell:
+**Step 1 — Create the new certificate.** On the machine where you keep the key, use PowerShell 7:
 
 ```powershell
 $cert = New-SelfSignedCertificate `
@@ -595,7 +586,9 @@ $cert = New-SelfSignedCertificate `
     -KeyExportPolicy Exportable `
     -NotAfter (Get-Date).AddYears(3)
 
+$cert = Get-Item -LiteralPath "Cert:\CurrentUser\My\$($cert.Thumbprint)" -ErrorAction Stop
 $cert.Thumbprint
+$cert.GetCertHashString([System.Security.Cryptography.HashAlgorithmName]::SHA256).ToLowerInvariant()
 ```
 
 > `-KeyExportPolicy Exportable` is **not optional**. Without it the private key can never be exported
@@ -605,18 +598,20 @@ $cert.Thumbprint
 > Pick a `-Subject` you are happy for users to see. The current one, `CN=RUH-503126\User01`, is a machine
 > and account name — `CN=mbiX` or your company name reads better in a publisher prompt.
 
-Copy the thumbprint it prints.
+The two outputs identify the public certificate. Keep the private key, PFX and password out of the repository.
 
-**Step 2 — Pin it in the project.**
+**Step 2 — Update both fingerprints in the same change.**
 
-Edit `mbiXaddin/mbiXaddin.csproj`:
+Use the first output (Windows SHA-1 thumbprint, 40 hexadecimal digits) in `mbiXaddin/mbiXaddin.csproj`:
 
 ```xml
 <ManifestCertificateThumbprint>NEW-THUMBPRINT-HERE</ManifestCertificateThumbprint>
 ```
 
-Leave `<ManifestKeyFile>` alone — it is unused while a thumbprint is set, but removing it changes behaviour
-you do not need to change.
+Leave `<ManifestKeyFile>` unchanged. Copy the second output (64 hexadecimal digits) into the
+`Publisher` constant in `mbiXaddin/Infrastructure/Update/BackgroundUpdateService.cs`. This is the
+SHA-256 digest of the entire DER-encoded certificate. The `sha256` field in `version.json` covers
+the release ZIP and must remain separate.
 
 **Step 3 — Export it and update the two secrets.**
 
@@ -637,25 +632,31 @@ the password in your shell history.
 **Step 4 — Verify before releasing anything.**
 
 ```bash
-git add mbiXaddin/mbiXaddin.csproj
+git add mbiXaddin/mbiXaddin.csproj mbiXaddin/Infrastructure/Update/BackgroundUpdateService.cs
 git commit -m "chore: renew the signing certificate"
 git push
 ```
 
-Then `Actions` → **Release** → **Run workflow** → **dry_run = true**.
+Select the branch with both changes under `Actions` → **Release** → **Run workflow** and keep
+**dry_run = true**. The import step stops before MSBuild if either
+fingerprint disagrees with the signing certificate. A missing or malformed `Publisher` also stops the build.
 
-The import step compares the imported thumbprint against the csproj and **fails loudly** if they disagree —
-so a mismatch is caught before anything is published.
+**Step 5 — Test the transition on Windows.** Start with the old client. Confirm that a valid package
+signed by the replacement takes the manual route, even if a client encounters it with
+`"isBackground": true`. An invalid signature, mismatched manifest signers or a corrupt payload must
+block installation. After accepting the new signer, test a second build signed with that certificate
+and confirm that background staging works again. Repeat this test on each rotation.
 
-**Step 5 — Update the calendar.** Note the new expiry (3 years from step 1) and set a reminder six weeks
-before it.
+When the release is authorized, leave `"isBackground": false` for the first build with the new
+signer. Follow [§12](#12-the-manifest-contract) to opt in on a later release.
+
+**Step 6 — Update the calendar.** Note the new expiry and set a reminder six weeks before it.
 
 <details>
 <summary>If the old certificate is gone and builds already fail</summary>
 
-Nothing installed breaks — signatures made while the certificate was valid stay valid. Follow steps 1–4 as
-written. The only cost is that the publisher identity changes, so warn users that this update may ask them
-to reinstall.
+Use the replacement certificate for steps 1–6. Warn users that this update may require an interactive
+installation. Test with an expired old certificate as well as a still-valid one.
 </details>
 
 ---
@@ -799,9 +800,13 @@ the new files beside the old ones. **Update Ready** means staging finished. Clic
 local manifest when Excel next loads the add-in. Changing the flag later does not undo a completed
 switch. The previous manifest stays beside it as `mbiXaddin.vsto.previous`.
 
-Unmanaged installs, missing local files, a different signer or a failed check leave the ribbon
-update available. Use the regular flow for a certificate change and update the pinned certificate
-digest in the new client. No helper executable, scheduled job or trust-store edit is needed.
+Unmanaged installations use the ribbon flow. If background validation finds a valid package
+with a different signing certificate, the button returns to **Update Available**. The registered
+files stay unchanged. Clicking the button shows the new certificate's SHA-256 fingerprint and
+requires confirmation. The manual installer verifies the download again before removing the old
+installation. See [§10.1](#101-renewing-the-signing-certificate) for the release procedure.
+Failed signature or payload checks during background validation block the candidate.
+Never approve a signer by editing `version.json`.
 
 Before enabling this for users, test on Windows with two signed builds. Install the supporting
 build through the regular updater, leave a workbook open while the next build stages, then close

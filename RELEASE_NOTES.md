@@ -16,6 +16,7 @@ asks for a release. A release fails when its top heading is not its version. The
 
 ## Unreleased
 
+- If a background update uses a new signing certificate, the add-in waits for you to review it and start the update manually.
 - Some optional updates now download while you work and take effect the next time you open Excel. You can keep working without closing your workbooks.
 - RebarX draws a section in every cage by default. Choose **Same steel once** in **Cage sections** to draw one section for all the cages with the same steel. **Lap sections** are off by default. Choose **Where needed** for short spacing or a changed bar count, or **Every lap** for every cage joint. Spacing warnings stay on.
 - RebarX sheets now draw each cage's spiral and ring as they are bent: the real turns, pitch and lap, with the centreline diameter, the rise and the turns in one stock bar beside them. Sections name the main bars, the spiral and the ring in words, at the bars' real thickness.

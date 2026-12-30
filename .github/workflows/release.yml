@@ -167,10 +167,23 @@ jobs:
               Remove-Item $tmp -Force -ErrorAction SilentlyContinue
           }
 
-          # A certificate that signs correctly but is not the one the project pins would produce a
-          # package Windows treats as a different publisher - installs would break rather than update.
+          # MSBuild selects the signing certificate by its Windows thumbprint.
           if ($imported.Thumbprint -ne $expected) {
-              throw "Imported certificate $($imported.Thumbprint) does not match the thumbprint pinned in the csproj ($expected)."
+              throw 'The imported signing certificate does not match ManifestCertificateThumbprint in the csproj.'
+          }
+
+          # The installed client pins SHA-256 of the entire DER certificate. Check the
+          # same store entry MSBuild will use, including on the first manual release after rotation.
+          $source = 'mbiXaddin\Infrastructure\Update\BackgroundUpdateService.cs'
+          $declaration = '^\s*internal\s+const\s+string\s+Publisher\s*=\s*"([0-9A-Fa-f]{64})"\s*;'
+          $pins = @(Select-String -LiteralPath $source -CaseSensitive -Pattern $declaration -ErrorAction Stop)
+          if ($pins.Count -ne 1) {
+              throw 'Expected one SHA-256 certificate pin in BackgroundUpdateService.Publisher.'
+          }
+          $signer = Get-Item -LiteralPath "Cert:\CurrentUser\My\$expected" -ErrorAction Stop
+          $actualPin = $signer.GetCertHashString([System.Security.Cryptography.HashAlgorithmName]::SHA256)
+          if ($actualPin -ne $pins[0].Matches[0].Groups[1].Value) {
+              throw 'Signing certificate differs from BackgroundUpdateService.Publisher. Follow section 10.1 of docs/RELEASE-AUTOMATION.md.'
           }
 
           Write-Host "Imported $($imported.Subject), expires $($imported.NotAfter.ToString('yyyy-MM-dd'))."

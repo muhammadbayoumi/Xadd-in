@@ -47,6 +47,8 @@ namespace mbiXaddin.Infrastructure.Update
         public string Sha256 { get; set; }
         public bool IsRequired { get; set; }
         public bool BackgroundStarted { get; set; }
+        // Set from the two verified manifests only, never from the server JSON.
+        internal string ManualPublisher { get; set; }
         public string ErrorMessage { get; set; }
     }
 
@@ -73,8 +75,10 @@ namespace mbiXaddin.Infrastructure.Update
         private readonly CancellationTokenSource _shutdown = new CancellationTokenSource();
         private Task<UpdateCheckResult> _checking;
         private Task _staging = Task.CompletedTask;
-        private string _failedVersion;
-        private string _stagedVersion;
+        private UpdateAvailability _manualPackage;
+        private string _manualPublisher;
+        private UpdateAvailability _stagedPackage;
+        private UpdateAvailability _rejectedPackage;
         private readonly IHttpClientService _http;
         private readonly ILoggerService _logger;
         private readonly IAddinState _state;
@@ -140,12 +144,31 @@ namespace mbiXaddin.Infrastructure.Update
                 }
 
                 bool backgroundStarted = false;
+                string manualPublisher = null;
                 if (decision.Kind == UpdateDecisionKind.UpdateAvailable)
                 {
                     var available = new UpdateAvailability(info.Version, info.Url, info.Notes, info.Sha256, decision.IsRequired);
-                    if (BackgroundUpdatePolicy.ShouldStage(info.IsBackground, decision.IsRequired,
-                        info.Version, info.Url, info.Sha256))
-                        backgroundStarted = TryStartBackground(available);
+                    bool wantsBackground = info.IsBackground is true && !decision.IsRequired;
+                    if (wantsBackground && !BackgroundUpdatePolicy.ShouldStage(info.IsBackground,
+                        decision.IsRequired, info.Version, info.Url, info.Sha256))
+                        return FailResult("The background update has invalid release metadata.");
+
+                    lock (_stageLock)
+                    {
+                        // A reconnect during installation or shutdown cannot start a
+                        // new transfer or turn a pending check into a manual offer.
+                        if (_shutdown.IsCancellationRequested || _state.Snapshot.UpdateState == UpdateStatus.Installing)
+                            return new UpdateCheckResult { ErrorMessage = "Update service is busy or shutting down." };
+                        if (available.SamePackage(_rejectedPackage) && !wantsBackground)
+                            return FailResult("This package failed verification. Check for a corrected release.");
+                        if (available.SamePackage(_manualPackage))
+                            manualPublisher = _manualPublisher;
+                        else if (wantsBackground)
+                        {
+                            StartBackground(available);
+                            backgroundStarted = true;
+                        }
+                    }
 
                     if (!backgroundStarted) _state.SetUpdateResult(available);
                     _logger.LogInfo($"Update: v{Identity.Version} → v{info.Version} (Required={decision.IsRequired})", Source);
@@ -166,7 +189,8 @@ namespace mbiXaddin.Infrastructure.Update
                     ReleaseNotes = info.Notes,
                     Sha256 = info.Sha256,
                     IsRequired = decision.IsRequired,
-                    BackgroundStarted = backgroundStarted
+                    BackgroundStarted = backgroundStarted,
+                    ManualPublisher = manualPublisher
                 };
             }
             catch (Exception ex)
@@ -180,31 +204,24 @@ namespace mbiXaddin.Infrastructure.Update
 
         // Boot, reconnect and the ribbon all reach the same version check. Do not
         // hold startup open for the package, or schedule duplicate downloads.
-        private bool TryStartBackground(UpdateAvailability update)
+        // Called under _stageLock.
+        private void StartBackground(UpdateAvailability update)
         {
-            lock (_stageLock)
+            if (update.SamePackage(_stagedPackage))
             {
-                if (_shutdown.IsCancellationRequested) return false;
-                if (_stagedVersion == update.Version)
-                {
-                    _state.SetUpdateStatus(UpdateStatus.BackgroundReady);
-                    return true;
-                }
-                // On any failure the ribbon remains an escape hatch for this release.
-                if (_failedVersion == update.Version || _state.Snapshot.UpdateState == UpdateStatus.Installing)
-                    return false;
-
-                _state.SetUpdateStatus(UpdateStatus.Installing);
-                _staging = Task.Run(() => StageBackgroundAsync(update, _shutdown.Token));
-                return true;
+                _state.SetUpdateStatus(UpdateStatus.BackgroundReady);
+                return;
             }
+
+            _state.SetUpdateStatus(UpdateStatus.Installing);
+            _staging = Task.Run(() => StageBackgroundAsync(update, _shutdown.Token));
         }
 
         private async Task StageBackgroundAsync(UpdateAvailability update, CancellationToken token)
         {
             try
             {
-                await new BackgroundUpdateService().StageAsync(Paths.LocalRoot, ReadRegisteredManifest,
+                var result = await new BackgroundUpdateService().StageAsync(Paths.LocalRoot, ReadRegisteredManifest,
                     Identity.Version, update.Version, update.Sha256, async path =>
                     {
                         var response = await _http.DownloadToFileAsync(update.DownloadUrl, path,
@@ -212,7 +229,24 @@ namespace mbiXaddin.Infrastructure.Update
                         if (!response.Success) throw new HttpRequestException(response.ErrorMessage);
                     }, token).ConfigureAwait(false);
 
-                lock (_stageLock) _stagedVersion = update.Version;
+                lock (_stageLock)
+                {
+                    if (update.SamePackage(_rejectedPackage)) _rejectedPackage = null;
+                    if (result.RequiresManualInstall)
+                    {
+                        _manualPackage = update;
+                        _manualPublisher = result.ManualPublisher;
+                    }
+                    else _stagedPackage = update;
+                }
+                if (result.RequiresManualInstall)
+                {
+                    _logger.LogInfo(result.ManualPublisher == null
+                        ? "No managed subscription. Using the manual updater."
+                        : "Signing certificate changed. Waiting for interactive installation.", Source);
+                    if (!token.IsCancellationRequested) _state.SetUpdateResult(update);
+                    return;
+                }
                 _logger.LogInfo($"Background update {update.Version} prepared for the next Excel start.", Source);
                 if (!token.IsCancellationRequested && _state.Snapshot.UpdateState == UpdateStatus.Installing)
                     _state.SetUpdateStatus(UpdateStatus.BackgroundReady);
@@ -220,10 +254,13 @@ namespace mbiXaddin.Infrastructure.Update
             catch (OperationCanceledException) when (token.IsCancellationRequested) { }
             catch (Exception ex)
             {
-                lock (_stageLock) _failedVersion = update.Version;
-                _logger.LogWarning($"Background update unavailable. Manual update retained. {ex.Message}", Source);
-                if (!token.IsCancellationRequested && _state.Snapshot.UpdateState == UpdateStatus.Installing)
-                    _state.SetUpdateResult(update);
+                // A rejected ZIP is never a certificate transition. A new check can
+                // retry staging, but an error must not expose the unchecked installer.
+                if (ex is CryptographicException || ex is InvalidDataException || ex is System.Xml.XmlException)
+                    lock (_stageLock) _rejectedPackage = update;
+                _logger.LogWarning($"Background update stopped. {ex.Message}", Source);
+                if (!token.IsCancellationRequested)
+                    _state.SetUpdateError("Could not prepare the update. Check again to retry.");
             }
         }
 
@@ -252,7 +289,11 @@ namespace mbiXaddin.Infrastructure.Update
             {
                 _logger.LogInfo($">>> Install Pipeline | v{updateInfo.NewVersion} | Session: {session} <<<", Source);
 
-                if (!ConfirmExcelState()) { _state.SetUpdateStatus(UpdateStatus.UpdateAvailable); return; }
+                if (updateInfo.ManualPublisher == null && !ConfirmExcelState())
+                {
+                    _state.SetUpdateStatus(UpdateStatus.UpdateAvailable);
+                    return;
+                }
 
                 // Every install used to leave its entire session folder behind — the package zip plus the
                 // extracted payload, tens of MB, under a fresh GUID each time. The line that stood here was
@@ -263,7 +304,9 @@ namespace mbiXaddin.Infrastructure.Update
                 // The current session is deliberately NOT swept on the way out. LaunchInstaller hands
                 // VSTOInstaller a .vsto path inside tempDir and returns immediately, so the folder has to
                 // outlive this method — the next install is what collects it.
-                PruneStaleSessions(updatesRoot, keep: session);
+                // A certificate change requires another verified download. Keep the
+                // registered source and its backup intact if that transfer is interrupted.
+                if (updateInfo.ManualPublisher == null) PruneStaleSessions(updatesRoot, keep: session);
 
                 Directory.CreateDirectory(tempDir);
 
@@ -271,16 +314,29 @@ namespace mbiXaddin.Infrastructure.Update
                 await DownloadAsync(updateInfo.DownloadUrl, zipPath, scope);
                 _logger.LogInfo($"Step 1/5: Done ({new FileInfo(zipPath).Length / 1048576.0:F2} MB)", Source);
 
-                // 14A: hashing is CPU-bound — run it off the UI thread. Since UpdateCommand keeps its
-                // continuation on the UI thread (7A), a synchronous VerifyHash here would freeze Excel.
-                _logger.LogInfo("Step 2/5: Verifying...", Source);
-                await Task.Run(() => VerifyHash(zipPath, updateInfo.Sha256));
-
-                _logger.LogInfo("Step 3/5: Extracting...", Source);
-                await ExtractSafeAsync(zipPath, tempDir);
-
-                var vstoFile = Directory.GetFiles(tempDir, "*.vsto", SearchOption.AllDirectories).FirstOrDefault();
-                if (vstoFile == null) throw new FileNotFoundException("No .vsto file found in package.");
+                string vstoFile;
+                if (updateInfo.ManualPublisher != null)
+                {
+                    // Revalidate the exact package and certificate the user was shown
+                    // before the regular interactive install is allowed to remove anything.
+                    vstoFile = await Task.Run(() => BackgroundUpdateService.PrepareManualInstall(
+                        zipPath, Path.Combine(tempDir, updateInfo.NewVersion), updateInfo.NewVersion,
+                        updateInfo.Sha256, updateInfo.ManualPublisher));
+                    if (!ConfirmExcelState())
+                    {
+                        _state.SetUpdateStatus(UpdateStatus.UpdateAvailable);
+                        return;
+                    }
+                }
+                else
+                {
+                    _logger.LogInfo("Step 2/5: Verifying...", Source);
+                    await Task.Run(() => VerifyHash(zipPath, updateInfo.Sha256));
+                    _logger.LogInfo("Step 3/5: Extracting...", Source);
+                    await ExtractSafeAsync(zipPath, tempDir);
+                    vstoFile = Directory.GetFiles(tempDir, "*.vsto", SearchOption.AllDirectories).FirstOrDefault();
+                    if (vstoFile == null) throw new FileNotFoundException("No .vsto file found in package.");
+                }
 
                 // 14A: PurgeSystem scans every HKCU/HKLM uninstall key and waits on two external
                 // processes (up to ~13s). On the UI thread (7A) that would hang Excel, so run it off-thread.

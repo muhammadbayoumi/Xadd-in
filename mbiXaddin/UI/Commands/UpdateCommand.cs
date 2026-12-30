@@ -74,8 +74,8 @@ namespace mbiXaddin.UI.Commands
         {
             var snap = _state.Snapshot;
 
-            // Ignore even a queued click once the background update is ready.
-            if (snap.UpdateState == UpdateStatus.BackgroundReady) return;
+            // A queued click must not turn an active transfer back into a check.
+            if (snap.UpdateState == UpdateStatus.BackgroundReady || snap.UpdateState == UpdateStatus.Installing) return;
 
             // 1. Priority: restart
             if (snap.UpdateState == UpdateStatus.RestartRequired)
@@ -206,7 +206,24 @@ namespace mbiXaddin.UI.Commands
                     {
                         scope?.Complete("Update found!");
 
-                        // Smart logic: immediate installation or requesting permission
+                        // A previously announced update normally skips confirmation.
+                        // A change of signing certificate always needs a new decision.
+                        if (result.ManualPublisher != null)
+                        {
+                            var answer = DialogHelper.ShowConfirm(
+                                $"Version {result.NewVersion} uses a different signing certificate.\n\n" +
+                                $"Certificate SHA-256\n{result.ManualPublisher}\n\n" +
+                                "Verify the fingerprint with your publisher before continuing. " +
+                                "The manual installer removes the old installation and Windows may ask for approval.\n\n" +
+                                "Continue with manual installation?",
+                                "Signing certificate changed", MessageBoxButtons.YesNo);
+                            if (answer == DialogResult.Yes)
+                                await RunInstallationSequence(result);
+                            else
+                                _state.SetUpdateStatus(UpdateStatus.UpdateAvailable);
+                            return;
+                        }
+
                         if (bypassConfirm)
                         {
                             await RunInstallationSequence(result);

@@ -14,6 +14,25 @@ using System.Xml.Linq;
 
 namespace mbiXaddin.Infrastructure.Update
 {
+    // A different, internally consistent signer still requires an interactive trust decision.
+    // Never treat a verification exception as proof of a certificate change.
+    internal sealed class BackgroundStageResult
+    {
+        internal static readonly BackgroundStageResult Ready = new BackgroundStageResult(false, null);
+        internal static readonly BackgroundStageResult Unmanaged = new BackgroundStageResult(true, null);
+        internal string ManualPublisher { get; }
+        internal bool RequiresManualInstall { get; }
+
+        private BackgroundStageResult(bool manual, string publisher)
+        {
+            RequiresManualInstall = manual;
+            ManualPublisher = publisher;
+        }
+
+        internal static BackgroundStageResult CertificateChanged(string publisher)
+            => new BackgroundStageResult(true, publisher);
+    }
+
     // Publish locally to the *existing* ClickOnce subscription. VSTO owns activation at
     // the next Excel start. Never edit signed XML, the ClickOnce cache or trust records.
     internal sealed class BackgroundUpdateService
@@ -86,18 +105,18 @@ namespace mbiXaddin.Infrastructure.Update
                 throw new IOException("Expected a local ClickOnce directory.");
         }
 
-        internal async Task StageAsync(string localRoot, Func<string> registration, string runningVersion,
+        internal async Task<BackgroundStageResult> StageAsync(string localRoot, Func<string> registration, string runningVersion,
             string version, string sha256, Func<string, Task> download, CancellationToken token)
         {
             if (UpdatePolicy.Decide(runningVersion, version, false).Kind != UpdateDecisionKind.UpdateAvailable)
                 throw new InvalidDataException("Background staging requires a newer version.");
             string manifest = ResolveManifest(localRoot, registration());
-            if (manifest == null) throw new InvalidOperationException("No managed ClickOnce subscription.");
+            if (manifest == null) return BackgroundStageResult.Unmanaged;
             string root = Path.GetDirectoryName(manifest);
             string work = Path.Combine(root, ".stage-" + Guid.NewGuid().ToString("N"));
             string zip = Path.Combine(work, "package.zip");
             string name = Identity.StorageKey + "_" + version.Replace('.', '_');
-            string payload = Path.Combine(work, name);
+            string payload = Path.Combine(work, Files, name);
             string destination = Path.Combine(root, Files, name);
 
             // An exclusive handle also serializes two Excel processes. The file is
@@ -106,55 +125,36 @@ namespace mbiXaddin.Infrastructure.Update
                 FileAccess.ReadWrite, FileShare.None, 1, FileOptions.DeleteOnClose))
             {
                 token.ThrowIfCancellationRequested();
-                VerifyManifest(manifest, Manifest, runningVersion);
+                // A previously installed signer can have expired. Authenticate the old
+                // document for comparison only. The incoming signer must be valid today.
+                VerifyManifest(manifest, Manifest, runningVersion, out string installed, installedCopy: true);
                 if (Directory.Exists(destination)) throw new IOException("Version directory already exists.");
                 Directory.CreateDirectory(work);
                 try
                 {
                     await download(zip).ConfigureAwait(false);
                     token.ThrowIfCancellationRequested();
-                    using (var input = File.OpenRead(zip))
-                    {
-                        if (!HashVerification.Matches(sha256, HashUtility.Sha256Hex(input)))
-                            throw new CryptographicException("Background package SHA-256 mismatch.");
-                        input.Position = 0;
-                        using (var archive = new ZipArchive(input, ZipArchiveMode.Read))
-                            Extract(archive, work, version, name, token);
-                    }
-
+                    string publisher = VerifyAndExtract(zip, work, version, sha256, token);
                     string next = Path.Combine(work, Manifest);
-                    XElement deployment = VerifyManifest(next, Manifest, version);
-                    XElement app = deployment.Elements(V2 + "dependency").Elements(V2 + "dependentAssembly").Single();
-                    if ((string)app.Attribute("codebase") != Files + "\\" + name + "\\" + AppManifest ||
-                        deployment.Descendants(V2 + "deploymentProvider").Any())
-                        throw new InvalidDataException("Unexpected ClickOnce application location.");
-
-                    string appPath = Path.Combine(payload, AppManifest);
-                    VerifyDigest(app, appPath);
-                    XElement application = VerifyManifest(appPath, Identity.StorageKey + ".dll", version);
-                    var assemblies = application.Elements(V2 + "dependency").Elements(V2 + "dependentAssembly")
-                        .Where(a => a.Attribute("codebase") != null);
-                    var files = assemblies.Concat(application.Elements(V2 + "file")).ToList();
-                    if (files.Count + 1 != Directory.GetFiles(payload, "*", SearchOption.AllDirectories).Length)
-                        throw new InvalidDataException("Unexpected files in the ClickOnce payload.");
-                    foreach (var file in files)
-                    {
-                        token.ThrowIfCancellationRequested();
-                        string relative = (string)(file.Attribute("codebase") ?? file.Attribute("name"));
-                        VerifyDigest(file, Inside(payload, relative + ".deploy"));
-                    }
 
                     // Last operation is an atomic switch of the original URL. Excel
                     // always sees either the intact old release or a complete new one.
                     token.ThrowIfCancellationRequested();
                     if (manifest != ResolveManifest(localRoot, registration()))
                         throw new IOException("Subscription changed during download.");
-                    VerifyManifest(manifest, Manifest, runningVersion);
+                    VerifyManifest(manifest, Manifest, runningVersion, out string current, installedCopy: true);
+                    if (!HashVerification.Matches(installed, current))
+                        throw new IOException("Installed publisher changed during download.");
                     token.ThrowIfCancellationRequested();
+                    if (!HashVerification.Matches(_publisher, publisher) ||
+                        !HashVerification.Matches(installed, publisher))
+                        return BackgroundStageResult.CertificateChanged(publisher);
+
                     Directory.Move(payload, destination);
                     try
                     {
                         File.Replace(next, manifest, manifest + ".previous");
+                        return BackgroundStageResult.Ready;
                     }
                     catch
                     {
@@ -170,6 +170,55 @@ namespace mbiXaddin.Infrastructure.Update
                     catch (UnauthorizedAccessException) { }
                 }
             }
+        }
+
+        // On the user's explicit approval, the manual installer downloads the ZIP
+        // again. Check those bytes and the selected signer before touching the old install.
+        internal static string PrepareManualInstall(string zip, string root, string version, string sha256, string approvedPublisher)
+        {
+            var publisher = VerifyAndExtract(zip, root, version, sha256, CancellationToken.None);
+            if (!HashVerification.Matches(approvedPublisher, publisher))
+                throw new CryptographicException("The signing certificate changed after confirmation.");
+            return Path.Combine(root, Manifest);
+        }
+
+        private static string VerifyAndExtract(string zip, string work, string version, string sha256, CancellationToken token)
+        {
+            string name = Identity.StorageKey + "_" + version.Replace('.', '_');
+            string payload = Path.Combine(work, Files, name);
+            using (var input = File.OpenRead(zip))
+            {
+                if (!HashVerification.Matches(sha256, HashUtility.Sha256Hex(input)))
+                    throw new CryptographicException("Background package SHA-256 mismatch.");
+                input.Position = 0;
+                using (var archive = new ZipArchive(input, ZipArchiveMode.Read))
+                    Extract(archive, work, version, name, token);
+            }
+
+            string next = Path.Combine(work, Manifest);
+            XElement deployment = VerifyManifest(next, Manifest, version, out string publisher);
+            XElement app = deployment.Elements(V2 + "dependency").Elements(V2 + "dependentAssembly").Single();
+            if ((string)app.Attribute("codebase") != Files + "\\" + name + "\\" + AppManifest ||
+                deployment.Descendants(V2 + "deploymentProvider").Any())
+                throw new InvalidDataException("Unexpected ClickOnce application location.");
+
+            string appPath = Path.Combine(payload, AppManifest);
+            VerifyDigest(app, appPath);
+            XElement application = VerifyManifest(appPath, Identity.StorageKey + ".dll", version, out string appPublisher);
+            if (!HashVerification.Matches(publisher, appPublisher))
+                throw new CryptographicException("ClickOnce manifests have different signers.");
+            var assemblies = application.Elements(V2 + "dependency").Elements(V2 + "dependentAssembly")
+                .Where(a => a.Attribute("codebase") != null);
+            var files = assemblies.Concat(application.Elements(V2 + "file")).ToList();
+            if (files.Count + 1 != Directory.GetFiles(payload, "*", SearchOption.AllDirectories).Length)
+                throw new InvalidDataException("Unexpected files in the ClickOnce payload.");
+            foreach (var file in files)
+            {
+                token.ThrowIfCancellationRequested();
+                string relative = (string)(file.Attribute("codebase") ?? file.Attribute("name"));
+                VerifyDigest(file, Inside(payload, relative + ".deploy"));
+            }
+            return publisher;
         }
 
         private static string Inside(string root, string relative)
@@ -203,7 +252,7 @@ namespace mbiXaddin.Infrastructure.Update
                     if (relative.EndsWith(".exe.deploy", StringComparison.OrdinalIgnoreCase) ||
                         (relative != AppManifest && !relative.EndsWith(".deploy", StringComparison.OrdinalIgnoreCase)))
                         throw new InvalidDataException("Unexpected ClickOnce file.");
-                    target = Inside(Path.Combine(work, name), relative);
+                    target = Inside(Path.Combine(work, Files, name), relative);
                 }
                 else throw new InvalidDataException("Unexpected package layout.");
                 Directory.CreateDirectory(Path.GetDirectoryName(target));
@@ -222,7 +271,8 @@ namespace mbiXaddin.Infrastructure.Update
                     throw new CryptographicException("ClickOnce file digest mismatch.");
         }
 
-        private XElement VerifyManifest(string path, string name, string version)
+        private static XElement VerifyManifest(string path, string name, string version,
+            out string publisher, bool installedCopy = false)
         {
             var document = new XmlDocument { PreserveWhitespace = true, XmlResolver = null };
             using (var reader = XmlReader.Create(path, new XmlReaderSettings
@@ -247,10 +297,14 @@ namespace mbiXaddin.Infrastructure.Update
             if (certificate == null) throw new CryptographicException("Missing publisher certificate.");
             using (var cert = new X509Certificate2(Convert.FromBase64String(certificate.InnerText)))
             {
-                if (!HashVerification.Matches(_publisher, HashUtility.Sha256Hex(cert.RawData)) ||
-                    DateTime.Now < cert.NotBefore || DateTime.Now > cert.NotAfter ||
-                    !signed.CheckSignature(cert, true))
-                    throw new CryptographicException("Unverified ClickOnce publisher or signature.");
+                // CheckSignature(..., true) authenticates the signed XML, not publisher trust.
+                // Only a match with the local pin and installed certificate permits a silent switch.
+                if (!signed.CheckSignature(cert, true))
+                    throw new CryptographicException("Invalid ClickOnce signature.");
+                var now = DateTime.Now;
+                if (now < cert.NotBefore || (!installedCopy && now > cert.NotAfter))
+                    throw new CryptographicException("ClickOnce signing certificate is outside its validity period.");
+                publisher = HashUtility.Sha256Hex(cert.RawData);
             }
             var root = XElement.Parse(document.DocumentElement.OuterXml);
             var identity = root.Elements(V1 + "assemblyIdentity").Single();

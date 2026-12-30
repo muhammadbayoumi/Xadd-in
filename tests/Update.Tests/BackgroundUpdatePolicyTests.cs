@@ -10,6 +10,17 @@ namespace Update.Tests
         private const string Url = Root + "v1.0.1.90/1.0.1.90.zip";
         private const string Hash = "0123456789abcdef0123456789ABCDEF0123456789abcdef0123456789ABCDEF";
 
+        [Fact]
+        public void Certificate_decision_follows_the_exact_release_even_if_the_flags_change()
+        {
+            var seen = new UpdateAvailability(Version, Url, null, Hash, false);
+            Assert.True(seen.SamePackage(new UpdateAvailability(Version, Url, "new notes", Hash.ToUpperInvariant(), true)));
+            Assert.False(seen.SamePackage(null));
+            Assert.False(seen.SamePackage(new UpdateAvailability(Version, Url, null, new string('a', 64), false)));
+            Assert.False(seen.SamePackage(new UpdateAvailability(Version, Url + "?other", null, Hash, false)));
+            Assert.False(seen.SamePackage(new UpdateAvailability("1.0.1.91", Url, null, Hash, false)));
+        }
+
         [Theory]
         [InlineData(null)]
         [InlineData(1)]

@@ -147,6 +147,11 @@ namespace mbiXaddin.Core.Updates
         public string Sha256 { get; }
         public bool IsRequired { get; }
 
+        // A decision about a verified package cannot be reused for a replacement ZIP.
+        public bool SamePackage(UpdateAvailability other)
+            => other != null && Version == other.Version && DownloadUrl == other.DownloadUrl
+               && HashVerification.Matches(Sha256, other.Sha256);
+
         public UpdateAvailability(string version, string downloadUrl, string notes, string sha256, bool isRequired)
         {
             Version = version;
