@@ -1039,7 +1039,14 @@ def full_length(cages, chains, s, zones, stock):
         tops = [top for top, _ in cages] + [math.inf]
         return [(top, max((b for a, b in bars if top - TOL <= a < below - TOL), default=foot)) for (top, foot), below in zip(cages, tops[1:])]
     feet = [float("-inf")] + [foot for _, foot in cages]
-    return [(min((a for a, b in bars if above + TOL < b <= foot + TOL), default=top), foot) for above, (top, foot) in zip(feet, cages)]
+    ordered = []
+    for above, (top, foot) in zip(feet, cages):
+        start = min((a for a, b in bars if above + TOL < b <= foot + TOL), default=top)
+        # A returning bar can reach past whole cages that the first line left separate.
+        while ordered and start < ordered[-1][0]:
+            ordered.pop()
+        ordered.append((start, foot))
+    return ordered
 
 
 def split_at_joints(chain, ends, cages, lap_of, stock, bundled=False):
@@ -4361,6 +4368,8 @@ def cage_cases():
             ("ring-zone-empty", "Rings from the top alone at 2,000, in zones to 6,075, 7,000 and 9,000: the second one's ring is the first "
              "one's, so it has none, Z-05 (#1594).", dict(warned_pile(rings="FromTop"), ring=[
                  {"type": "P1", "from": a, "to": b, "bar": 20.0, "spacing": 2000.0} for a, b in ((0.0, 6075.0), (6075.0, 7000.0), (7000.0, 9000.0))])),
+            ("returning-bar", "Two returning H32 bars reach above the H12 cage. Only the joint at 4,350 remains.",
+             pile_1447(((0, 100, 6, 12), (100, 1150, 4, 16), (1150, 12000, 6, 32)), cage=12000, lifted=2000, lap_long=100, past_size="Smaller")),
             ("lap-rise", "18 m, H25 to 10,400 and H20 below: K-04's raised lap moves the joint, and it gives the cages then.",
              zoned(18000.0, (0.0, 10400.0, 12, 25.0), (10400.0, 18000.0, 12, 20.0))),
             ("gap", "18 m with a stretch no zone covers: the main bars are left out, and the spiral with them.", gap),

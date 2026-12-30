@@ -370,6 +370,7 @@ namespace RebarX.Core.Tests
                 { "cages-short-zone-low-limit", 244 },
                 { "cages-spiral-lap-crosses", 234 },
                 { "cages-spiral-lap-crosses-up", 234 },
+                { "cages-returning-bar", 247 },
                 { "cages-lap-rise", 224 },
                 { "cages-pairs", 219 },
                 { "cages-pairs-added", 254 },

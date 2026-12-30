@@ -618,6 +618,19 @@ namespace RebarX.Core.Tests
             Assert.Empty(Of(schedule, PileRules.BundleLapsLevel));
         }
 
+        [Fact]
+        public void A_returning_bar_that_reaches_above_the_first_cage_takes_it_into_the_second()
+        {
+            // The two returning H32 bars reach up to -1,280, above the H12 bars at -480.
+            // Their foot at 4,350 leaves a single joint, with a 3,200 lap above it.
+            Input input = Pile(12000, zones: new double[] { 0, 100, 6, 12, 100, 1150, 4, 16, 1150, 12000, 6, 32 });
+            input.Preferences = new PilePreferences(12000, 100, 48, 48, 100, BarPastSizeChange.Smaller,
+                AddedBarsStart.OneLapAbove, projection: 40, bottomCover: 75, maxLiftedCageLength: 2000);
+            PileTypeSchedule type = input.Build().Types.Single();
+            Assert.Equal(new[] { (-1280.0, 4350.0), (1150.0, 12000.0) }, type.Cages.Select(c => (c.From, c.To)));
+            Assert.DoesNotContain(Expect.Placed(type, BarRole.Spiral), bar => bar.To == 1700);
+        }
+
         /// <summary>H16 to 1,300, H20 to 1,500 and H32 below, each lapping up or down past its neighbour: the cages stay in order.</summary>
         [Fact]
         public void A_cage_that_would_start_above_the_one_before_it_is_one_with_it()

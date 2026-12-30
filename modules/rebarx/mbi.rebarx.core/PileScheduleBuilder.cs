@@ -2520,9 +2520,15 @@ namespace mbi.rebarx.core
         private List<Piece> FullLength(List<Piece> cages, List<Line> lines)
         {
             List<Piece> bars = lines.SelectMany(line => line.Runs.SelectMany((run, r) => CutRun(Turn(run), line.Groups[r].First))).ToList();
-            return cages.Select((cage, c) => new Piece(
+            List<Piece> full = cages.Select((cage, c) => new Piece(
                 bars.Where(bar => bar.To <= cage.To + Tol && (c == 0 || bar.To > cages[c - 1].To + Tol)).Select(bar => bar.From)
                     .DefaultIfEmpty(cage.From).Min(), cage.To, cage.Bar)).ToList();
+            // A returning bar can reach above whole cages that the first line left separate.
+            // From the bottom these are feet, which may end inside the cage above (#1903).
+            if (!FromBottom)
+                for (int c = full.Count - 1; c > 0; c--)
+                    if (full[c].From < full[c - 1].From) full.RemoveAt(c - 1);
+            return full;
         }
 
         /// <summary>

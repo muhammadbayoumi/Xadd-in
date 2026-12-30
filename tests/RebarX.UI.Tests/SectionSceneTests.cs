@@ -608,6 +608,25 @@ namespace RebarX.UI.Tests
         }
 
         [Fact]
+        public void A_section_in_the_lower_cage_draws_that_cages_spiral_mark()
+        {
+            // The lower stretch fits on one short bar, so it cannot share the upper spiral's stock mark.
+            PileTypeSchedule type = PileSchedule.Build(new PileProject(
+                new PilePreferences(12000, 60, 48, 48, 100, cover: 75, projection: 40, bottomCover: 75),
+                new[] { new PileTypeRow(0, "P1", 600, 75, 12500, 1) },
+                new[] { new LongitudinalZoneRow(0, "P1", 0, 12500, 8, 25) },
+                new[] { new SpiralZoneRow(0, "P1", 0, 12500, 10, 300) },
+                new[] { new RingZoneRow(0, "P1", 0, 12500, 16, 2000) }, Array.Empty<PileRow>(), null)).Types.Single();
+            var cut = new SectionCut("B", 12000, type.LongitudinalZones.Single(), type.SpiralZones.Single(), type.RingZones.Single());
+            var spirals = PileSections.SpiralBars(type, Assert.Single(type.SpiralZones)).ToList();
+            double joint = type.Cages.First().To;
+            Assert.True(cut.At > joint);
+            string lower = Assert.Single(spirals, bar => bar.From == joint).Mark;
+            Assert.NotEqual(spirals.First().Mark, lower);
+            Assert.Equal(lower, Circle(SectionScene.Draw(type, cut, "v1"), "spiral").Entity.Key);
+        }
+
+        [Fact]
         public void Where_two_ring_marks_meet_at_the_cut_the_ring_inside_the_larger_bar_is_drawn()
         {
             // 12T20 over the first 6 m, then 16T25: the T25 lines start one lap above 6 m, at 5.00 m, so the rings
