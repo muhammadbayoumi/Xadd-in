@@ -214,7 +214,7 @@ namespace mbi.platform.drawing
         {
             double unit = paper.PaperLength(1, label.Unit);
             return new Label(label.Entity, paper.ToPaper(label.Anchor), label.Text, paper.PaperLength(label.Size, label.Unit), SizeUnit.World,
-                             label.Alignment, paper.ToPaperAngle(label.Angle), label.Role, label.Halo, label.OffsetAcross * unit, label.OffsetUp * unit);
+                             label.Alignment, paper.ToPaperAngle(label.Angle), label.Role, label.Halo, label.OffsetAcross * unit, label.OffsetUp * unit).WithBold(label.Bold);
         }
 
         private static Marker Mark(Marker marker, PaperTransform paper)

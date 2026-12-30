@@ -43,7 +43,8 @@ namespace mbi.cad
     /// scale carries its own width (#1518). A hatch, a dimension and a leader print thin whatever their role
     /// (<see cref="PrintPalette"/>). No other stroke's own width is used on paper (#1106, the note "For T3 and T4" from
     /// #1133's gate).</item>
-    /// <item>Text is MTEXT in the text style <see cref="TextStyleName"/>, Segoe UI's <see cref="FontFile"/>.</item>
+    /// <item>Text is MTEXT in the text style <see cref="TextStyleName"/>, Segoe UI's <see cref="FontFile"/>. A bold label's style is
+    /// <see cref="BoldTextStyleName"/>, added with the first one (#2912).</item>
     /// <item>A <see cref="Dimension"/> is a native aligned DIMENSION from its From, To, Offset and Text, its text's side
     /// (<see cref="Dimension.TextSide"/>) in its dimension style and its text set where the screen stands it; a
     /// <see cref="Polygon"/>'s fill is a native HATCH from its <see cref="FillPattern"/>.</item>
@@ -64,6 +65,12 @@ namespace mbi.cad
 
         /// <summary>The text style's font file: Segoe UI, the font the screen and the PDF draw with.</summary>
         public const string FontFile = "segoeui.ttf";
+
+        /// <summary>The bold labels' text style name before adding the sheet's prefix.</summary>
+        public const string BoldTextStyleName = "Segoe UI Bold";
+
+        /// <summary>The bold text style's font file.</summary>
+        public const string BoldFontFile = "segoeuib.ttf";
 
         /// <summary>The key, in the drawing's named-object dictionary, of the XRECORD that holds the coordinate-system name (#1206).</summary>
         public const string CoordinateSystemKey = "MBI_COORDINATE_SYSTEM";
@@ -184,6 +191,7 @@ namespace mbi.cad
                 = new Dictionary<(double Height, DimensionTextSide Side, bool Inside, double Scale, double Factor), DimensionStyle>();
             private readonly DrawingPalette colours = PrintPalette.Colours();
             private readonly TextStyle textStyle;
+            private TextStyle boldStyle;
             private DrawingPlace place;
             private BlockRecord target;
             private double Scale => place?.TextFactor ?? 1;
@@ -453,7 +461,7 @@ namespace mbi.cad
                     AlignmentPoint = new XYZ(Math.Cos(angle), Math.Sin(angle), 0),
                     AttachmentPoint = Attachment(label.Alignment),
                     Value = MTextValue(label.Text),
-                    Style = textStyle,
+                    Style = label.Bold ? Bold() : textStyle,
                 };
                 if (label.Halo)
                 {
@@ -463,6 +471,17 @@ namespace mbi.cad
                 }
 
                 return text;
+            }
+
+            // The bold text style, added when the first bold label asks for it: a drawing without one stays as it was.
+            private TextStyle Bold()
+            {
+                if (boldStyle == null)
+                {
+                    boldStyle = new TextStyle(print.LayerPrefix + BoldTextStyleName) { Filename = BoldFontFile };
+                    document.TextStyles.Add(boldStyle);
+                }
+                return boldStyle;
             }
 
             // How far up an MTEXT stands from its label's anchor, in ems, so that its letters print where the PDF's do (#1780).

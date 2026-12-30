@@ -4,6 +4,34 @@ using System.Linq;
 
 namespace mbi.platform.drawing.pdf
 {
+    /// <summary>Optional bold face for a drawing. Pass a null font to observe fallback on a machine without it.</summary>
+    public sealed class BoldFace
+    {
+        /// <summary>For joined PDFs supply the subset of the bold text across all pages.</summary>
+        public BoldFace(TrueTypeFont font, FontSubset subset = null)
+        {
+            Font = font;
+            Subset = subset;
+        }
+
+        internal TrueTypeFont Font { get; }
+
+        /// <summary>The shared PDF subset, if supplied.</summary>
+        public FontSubset Subset { get; }
+
+        /// <summary>Whether a bold request has used regular text since this value was created.</summary>
+        public bool UsedFallback { get; private set; }
+
+        internal TrueTypeFont Resolve()
+        {
+            if (Font == null) UsedFallback = true;
+            return Font;
+        }
+
+        internal static double Scale(TrueTypeFont face)
+            => face == null || face.CapHeight <= 0 ? 1 : Label.CapHeightPerEm * face.UnitsPerEm / face.CapHeight;
+    }
+
     /// <summary>Measures labels with the advances and line spacing used to print them.</summary>
     public static class FontMeasure
     {
@@ -11,13 +39,14 @@ namespace mbi.platform.drawing.pdf
         /// A label's enclosing rectangle in paper millimetres, including offsets and rotation, without its halo.
         /// For clearance checks on capitals alone, fromCapitals omits the space above the first line's capitals.
         /// </summary>
-        public static Bounds OnPaper(Label label, PaperTransform paper, TrueTypeFont font, bool fromCapitals = false)
+        public static Bounds OnPaper(Label label, PaperTransform paper, TrueTypeFont font, bool fromCapitals = false, BoldFace bold = null)
         {
             if (label == null) throw new ArgumentNullException(nameof(label));
             if (paper == null) throw new ArgumentNullException(nameof(paper));
             if (font == null) throw new ArgumentNullException(nameof(font));
+            var face = label.Bold ? bold?.Resolve() : null;
             double unit = paper.PaperLength(1, label.Unit);
-            var box = new Layout(Lines(label.Text, out _), font, null, paper.PaperLength(label.Em, label.Unit), label.Alignment,
+            var box = new Layout(Lines(label.Text, out _), face ?? font, null, paper.PaperLength(label.Em * BoldFace.Scale(face), label.Unit), label.Alignment,
                                  label.OffsetAcross * unit, label.OffsetUp * unit);
             double top = fromCapitals ? box.Top - box.Up + paper.PaperLength(label.Size, label.Unit) : box.Top;
             double foot = box.Top - box.Height, right = box.Left + box.Width;
@@ -26,12 +55,13 @@ namespace mbi.platform.drawing.pdf
         }
 
         /// <summary>Gives the measure for fitting scenes drawn in this font.</summary>
-        public static TextMeasure Of(TrueTypeFont font)
+        public static TextMeasure Of(TrueTypeFont font, BoldFace bold = null)
         {
             if (font == null) throw new ArgumentNullException(nameof(font));
             return (label, em) =>
             {
-                var box = new Layout(Lines(label.Text, out _), font, null, em, label.Alignment, 0, 0);
+                var face = label.Bold ? bold?.Resolve() : null;
+                var box = new Layout(Lines(label.Text, out _), face ?? font, null, em * BoldFace.Scale(face), label.Alignment, 0, 0);
                 return new SizeF((float)box.Width, (float)box.Height);
             };
         }

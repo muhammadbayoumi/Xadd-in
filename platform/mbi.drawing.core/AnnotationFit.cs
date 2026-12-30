@@ -174,7 +174,7 @@ namespace mbi.platform.drawing
         }
 
         private static Label Copy(Label l, Point2 anchor, string text) =>
-            new Label(l.Entity, anchor, text, l.Size, l.Unit, l.Alignment, l.Angle, l.Role, l.Halo, l.OffsetAcross, l.OffsetUp)
+            new Label(l.Entity, anchor, text, l.Size, l.Unit, l.Alignment, l.Angle, l.Role, l.Halo, l.OffsetAcross, l.OffsetUp).WithBold(l.Bold)
                 .WithAnnotation(l.Annotation, l.LeaderFrom, l.Leader);
 
         private static string Wrap(Label title, float width, Func<Label, SizeF> measure)
