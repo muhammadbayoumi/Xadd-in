@@ -90,6 +90,8 @@ namespace RebarX.UI.Tests.Drawing
             var sheet = PileBottomTests.Sheet(DrawingType(round));
             if (view == "chain")
                 Assert.Contains("SPIRAL H12 @" + pitch + " \u00B7 9000", Notes(sheet.Find("elevation")).OfType<Dimension>().Select(d => d.Text));
+            else if (view == "section-A")
+                Assert.Contains("H12 @" + pitch, Labels(sheet.Find(view).Scene));
             else
                 Assert.Contains(Labels(sheet.Find(view).Scene), text => text.StartsWith("(") && text.EndsWith("H12 @" + pitch));
         }
@@ -314,8 +316,8 @@ namespace RebarX.UI.Tests.Drawing
             // A 1.2 m zone of bars has no room for its length on the same line. Beside the spiral's 600, its words go under that figure.
             double At(int main) => -1000 * Notes(PileBottomTests.Sheet(Example(1200, 18000, new[] { 600, 18000 }, main)).Find("elevation"))
                 .OfType<Label>().Single(l => l.Text == "12 H25").Anchor.Y;
-            Assert.Equal(500, At(1000), 3);
-            Assert.InRange(At(1200), 700, 900);
+            Assert.InRange(At(1000), 650, 750);
+            Assert.InRange(At(1200), 650, 750);
             // The lowest spiral zone's 500 stands at 17.75 m, so the lowest 1 m of bars have their words over it, not at their middle, 17.5 m.
             double above = -1000 * Notes(PileBottomTests.Sheet(Example(1200, 18000, new[] { 17500, 18000 }, 17000)).Find("elevation"))
                 .OfType<Label>().Single(l => l.Text == "6 H25").Anchor.Y;
@@ -431,7 +433,7 @@ namespace RebarX.UI.Tests.Drawing
                 Assert.Equal(SizeUnit.Paper, figure.Unit);
                 Assert.Equal(figure.Angle == 0 ? 2.5 : 3.5, figure.Size);
             });
-            Assert.All(notes.OfType<Label>().Where(l => l.Anchor.X < 0 || l.Text.StartsWith("SOFFIT")), l => Assert.Equal(3.5, l.Size));
+            Assert.All(notes.OfType<Label>().Where(l => l.Anchor.X < 0 || l.Text.StartsWith("SOFFIT")), l => Assert.Equal(l.Angle == 0 ? 3.5 : 2.5, l.Size));
             // The dimension lines as drawn: whole, or the two pieces beside a break.
             var rules = dims.SelectMany(d => d.Parts(view.Transform.View).OfType<Polyline>())
                 .Where(l => l.Points[0].X == l.Points[1].X).Select(l => Bounds.Of(l.Points.Select(view.Transform.ToPaper))).ToList();

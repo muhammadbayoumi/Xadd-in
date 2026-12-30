@@ -460,7 +460,8 @@ namespace mbi.rebarx.ui.drawing
         internal string Words { get; }
 
         // Mostly figures and spaces, about 0.48 em per character. Allow 0.50 em.
-        internal double Width => DetailParts.Width(Words) * 10 / 11;
+        // The estimate is an average for a letter, and words of wide letters print longer than it.
+        internal double Width => Math.Max(DetailParts.Width(Words) * 10 / 11, SheetFont.PrintedMm(Words));
 
         // Keep the marks together and put the count and size below them only when needed.
         internal DetailCallout Fit(double width)
@@ -469,10 +470,9 @@ namespace mbi.rebarx.ui.drawing
             // Keep the closing turns with the mark when the pitch needs its own line.
             DetailCallout under = TurnsUnder(width);
             if (under != this) return under.Fit(width);
-            const string separator = " \u00B7 ";
-            int i = Words.IndexOf(separator, StringComparison.Ordinal);
-            if (i < 0) return this;
-            return new DetailCallout(Entity, Words.Substring(0, i) + "\n" + Words.Substring(i + separator.Length), X, Places);
+            int space = BarLabels.AfterMark(Words);
+            if (space < 0) return this;
+            return new DetailCallout(Entity, Words.Substring(0, space) + "\n" + Words.Substring(space + 1), X, Places);
         }
 
         /// <summary>Prefer the mark and turns on one line even when the whole callout cannot fit.</summary>
@@ -481,14 +481,13 @@ namespace mbi.rebarx.ui.drawing
             int turns = Width <= width ? -1 : Words.IndexOf(" +", StringComparison.Ordinal);
             if (turns < 0) return this;
             var under = new DetailCallout(Entity, Words.Substring(0, turns) + "\n" + Words.Substring(turns + 1), X, Places);
-            const string separator = " \u00B7 ";
-            int size = Words.IndexOf(separator, StringComparison.Ordinal);
+            int size = BarLabels.AfterMark(Words);
             if (size > 0 && size < turns)
             {
                 // Keep the cap spiral's shared size and pitch beside both marks when the turns wrap.
                 if (Words.IndexOf(',', 0, size) >= 0 && under.Width <= width) return under;
                 string first = Words.Substring(0, size) + Words.Substring(turns);
-                string second = Words.Substring(size + separator.Length, turns - size - separator.Length);
+                string second = Words.Substring(size + 1, turns - size - 1);
                 var stacked = new DetailCallout(Entity, first + "\n" + second, X, Places);
                 if (stacked.Width <= width) return stacked;
             }

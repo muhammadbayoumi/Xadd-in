@@ -100,12 +100,22 @@ namespace RebarX.UI.Tests
                                                           "Pair as one bar", "From top with bottom ring", "One and a half",
                                                           true, "BS 8666:2005", "Type", 0, null);
 
+        // Preserve the three-section example used for sheet navigation and numbering.
+        internal static object[] ExampleDrawingSettings(params object[] fields)
+        {
+            var row = WithBottomCover(SettingsRow().Concat(fields).ToArray());
+            int index = RebarXTables.CoreColumns(PileTables.Settings).ToList().IndexOf(PileTables.CageSections);
+            Array.Resize(ref row, index + 1);
+            row[index] = "Same steel once";
+            return row;
+        }
+
         /// <summary>Each table's rows as typed, by table id.</summary>
         public static Dictionary<string, object[][]> Rows()
         {
             return new Dictionary<string, object[][]>
             {
-                [PileTables.Settings] = new[] { WithBottomCover(SettingsRow()) },
+                [PileTables.Settings] = new[] { ExampleDrawingSettings() },
                 [PileTables.Types] = new[] { Sheet.Row("P1", 1200, 75, 18000, 24) },
                 [PileTables.Longitudinal] = new[] { Sheet.Row("P1", 1, 10000, 20, 25), Sheet.Row("P1", 2, 8000, 10, 25) },
                 [PileTables.Spiral] = new[] { Sheet.Row("P1", 1, 3000, 12, 100), Sheet.Row("P1", 2, 15000, 12, 150) },

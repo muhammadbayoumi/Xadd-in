@@ -74,7 +74,7 @@ namespace mbi.rebarx.pages
                 Column(RebarXTables.DrawnBy), Column(RebarXTables.CheckedBy), Column(RebarXTables.ApprovedBy));
             Add(sheet, "notes", "Key plan & notes",
                 "M3 3h18v13l-5 5H3zM16 21v-5h5M7 8h10M7 12h6",
-                Column(KeyPlanPiles), Column(ShowLapSections), Column(ZoneLengths), Column(VaryingLevels),
+                Column(KeyPlanPiles), Column(CageSections), Column(LapSections), Column(ZoneLengths), Column(VaryingLevels),
                 Column(TestPileTitle), Column(SettingOutPiles), Column(CoordinateGrid), Column(RebarXTables.Notes));
 
             return topics.AsReadOnly();

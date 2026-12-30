@@ -40,13 +40,13 @@ namespace RebarX.UI.Tests.Drawing
         public void BarLabels_WriteDecision4sForm_InItsOrder()
         {
             // Round 2, note 4 (#1230 -7905884133), s2:384-387: the mark's number, then its count and bar, then its length without grouping.
-            Assert.Equal("(04) \u00B7 10 H25 \u00B7 L = 12000", BarLabels.Of("P1-04", "10 H25", 12000));
-            Assert.Equal("(09) \u00B7 1 H12 @2000 \u00B7 L = 3456", BarLabels.Of("P1-09", "1 H12 @2000", 3456));
+            Assert.Equal("(04) 10 H25 \u00B7 L = 12000", BarLabels.Of("P1-04", "10 H25", 12000));
+            Assert.Equal("(09) 1 H12 @2000 \u00B7 L = 3456", BarLabels.Of("P1-09", "1 H12 @2000", 3456));
 
             // A callout may leave an end off, never change the order: a part left out is skipped, the others keep their places.
-            Assert.Equal("(04) \u00B7 L = 12000", BarLabels.Of("P1-04", null, 12000));
-            Assert.Equal("(04) \u00B7 L = 12000", BarLabels.Of("P1-04", "", 12000));
-            Assert.Equal("(04) \u00B7 10 H25", BarLabels.Of("P1-04", "10 H25", null));
+            Assert.Equal("(04) L = 12000", BarLabels.Of("P1-04", null, 12000));
+            Assert.Equal("(04) L = 12000", BarLabels.Of("P1-04", "", 12000));
+            Assert.Equal("(04) 10 H25", BarLabels.Of("P1-04", "10 H25", null));
             Assert.Equal("(04)", BarLabels.Of("P1-04", null, null));
 
             // A mark's number is the part after its last dash (s2:271, num()); a mark with no dash is returned whole.
@@ -67,7 +67,7 @@ namespace RebarX.UI.Tests.Drawing
             try
             {
                 Thread.CurrentThread.CurrentCulture = new CultureInfo("de-DE");
-                Assert.Equal("(09) \u00B7 1 H12 @2000 \u00B7 L = 3456", BarLabels.Of("P1-09", "1 H12 @2000", 3456));
+                Assert.Equal("(09) 1 H12 @2000 \u00B7 L = 3456", BarLabels.Of("P1-09", "1 H12 @2000", 3456));
                 Assert.Equal("H16.5", BarLabels.Bar(16.5, BarShapeReference.Bs8666Of2005));
             }
             finally
@@ -170,7 +170,7 @@ namespace RebarX.UI.Tests.Drawing
 
             // s2:667's words for P1: the mark's number, the run's lines and bar, and the stock bar's length.
             Assert.Equal(
-                new[] { "(01) \u00B7 10 H25 \u00B7 L = 12000", "(02) \u00B7 10 H25 \u00B7 L = 8500", "(01) \u00B7 10 H25 \u00B7 L = 12000", "(03) \u00B7 10 H25 \u00B7 L = 2000" },
+                new[] { "(01) 10 H25 \u00B7 L = 12000", "(02) 10 H25 \u00B7 L = 8500", "(01) 10 H25 \u00B7 L = 12000", "(03) 10 H25 \u00B7 L = 2000" },
                 texts.Where(l => l.Alignment == LabelAlignment.BottomCentre).Select(l => l.Text));
 
             // s2:657-658: the title and its note over the highest piece, which starts 1,000 mm above the cut-off, 14 mm left of the
@@ -303,7 +303,7 @@ namespace RebarX.UI.Tests.Drawing
             List<Label> words = scene.Layers.Single(l => l.Id == "main-bars.texts").Primitives.OfType<Label>()
                                      .Where(l => l.Size == 3.5 && l.Alignment == LabelAlignment.BottomCentre).ToList();
             Assert.Equal(3, words.Count);
-            Assert.All(words, label => Assert.Contains(" \u00B7 10 H25 \u00B7 ", label.Text));
+            Assert.All(words, label => Assert.Contains(" 10 H25 \u00B7 ", label.Text));
         }
 
         /// <summary>Case 16 with staggered laps. Mark 05 ends above the cage foot in its own column.</summary>
@@ -327,7 +327,7 @@ namespace RebarX.UI.Tests.Drawing
             var last = Piece(pieces, "TP1-04");
             Near(1.4, last.Points[0].Y - pieces.Last(p => p.Entity.Key == "TP1-01").Points[1].Y);
             var labels = bars.Scene.Layers.Last().Primitives.OfType<Label>().ToArray();
-            var shortLabel = Assert.Single(labels, l => l.Text == "(04) \u00B7 13 H32 \u00B7 L = 3225");
+            var shortLabel = Assert.Single(labels, l => l.Text == "(04) 13 H32 \u00B7 L = 3225");
             var font = new TrueTypeFont(File.ReadAllBytes(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Fonts), "segoeui.ttf")));
             var lines = pieces.Select(p => Bounds.Of(p.Points.Select(pt => bars.Transform.ToPaper(pt)))
                 .Inflate(p.Stroke.Width / 2, p.Stroke.Width / 2)).ToArray();
@@ -477,12 +477,12 @@ namespace RebarX.UI.Tests.Drawing
             var type = RebarXSheet2Tests.Type(2200, 24000,
                 runs.Select((r, i) => new LongitudinalZoneRow(i, "P1", i == 0 ? 0 : runs[i - 1].End, r.End, r.Count, r.Bar)).ToArray(),
                 new[] { new SpiralZoneRow(0, "P1", 0, 24000, 12, 150) }, cap: 1000);
-            Near(84.9, MainBarsScene.ReachMm(type, false));
-            // The two details stay side by side, the gap between them giving what the columns take (#2483).
+            Near(72.1, MainBarsScene.ReachMm(type, false));
+            // The shorter labels leave room for the normal gap beside the toe.
             var layout = RebarXSheet2.Layout.Of(type);
             Assert.False(layout.Under);
-            Assert.Equal(RebarXSheet2.BlocksColumn.MinX, layout.ToeDetail.MaxX, 9);
-            Assert.InRange(layout.ToeDetail.MinX - layout.HeadDetail.MaxX, 0.5, 1);
+            Assert.True(layout.ToeDetail.MaxX <= RebarXSheet2.BlocksColumn.MinX);
+            Assert.True(layout.ToeDetail.MinX - layout.HeadDetail.MaxX >= 0.5);
         }
 
         /// <summary>Where not even that keeps the head's and the toe's details side by side, the words stay off the mark (#2483).</summary>

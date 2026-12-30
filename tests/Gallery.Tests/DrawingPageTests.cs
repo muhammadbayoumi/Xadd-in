@@ -394,7 +394,7 @@ namespace Gallery.Tests
                         Assert.Equal(mark, body.Choice.Chosen);
                         output.WriteLine(id + " " + mark + " " + string.Join(",", body.Views.Select(v => v.Title + v.WhyNone)));
                         var dir = Directory.CreateDirectory(Path.Combine(root, id, mark)).FullName;
-                        Assert.Equal(id == "11" || id == "21" ? 3 : 2, body.Views.Count);
+                        Assert.Equal(id == "11" ? 3 : 2, body.Views.Count);
                         foreach (var view in body.Views)
                         {
                             if (view.Sheet == null)

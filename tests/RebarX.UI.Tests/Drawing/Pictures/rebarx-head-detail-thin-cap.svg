@@ -51,13 +51,13 @@
 <text x="644" y="215.6" font-size="18.89" text-anchor="start" fill="#2b2b2b" data-role="drawing.annotation" data-entity="type:P1"><tspan x="644" dy="0em">CAP TOP −1.975</tspan></text>
 <circle cx="428.2" cy="474" r="1.89" fill="#2b2b2b" data-role="drawing.annotation" data-entity="bar:P1-03"/>
 <polyline points="428.2,474 500,498 517.6,498" fill="none" stroke="#2b2b2b" stroke-width="0.94" stroke-linejoin="round" data-role="drawing.annotation" data-entity="bar:P1-03"/>
-<text x="524" y="498" font-size="18.89" text-anchor="start" fill="#2b2b2b" data-role="drawing.annotation" data-entity="bar:P1-03"><tspan x="524" dy="0.35em">(01, 03) · 20 H25</tspan></text>
+<text x="524" y="498" font-size="18.89" text-anchor="start" fill="#2b2b2b" data-role="drawing.annotation" data-entity="bar:P1-03"><tspan x="524" dy="0.35em">(01, 03) 20 H25</tspan></text>
 <circle cx="435.6" cy="486.8" r="1.89" fill="#2b2b2b" data-role="drawing.annotation" data-entity="bar:P1-04"/>
 <polyline points="435.6,486.8 500,539.6 517.6,539.6" fill="none" stroke="#2b2b2b" stroke-width="0.94" stroke-linejoin="round" data-role="drawing.annotation" data-entity="bar:P1-04"/>
-<text x="524" y="539.6" font-size="18.89" text-anchor="start" fill="#2b2b2b" data-role="drawing.annotation" data-entity="bar:P1-04"><tspan x="524" dy="0.35em">(04) · H12 @100 +1.5 TURNS</tspan></text>
+<text x="524" y="539.6" font-size="18.89" text-anchor="start" fill="#2b2b2b" data-role="drawing.annotation" data-entity="bar:P1-04"><tspan x="524" dy="0.35em">(04) H12 @100 +1.5 TURNS</tspan></text>
 <circle cx="384.4" cy="458" r="1.89" fill="#2b2b2b" data-role="drawing.annotation" data-entity="bar:P1-08"/>
 <polyline points="384.4,458 500,581.2 517.6,581.2" fill="none" stroke="#2b2b2b" stroke-width="0.94" stroke-linejoin="round" data-role="drawing.annotation" data-entity="bar:P1-08"/>
-<text x="524" y="581.2" font-size="18.89" text-anchor="start" fill="#2b2b2b" data-role="drawing.annotation" data-entity="bar:P1-08"><tspan x="524" dy="0.35em">(08) · 10 H12 @2000</tspan></text>
+<text x="524" y="581.2" font-size="18.89" text-anchor="start" fill="#2b2b2b" data-role="drawing.annotation" data-entity="bar:P1-08"><tspan x="524" dy="0.35em">(08) 10 H12 @2000</tspan></text>
 <polyline points="90,218 22,218" fill="none" stroke="#2b2b2b" stroke-width="1" stroke-linejoin="round" data-role="drawing.annotation" data-entity="type:P1"/>
 <polyline points="90,458 22,458" fill="none" stroke="#2b2b2b" stroke-width="1" stroke-linejoin="round" data-role="drawing.annotation" data-entity="type:P1"/>
 <polyline points="28,218 28,458" fill="none" stroke="#2b2b2b" stroke-width="1" stroke-linejoin="round" data-role="drawing.annotation" data-entity="type:P1"/>
@@ -91,7 +91,7 @@
 <polyline points="243,620 190.01,620" fill="none" stroke="#2b2b2b" stroke-width="1" stroke-linejoin="round" data-role="drawing.annotation" data-entity="type:P1"/>
 <text x="190.01" y="620" font-size="18.89" text-anchor="middle" fill="#2b2b2b" data-role="drawing.annotation" data-entity="type:P1"><tspan x="190.01" dy="0em">75</tspan></text>
 <polyline points="190.01,620 168.01,620" fill="none" stroke="#2b2b2b" stroke-width="0.94" stroke-linejoin="round" data-role="drawing.annotation" data-entity="type:P1"/>
-<text x="28" y="754.4" font-size="26.99" text-anchor="start" fill="#2b2b2b" data-role="drawing.annotation" data-entity="type:P1"><tspan x="28" dy="0em">DETAIL: PILE HEAD   1:20</tspan></text>
+<text x="28" y="754.4" font-size="26.99" text-anchor="start" fill="#2b2b2b" data-role="drawing.annotation" data-entity="type:P1"><tspan x="28" dy="0em">DETAIL: PILE HEAD   SCALE 1:20</tspan></text>
 </g>
 <g data-layer="bounds" fill="none" stroke="#9a9a9a" stroke-width="0.75" stroke-dasharray="3 2">
 <rect x="228" y="458" width="240" height="210"/>

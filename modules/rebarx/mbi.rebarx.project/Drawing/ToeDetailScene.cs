@@ -382,7 +382,7 @@ namespace mbi.rebarx.ui.drawing
             }
             // Keep the anchor inside both CAD clipping edges after conversion to model coordinates.
             const double inset = 0.2;
-            notes.Add(new Label(pile, paper.P(-face - plan.Left + inset, toe - plan.Foot + inset), Name + "   " + SectionUnits.Scale(sc), RebarXSheet2.TitleMm, SizeUnit.Paper,
+            notes.Add(new Label(pile, paper.P(-face - plan.Left + inset, toe - plan.Foot + inset), Name + "   SCALE " + SectionUnits.Scale(sc), RebarXSheet2.TitleMm, SizeUnit.Paper,
                                 LabelAlignment.BottomLeft, 0, PileRoles.Annotation));
             return notes;
         }
@@ -514,8 +514,8 @@ namespace mbi.rebarx.ui.drawing
             string Split(string line)
             {
                 if (FitsLine(line)) return line;
-                const string separator = " \u00B7 ";
-                if (line.Contains(separator)) return string.Join("\n", InTwo(line, separator).Split('\n').Select(Split));
+                int mark = BarLabels.AfterMark(line);
+                if (mark >= 0) return line.Substring(0, mark) + "\n" + Split(line.Substring(mark + 1));
                 int space = line.LastIndexOf(' ');
                 if (space < 0) return line;
                 return Split(line.Substring(0, space)) + "\n" + line.Substring(space + 1);

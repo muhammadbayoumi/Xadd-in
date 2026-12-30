@@ -79,7 +79,7 @@ namespace RebarX.Pages.Tests
             Check(2, "stock", StockLength, FullStockBars);
             Check(3, "title", RebarXTables.ProjectName, RebarXTables.LegalOwner, RebarXTables.DrawnBy,
                 RebarXTables.CheckedBy, RebarXTables.ApprovedBy);
-            Check(3, "notes", KeyPlanPiles, ShowLapSections, ZoneLengths, VaryingLevels, TestPileTitle,
+            Check(3, "notes", KeyPlanPiles, CageSections, LapSections, ZoneLengths, VaryingLevels, TestPileTitle,
                 SettingOutPiles, CoordinateGrid, RebarXTables.Notes);
             Assert.Equal(topics.Count, index);
         }
@@ -120,7 +120,7 @@ namespace RebarX.Pages.Tests
             AppContext.SetSwitch(RebarXTables.UnreadInputsSwitch, false);
             var topics = Of();
             Assert.DoesNotContain(topics, t => t.Id == "concrete");
-            Assert.Equal(new[] { "Key plan piles", "Show lap sections", "Zone lengths", "Levels where cut-offs differ", "Project notes" },
+            Assert.Equal(new[] { "Key plan piles", "Cage sections", "Lap sections", "Zone lengths", "Levels where cut-offs differ", "Project notes" },
                 topics.Single(t => t.Id == "notes").Settings.Select(s => s.Row.Header));
             Assert.Equal(2, topics.Single(t => t.Id == "ties").Settings.Count);
             var tests = new RebarXSettingsTopicsTests();

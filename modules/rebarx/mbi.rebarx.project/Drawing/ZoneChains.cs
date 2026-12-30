@@ -42,7 +42,11 @@ namespace mbi.rebarx.ui.drawing
             => new Polyline(pile, new[] { new Point2(x, y), new Point2(x - 1.1 * across, y + 2 * up),
                                          new Point2(x + 1.1 * across, y + 2 * up) }, true, Leader);
 
-        internal void Draw(EntityRef pile, PileTypeSchedule type, List<Primitive> notes)
+        /// <summary>From the middle of a section mark's letter to a zone's line or the end of a chain's words, mm of paper.</summary>
+        internal const double LetterMm = 3;
+
+        // The letters are the section marks', mm down the pile. The words of the column beside them keep clear of them.
+        internal void Draw(EntityRef pile, PileTypeSchedule type, List<Primitive> notes, IReadOnlyList<double> letters)
         {
             void Line(double start, double end, double at) =>
                 notes.Add(new Polyline(pile, new[] { P(start, at), P(end, at) }, false, Leader));
@@ -51,7 +55,8 @@ namespace mbi.rebarx.ui.drawing
             var figures = new List<(double Top, double Bottom, bool Level)>();
             double cage = type.Row.CageLength;
             double foot = (cage + Math.Max(PileBottom.Depth(type, cage / _down), PileBottom.SteelBelowCage(type))) / _down;
-            double x = 11.8;
+            const double beside = 11.8;     // the column next to the section marks' letters
+            double x = beside;
             double soffitAt = type.Cap != null ? type.Cap.Embedment / _down : double.NegativeInfinity;
             const double levelRise = 2.5 * (1 + Label.DescentPerEm / Label.CapHeightPerEm);
             void Chain<T>(IEnumerable<T> zones, string kind, Func<T, string> bar) where T : PileZoneRow
@@ -88,7 +93,7 @@ namespace mbi.rebarx.ui.drawing
                     double wide = _width(figure);
                     bool level = !Fits(figure);
                     // Consecutive short zones can put the centres less than one capital apart.
-                    double size = level ? 2.5 : Height;
+                    double size = level ? RebarXSheet2.UnderDimensionMm : Height;
                     if (level)
                     {
                         lastLevel = Math.Max(Math.Max(mid, lastLevel + 3.2), upright + 1 + levelRise);
@@ -103,11 +108,17 @@ namespace mbi.rebarx.ui.drawing
                     if (!level) upright = mid + wide / 2;
                     foreach (string words in new[] { kind + " " + steel, steel })
                     {
-                        double half = _width(words) / 2;
+                        const double note = RebarXSheet2.UnderDimensionMm;
+                        double half = _width(words) * note / Height / 2;
                         if (2 * half > to - from - 2) continue;
-                        var own = new[] { mid, soffitAt + 1 + half, soffitAt - 1 - half };
+                        var marks = x == beside ? letters.Select(l => l / _down).ToArray() : Array.Empty<double>();
+                        double clear = half + LetterMm;
+                        var own = new[] { mid, soffitAt + 1 + half, soffitAt - 1 - half }
+                            .Concat(marks.SelectMany(l => new[] { l - clear, l + clear }).OrderBy(y => Math.Abs(y - mid)))
+                            .Where(y => marks.All(l => Math.Abs(y - l) >= clear - 1e-9)).ToArray();
                         var places = own.Concat(figures.Select(b => b.Top - 1 - half).OrderByDescending(y => y).Where(y => y < mid))
-                            .Concat(figures.Select(b => b.Bottom + 1 + half).OrderBy(y => y).Where(y => y > mid));
+                            .Concat(figures.Select(b => b.Bottom + 1 + half).OrderBy(y => y).Where(y => y > mid))
+                            .Where(y => marks.All(l => Math.Abs(y - l) >= clear - 1e-9));
                         double? at = places.Where(y => Free(y, half) &&
                             figures.All(b => y + half <= b.Top - gap || y - half >= b.Bottom + gap)).Select(y => (double?)y).FirstOrDefault();
                         // With the wider spacing the two columns of ink are already apart.
@@ -115,9 +126,9 @@ namespace mbi.rebarx.ui.drawing
                         if (!at.HasValue && !_compact) at = own.Where(y => Free(y, half) && figures.All(b => !b.Level ||
                             y + half <= b.Top - gap || y - half >= b.Bottom + gap)).Select(y => (double?)y).FirstOrDefault();
                         if (!at.HasValue) continue;
-                        notes.Add(new Label(pile, P(x - 2.6, at.Value), words, Height, SizeUnit.Paper, LabelAlignment.Centre,
+                        notes.Add(new Label(pile, P(x - 2.6, at.Value), words, note, SizeUnit.Paper, LabelAlignment.Centre,
                             Math.PI / 2, PileRoles.Annotation));
-                        ink.Add((x - 2.6 - Height * (Label.AscentPerEm + Label.DescentPerEm) / Label.CapHeightPerEm / 2, at.Value - half, at.Value + half));
+                        ink.Add((x - 2.6 - note * (Label.AscentPerEm + Label.DescentPerEm) / Label.CapHeightPerEm / 2, at.Value - half, at.Value + half));
                         break;
                     }
                 }

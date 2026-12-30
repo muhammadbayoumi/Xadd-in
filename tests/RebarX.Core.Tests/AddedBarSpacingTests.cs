@@ -9,9 +9,9 @@ namespace RebarX.Core.Tests
 {
     public class AddedBarSpacingTests
     {
-        private static Input Pile(int first, int next, AddedBarsStart start)
+        private static Input Pile(int first, int next, AddedBarsStart start, LapSections lapSections = LapSections.None)
         {
-            var input = new Input { Preferences = Input.With(lapLong: 60, addedStart: start, projection: 40, lifted: 12000) };
+            var input = new Input { Preferences = Input.With(lapLong: 60, addedStart: start, projection: 40, lifted: 12000, lapSections: lapSections) };
             input.Piles.Clear();
             input.Types[0] = new PileTypeRow(0, "P1", 1000, 100, 18000, 1);
             input.Spiral[0] = new SpiralZoneRow(0, "P1", 0, 18000, 16, 150);
@@ -68,9 +68,18 @@ namespace RebarX.Core.Tests
         }
 
         [Fact]
+        public void New_projects_leave_the_additional_lap_section_off()
+        {
+            var schedule = Pile(10, 14, AddedBarsStart.AtLowerCageStart).Build();
+            Assert.Equal(LapSections.None, schedule.Preferences.LapSections);
+            Assert.Null(Assert.Single(schedule.Types.Single().Laps).SectionAt);
+            Assert.Single(schedule.Issues, i => i.RuleId == PileRules.ClearSpacing && i.Data.ContainsKey("lap"));
+        }
+
+        [Fact]
         public void Matching_uses_the_actual_lower_cage_and_never_moves_a_design_start_down()
         {
-            var input = Pile(10, 14, AddedBarsStart.AtLowerCageStart);
+            var input = Pile(10, 14, AddedBarsStart.AtLowerCageStart, lapSections: LapSections.WhereNeeded);
             var type = input.Build().Types.Single();
             Assert.All(type.Lines.Skip(10), line => Assert.Equal(8800, Assert.Single(line.Bars).From));
             Assert.Equal(9760, Assert.Single(type.Laps).SectionAt.Value);

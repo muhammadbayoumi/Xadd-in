@@ -391,7 +391,7 @@ namespace mbi.rebarx.ui.drawing
                 notes.InsertRange(behindTie ?? notes.Count, DetailParts.SideCover(pile, paper, face, coverY, type.Cover,
                     soffit - foot < 18 ? 14 : 2));
             }
-            notes.Add(new Label(pile, paper.P(-half - ThicknessOutMm, -plan.Foot + 0.2), Name + "   " + SectionUnits.Scale(sc), RebarXSheet2.TitleMm,
+            notes.Add(new Label(pile, paper.P(-half - ThicknessOutMm, -plan.Foot + 0.2), Name + "   SCALE " + SectionUnits.Scale(sc), RebarXSheet2.TitleMm,
                                 SizeUnit.Paper, LabelAlignment.BottomLeft, 0, PileRoles.Annotation));
             layers.Add(new Layer("head.texts", PileRoles.Annotation, notes, 1));
             return new Scene(new Point2(0, 0), layers, 1, version);

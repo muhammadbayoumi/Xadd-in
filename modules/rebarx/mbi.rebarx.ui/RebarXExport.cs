@@ -127,7 +127,7 @@ namespace mbi.rebarx.ui
         internal static bool CanExport(RebarXSheets sheets, string mark)
         {
             return sheets?.SheetOf(mark, out _) != null
-                && (!sheets.NeedsSectionsSheet(mark) || sheets.SectionsSheetOf(mark, out _) != null)
+                && Enumerable.Range(0, sheets.SectionPages(mark)).All(index => sheets.SectionsSheetOf(mark, out _, index) != null)
                 && sheets.ScheduleSheetOf(mark, out _) != null
                 && (!sheets.NeedsListsSheet(mark) || sheets.ListsSheetOf(mark, out _) != null);
         }
@@ -142,7 +142,8 @@ namespace mbi.rebarx.ui
             if (mark == null) return NothingDrawnText;
             string noSheet;
             if (sheets.SheetOf(mark, out noSheet) == null) return noSheet;
-            if (sheets.NeedsSectionsSheet(mark) && sheets.SectionsSheetOf(mark, out noSheet) == null) return noSheet;
+            for (int page = 0; page < sheets.SectionPages(mark); page++)
+                if (sheets.SectionsSheetOf(mark, out noSheet, page) == null) return noSheet;
             if (sheets.ScheduleSheetOf(mark, out noSheet) == null) return noSheet;
             return sheets.NeedsListsSheet(mark) && sheets.ListsSheetOf(mark, out noSheet) == null ? noSheet : null;
         }
@@ -159,9 +160,8 @@ namespace mbi.rebarx.ui
             if (sheet == null) return null;
             // A type with a sections sheet writes it too, its own file beside the chosen one (#1521, the coordinator's ruling on
             // its Q5), as the DXF beside the DWG.
-            bool needs = sheets.NeedsSectionsSheet(mark);
-            Sheet sections = needs ? sheets.SectionsSheetOf(mark, out _) : null;
-            if (needs && sections == null) return null;
+            var sections = Enumerable.Range(0, sheets.SectionPages(mark)).Select(index => sheets.SectionsSheetOf(mark, out _, index)).ToArray();
+            if (sections.Any(s => s == null)) return null;
             Sheet schedule = sheets.ScheduleSheetOf(mark, out _);
             if (schedule == null) return null;
             string listsView = sheets.ListsSheetView(mark);
@@ -180,7 +180,8 @@ namespace mbi.rebarx.ui
 
             var files = new List<KeyValuePair<string, Sheet>> { new KeyValuePair<string, Sheet>(path, sheet) };
             string SheetPath(string file, string view) => Sibling(file, sheets.ElevationView(mark), view);
-            if (sections != null) files.Add(new KeyValuePair<string, Sheet>(SheetPath(path, sheets.SectionsView(mark)), sections));
+            for (int index = 0; index < sections.Length; index++)
+                files.Add(new KeyValuePair<string, Sheet>(SheetPath(path, sheets.SectionsView(mark, index)), sections[index]));
             files.Add(new KeyValuePair<string, Sheet>(SheetPath(path, sheets.ScheduleSheetView(mark)), schedule));
             if (lists != null) files.Add(new KeyValuePair<string, Sheet>(SheetPath(path, listsView), lists));
             var targets = new List<KeyValuePair<string, Action<Stream>>>();

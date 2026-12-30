@@ -40,16 +40,33 @@ namespace mbi.rebarx.ui.drawing
             }
         }
 
-        /// <summary>
-        /// Whether a pile type has a sections sheet: it has more than <see cref="RebarXSheet2.MostSections"/> cuts (the owner's
-        /// answer (d) on #1521, «دائمًا عند أكثر من 3»).
-        /// </summary>
+        // The schedule is immutable. Numbering, preview and export must use the same page boundaries.
+        private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<PileTypeSchedule, Lazy<IReadOnlyList<SectionsLayout>>> Plans
+            = new System.Runtime.CompilerServices.ConditionalWeakTable<PileTypeSchedule, Lazy<IReadOnlyList<SectionsLayout>>>();
+
+        internal static IReadOnlyList<SectionsLayout> Pages(PileTypeSchedule type)
+            => Plans.GetValue(type, t => new Lazy<IReadOnlyList<SectionsLayout>>(() => Plan(t))).Value;
+
+        internal static int Count(PileTypeSchedule type)
+        {
+            if (!Needed(type)) return 0;
+            try { return Pages(type).Count; }
+            catch (InvalidOperationException ex) when (RebarXSheet2.IsNoFit(ex)) { return 1; }
+        }
+
+        private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<PileTypeSchedule, Lazy<double>> Overflow
+            = new System.Runtime.CompilerServices.ConditionalWeakTable<PileTypeSchedule, Lazy<double>>();
+
+        private static double MovedAt(PileTypeSchedule type)
+            => Overflow.GetValue(type, t => new Lazy<double>(() => RebarXSheet2.Layout.Overflow(t))).Value;
+
+        /// <summary>More than three cuts, or full details too tall for the elevation column.</summary>
         /// <param name="type">The pile type's schedule.</param>
         /// <exception cref="ArgumentNullException"><paramref name="type"/> is null.</exception>
         public static bool Needed(PileTypeSchedule type)
         {
             if (type == null) throw new ArgumentNullException(nameof(type));
-            return PileSections.CutsOf(type).Count > RebarXSheet2.MostSections;
+            return PileSections.CutsOf(type).Count > RebarXSheet2.MostSections || MovedAt(type) > 0;
         }
 
         /// <summary>
@@ -59,7 +76,7 @@ namespace mbi.rebarx.ui.drawing
         /// </summary>
         /// <param name="type">The pile type's schedule.</param>
         /// <exception cref="ArgumentNullException"><paramref name="type"/> is null.</exception>
-        public static int SectionsSheetOf(PileTypeSchedule type) => ProjectSheets.ScheduleOf(type) - 1;
+        public static int SectionsSheetOf(PileTypeSchedule type) => Needed(type) ? 2 : 1;
 
         /// <summary>
         /// Sheet count for one type through its schedule, before any continuation of the lists.</summary>
@@ -111,9 +128,10 @@ namespace mbi.rebarx.ui.drawing
         /// detail's zone has no bar to draw: the message names the zone.
         /// </exception>
         /// <param name="first">Elevation sheet number.</param>
+        /// <param name="page">Zero-based index within the sections sheets.</param>
         public static Sheet Of(PileTypeSchedule type, TitleBlock titleBlock, IReadOnlyList<string> notes, IReadOnlyList<Party> parties,
                                IReadOnlyList<Revision> revisions, IReadOnlyList<Reference> references, IReadOnlyList<KeyPlanPile> keyPlan,
-                               int sheets, string version, Func<string, double> projectWidth = null, int first = 1)
+                               int sheets, string version, Func<string, double> projectWidth = null, int first = 1, int page = 0)
         {
             if (type == null) throw new ArgumentNullException(nameof(type));
             if (titleBlock == null) throw new ArgumentNullException(nameof(titleBlock));
@@ -133,8 +151,8 @@ namespace mbi.rebarx.ui.drawing
             if (!Needed(type)) throw new ArgumentException(NoSectionsSheet, nameof(type));
 
             SheetSize size = RebarXSheet2.Size;
-            SectionsLayout sections = Layout(type);
-            var heading = new RebarXSheet2.SheetTitle(Shows(sections), first + 1);
+            SectionsLayout sections = Pages(type)[page];
+            var heading = new RebarXSheet2.SheetTitle(Shows(sections), first + 1 + page);
             var viewports = sections.Viewports(type, version).ToList();
             var paper = RebarXSheet2.Paper(type, heading, titleBlock, notes, parties, revisions, references, keyPlan,
                                           sheets, version, size, projectWidth, viewports.Select(v => v.Scene));
@@ -145,16 +163,12 @@ namespace mbi.rebarx.ui.drawing
         private static string NoSectionsSheet
             => "The pile type has no sections sheet: it has " + RebarXSheet2.MostSections.ToString(CultureInfo.InvariantCulture) + " cuts or fewer.";
 
-        // The ladder: the sections and their details at 1:10, else at 1:20 (#1521's choice A, as the elevation sheet's middle column takes
-        // it), else at 1:25 (#1670's), each with fewer spiral turns and then with the rings elsewhere before the next. Where no
-        // scale holds every detail, the same again with one detail fewer at a time, the rings' first and the lowest first (the
-        // session's own order), as findings never stop the drawing (#1839): RebarXSheet2.DetailsWarning names what is left out.
-        // A type whose sections alone fit no scale is refused, the last step saying why.
-        internal static SectionsLayout Layout(PileTypeSchedule type)
+        internal static SectionsLayout Layout(PileTypeSchedule type) => Pages(type)[0];
+
+        private static SectionsLayout Align(PileTypeSchedule type, SectionsLayout step)
         {
-            SectionsLayout step = Chosen(type);
             var cuts = step.Units.Select(u => u.Cut).ToArray();
-            foreach (var items in RebarXSheet2.Rows(step, cuts))
+            foreach (var items in RebarXSheet2.Rows(step, type))
             {
                 var sections = Place(type, cuts, items, step.Ratio, out _, row: true)
                             ?? Place(type, cuts, items, step.Ratio, out _, narrow: true, row: true);
@@ -163,70 +177,63 @@ namespace mbi.rebarx.ui.drawing
             return step;
         }
 
-        private static SectionsLayout Chosen(PileTypeSchedule type)
+        private static IReadOnlyList<SectionsLayout> Plan(PileTypeSchedule type)
         {
-            IReadOnlyList<SectionCut> cuts = PileSections.CutsOf(type);
-            IReadOnlyList<IReadOnlyList<DetailItem>> details = RebarXSheet2.Assign(cuts);
-            List<PileZoneRow> droppable = new[] { DetailKind.Ring, DetailKind.Spiral }
-                .SelectMany(kind => details.SelectMany(items => items).Where(i => i.Kind == kind).Select(i => i.Zone).Reverse()).ToList();
+            var cuts = PileSections.CutsOf(type);
+            var assigned = RebarXSheet2.Assign(cuts, type);
+            double moved = cuts.Count <= RebarXSheet2.MostSections ? MovedAt(type) : 0;
             string refusal = null;
-            for (int left = 0; left <= droppable.Count; left++)
+            foreach (double ratio in SectionUnits.Ratios.Concat(SectionUnits.SmallerRatios))
             {
-                List<IReadOnlyList<DetailItem>> kept = Kept(left);
-                foreach (double ratio in SectionUnits.Ratios)
+                if (ratio < moved) continue;
+                SectionsLayout Fit(IReadOnlyList<SectionCut> group, IReadOnlyList<IReadOnlyList<DetailItem>> rows)
                 {
-                    // The spirals' three turns, or fewer where the sheet is short of room for them, as on the elevation sheet (#1374).
-                    foreach (int halves in DetailItem.HalfTurnSteps)
+                    foreach (var variant in RebarXSheet2.WithNotes(type, rows))
                     {
-                        SectionsLayout sections = Place(type, cuts, RebarXSheet2.With(kept, halves), ratio, out refusal);
-                        if (refusal == null) return sections;
+                        var layout = Place(type, group, variant, ratio, out refusal, ratio > RebarXSheet2.CoarsestSectionRatio);
+                        if (layout != null) return Align(type, layout);
+                        foreach (var right in RebarXSheet2.BesideSteps(variant))
+                        {
+                            layout = Place(type, group, right, ratio, out refusal);
+                            if (layout != null) return Align(type, layout);
+                        }
                     }
-
-                    // Then the rings beside the cuts with the most room, as on the elevation sheet (#1976).
-                    foreach (int halves in DetailItem.HalfTurnSteps)
-                    {
-                        SectionsLayout sections = Place(type, cuts, RebarXSheet2.RingsWithMostRoom(type, RebarXSheet2.With(kept, halves), ratio), ratio, out refusal);
-                        if (refusal == null) return sections;
-                    }
+                    if (ratio == RebarXSheet2.CoarsestSectionRatio)
+                        foreach (var variant in RebarXSheet2.WithNotes(type, rows))
+                        {
+                            var layout = Place(type, group, variant, ratio, out refusal, true);
+                            if (layout != null) return Align(type, layout);
+                        }
+                    return null;
                 }
 
-                // Then no width kept for details beside a column of sections that has none (#2575), with every detail drawn. It
-                // comes after every scale, so that a sheet that printed with every detail stays as it is, and at the coarsest alone: at
-                // 1:20 a wide section's names have too little room and cover its bars.
-                if (left == 0 && Narrow(kept, RebarXSheet2.CoarsestSectionRatio) is SectionsLayout narrow) return narrow;
+                var full = Fit(cuts, assigned);
+                if (full != null) return new[] { full };
+                // Keep the scale at which the section boxes fit. Grow the last page by
+                // whole cuts, taking the longest run that fits before starting another.
+                var empty = cuts.Select(c => (IReadOnlyList<DetailItem>)Array.Empty<DetailItem>()).ToArray();
+                if (moved == 0 && (type.Cages.Count <= 1 || type.CageSections == CageSections.SameSteelOnce) &&
+                    Place(type, cuts, empty, ratio, out _, ratio == SectionUnits.SmallerRatios.Last()) == null) continue;
+                var pages = new List<SectionsLayout>();
+                int start = 0;
+                while (start < cuts.Count)
+                {
+                    SectionsLayout next = null;
+                    for (int n = cuts.Count - start; n > 0 && next == null; n--)
+                        next = Fit(cuts.Skip(start).Take(n).ToArray(), assigned.Skip(start).Take(n).ToArray());
+                    if (next == null) break;
+                    pages.Add(next);
+                    start += next.Units.Count;
+                }
+                if (start == cuts.Count) return pages;
             }
-
-            // Then, where the sections alone fit none of those, 1:30 and 1:40, the owner's choice A on #2575: one sections sheet, never
-            // two, its sections at one scale. Every detail first, then one fewer at a time as above.
-            for (int left = 0; left <= droppable.Count; left++)
-                foreach (double ratio in SectionUnits.SmallerRatios)
-                    if (Narrow(Kept(left), ratio) is SectionsLayout smaller) return smaller;
             throw RebarXSheet2.NoFit(refusal);
-
-            List<IReadOnlyList<DetailItem>> Kept(int left)
-                => details.Select(items => (IReadOnlyList<DetailItem>)items.Where(i => !droppable.Take(left).Contains(i.Zone)).ToList()).ToList();
-
-            // No width kept beside a column without details: the spirals' turns, then the rings beside the cuts with the most room.
-            SectionsLayout Narrow(IReadOnlyList<IReadOnlyList<DetailItem>> kept, double ratio)
-            {
-                foreach (bool most in new[] { false, true })
-                    foreach (int halves in DetailItem.HalfTurnSteps)
-                    {
-                        IReadOnlyList<IReadOnlyList<DetailItem>> items = RebarXSheet2.With(kept, halves);
-                        if (most) items = RebarXSheet2.RingsWithMostRoom(type, items, ratio);
-                        SectionsLayout sections = Place(type, cuts, items, ratio, out string why, true);
-                        if (why == null) return sections;
-                        if (ratio > RebarXSheet2.CoarsestSectionRatio) refusal = why;
-                    }
-                return null;
-            }
         }
-
         // One step of the ladder (the page's PlaceSheet): the units down a column, 2 mm apart, a new column 6 mm to the right
         // where the next unit would pass the room's height; every column as wide as a unit and its details' box, or, narrow,
         // as wide as a unit alone where none of its cuts has a detail; the group centred in the room both ways, the columns' tops level. The reason it does not fit, or null.
         private static SectionsLayout Place(PileTypeSchedule type, IReadOnlyList<SectionCut> cuts, IReadOnlyList<IReadOnlyList<DetailItem>> details,
-                                            double ratio, out string refusal, bool narrow = false, double wider = 0, bool row = false)
+                                            double ratio, out string refusal, bool narrow = false, bool row = false)
         {
             Bounds room = Room;
             var sizes = details.Select(items => SectionUnits.Measure(type, items, ratio, row)).ToList();
@@ -256,13 +263,25 @@ namespace mbi.rebarx.ui.drawing
                 }
             }
 
-            double unitWidth = SectionUnits.Width(type, ratio) + wider, unitHeight = SectionUnits.Height(type, ratio);
-            double one = SectionUnits.DetailsWidth(type, ratio);
-            double[] widthsOfDetails = details.Select(items => SectionUnits.DetailsWidth(one, items)).ToArray();
+            double unitWidth = SectionUnits.Width(type, ratio), unitHeight = SectionUnits.Height(type, ratio);
+            // An empty slot has no RISE or pitch figures. Keep its original allowance
+            // when probing which scale can carry the sections across several pages.
+            double empty = DetailsScene.Widths(type, ratio).Body + 20;
+            double[] widthsOfDetails = details.Select(items => items.Count == 0 ? empty : SectionUnits.DetailsWidth(type, ratio, items)).ToArray();
             double stack = columns.Max(column => column.Sum(i => heights[i]) + (column.Count - 1) * SectionUnits.GapMm);
             bool Bare(List<int> column) => narrow && column.All(i => details[i].Count == 0);
             double[] widths = columns.Select(column => Bare(column) ? unitWidth : unitWidth + SectionUnits.DetailsGapMm + column.Max(i => widthsOfDetails[i])).ToArray();
             double width = widths.Sum() + (columns.Count - 1) * SectionUnits.DetailsGapMm;
+            double gap = SectionUnits.DetailsGapMm;
+            if (width > room.Width && details.Any(r => r.Count != 0))
+            {
+                int gaps = columns.Count - 1 + columns.Count(c => !Bare(c));
+                double trim = Math.Min(gap - 1, (width - room.Width) / gaps);
+                gap -= trim;
+                width -= trim * gaps;
+                for (int m = 0; m < columns.Count; m++)
+                    if (!Bare(columns[m])) widths[m] -= trim;
+            }
             double left = room.MinX + (room.Width - width) / 2, top = room.MaxY - (room.Height - stack) / 2;
 
             SectionsLayout Laid(double x0)
@@ -272,7 +291,7 @@ namespace mbi.rebarx.ui.drawing
                 for (int m = 0; m < columns.Count; m++)
                 {
                     double y = top;
-                    double detailsX = x + unitWidth + SectionUnits.DetailsGapMm;
+                    double detailsX = x + unitWidth + gap;
                     foreach (int i in columns[m])
                     {
                         double sectionTop = y - sizes[i].Drop;
@@ -280,7 +299,7 @@ namespace mbi.rebarx.ui.drawing
                                  details[i], Bare(columns[m]) ? (Bounds?)null : new Bounds(detailsX, y - heights[i], detailsX + widthsOfDetails[i], y));
                         y -= heights[i] + SectionUnits.GapMm;
                     }
-                    x += widths[m] + SectionUnits.DetailsGapMm;
+                    x += widths[m] + gap;
                 }
                 return laid;
             }
@@ -297,14 +316,18 @@ namespace mbi.rebarx.ui.drawing
             }
 
             // The group stands off the room's middle by the least that takes its words off the frame's centring marks, in the room there is.
-            double move = CentringMarks.Move(sections.Viewports(type, "place"), left - room.MinX, room.MaxX - left - width);
+            var words = sections.Viewports(type, "place").SelectMany(CentringMarks.Words).ToArray();
+            double move = CentringMarks.Move(words, left - room.MinX, room.MaxX - left - width);
+            // If neither side has room, let the existing layout search try another
+            // arrangement before accepting a caption across the frame mark.
+            if (move == 0 && CentringMarks.Move(words, room.Width, room.Width) != 0)
+            {
+                refusal = "Section detail words cross a centring mark.";
+                return null;
+            }
             if (move != 0) sections = Laid(left + move);
 
-            // Where a name stands on its section, the names move out by what the room has left, at the same scale and in the same
-            // columns (#2604).
-            double free = Math.Min(SectionUnits.MostWider, (room.Width - width) / columns.Count - 1e-6);
-            if (wider > 0 || free <= 0 || !sections.NamesCover(type)) return sections;
-            return Place(type, cuts, details, ratio, out _, narrow, free, row) ?? sections;
+            return sections;
         }
 
         // What the sheet shows, after the type's numbers in the line under the title: its sections, and the kinds of detail it

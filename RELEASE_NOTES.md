@@ -13,10 +13,12 @@ asks for a release. A release fails when its top heading is not its version. The
 `docs/RELEASE-AUTOMATION.md`, "Cut a release".
 
 ---
-- The update is about 30% smaller to download. The license works as before.
 
 ## Unreleased
 
+- RebarX draws a section in every cage by default. Choose **Same steel once** in **Cage sections** to draw one section for all the cages with the same steel. **Lap sections** are off by default. Choose **Where needed** for short spacing or a changed bar count, or **Every lap** for every cage joint. Spacing warnings stay on.
+- RebarX sheets now draw each cage's spiral and ring as they are bent: the real turns, pitch and lap, with the centreline diameter, the rise and the turns in one stock bar beside them. Sections name the main bars, the spiral and the ring in words, at the bars' real thickness.
+- The update is about 30% smaller to download. The license works as before.
 - Numbers of 1,000 and more now have a separator between the thousands, 10,000 in place of 10000, in the add-in window's tables, results and side pane, and in the Excel sheets of new tables and results. A copy still gives plain numbers. Coordinates, levels, marks and printed sheets stay as they were.
 - When rows of a RebarX or StationX table are hidden in Excel, by a filter or by hand, a paste, a fill or another change over them in the add-in's window is now refused, and tells you to clear the filter or show the rows. The same goes for deleting rows, or adding one above the end, under a filter. Before, values could go into other rows without a word: check the rows that you changed that way under a filter.
 - RebarX and StationX no longer put pasted or filled values into the wrong rows while a filter is on in Excel. The change is refused, and a message says which sheet's filters to clear. If you pasted or filled several rows under a filter before, check those rows.
@@ -37,6 +39,7 @@ asks for a release. A release fails when its top heading is not its version. The
 - On RebarX sheet 2, a section letter now stands clear of the line under the pile cap. Before, the line could run through the letter.
 - In RebarX's tables, a paste from Excel keeps every decimal, and one copied value fills all the cells you selected. Ctrl+D copies the first row's values down. A paste that is refused now says why and what to do.
 - On RebarX's sheet 2, a ring callout now gives the spacing the rings are drawn at, and the last gap where it is shorter, such as @2000, LAST 925.
+- RebarX names the cage on each spiral and ring detail and prints the scale with every section and detail title. Ring counts show each cage’s share of the pile total. Spirals keep their scheduled diameter, pitch and turns, with a small gap at the lap. Every turn is drawn at the section scale. Matching cages can share a drawing with separate counts when space is tight.
 - RebarX: the sheets have a new title block, with the fields of ISO 7200. It adds the legal owner (the contractor in Parties), the document type, the sheet size, the units, and the revision beside the drawing number.
 - RebarX now checks each pile's cage against ACI 318-25: the number of main bars, their steel and how far down they go, the spiral's size, pitch, lap and end turns, and the cover. Each is a warning that names the clause, says why, and which cell to correct. No bar or drawing changes. Settings names the code, Detailing reference; ACI 318-25 is the one RebarX has so far.
 - On RebarX's sheets, where the piles of a type have different cut-offs, each level is now given from the highest pile to the lowest. Before, only depths were given. A new Settings choice, Levels where cut-offs differ, offers two other ways.
@@ -116,7 +119,7 @@ asks for a release. A release fails when its top heading is not its version. The
 - On RebarX sheet 2, where two cages' spirals use the same bar, each cage now gives the number of its own, such as (04) · 35 H12 @150.
 - In RebarX Settings, choose **At lower cage start** under **Added bars start** to extend added bars to match a lower cage bar of the same size. Where there is no matching cage, the bars start at the zone top. The default remains **At zone top**.
 - When a pile gains single bars, RebarX keeps the existing bars in place and fits new ones into the gaps. Sections and spacing warnings use the same positions. With **Minimum clear spacing** at 100 mm, entering **Maximum aggregate size** up to 20 mm allows 80 mm along laps. Leave it blank to keep 100 mm throughout.
-- RebarX keeps ordinary cross-sections clear of laps where possible. **Show lap sections** is on by default in Settings. It adds a section marked **AT LAP** at the tightest gap if the lap fails the spacing check or the number of bar positions changes within it. Turning it off leaves quantities and spacing warnings unchanged.
+- RebarX keeps ordinary cross-sections clear of laps where possible. Enabling **Show lap sections** in Settings adds a section marked **AT LAP** at the tightest gap if the lap fails the spacing check or the number of bar positions changes within it. Turning it off leaves quantities and spacing warnings unchanged.
 - RebarX sheet 2 now gives each zone's length beside the pile, one chain for the spiral, one for the main bars and one for the rings, and puts the levels in one column.
 - In RebarX, long pile names now take up to 30% of the table. Select a row to see the full name below it. Right-click a column header or row to unpin or pin the name. Refreshing a narrow table keeps the other columns accessible.
 - RebarX now calculates the tension development length of straight bars above pile cut-off when **Bar projection** is blank, including in existing workbooks. Check the material grades in the notice and verify the cover and bar spacing in the cap. Enter 0 for no projection. Existing lengths in d or mm still take precedence.

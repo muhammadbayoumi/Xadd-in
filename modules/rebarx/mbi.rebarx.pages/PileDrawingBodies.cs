@@ -179,8 +179,8 @@ namespace mbi.rebarx.pages
                 views.Add(sheet == null ? DrawingView.None(id, title, reason) : DrawingView.Of(id, title, sheet));
 
             Add("Elevation", sheets.ElevationTitle(mark), sheets.SheetOf(mark, out string why), why);
-            if (sheets.NeedsSectionsSheet(mark))
-                Add("Sections", sheets.SectionsView(mark), sheets.SectionsSheetOf(mark, out why), why);
+            for (int page = 0; page < sheets.SectionPages(mark); page++)
+                Add(page == 0 ? "Sections" : "Sections" + (page + 1), sheets.SectionsView(mark, page), sheets.SectionsSheetOf(mark, out why, page), why);
             string schedule = sheets.ScheduleSheetView(mark);
             if (schedule != null) Add("Schedule", schedule, sheets.ScheduleSheetOf(mark, out why), why);
             string lists = sheets.ListsSheetView(mark);

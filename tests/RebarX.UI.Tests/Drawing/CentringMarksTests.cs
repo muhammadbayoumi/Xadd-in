@@ -72,18 +72,18 @@ namespace RebarX.UI.Tests.Drawing
         }
 
         // The main bars' runs and the spirals' zones equal in length, the spirals 5 mm further apart in each zone.
-        private static PileTypeSchedule Pile(double diameter, double cage, int runs, int zones, int rings)
+        private static PileTypeSchedule Pile(double diameter, double cage, int runs, int zones, int rings, double stock = 12000)
         {
             double At(int i, int n) => Math.Round(cage * i / n);
             return RebarXSheet2Tests.Type(diameter, cage,
                 Enumerable.Range(0, runs).Select(i => new LongitudinalZoneRow(i, "P1", At(i, runs), At(i + 1, runs), 12 + 2 * (i % 3), i % 2 == 0 ? 25 : 20)).ToArray(),
                 Enumerable.Range(0, zones).Select(i => new SpiralZoneRow(i, "P1", At(i, zones), At(i + 1, zones), 12, 200 + 5 * i)).ToArray(), 1500,
-                Enumerable.Range(0, rings).Select(i => new RingZoneRow(i, "P1", cage * i / rings, cage * (i + 1) / rings, 20, 1500 + 250 * i)).ToArray());
+                Enumerable.Range(0, rings).Select(i => new RingZoneRow(i, "P1", cage * i / rings, cage * (i + 1) / rings, 20, 1500 + 250 * i)).ToArray(), stock: stock);
         }
 
-        private static PlatformSheet Sheet3(PileTypeSchedule type)
+        private static PlatformSheet Sheet3(PileTypeSchedule type, int page = 0)
             => RebarXSheet3.Of(type, new TitleBlock("[Legal owner]", "[Project]", "[Client]", "[AB]", "[CD]", "[EF]", TitleBlock.DefaultStatus, "PRJ-RX", null),
-                               new[] { "NOTE" }, new Party[0], new Revision[0], new Reference[0], null, RebarXSheet3.SheetsOf(type), "v1");
+                               new[] { "NOTE" }, new Party[0], new Revision[0], new Reference[0], null, RebarXSheet3.SheetsOf(type), "v1", page: page);
 
         // The level words of the sheet's drawings that stand on a mark, measured in the PDF's font.
         private static IEnumerable<string> OnAMark(PlatformSheet sheet)
@@ -112,6 +112,42 @@ namespace RebarX.UI.Tests.Drawing
         public void Sheet3_NoWordStandsOnAMark(double diameter, double cage, int runs, int zones, int rings)
             => Assert.Empty(OnAMark(Sheet3(Pile(diameter, cage, runs, zones, rings))));
 
+        // A chain's words once pushed every letter down the pile and under its toe, and the sheet was refused (#3114).
+        [Theory]
+        [InlineData(6000, 13)]
+        [InlineData(6000, 16)]
+        [InlineData(9000, 14)]
+        [InlineData(12000, 12)]
+        [InlineData(20000, 16)]
+        public void SectionLetters_StayBesideTheirLines_WithManySpiralZones(double cage, int zones)
+        {
+            // Keep all zones visible in the first pile and test internal splices in the second.
+            CheckLetters(Pile(850, cage, 1, zones, 1, stock: 24000), cage, zones);
+            CheckLetters(Pile(850, cage, 3, zones, 1), cage, 1);
+        }
+
+        private static void CheckLetters(PileTypeSchedule type, double cage, int minimum)
+        {
+            Viewport view = PileBottomTests.Sheet(type).Find(RebarXSheet2.ElevationId);
+            Label[] texts = view.Scene.Layers.SelectMany(l => l.Primitives).OfType<Label>().ToArray();
+            double Paper(double y) => view.Transform.ToPaper(new Point2(0, y)).Y;
+            var cuts = PileSections.CutsOf(type);
+            Assert.True(cuts.Count >= minimum, cuts.Count + " cuts");
+            foreach (SectionCut cut in cuts)
+            {
+                Label[] letters = texts.Where(l => l.Text == cut.Letter).ToArray();
+                Assert.Equal(2, letters.Length);
+                Assert.All(letters, l => Assert.InRange(Math.Abs(Paper(l.Anchor.Y) - Paper(-cut.At / 1000)), 0, 6));
+                Assert.All(letters, l => Assert.True(Paper(l.Anchor.Y) > Paper(-cage / 1000), cut.Letter + " under the foot"));
+            }
+            // The words of the column beside the letters keep clear of them.
+            double beside = -(type.Row.Diameter / 2 + 11 * view.Transform.Ratio) / 1000;
+            foreach (Label words in texts.Where(l => l.Angle != 0 && l.Anchor.X > beside))
+                foreach (Label letter in texts.Where(l => l.Anchor.X < 0 && cuts.Any(c => c.Letter == l.Text)))
+                    Assert.True(Math.Abs(Paper(words.Anchor.Y) - Paper(letter.Anchor.Y)) >= SheetFont.PrintedMm(words.Text) * words.Size / RebarXSheet2.TextMm / 2 + 2.9,
+                                letter.Text + " on " + words.Text);
+        }
+
         [Theory]
         [InlineData(850)]
         [InlineData(900)]
@@ -128,7 +164,7 @@ namespace RebarX.UI.Tests.Drawing
                         Assert.Empty(OnAMark(PileBottomTests.Sheet(type)));
                         if (!RebarXSheet3.Needed(type)) continue;
                         third++;
-                        Assert.Empty(OnAMark(Sheet3(type)));
+                        for (int page = 0; page < RebarXSheet3.Count(type); page++) Assert.Empty(OnAMark(Sheet3(type, page)));
                     }
             Assert.InRange(third, 12, 24);
         }

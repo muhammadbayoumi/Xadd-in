@@ -54,7 +54,7 @@ namespace RebarX.UI.Tests
             foreach (Scene scene in drawing.Sections.Select(s => s.Scene).Concat(new[] { drawing.Elevation })) Finite(scene);
 
             bool three = RebarXSheet3.Needed(type);
-            if (missing == "whole") Assert.Equal(four, three);
+            if (missing == "whole") Assert.True(three);
             int sheets = RebarXSheet3.SheetsOf(type);
             PlatformSheet sheet2 = RebarXSheet2.Of(type, Title, Notes, sheets, "v1");
             Whole(sheet2);

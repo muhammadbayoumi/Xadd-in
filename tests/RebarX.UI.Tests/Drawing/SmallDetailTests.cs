@@ -112,15 +112,19 @@ namespace RebarX.UI.Tests.Drawing
         [InlineData(300, 100)]
         [InlineData(300, 75)]
         [InlineData(350, 100)]
-        public void Narrow_A_reads_below_the_line(int diameter, int cover)
+        public void Narrow_A_reads_above_the_line_with_the_diameter_below(int diameter, int cover)
         {
             var type = Pile(diameter, cover, 12);
             var scene = DetailsScene.Draw(type, new[] { new DetailItem(DetailKind.Spiral, type.SpiralZones[0], 0) }, 10, "v1");
             var a = scene.Layers.SelectMany(l => l.Primitives).OfType<Dimension>().Single(d => d.Text.StartsWith("A = "));
-            Assert.Equal(DimensionTextSide.Below, a.TextSide);
+            Assert.Equal(DimensionTextSide.Above, a.TextSide);
+            var note = scene.Layers.SelectMany(l => l.Primitives).OfType<Label>().Single(l => l.Text.StartsWith("CENTRELINE"));
+            Assert.True(note.Anchor.Y < a.From.Y);
+            Assert.Equal((a.From.X + a.To.X) / 2, note.Anchor.X, 8);
             // On the sheet, the words end over the first mark's row.
             var font = new TrueTypeFont(File.ReadAllBytes(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Fonts), "segoeui.ttf")));
-            Viewport view = PileBottomTests.Sheet(type).Viewports.First(v => v.Id.StartsWith("details-", StringComparison.Ordinal));
+            var layout = RebarXSheet3.Needed(type) ? RebarXSheet3.Layout(type) : RebarXSheet2.Layout.Of(type).Sections;
+            Viewport view = layout.Viewports(type, "test").First(v => v.Id.StartsWith("details-", StringComparison.Ordinal));
             Primitive[] drawn = view.Scene.Layers.SelectMany(l => l.Primitives).ToArray();
             Label words = drawn.OfType<Dimension>().SelectMany(d => d.Parts(view.Transform.View)).OfType<Label>().First(l => l.Text.StartsWith("A = ", StringComparison.Ordinal));
             double row = drawn.OfType<Label>().Where(l => l.Text.StartsWith("(02)", StringComparison.Ordinal)).Max(l => RebarXSheet2Tests.OnPaper(view, l, font).MaxY);
@@ -138,9 +142,11 @@ namespace RebarX.UI.Tests.Drawing
         {
             var type = Pile(diameter, 75, 12);
             var scene = DetailsScene.Draw(type, new[] { new DetailItem(DetailKind.Ring, type.RingZones[0], 5000) }, ratio, "v1");
-            var arcs = scene.Layers.SelectMany(l => l.Primitives).OfType<Arc>().ToArray();
-            Assert.Equal(2, arcs.Length);
-            Assert.True(arcs[1].Radius > 0 && arcs[1].Radius < arcs[0].Radius);
+            var lap = Assert.Single(scene.Layers.SelectMany(l => l.Primitives).OfType<ArcDimension>());
+            var path = Assert.Single(scene.Layers.First().Primitives.OfType<Polyline>());
+            Assert.False(path.Closed);
+            Assert.True(path.Points.First().Y > lap.Centre.Y);
+            Assert.True(path.Points.Last().Y < lap.Centre.Y);
         }
 
         /// <summary>The note reserves its printed width, within two percent.</summary>

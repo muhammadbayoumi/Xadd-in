@@ -333,6 +333,8 @@ namespace mbi.cad
                     List<Point2> distinct = vertices.Where((p, i) => i == 0 || p != piece[i - 1]).ToList();
                     if (distinct.Count < 2) continue;
                     var polyline = new LwPolyline(distinct.Select(p => new LwPolyline.Vertex(XY(Position(paper, p))))) { IsClosed = whole };
+                    // A geometric width keeps square ends and does not quantise the bar to a CAD pen weight.
+                    if (stroke.FlatEnds) polyline.ConstantWidth = Length(paper, stroke.Width, stroke.Unit);
                     Stroked(polyline, layer, stroke, paper);
                 }
             }

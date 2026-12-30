@@ -75,9 +75,9 @@ namespace RebarX.UI.Tests
                 Assert.Equal(new[] { 4, 3 }, type.Placements.Where(p => p.Bar == row).Select(p => p.PerPile));
                 var scene = ElevationScene.Draw(type, "v1", RebarXSheet2.ElevationExaggeration(type), null, 100);
                 var texts = scene.Layers.SelectMany(l => l.Primitives).OfType<Label>().Select(l => l.Text);
-                Assert.Contains("(04) \u00B7 4 H20 @1000,", texts);
+                Assert.Contains("(04) 4 H20 @1000,", texts);
                 Assert.Contains("LAST 925", texts);
-                Assert.Contains("(04) \u00B7 3 H20 @2000", texts);
+                Assert.Contains("(04) 3 H20 @2000", texts);
                 return;
             }
             Assert.Equal(new[] { CellValue.FromText("9 (last 4,125)"), CellValue.FromText("6 (last 5,625)"), CellValue.FromText("9 (last 7,025)") },
@@ -88,7 +88,7 @@ namespace RebarX.UI.Tests
                 var zone = type.SpiralZones[i];
                 var scene = DetailsScene.Draw(type, new[] { new DetailItem(DetailKind.Spiral, zone, zone.From) }, 10, "v1");
                 var texts = scene.Layers.SelectMany(l => l.Primitives).OfType<Label>().Select(l => l.Text);
-                Assert.Contains((i == 1 ? "(05) \u00B7 5" : "(03) \u00B7 8") + " H12 \u00B7 L = 12000", texts);
+                Assert.Contains((i == 1 ? "(05) 5" : "(03) 16") + " H12 \u00B7 L = 12000", texts);
             }
         }
 

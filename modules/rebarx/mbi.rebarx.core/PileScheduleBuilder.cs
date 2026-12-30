@@ -574,6 +574,8 @@ namespace mbi.rebarx.core
         private CheckedInputs CheckInputs()
         {
             PilePreferences p = _preferences;
+            Chosen(PileTables.CageSections, p.CageSections);
+            Chosen(PileTables.LapSections, p.LapSections);
             return new CheckedInputs(
                 cslTubeDiameter: Typed(PileTables.CslTubeDiameter, p.CslTubeDiameter, p.CslTubeDiameterOrDefault, MinCslTube, MaxCslTube),
                 cslAboveCutOff: Typed(PileTables.CslAboveCutOff, p.CslAboveCutOff, p.CslAboveCutOffOrDefault, 0, MaxCslAbove),
@@ -703,6 +705,8 @@ namespace mbi.rebarx.core
         {
             // Refused by V-01, they are drawn as the default.
             schedule.VaryingLevels = Enum.IsDefined(typeof(VaryingLevels), _preferences.VaryingLevels) ? _preferences.VaryingLevels : VaryingLevels.HighestToLowest;
+            schedule.CageSections = _preferences.CageSections == CageSections.SameSteelOnce
+                ? CageSections.SameSteelOnce : CageSections.EveryCage;
             schedule.ZoneLengths = Enum.IsDefined(typeof(ZoneLengths), _preferences.ZoneLengths) ? _preferences.ZoneLengths : ZoneLengths.BesideTheLine;
             schedule.BottomCover = type.BottomCoverOk ? type.BottomCover : (double?)null;
             if (type.CutOffs.Count > 0 && type.CutOffs.All(c => c.HasValue)) schedule.CutOffs = Range(type.CutOffs.Select(c => c.Value));
@@ -1055,7 +1059,9 @@ namespace mbi.rebarx.core
             List<CageLap> cageLaps = type.IsBlocked(BarRole.Longitudinal)
                 ? new List<CageLap>()
                 : lapStretches.Select(s => new CageLap(s.From, s.To, s.TightestFrom, s.TightestTo,
-                    _preferences.ShowLapSections && (s.ChangesPlaces || s.Warns(_preferences.LapMinimumSpacing)))).ToList();
+                    _preferences.LapSections == LapSections.EveryLap
+                        ? arrangement.Cages.Skip(1).Any(c => c.From >= s.From - Tol && c.From < s.To)
+                        : _preferences.LapSections == LapSections.WhereNeeded && (s.ChangesPlaces || s.Warns(_preferences.LapMinimumSpacing)))).ToList();
             var cageRings = new List<CageRing>();
             for (int i = 0; i < bars.Count; i++)
             {

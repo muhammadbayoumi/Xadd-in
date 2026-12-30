@@ -224,8 +224,8 @@ namespace mbi.rebarx.ui
                     coordinateGrid: Option<CoordinateGrid>(PileTables.CoordinateGrid, setting),
                     projectionUnit: Option<ProjectionUnit>(PileTables.ProjectionUnit, setting),
                     maxAggregateSize: Number(setting(PileTables.MaxAggregateSize)),
-                    showLapSections: Flag(PileTables.ShowLapSections, setting, blank: PilePreferences.DefaultShowLapSections)
-                                     ?? PilePreferences.DefaultShowLapSections,
+                    cageSections: Option<CageSections>(PileTables.CageSections, setting),
+                    lapSections: Option<LapSections>(PileTables.LapSections, setting),
                     transverseBelowHead: Flag(PileTables.TransverseBelowHead, setting, blank: PilePreferences.DefaultTransverseBelowHead),
                     spiralIntoCap: Flag(PileTables.SpiralIntoCap, setting, blank: false) ?? false,
                     spiralIntoCapLength: Number(setting(PileTables.SpiralIntoCapLength)),

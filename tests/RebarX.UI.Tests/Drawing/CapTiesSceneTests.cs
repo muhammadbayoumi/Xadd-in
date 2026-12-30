@@ -51,7 +51,7 @@ namespace RebarX.UI.Tests.Drawing
         {
             var type = PileSchedule.Build(Project(1)).Types.Single();
             var head = PileEnds.Of(type, "v1").Value.Head;
-            Assert.Contains(Items<Label>(head), l => l.Text == "(05, 06) · H12 @150 +1.5 TURNS");
+            Assert.Contains(Items<Label>(head), l => l.Text == "(05, 06) H12 @150 +1.5 TURNS");
         }
 
         /// <summary>Read down the head, including the short dimension below the cut-off.</summary>
@@ -68,8 +68,8 @@ namespace RebarX.UI.Tests.Drawing
             // In 16 the 450 mm setback leaves five rings before the joint at 10300.
             // From the cap top tie to the first cage ring is 1625 + 450 > 2000, so add one at cut-off.
             Assert.Equal(number == 16
-                ? new[] { "(11) \u00B7 2 H20 @1625", "(09, 10) \u00B7 H16 @150 +1.5 TURNS", "(08) \u00B7 5 H20 @2000", "(03) \u00B7 H16 @150 +1.5 TURNS", "(01) \u00B7 26 H32" }
-                : new[] { "(07) \u00B7 1 H20", "(05, 06) \u00B7 H12 @150", "(04) \u00B7 6 H20 @2000", "(02) \u00B7 H12 @150 +1.5 TURNS", "(01) \u00B7 12 H25" },
+                ? new[] { "(11) 2 H20 @1625", "(09, 10) H16 @150 +1.5 TURNS", "(08) 5 H20 @2000", "(03) H16 @150 +1.5 TURNS", "(01) 26 H32" }
+                : new[] { "(07) 1 H20", number == 14 ? "(05, 06) H12 @150" : "(05, 06) H12 @150 +1.5 TURNS", "(04) 6 H20 @2000", "(02) H12 @150 +1.5 TURNS", "(01) 12 H25" },
                 labels.Where(s => s.StartsWith("(")));
             Assert.Equal(2, labels.Count(s => s.EndsWith("+1.5 TURNS")));
             Assert.Equal(new[] { number == 16 ? "1700" : "1000", expected, "75" },
@@ -184,9 +184,9 @@ namespace RebarX.UI.Tests.Drawing
         public void Spiral_detail()
         {
             var text = string.Join(" ", Sheet(1).Viewports.SelectMany(v => Items<Label>(v, "details.texts")).Select(l => l.Text));
-            Assert.Contains("(05, 06) \u00B7 +1.5 TURNS AT BOTH ENDS", text);
-            Assert.Contains("(02, 03) \u00B7 +1.5 TURNS AT TOP AND TOE", text);
-            Assert.Contains("(07) \u00B7 1 H20", text);
+            Assert.Contains("(05, 06) +1.5 TURNS AT BOTH ENDS", text);
+            Assert.Contains("(02, 03) +1.5 TURNS AT TOP AND TOE", text);
+            Assert.Contains("(07) 1 H20", text);
         }
 
         /// <summary>Case 01 without loose bars retains its original drawing.</summary>

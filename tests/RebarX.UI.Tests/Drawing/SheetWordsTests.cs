@@ -16,7 +16,7 @@ namespace RebarX.UI.Tests.Drawing
         {
             var items = view.Scene.Layers.SelectMany(l => l.Primitives)
                 .SelectMany(p => p is Dimension d ? d.Parts(view.Transform.View) : p is ArcDimension arc ? arc.Parts(view.Transform.View) : new[] { p }).ToList();
-            var words = new List<(string Text, Bounds Box)>();
+            var words = new List<(string Text, Point2[] Corners)>();
             var lines = new List<(int Order, Point2 A, Point2 B)>();
             for (int i = 0; i < items.Count; i++)
             {
@@ -43,20 +43,77 @@ namespace RebarX.UI.Tests.Drawing
             }
             foreach (var label in items.OfType<Label>())
             {
-                var box = RebarXSheet2Tests.OnPaper(view, label, ZoneChainsTests.Font);
+                // Words along a slope are measured along it: the upright box round them takes in their own dimension line.
+                double slope = Math.Abs(Math.Sin(2 * label.Angle)) < 1e-9 ? 0 : label.Angle;
+                var level = slope == 0 ? label : new Label(label.Entity, label.Anchor, label.Text, label.Size, label.Unit, label.Alignment, 0, label.Role, label.Halo, label.OffsetAcross, label.OffsetUp);
+                Point2 pivot = view.Transform.ToPaper(label.Anchor);
+                Point2 Turn(Point2 q, double a)
+                {
+                    if (a == 0) return q;
+                    double dx = q.X - pivot.X, dy = q.Y - pivot.Y;
+                    return new Point2(pivot.X + dx * Math.Cos(a) - dy * Math.Sin(a), pivot.Y + dx * Math.Sin(a) + dy * Math.Cos(a));
+                }
+                var box = RebarXSheet2Tests.OnPaper(view, level, ZoneChainsTests.Font);
                 double descent = Label.DescentPerEm * label.Em;
-                box = label.Angle == 0 ? new Bounds(box.MinX, box.MinY + descent, box.MaxX, box.MaxY)
+                box = level.Angle == 0 ? new Bounds(box.MinX, box.MinY + descent, box.MaxX, box.MaxY)
                     : new Bounds(box.MinX, box.MinY, box.MaxX - descent, box.MaxY);
                 string where = key + " " + view.Id + " " + label.Text;
-                if (!view.Paper.Contains(box)) problems.Add(where + " outside " + box);
+                var corners = new[] { new Point2(box.MinX, box.MinY), new Point2(box.MaxX, box.MinY), new Point2(box.MaxX, box.MaxY), new Point2(box.MinX, box.MaxY) }
+                    .Select(q => Turn(q, slope)).ToArray();
+                if (!view.Paper.Contains(Bounds.Of(corners))) problems.Add(where + " outside " + box);
                 foreach (var prior in words)
-                    if (box.Intersects(prior.Box)) problems.Add(where + " meets " + prior.Text);
-                words.Add((label.Text, box));
+                    if (Meet(corners, prior.Corners)) problems.Add(where + " meets " + prior.Text);
+                words.Add((label.Text, corners));
                 // SheetPdf paints in primitive order. A white ground erases only
                 // earlier strokes. A later stroke still prints through the letters.
                 int ground = label.Halo ? items.IndexOf(label) : -1;
-                if (lines.Any(line => line.Order > ground && Hits(box, line.A, line.B))) problems.Add(where + " crosses a line");
+                // So does a plain white area drawn before the words, where it holds them whole.
+                for (int i = items.IndexOf(label) - 1; i > ground; i--)
+                    if (items[i] is Polygon white && white.Pattern == FillPattern.Opaque && white.FillRole == DrawingRoles.Paper
+                        && Holds(white.Outer.Select(view.Transform.ToPaper).ToArray(), corners)) ground = i;
+                if (lines.Any(line => line.Order > ground && Hits(box, Turn(line.A, -slope), Turn(line.B, -slope)))) problems.Add(where + " crosses a line");
             }
+        }
+
+        // Two rectangles meet unless a side of one has the other wholly beyond it.
+        private static bool Meet(Point2[] a, Point2[] b)
+        {
+            foreach (var box in new[] { a, b })
+                for (int i = 0; i < 2; i++)
+                {
+                    double x = box[i + 1].X - box[i].X, y = box[i + 1].Y - box[i].Y;
+                    double[] first = a.Select(q => q.X * x + q.Y * y).ToArray(), second = b.Select(q => q.X * x + q.Y * y).ToArray();
+                    if (first.Max() < second.Min() || second.Max() < first.Min()) return false;
+                }
+            return true;
+        }
+
+        // Whether a convex area holds every point: each stands on the same side of every edge.
+        private static bool Holds(Point2[] area, Point2[] points)
+        {
+            double Side(int i, Point2 q)
+            {
+                Point2 a = area[i], b = area[(i + 1) % area.Length];
+                return (b.X - a.X) * (q.Y - a.Y) - (b.Y - a.Y) * (q.X - a.X);
+            }
+            var sides = points.SelectMany(q => Enumerable.Range(0, area.Length).Select(i => Side(i, q))).ToArray();
+            return sides.All(s => s >= -1e-9) || sides.All(s => s <= 1e-9);
+        }
+
+        [Fact]
+        public void Words_along_a_slope_are_measured_along_it()
+        {
+            Point2[] Box(double x, double y, double degrees)
+            {
+                double c = Math.Cos(degrees * Math.PI / 180), s = Math.Sin(degrees * Math.PI / 180);
+                return new[] { (0.0, 0.0), (20.0, 0.0), (20.0, 2.0), (0.0, 2.0) }
+                    .Select(q => new Point2(x + q.Item1 * c - q.Item2 * s, y + q.Item1 * s + q.Item2 * c)).ToArray();
+            }
+            Assert.False(Meet(Box(0, 0, 20), Box(0, 3, 20)));
+            Assert.True(Meet(Box(0, 0, 20), Box(0, 1, 20)));
+            Assert.True(Meet(Box(0, 0, 20), Box(0, 3, 0)));
+            Assert.True(Holds(Box(0, 0, 20), Box(0, 0, 20)));
+            Assert.False(Holds(Box(0, 0, 20), Box(0, 0.5, 20)));
         }
 
         // Clip a segment to the horizontal and vertical ranges of the printed capitals.
@@ -130,10 +187,10 @@ namespace RebarX.UI.Tests.Drawing
         {
             var type = ZoneChainsTests.Types(1).Single();
             var pane = ElevationScene.Draw(type, "pane");
-            Assert.Contains(pane.Layers.SelectMany(l => l.Primitives).OfType<Label>(), l => l.Text == "(02, 03) · H12@150");
+            Assert.Contains(pane.Layers.SelectMany(l => l.Primitives).OfType<Label>(), l => l.Text == "(02, 03) H12@150");
         }
 
-        // Sheet 2 at ab12fc7ce355ec389b3dcffa650968be2bd97b23. Each | separates
+        // Sheet 2 at ab12fc7ce355ec389b3dcffa650968be2bd97b23, with the sections, details and titles of #3114. Each | separates
         // printed labels or dimensions. Minus and plus rows are the agreed changes
         // to that viewport, retaining duplicate words and the other views intact.
         [Fact]
@@ -165,7 +222,7 @@ namespace RebarX.UI.Tests.Drawing
                     var head = sheet.Find(RebarXSheet2.HeadDetailSlot);
                     var names = head.Scene.Layers.SelectMany(l => l.Primitives).OfType<Label>()
                         .Where(l => l.Text.StartsWith("(", StringComparison.Ordinal)).OrderByDescending(l => l.Anchor.Y);
-                    Assert.Equal(new[] { "(01) · 12 H25", "(02) · H12 @150 +1.5 TURNS", "(04) · 6 H20 @2000" },
+                    Assert.Equal(new[] { "(01) 12 H25", "(02) H12 @150 +1.5 TURNS", "(04) 6 H20 @2000" },
                         names.Select(l => l.Text));
                 }
                 foreach (var view in sheet.Viewports)
