@@ -6,8 +6,8 @@
  * the sweep that applies it lives in mbiXRibbon and cannot be.
  *
  * A check, a transfer, an error or losing the connection cannot release the lock.
- * A confirmed UpToDate result can. BackgroundReady also confirms that a verified
- * pending package is optional. A required pending update always uses RestartRequired.
+ * A completed check can withdraw the requirement for a manual or staged update.
+ * For UpdateAvailable and RestartRequired the snapshot includes the current policy.
  * Only the user closes Excel.
  * ======================================================================================================== */
 
@@ -34,7 +34,9 @@ namespace mbiXaddin.Core.UI
         public bool Observe(bool blockedNow, UpdateStatus state)
         {
             if (blockedNow) IsLocked = true;
-            else if (state == UpdateStatus.UpToDate || state == UpdateStatus.BackgroundReady) IsLocked = false;
+            else if (state == UpdateStatus.UpToDate || state == UpdateStatus.BackgroundReady ||
+                     state == UpdateStatus.UpdateAvailable || state == UpdateStatus.RestartRequired)
+                IsLocked = false;
 
             return IsLocked;
         }

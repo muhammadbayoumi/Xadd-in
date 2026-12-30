@@ -159,6 +159,11 @@ namespace mbiXaddin.Core.Updates
             => other != null && Version == other.Version && DownloadUrl == other.DownloadUrl
                && HashVerification.Matches(Sha256, other.Sha256);
 
+        // A click on an advertised offer covers only that package and that policy.
+        // A retry after an error is a check and carries no install approval.
+        public bool MatchesInstallRequest(UpdateAvailability requested)
+            => SamePackage(requested) && IsRequired == requested.IsRequired;
+
         public UpdateAvailability(string version, string downloadUrl, string notes, string sha256, bool isRequired)
         {
             Version = version;

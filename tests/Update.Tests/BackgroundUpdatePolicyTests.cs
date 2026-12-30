@@ -11,6 +11,17 @@ namespace Update.Tests
         private const string Hash = "0123456789abcdef0123456789ABCDEF0123456789abcdef0123456789ABCDEF";
 
         [Fact]
+        public void Retry_or_change_in_the_displayed_package_or_requirement_needs_new_consent()
+        {
+            var offer = new UpdateAvailability(Version, Url, null, Hash, true);
+            Assert.True(offer.MatchesInstallRequest(new UpdateAvailability(Version, Url, "new notes", Hash.ToUpperInvariant(), true)));
+            Assert.False(offer.MatchesInstallRequest(null));
+            Assert.False(offer.MatchesInstallRequest(new UpdateAvailability(Version, Url, null, Hash, false)));
+            Assert.False(offer.MatchesInstallRequest(new UpdateAvailability(Version, Url, null, new string('a', 64), true)));
+            Assert.False(offer.MatchesInstallRequest(new UpdateAvailability("1.0.1.91", Url, null, Hash, true)));
+        }
+
+        [Fact]
         public void Certificate_decision_follows_the_exact_release_even_if_the_flags_change()
         {
             var seen = new UpdateAvailability(Version, Url, null, Hash, false);

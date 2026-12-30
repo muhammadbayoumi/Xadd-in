@@ -1,5 +1,6 @@
 using mbiXaddin.Core;
 using mbiXaddin.Core.UI;
+using mbiXaddin.Core.Updates;
 using mbiXaddin.Core.Logging;
 using mbiXaddin.Infrastructure.Network;
 using mbiXaddin.Infrastructure.UI;
@@ -92,17 +93,13 @@ namespace mbiXaddin.UI.Commands
             // for the rest of the Excel session.
             try // [Modification] Wrap the entire operation in try to guarantee the finally
             {
-                // The gate stops OVERLAPPING clicks, not CONSECUTIVE ones. An update check against an
-                // unchanged server returns in well under a second, so without this a user can fire a
-                // full network round trip as fast as they can click. Skipped once an update has been
-                // FOUND: that click installs rather than re-checks, and throttling it would block the
-                // whole point.
-                //
-                // Named, because the STAMP now happens further down — past the connectivity abort — and
-                // has to know this was a check rather than an install when it gets there.
-                bool installRequested = snap.UpdateState == UpdateStatus.UpdateAvailable ||
-                    (snap.UpdateState == UpdateStatus.Error && snap.IsUpdateRequired);
-                bool clickIsAThrottledCheck = !installRequested;
+                // Only the offer displayed at click time has consent. A required retry
+                // stays immediately available even when the previous check failed.
+                var requested = snap.UpdateState == UpdateStatus.UpdateAvailable
+                    ? new UpdateAvailability(snap.NewVersion, snap.DownloadUrl, snap.UpdateNotes,
+                        snap.UpdateSha256, snap.IsUpdateRequired)
+                    : null;
+                bool clickIsAThrottledCheck = requested == null && !snap.IsUpdateRequired;
 
                 if (clickIsAThrottledCheck && _throttle.ShouldRefuse(out ClickRefusal refusal))
                 {
@@ -154,8 +151,7 @@ namespace mbiXaddin.UI.Commands
                     // work begins. Still only for a check: an install click was never throttled.
                     if (clickIsAThrottledCheck) _throttle.Stamp();
 
-                    // Smart logic: direct installation or a check
-                    await RunCheckSequence(bypassConfirm: installRequested);
+                    await RunCheckSequence(requested);
                 }
             }
             catch (Exception ex)
@@ -173,7 +169,7 @@ namespace mbiXaddin.UI.Commands
             }
         }
 
-        private async Task RunCheckSequence(bool bypassConfirm)
+        private async Task RunCheckSequence(UpdateAvailability requested)
         {
             using (_state.BeginUserAction(BootLane.Update))
             using (var scope = _statusBar.BeginScope("Updater"))
@@ -201,8 +197,7 @@ namespace mbiXaddin.UI.Commands
                     {
                         scope?.Complete("Update found!");
 
-                        // Smart logic: immediate installation or requesting permission
-                        if (bypassConfirm)
+                        if (result.Availability.MatchesInstallRequest(requested))
                         {
                             await RunInstallationSequence(result);
                         }

@@ -49,7 +49,6 @@ namespace mbiXaddin.Infrastructure.Update
         private UpdateAvailability _unverifiedPublication;
         private UpdateAvailability _manualOnly;
         private BackgroundStageResult _manualStage;
-        private bool _manualPending;
 
         internal UpdateSession(IUpdateState state, BackgroundUpdateService deployment,
             string localRoot, string runningVersion, Func<string> registration, Func<Task<string>> fetch,
@@ -101,9 +100,9 @@ namespace mbiXaddin.Infrastructure.Update
                 // Classify the feed before acquiring the deployment lock. A second process
                 // may be holding it through a download or a Windows trust prompt.
                 var decision = UpdatePolicy.Decide(_runningVersion, info?.Version, info?.IsRequired == true);
-                var published = decision.Kind == UpdateDecisionKind.UpdateAvailable
-                    ? new UpdateAvailability(info.Version, info.Url, info.Notes, info.Sha256, decision.IsRequired)
-                    : null;
+                var publication = decision.Kind == UpdateDecisionKind.Invalid ? null
+                    : new UpdateAvailability(info.Version, info.Url, info.Notes, info.Sha256, info.IsRequired);
+                var published = decision.Kind == UpdateDecisionKind.UpdateAvailable ? publication : null;
                 if (decision.IsRequired) mandatory = published;
 
                 // If the last check could not acquire the lock or persist a conflict,
@@ -113,30 +112,44 @@ namespace mbiXaddin.Infrastructure.Update
                         _unverifiedPublication.IsRequired ? _unverifiedPublication : null);
                 if (published != null) _unverifiedPublication = published;
                 var token = _shutdown.Token;
-                var pending = await Task.Run(() => _deployment.ReadPending(
-                    _localRoot, _registration, _runningVersion, published, token), token).ConfigureAwait(false);
+                bool manualPolicy = !(info?.IsBackground is true);
+                UpdateAvailability offline = null;
+                var pending = await Task.Run(() =>
+                {
+                    if (decision.Kind == UpdateDecisionKind.Invalid)
+                    {
+                        offline = BackgroundUpdateService.OfflinePolicy(_localRoot, _runningVersion, out manualPolicy);
+                        if (offline?.IsRequired == true) mandatory = offline;
+                    }
+                    else
+                        BackgroundUpdateService.RecordPublication(_localRoot, publication, manualPolicy);
+                    return _deployment.ReadPending(_localRoot, _registration, _runningVersion, published, token);
+                }, token).ConfigureAwait(false);
                 token.ThrowIfCancellationRequested();
                 _unverifiedPublication = null;
                 if (pending != null)
                 {
                     bool same = published?.Version == pending.Version;
+                    bool required = pending.Required || mandatory != null;
                     var prepared = new UpdateAvailability(pending.Version, same ? info.Url : null,
-                        same ? info.Notes : null, pending.Sha256, pending.Required);
+                        same ? info.Notes : null, pending.Sha256, required);
+                    // Never clear a conflict on the strength of cached metadata. In particular
+                    // the source may have disappeared while the server changed the digest.
+                    if (offline?.Version == pending.Version && !HashVerification.Matches(offline.Sha256, pending.Sha256))
+                        return Fail("Reconnect to verify the prepared update.", required ? prepared : null);
                     if (!pending.Conflict)
                     {
-                        if (same) _manualPending = !(info.IsBackground is true);
-                        bool manual = pending.Manual || pending.Required || _manualPending;
+                        bool manual = pending.Manual || required || (manualPolicy && (same || offline?.Version == pending.Version));
                         _state.SetUpdateResult(prepared, manual ? UpdateStatus.RestartRequired : UpdateStatus.BackgroundReady);
-                        return new UpdateCheckResult { PendingRestart = true, NewVersion = pending.Version, IsRequired = pending.Required };
+                        return new UpdateCheckResult { PendingRestart = true, NewVersion = pending.Version, IsRequired = required };
                     }
                     if (published == null || !pending.CanRecoverWith(published.Version))
                         return Fail("The published package differs from the prepared update.",
                             mandatory ?? (pending.Required ? prepared : null));
                 }
 
-                if (info == null) return Fail(failure ?? "Invalid version information.");
-                if (decision.Kind == UpdateDecisionKind.Invalid) return Fail(decision.Reason);
-                _manualPending = false;
+                if (info == null) return Fail(failure ?? "Invalid version information.", mandatory);
+                if (decision.Kind == UpdateDecisionKind.Invalid) return Fail(decision.Reason, mandatory);
                 if (decision.Kind == UpdateDecisionKind.UpToDate)
                 {
                     _state.SetUpdateStatus(UpdateStatus.UpToDate);
@@ -225,6 +238,7 @@ namespace mbiXaddin.Infrastructure.Update
                     update.Sha256, path => download(update.DownloadUrl, path, token), token,
                     manual ? _install : null, approvedPublisher, required: update.IsRequired, canConfirm: canConfirm,
                     rejectPackage: () => _rejected.Add(PackageKey(update))).ConfigureAwait(false);
+                if (token.IsCancellationRequested && !result.RequiresManualInstall) return null;
                 token.ThrowIfCancellationRequested();
                 if (result.RequiresManualInstall)
                 {

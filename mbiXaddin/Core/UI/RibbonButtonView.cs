@@ -636,6 +636,13 @@ namespace mbiXaddin.Core.UI
         // this closes: "Install Update" was the wording that broke this panel originally, because it
         // named a control that did not exist. It exists now, and this is its label.
 
+        public const string NoLongerRequired = "The update is no longer required. You can continue working and use the ribbon to check for updates.";
+        public static string OptionalTitle(UpdateStatus status)
+            => status == UpdateStatus.UpToDate ? UpdateLabels.UpToDate
+                : status == UpdateStatus.BackgroundReady ? UpdateLabels.BackgroundReady
+                : status == UpdateStatus.RestartRequired ? UpdateLabels.RestartExcel
+                : UpdateLabels.Available;
+
         public const string ButtonInstall = "Install Update";
         public const string ButtonInstalling = "Installing…";
         public const string RestartInstructions =

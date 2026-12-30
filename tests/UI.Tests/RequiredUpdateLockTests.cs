@@ -61,7 +61,21 @@ namespace UI.Tests
         public void Waiting_for_the_restart_does_not_unlock_the_ribbon()
         {
             var gate = Locked();
-            Assert.True(gate.Observe(blockedNow: false, UpdateStatus.RestartRequired));
+            using var state = new AddinStateService(null);
+            state.SetUpdateResult(new UpdateAvailability("1.0.1.91", "url", null, "hash", true),
+                UpdateStatus.RestartRequired);
+            Assert.True(gate.Observe(state.Snapshot.IsBlockedByRequiredUpdate, state.Snapshot.UpdateState));
+        }
+
+        [Theory]
+        [InlineData(UpdateStatus.UpdateAvailable)]
+        [InlineData(UpdateStatus.RestartRequired)]
+        public void Server_withdrawal_releases_the_ribbon_for_an_optional_manual_update(UpdateStatus status)
+        {
+            var gate = Locked();
+            using var state = new AddinStateService(null);
+            state.SetUpdateResult(new UpdateAvailability("1.0.1.91", "url", null, "hash", false), status);
+            Assert.False(gate.Observe(state.Snapshot.IsBlockedByRequiredUpdate, state.Snapshot.UpdateState));
         }
 
         // 2. A failed install lands on Error. The lock used to never come back for the session.

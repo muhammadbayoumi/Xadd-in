@@ -43,6 +43,14 @@ namespace Sync.Tests
         }
 
         [Fact]
+        public void A_retry_is_a_fresh_check_and_only_the_displayed_offer_can_skip_confirmation()
+        {
+            Assert.Contains("varrequested=snap.UpdateState==UpdateStatus.UpdateAvailable?newUpdateAvailability(", Command);
+            Assert.Contains("awaitRunCheckSequence(requested);", Command);
+            Assert.Contains("if(result.Availability.MatchesInstallRequest(requested))", Command);
+        }
+
+        [Fact]
         public void Pane_always_releases_its_click_latch_and_reads_the_real_update_state()
         {
             string pane = SourceTextGuard.Dense(

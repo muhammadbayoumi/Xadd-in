@@ -144,6 +144,14 @@ namespace UI.Tests
             Assert.StartsWith(RequiredUpdateCopy.LockExplanation, d);
             Assert.Contains("- A note.", d);
         }
+        [Fact]
+        public void A_withdrawn_requirement_no_longer_advertises_a_critical_update()
+        {
+            Assert.Equal(UpdateLabels.Available, RequiredUpdateCopy.OptionalTitle(UpdateStatus.UpdateAvailable));
+            Assert.Equal(UpdateLabels.RestartExcel, RequiredUpdateCopy.OptionalTitle(UpdateStatus.RestartRequired));
+            Assert.Equal(UpdateLabels.UpToDate, RequiredUpdateCopy.OptionalTitle(UpdateStatus.UpToDate));
+        }
+
         [Theory]
         [InlineData(UpdateStatus.UpdateAvailable)]
         [InlineData(UpdateStatus.Idle)]

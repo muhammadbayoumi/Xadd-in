@@ -803,7 +803,9 @@ and locks the ribbon until the user updates. Windows and VSTO still enforce trus
 
 The ribbon and the required-update pane share one operation. A required release needs a click.
 If another Excel process holds the update lock, the required update stays in force. Retry after
-the other process finishes. A completed deployment prevents duplicate installs.
+the other process finishes. A completed deployment prevents duplicate installs. An error
+retry checks the current offer. Changing the version, ZIP digest, URL or requirement asks for
+confirmation again. An optional offer releases the required-update lock on the ribbon.
 
 Both routes verify the ZIP digest, publisher, root deployment manifest, application manifest,
 version and payload before publishing. Retry an interrupted download from the pane. If the
@@ -832,6 +834,11 @@ incoming certificate fails verification. Never approve a signer by editing `vers
 
 **Update Ready** means the release is staged. **Restart Excel** shows instructions. The user
 saves workbooks and closes Excel normally. ClickOnce checks the local manifest on the next load.
+The updater keeps the last publication policy in the Updates folder independently of the registered source.
+Offline checks can use it to keep a restriction in force. It cannot authorize installation.
+For a new source, an installation marker records the candidate before VSTOInstaller starts.
+If the result is unknown, finish the installer and reopen Excel to confirm activation. The updater
+records a successful exit and matching registration even if Excel has started closing.
 A pending receipt beside the manifest records the source, release, package and manifest hashes.
 Checks reverify the signed files against the registered location before showing readiness again.
 If the published digest changes for the same version, the updater remembers the conflict and

@@ -931,6 +931,118 @@ namespace Update.Tests
             Assert.Equal(_original, File.ReadAllBytes(_manifest));
         }
 
+        [Theory]
+        [InlineData(true)]
+        [InlineData(false)]
+        public async Task Restored_source_cannot_override_a_conflicting_mandatory_publication_offline(bool registration)
+        {
+            string hash = Prepare();
+            Feed(hash, true);
+            var session = Session();
+            await session.CheckAsync();
+            await session.Transfer;
+            Assert.Equal(UpdateStatus.BackgroundReady, _state.Status);
+
+            var registered = _registration;
+            var dll = Path.Combine(_destination, Dll);
+            if (registration) _registration = null;
+            else File.Delete(dll);
+            Feed(new string('a', 64), false, true);
+            Assert.True((await session.CheckAsync()).IsRequired);
+
+            _registration = registered;
+            if (!registration) File.WriteAllBytes(dll, _binary);
+            _feed = null;
+            foreach (var retry in new[] { session, Session() })
+            {
+                var offline = await retry.CheckAsync();
+                Assert.False(offline.PendingRestart);
+                Assert.False(offline.IsUpdateAvailable);
+                Assert.True(offline.IsRequired);
+                Assert.True(_state.Offer.IsRequired);
+                Assert.Equal(UpdateStatus.Error, _state.Status);
+            }
+
+            Feed(hash, true);
+            Assert.True((await session.CheckAsync()).PendingRestart);
+            Assert.False(_state.Offer.IsRequired);
+            Assert.Equal(UpdateStatus.BackgroundReady, _state.Status);
+            Assert.Equal(1, _downloads);
+            Assert.Equal(0, _launches);
+        }
+
+        [Fact]
+        public async Task Damaged_required_payload_keeps_its_restriction_in_a_new_offline_process_until_activation()
+        {
+            Feed(Prepare(), false, true);
+            var session = Session();
+            await session.InstallAsync(await session.CheckAsync(), Download);
+            // A process already running Next must not erase the restriction for its older peers.
+            Assert.False((await Session(Next).CheckAsync()).IsUpdateAvailable);
+            File.Delete(Path.Combine(_destination, Dll));
+            _feed = null;
+            var other = new State();
+            var offline = await Session(state: other).CheckAsync();
+            Assert.True(offline.IsRequired);
+            Assert.False(offline.PendingRestart);
+            Assert.Equal(UpdateStatus.Error, other.Status);
+            Assert.True(other.Offer.IsRequired);
+
+            var loaded = new State();
+            Assert.False((await Session(Next, loaded).CheckAsync()).IsRequired);
+            Assert.Null(loaded.Offer);
+        }
+
+        [Fact]
+        public async Task Installer_success_during_shutdown_is_verified_once_and_reused_by_the_next_process()
+        {
+            Feed(Prepare(), false, true);
+            _registration = null;
+            var session = Session();
+            var entered = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
+            var exit = new TaskCompletionSource<int>(TaskCreationOptions.RunContinuationsAsynchronously);
+            _installer = path => { entered.TrySetResult(path); return exit.Task; };
+            var install = session.InstallAsync(await session.CheckAsync(), Download, ApprovePublisher);
+            string installed = await entered.Task.WaitAsync(TimeSpan.FromSeconds(10));
+            Assert.True(File.Exists(installed + ".installing"));
+            Assert.False(File.Exists(installed + ".pending"));
+            var stop = session.StopAsync();
+            _registration = new Uri(installed).AbsoluteUri;
+            exit.SetResult(0);
+            await Task.WhenAll(install, stop);
+
+            Assert.False(File.Exists(installed + ".installing"));
+            Assert.True(File.Exists(installed + ".pending"));
+            var retry = await Session().CheckAsync();
+            Assert.True(retry.PendingRestart);
+            Assert.True(retry.IsRequired);
+            Assert.False(retry.IsUpdateAvailable);
+            Assert.Equal(1, _launches);
+            Assert.Equal(2, _downloads);
+        }
+
+        [Fact]
+        public async Task An_unconfirmed_registered_installer_neither_announces_success_nor_offers_a_duplicate()
+        {
+            Feed(Prepare(), false, true);
+            _registration = null;
+            var first = Session();
+            _installer = path => { _registration = new Uri(path).AbsoluteUri; return Task.FromResult(0); };
+            await first.InstallAsync(await first.CheckAsync(), Download, ApprovePublisher);
+            string source = new Uri(_registration).LocalPath;
+            // Recreate the disk state after registration but before the installer reports its exit.
+            File.Move(source + ".pending", source + ".installing");
+            var retry = await Session().CheckAsync();
+            Assert.NotNull(retry.ErrorMessage);
+            Assert.True(retry.IsRequired);
+            Assert.False(retry.IsUpdateAvailable);
+            Assert.False(retry.PendingRestart);
+            Assert.Equal(UpdateStatus.Error, _state.Status);
+            Assert.Equal(1, _launches);
+            Assert.Null((await Session(Next).CheckAsync()).ErrorMessage);
+            Assert.Equal(UpdateStatus.UpToDate, _state.Status);
+        }
+
         private bool ApprovePublisher(string fingerprint)
         {
             Assert.Equal(Fingerprint(_publisher), fingerprint, ignoreCase: true);

@@ -169,6 +169,38 @@ namespace mbiXaddin.Infrastructure.Update
                 FileAccess.ReadWrite, FileShare.None, 1, FileOptions.DeleteOnClose);
         }
 
+        // Keep the last server decision independently of the registered deployment. This
+        // file can restrict offline use, but cannot authorize a download or installation.
+        // A competing process may hold .update.lock while a newer decision arrives.
+        internal static void RecordPublication(string localRoot, UpdateAvailability published, bool manual)
+        {
+            string folder = Path.Combine(localRoot, "Updates");
+            Directory.CreateDirectory(folder);
+            RequireDirectory(folder);
+            string path = Path.Combine(folder, ".publication");
+            // A second process that has loaded the new version may still have older
+            // peers. Each reader compares the recorded offer with its own running version.
+            bool valid = BackgroundUpdatePolicy.IsValidPackage(published.Version, published.DownloadUrl, published.Sha256);
+            WriteAtomic(path, new[] { new Version(published.Version).ToString(), valid ? published.Sha256 : "",
+                published.IsRequired.ToString(), manual.ToString() });
+        }
+
+        internal static UpdateAvailability OfflinePolicy(string localRoot, string runningVersion, out bool manual)
+        {
+            manual = false;
+            string folder = Path.Combine(localRoot, "Updates");
+            string path = Path.Combine(folder, ".publication");
+            if (!File.Exists(path)) return null;
+            RequireDirectory(folder);
+            string[] fields = File.ReadAllLines(path);
+            if (fields.Length != 4 || !Version.TryParse(fields[0], out _) ||
+                !bool.TryParse(fields[2], out bool required) || !bool.TryParse(fields[3], out manual))
+                throw new InvalidDataException("Reconnect to verify the last update policy.");
+            if (UpdatePolicy.Decide(runningVersion, fields[0], required).Kind != UpdateDecisionKind.UpdateAvailable)
+                return null;
+            return new UpdateAvailability(fields[0], null, null, fields[1], required);
+        }
+
         internal PendingUpdate ReadPending(string localRoot, Func<string> registration, string runningVersion,
             UpdateAvailability published, CancellationToken token)
         {
@@ -215,8 +247,17 @@ namespace mbiXaddin.Infrastructure.Update
 
         private PendingUpdate ReadReceipt(string path, string runningVersion, CancellationToken token)
         {
-            if (path == null || !File.Exists(path + ".pending")) return null;
-            string[] receipt = File.ReadAllLines(path + ".pending");
+            if (path == null) return null;
+            string receiptPath = path + ".pending";
+            bool interrupted = !File.Exists(receiptPath);
+            if (interrupted)
+            {
+                // The host may have exited while Windows was still processing a trust
+                // prompt. The registered URL alone does not prove a successful exit.
+                receiptPath = path + ".installing";
+                if (!File.Exists(receiptPath)) return null;
+            }
+            string[] receipt = File.ReadAllLines(receiptPath);
             // Five-line receipts predate the persisted mandatory and conflict flags.
             bool required = false, conflict = false;
             if ((receipt.Length != 5 && receipt.Length != 7) ||
@@ -236,6 +277,8 @@ namespace mbiXaddin.Infrastructure.Update
             string publisher = VerifyDeployment(path, version, token);
             if (!manual && !HashVerification.Matches(_publisher, publisher))
                 throw new CryptographicException("Unexpected signing certificate for the staged release.");
+            if (interrupted)
+                throw new IOException("The installer result is unknown. Finish the installer and reopen Excel to confirm activation.");
             return new PendingUpdate(version, receipt[1], manual, receipt[4], required, conflict);
         }
 
@@ -397,27 +440,47 @@ namespace mbiXaddin.Infrastructure.Update
             Directory.CreateDirectory(session);
             Directory.Move(release, target);
             string installed = Path.Combine(target, Manifest);
+            string marker = installed + ".installing";
+            WriteAtomic(marker, ReceiptFields(installed, version, sha256, true, manifestHash, required, false));
+            token.ThrowIfCancellationRequested();
             int code = await install(installed).ConfigureAwait(false);
             if (code != 0)
+            {
+                File.Delete(marker);
                 throw new InvalidOperationException($"Installation was cancelled or failed (VSTO {code}).");
+            }
+            // The installer has committed its changes. Shutdown can cancel a download,
+            // but must not discard the successful outcome. Every reader revalidates
+            // the registered files even if Excel exits during the final verification.
             if (!string.Equals(installed, ResolveManifest(localRoot, registration()), StringComparison.OrdinalIgnoreCase)
                 || !HashVerification.Matches(manifestHash, FileHash(installed)))
                 throw new IOException("VSTO did not register the expected deployment manifest.");
-            VerifyDeployment(installed, version, token);
-            WriteReceipt(installed, version, sha256, true, manifestHash, required);
+            File.Move(marker, installed + ".pending");
+            VerifyDeployment(installed, version, CancellationToken.None);
         }
 
         private static void WriteReceipt(string manifest, string version, string hash, bool manual, string manifestHash,
             bool required, bool conflict = false)
         {
-            string path = manifest + ".pending";
+            WriteAtomic(manifest + ".pending", ReceiptFields(manifest, version, hash, manual, manifestHash, required, conflict));
+        }
+
+        private static string[] ReceiptFields(string manifest, string version, string hash, bool manual, string manifestHash,
+            bool required, bool conflict)
+            => new[] { version, hash, manifest, manual.ToString(), manifestHash, required.ToString(), conflict.ToString() };
+
+        private static void WriteAtomic(string path, string[] fields)
+        {
             string temp = path + "." + Guid.NewGuid().ToString("N");
             try
             {
-                File.WriteAllLines(temp, new[] { version, hash, manifest, manual.ToString(), manifestHash,
-                    required.ToString(), conflict.ToString() });
-                if (File.Exists(path)) File.Replace(temp, path, null);
-                else File.Move(temp, path);
+                File.WriteAllLines(temp, fields);
+                if (!File.Exists(path))
+                {
+                    try { File.Move(temp, path); return; }
+                    catch (IOException) when (File.Exists(path)) { } // another process published first
+                }
+                File.Replace(temp, path, null);
             }
             finally
             {
