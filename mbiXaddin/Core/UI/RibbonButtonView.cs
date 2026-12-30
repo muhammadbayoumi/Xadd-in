@@ -540,6 +540,7 @@ namespace mbiXaddin.Core.UI
         public const string Synchronizing = "Checking Updates...";  // boot check / verifying
         public const string Installing = "Installing Update...";
         public const string RestartExcel = "Restart Excel";
+        public const string BackgroundReady = "Update Ready";
         public const string Offline = "Updates Offline";            // no network — cannot check
         public const string CheckForUpdates = "Check for Updates";  // online, not verified yet (CTA)
         public const string Error = "Update Check Failed";
@@ -656,7 +657,8 @@ namespace mbiXaddin.Core.UI
         CriticalUpdate,
         UpdateAvailable,
         UpToDate,
-        NotChecked
+        NotChecked,
+        BackgroundReady
     }
 
     /// <summary>Maps an UpdateButtonPhase to a RibbonButtonView. SuperTip stays command-side.</summary>
@@ -675,6 +677,9 @@ namespace mbiXaddin.Core.UI
                     label = UpdateLabels.Installing; screenTip = "Downloading and installing the update"; break;
                 case UpdateButtonPhase.RestartRequired:
                     label = UpdateLabels.RestartExcel; screenTip = "Update Ready for Activation"; break;
+                case UpdateButtonPhase.BackgroundReady:
+                    return new RibbonButtonView(UpdateLabels.BackgroundReady,
+                        "The update takes effect the next time you open Excel.", false);
                 case UpdateButtonPhase.Offline:
                     label = UpdateLabels.Offline; screenTip = "Offline — can't check for updates"; break;
                 case UpdateButtonPhase.Error:
@@ -705,7 +710,7 @@ namespace mbiXaddin.Core.UI
     public static class UpdatePhaseResolver
     {
         /// <summary>
-        /// Priority ladder: Installing &gt; Synchronizing (not-ready or checking) &gt; RestartRequired &gt;
+        /// Priority ladder: Installing &gt; Synchronizing (not-ready or checking) &gt; RestartRequired/BackgroundReady &gt;
         /// Offline &gt; Error &gt; UpdateAvailable/Critical &gt; UpToDate &gt; NotChecked. Order matters —
         /// e.g. an in-progress install must win over an offline connection.
         /// </summary>
@@ -717,6 +722,8 @@ namespace mbiXaddin.Core.UI
                 return UpdateButtonPhase.Synchronizing;
             if (updateState == UpdateStatus.RestartRequired)
                 return UpdateButtonPhase.RestartRequired;
+            if (updateState == UpdateStatus.BackgroundReady)
+                return UpdateButtonPhase.BackgroundReady;
             if (!isOnline)
                 return UpdateButtonPhase.Offline;
             if (updateState == UpdateStatus.Error)

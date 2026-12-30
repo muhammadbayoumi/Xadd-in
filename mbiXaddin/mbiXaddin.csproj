@@ -39,7 +39,9 @@
     <ApplicationVersion>$(addinVersion)</ApplicationVersion>
     <AutoIncrementApplicationRevision>false</AutoIncrementApplicationRevision>
     <UpdateEnabled>true</UpdateEnabled>
-    <UpdateInterval>7</UpdateInterval>
+    <!-- Check the registered local deployment manifest on each load. Only an
+         explicitly enabled background release replaces it. -->
+    <UpdateInterval>0</UpdateInterval>
     <UpdateIntervalUnits>days</UpdateIntervalUnits>
     <ProductName>mbiXaddin</ProductName>
     <PublisherName>Muhammad Bayoumi</PublisherName>
@@ -429,6 +431,7 @@
     <Compile Include="UI\Commands\IconCommand.cs" />
     <Compile Include="UI\Commands\UpdateCommand.cs" />
     <Compile Include="Infrastructure\Update\UpdateService.cs" />
+    <Compile Include="Infrastructure\Update\BackgroundUpdateService.cs" />
     <Compile Include="UI\TaskPane\Views\UpdateRequiredView.cs">
       <SubType>UserControl</SubType>
     </Compile>

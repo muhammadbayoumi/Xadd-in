@@ -358,18 +358,18 @@ jobs:
           foreach ($target in $targets) {
               $repo, $manifestPath = $target -split '\|', 2
               # Each manifest points at ITS OWN repo's asset, so no endpoint depends on another surviving.
-              # isRequired is ALWAYS false here and stays a deliberate manual edit: it locks the ribbon for
-              # every user until they update, which no commit keyword should be able to do.
+              # Every release starts as a normal user-initiated update. Enable a background update or
+              # a mandatory ribbon lock explicitly in the hub for that release (runbook section 12).
               $manifest = [ordered]@{
-                  version    = $v
-                  url        = "https://github.com/$repo/releases/download/$tag/$zip"
-                  notes      = $notes
-                  sha256     = '${{ steps.pkg.outputs.sha }}'
-                  isRequired = $false
+                  version      = $v
+                  url          = "https://github.com/$repo/releases/download/$tag/$zip"
+                  notes        = $notes
+                  sha256       = '${{ steps.pkg.outputs.sha }}'
+                  isRequired   = $false
+                  isBackground = $false
               }
 
-              # These five names are the UpdateService.ServerManifest contract. A rename deserializes to
-              # nulls and every client fails with "Invalid server version." while the build stays green.
+              # Keep these field names in sync with UpdateService.ServerManifest.
               # -EscapeHandling keeps the JSON ASCII-safe: a cp1252 byte published here once already made
               # version.json invalid UTF-8 in production.
               $json = $manifest | ConvertTo-Json -Depth 3 -EscapeHandling EscapeNonAscii

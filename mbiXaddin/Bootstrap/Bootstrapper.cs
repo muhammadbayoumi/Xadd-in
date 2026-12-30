@@ -817,6 +817,7 @@ namespace mbiXaddin.Bootstrap
 
                 // Cancel all background tasks
                 _cts?.Cancel();
+                WaitBounded(_updateService?.StopBackgroundAsync(), 2000, "background update");
 
                 // 4-A: bounded join — give the cancelled background work a moment to actually exit
                 // BEFORE AddinServices.Shutdown disposes IconService & friends underneath it. The

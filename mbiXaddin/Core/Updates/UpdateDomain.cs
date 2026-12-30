@@ -11,6 +11,7 @@
 // Contents:
 //   * UpdateStatus       — the Update lane's status enum (namespace mbiXaddin.Core, like IconSyncStatus).
 //   * UpdatePolicy       — version-compare + required classification, with a malformed-version guard.
+//   * BackgroundUpdatePolicy — eligibility for unattended download of an available release.
 //   * UpdateAvailability — immutable carrier passed to IAddinState.SetUpdateResult.
 //   * SafeZipPath        — ZipSlip confinement check.
 //   * HashVerification   — SHA-256 skip/match policy.
@@ -24,15 +25,14 @@ namespace mbiXaddin.Core
     // UpToDate: a live check genuinely SUCCEEDED and found no newer version. Kept distinct from Idle,
     // which now means "not verified this session" (never checked, server unreachable, version
     // unresolved, or a reset) — so the button never claims "Up to Date" without a real verification.
-    public enum UpdateStatus { Idle, Checking, UpdateAvailable, Installing, Error, RestartRequired, UpToDate }
+    public enum UpdateStatus { Idle, Checking, UpdateAvailable, Installing, Error, RestartRequired, UpToDate, BackgroundReady }
 }
 
 namespace mbiXaddin.Core.Updates
 {
     // ══════════════════════════════════════════════════════════════════════════════════════════════
-    // Update decision (2A + 6A). The "silent patch" update type was removed — updates are Normal
-    // (ribbon button only) or Required (locks the UI). Any isSilentPatch flag the server may still
-    // send is ignored by the caller and never reaches this policy.
+    // Update decision (2A + 6A). Required updates lock the UI. Background staging is a separate
+    // decision for optional updates. The legacy isSilentPatch field remains ignored.
     // ══════════════════════════════════════════════════════════════════════════════════════════════
 
     /// <summary>The three possible outcomes of a version check.</summary>
@@ -107,6 +107,33 @@ namespace mbiXaddin.Core.Updates
         }
     }
 
+    /// <summary>Checks manifest metadata after UpdatePolicy has found a newer version.</summary>
+    public static class BackgroundUpdatePolicy
+    {
+        private const string ReleaseRoot = "https://github.com/muhammadbayoumi/mbiX-hub/releases/download/";
+
+        public static bool ShouldStage(object isBackground, bool isRequired, string version, string url, string sha256)
+        {
+            // Only the literal JSON boolean true enables an unattended download.
+            if (!(isBackground is true) || isRequired) return false;
+
+            // Round-trip to exclude abbreviated versions, signs, whitespace and zero padding.
+            if (!Version.TryParse(version, out var parsed) || parsed.Revision < 0 ||
+                !string.Equals(version, parsed.ToString(4), StringComparison.Ordinal))
+                return false;
+
+            var expectedUrl = $"{ReleaseRoot}v{version}/{version}.zip";
+            if (!string.Equals(url, expectedUrl, StringComparison.Ordinal)) return false;
+
+            // The manual installer's checksum skip values are never valid for background staging.
+            if (sha256 == null || sha256.Length != 64) return false;
+            foreach (char c in sha256)
+                if (!Uri.IsHexDigit(c)) return false;
+
+            return true;
+        }
+    }
+
     // ══════════════════════════════════════════════════════════════════════════════════════════════
     // Available-update carrier (8A) — replaces a positional SetUpdateResult(...) argument list.
     // ══════════════════════════════════════════════════════════════════════════════════════════════
@@ -144,6 +171,16 @@ namespace mbiXaddin.Core.Updates
         /// </summary>
         public static bool IsWithinTarget(string targetDir, string entryFullName, out string resolvedFullPath)
         {
+            // A ZIP made on Windows can contain either separator even on a Unix test host.
+            if (Path.DirectorySeparatorChar == '/')
+            {
+                entryFullName = entryFullName.Replace('\\', '/');
+                if (entryFullName.Length > 1 && entryFullName[1] == ':')
+                {
+                    resolvedFullPath = null;
+                    return false;
+                }
+            }
             string safeRoot = Path.GetFullPath(targetDir);
             if (!safeRoot.EndsWith(Path.DirectorySeparatorChar.ToString()))
                 safeRoot += Path.DirectorySeparatorChar;

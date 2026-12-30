@@ -365,7 +365,8 @@ namespace mbiXaddin.Core
             || (IsOnline && !IsLicenseReady && LicenseCheck.UtcTime == DateTime.MinValue);
         public bool CanUseUpdates => IsUpdateReady
             && UpdateState != UpdateStatus.Checking
-            && UpdateState != UpdateStatus.Installing;
+            && UpdateState != UpdateStatus.Installing
+            && UpdateState != UpdateStatus.BackgroundReady;
 
         /// <summary>
         /// Built only from MutableState — no public constructor with 22 parameters.
@@ -567,9 +568,10 @@ namespace mbiXaddin.Core
             {
                 s.UpdateState = status;
                 // Stamp "last checked" ONLY on outcomes that reflect a real verification (U-2): a
-                // successful up-to-date result, a found update, or a ready-to-restart install. Idle
+                // successful up-to-date result, a found update, or a prepared release. Idle
                 // (unreachable / unresolved / reset) and Error must NOT claim a fresh check time.
-                if (status == UpdateStatus.UpToDate || status == UpdateStatus.RestartRequired || status == UpdateStatus.UpdateAvailable)
+                if (status == UpdateStatus.UpToDate || status == UpdateStatus.RestartRequired ||
+                    status == UpdateStatus.BackgroundReady || status == UpdateStatus.UpdateAvailable)
                     s.LastUpdateCheck = DateTime.Now;
                 s.UpdateError = null;
             });

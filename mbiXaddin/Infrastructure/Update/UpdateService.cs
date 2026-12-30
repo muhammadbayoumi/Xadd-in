@@ -8,6 +8,7 @@
  *
  * Update routing is handled by Bootstrapper + UpdateCommand:
  *   - Normal:   Ribbon button changes → user clicks → ExecuteFullInstall
+ *   - Background: stage signed ClickOnce files for the next launch
  *   - Required: Ribbon locked → user forced to click Install
  * ══════════════════════════════════════════════════════════════════
  */
@@ -27,6 +28,7 @@ using System.IO.Compression;
 using System.Linq;
 using System.Net.Http;
 using System.Security.Cryptography;
+using System.Threading;
 using System.Threading.Tasks;
 using System.Windows.Forms;
 
@@ -44,6 +46,7 @@ namespace mbiXaddin.Infrastructure.Update
         public string ReleaseNotes { get; set; }
         public string Sha256 { get; set; }
         public bool IsRequired { get; set; }
+        public bool BackgroundStarted { get; set; }
         public string ErrorMessage { get; set; }
     }
 
@@ -54,6 +57,7 @@ namespace mbiXaddin.Infrastructure.Update
     public interface IUpdateService
     {
         Task<UpdateCheckResult> CheckForUpdatesAsync();
+        Task StopBackgroundAsync();
         Task ExecuteFullInstallAsync(UpdateCheckResult updateInfo, IStatusScope scope);
     }
 
@@ -65,6 +69,12 @@ namespace mbiXaddin.Infrastructure.Update
     {
         private const string Source = "UpdateService";
 
+        private readonly object _stageLock = new object();
+        private readonly CancellationTokenSource _shutdown = new CancellationTokenSource();
+        private Task<UpdateCheckResult> _checking;
+        private Task _staging = Task.CompletedTask;
+        private string _failedVersion;
+        private string _stagedVersion;
         private readonly IHttpClientService _http;
         private readonly ILoggerService _logger;
         private readonly IAddinState _state;
@@ -84,7 +94,20 @@ namespace mbiXaddin.Infrastructure.Update
         // 1. Check
         // ─────────────────────────────────────────────────────
 
-        public async Task<UpdateCheckResult> CheckForUpdatesAsync()
+        public Task<UpdateCheckResult> CheckForUpdatesAsync()
+        {
+            // Startup and reconnect can overlap. Share a pending check and its
+            // background transfer so a second response cannot overwrite its state.
+            lock (_stageLock)
+            {
+                if (_checking != null && (!_checking.IsCompleted || !_staging.IsCompleted))
+                    return _checking;
+
+                return _checking = CheckCoreAsync();
+            }
+        }
+
+        private async Task<UpdateCheckResult> CheckCoreAsync()
         {
             try
             {
@@ -116,9 +139,15 @@ namespace mbiXaddin.Infrastructure.Update
                     return FailResult(decision.Reason);
                 }
 
+                bool backgroundStarted = false;
                 if (decision.Kind == UpdateDecisionKind.UpdateAvailable)
                 {
-                    _state.SetUpdateResult(new UpdateAvailability(info.Version, info.Url, info.Notes, info.Sha256, decision.IsRequired));
+                    var available = new UpdateAvailability(info.Version, info.Url, info.Notes, info.Sha256, decision.IsRequired);
+                    if (BackgroundUpdatePolicy.ShouldStage(info.IsBackground, decision.IsRequired,
+                        info.Version, info.Url, info.Sha256))
+                        backgroundStarted = TryStartBackground(available);
+
+                    if (!backgroundStarted) _state.SetUpdateResult(available);
                     _logger.LogInfo($"Update: v{Identity.Version} → v{info.Version} (Required={decision.IsRequired})", Source);
                 }
                 else
@@ -136,7 +165,8 @@ namespace mbiXaddin.Infrastructure.Update
                     DownloadUrl = info.Url,
                     ReleaseNotes = info.Notes,
                     Sha256 = info.Sha256,
-                    IsRequired = decision.IsRequired
+                    IsRequired = decision.IsRequired,
+                    BackgroundStarted = backgroundStarted
                 };
             }
             catch (Exception ex)
@@ -145,6 +175,64 @@ namespace mbiXaddin.Infrastructure.Update
                 _state.SetUpdateStatus(UpdateStatus.Idle);
                 _state.SetUpdateError(ex.Message);
                 return FailResult(ex.Message);
+            }
+        }
+
+        // Boot, reconnect and the ribbon all reach the same version check. Do not
+        // hold startup open for the package, or schedule duplicate downloads.
+        private bool TryStartBackground(UpdateAvailability update)
+        {
+            lock (_stageLock)
+            {
+                if (_shutdown.IsCancellationRequested) return false;
+                if (_stagedVersion == update.Version)
+                {
+                    _state.SetUpdateStatus(UpdateStatus.BackgroundReady);
+                    return true;
+                }
+                // On any failure the ribbon remains an escape hatch for this release.
+                if (_failedVersion == update.Version || _state.Snapshot.UpdateState == UpdateStatus.Installing)
+                    return false;
+
+                _state.SetUpdateStatus(UpdateStatus.Installing);
+                _staging = Task.Run(() => StageBackgroundAsync(update, _shutdown.Token));
+                return true;
+            }
+        }
+
+        private async Task StageBackgroundAsync(UpdateAvailability update, CancellationToken token)
+        {
+            try
+            {
+                await new BackgroundUpdateService().StageAsync(Paths.LocalRoot, ReadRegisteredManifest,
+                    Identity.Version, update.Version, update.Sha256, async path =>
+                    {
+                        var response = await _http.DownloadToFileAsync(update.DownloadUrl, path,
+                            bypassCache: true, ct: token).ConfigureAwait(false);
+                        if (!response.Success) throw new HttpRequestException(response.ErrorMessage);
+                    }, token).ConfigureAwait(false);
+
+                lock (_stageLock) _stagedVersion = update.Version;
+                _logger.LogInfo($"Background update {update.Version} prepared for the next Excel start.", Source);
+                if (!token.IsCancellationRequested && _state.Snapshot.UpdateState == UpdateStatus.Installing)
+                    _state.SetUpdateStatus(UpdateStatus.BackgroundReady);
+            }
+            catch (OperationCanceledException) when (token.IsCancellationRequested) { }
+            catch (Exception ex)
+            {
+                lock (_stageLock) _failedVersion = update.Version;
+                _logger.LogWarning($"Background update unavailable. Manual update retained. {ex.Message}", Source);
+                if (!token.IsCancellationRequested && _state.Snapshot.UpdateState == UpdateStatus.Installing)
+                    _state.SetUpdateResult(update);
+            }
+        }
+
+        public Task StopBackgroundAsync()
+        {
+            lock (_stageLock)
+            {
+                _shutdown.Cancel();
+                return _staging;
             }
         }
 
@@ -561,13 +649,17 @@ namespace mbiXaddin.Infrastructure.Update
             return choice == DialogResult.No;
         }
 
-        private string GetCurrentManifestUri()
+        private string GetCurrentManifestUri() => ReadRegisteredManifest()?.Replace("|vstolocal", "");
+
+        // Background staging must see the unmodified suffix so it can reject local
+        // developer installs. The legacy uninstaller still strips it as before.
+        private string ReadRegisteredManifest()
         {
             try
             {
                 using (var key = Registry.CurrentUser.OpenSubKey(
                     $@"Software\Microsoft\Office\Excel\Addins\{Identity.StorageKey}"))
-                    return key?.GetValue("Manifest")?.ToString().Replace("|vstolocal", "");
+                    return key?.GetValue("Manifest")?.ToString();
             }
             catch { /* [EXPECTED] Add-in not yet registered → null → caller falls back to default manifest. */ return null; }
         }
@@ -595,6 +687,8 @@ namespace mbiXaddin.Infrastructure.Update
             [JsonProperty("notes")] public string Notes { get; set; }
             [JsonProperty("sha256")] public string Sha256 { get; set; }
             [JsonProperty("isRequired")] public bool IsRequired { get; set; }
+            // Newtonsoft coerces strings and numbers to bool. Only a JSON true may opt in.
+            [JsonProperty("isBackground")] public object IsBackground { get; set; }
         }
     }
 
@@ -624,7 +718,7 @@ namespace mbiXaddin.Infrastructure.Update
         /// </summary>
         public void RouteUpdateResult(UpdateCheckResult result)
         {
-            if (result == null || !result.IsUpdateAvailable) return;
+            if (result == null || !result.IsUpdateAvailable || result.BackgroundStarted) return;
 
             if (result.IsRequired)
                 _logger?.LogInfo("Required update detected. Ribbon will be locked.", SourceName);

@@ -74,6 +74,9 @@ namespace mbiXaddin.UI.Commands
         {
             var snap = _state.Snapshot;
 
+            // Ignore even a queued click once the background update is ready.
+            if (snap.UpdateState == UpdateStatus.BackgroundReady) return;
+
             // 1. Priority: restart
             if (snap.UpdateState == UpdateStatus.RestartRequired)
             {
@@ -192,6 +195,12 @@ namespace mbiXaddin.UI.Commands
                     scope?.Update("Downloader", "Checking for latest version...");
 
                     var result = await _updateService.CheckForUpdatesAsync();
+
+                    if (result.BackgroundStarted)
+                    {
+                        scope?.Complete("Preparing update for the next Excel start.");
+                        return;
+                    }
 
                     if (result.IsUpdateAvailable)
                     {
@@ -486,6 +495,9 @@ namespace mbiXaddin.UI.Commands
                 case UpdateButtonPhase.Synchronizing:
                     return "Please wait while the system processes your request.\n\n" +
                            "Check the Excel status bar for detailed progress.";
+
+                case UpdateButtonPhase.BackgroundReady:
+                    return "You can keep working. The update takes effect when you close Excel and open it again.";
 
                 case UpdateButtonPhase.RestartRequired:
                     return "🚀 INSTALLATION READY\n" +
