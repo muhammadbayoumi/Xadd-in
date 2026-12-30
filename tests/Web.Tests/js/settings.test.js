@@ -96,6 +96,8 @@ test('Rows fit their text and switches line up', async () => {
     equal(all('.settings-row').map(row => box(row)[3]), [69, 69, 69, 69, 53, 53, 53]);
     const toggle = get('.settings .switch'), track = page.getComputedStyle(toggle, '::before');
     equal([track.width, track.height, box(toggle).slice(2)], ['36px', '20px', [56, 28]]);
+    const knob = page.getComputedStyle(toggle, '::after');
+    equal([knob.width, knob.height, knob.marginInlineStart, knob.marginInlineEnd], ['16px', '16px', '2px', '2px']);
     const right = toggle.getBoundingClientRect().right - parseFloat(page.getComputedStyle(toggle).paddingRight);
     equal(right, get('.settings .choice').getBoundingClientRect().right);
     say(false, { look: { help: 'Long help '.repeat(40) } });
@@ -128,12 +130,19 @@ test('Settings colours change only inside the card', async () => {
   ];
   const colour = n => `rgb(${n}, ${n}, ${n})`;
   const base = { '--color-background': colour(10), '--color-foreground': colour(11), '--color-tertiary': colour(12),
-    '--color-border': colour(13), '--window-dim': colour(14) };
-  const keys = ['background', 'words', 'side', 'current', 'edge', 'header', 'divider', 'dim'];
+    '--color-border': colour(13), '--window-dim': colour(14), '--color-muted': colour(15) };
+  const keys = ['background', 'words', 'side', 'current', 'edge', 'header', 'divider', 'dim', 'choice'];
   const card = Object.fromEntries(keys.map((name, i) => ['--window-settings-' + name, colour(i + 1)]));
   theme('mbi.dark', { ...base, ...card });
   equal(paint(), [1, 2, 3, 4, 5, 5, 6, 7, 8].map(colour));
   equal(style('.sidebar [aria-current=page]').backgroundColor, colour(12));
+  // The same control outside Settings keeps the normal dark track and selection.
+  const outside = get('.settings .choice').cloneNode(true);
+  page.document.body.append(outside);
+  const selectedButton = outside.querySelector('[aria-checked=true]');
+  equal([page.getComputedStyle(outside).backgroundColor, page.getComputedStyle(selectedButton).backgroundColor],
+    [colour(15), colour(12)]);
+  outside.remove();
   theme('contrast', { '--window-settings-current': 'Highlight', '--window-settings-dim': 'transparent' });
   const probe = page.document.createElement('i');
   probe.style.cssText = 'background: Highlight; color: HighlightText';
