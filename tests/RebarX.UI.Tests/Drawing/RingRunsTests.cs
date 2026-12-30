@@ -159,7 +159,7 @@ namespace RebarX.UI.Tests.Drawing
         public void End_details_count_each_cages_rings_even_with_the_same_mark()
         {
             var type = Pile(11500, 25);
-            var head = HeadDetailScene.Draw(type, HeadDetailScene.PlanOf(type, 200, 125), "v1");
+            var head = HeadDetailScene.Draw(type, HeadDetailScene.PlanOf(SheetSize.A1, type, 200, 125), "v1");
             var toe = ToeDetailScene.Draw(type, ToeDetailScene.PlanOf(type, 200, 80), "v1");
             Assert.Equal("(06) 6 H20 @2000", Assert.Single(Labels(type, head)).Text);
             Assert.Equal("(06) 1 H20", Assert.Single(Labels(type, toe)).Text);
@@ -170,7 +170,7 @@ namespace RebarX.UI.Tests.Drawing
         public void End_details_name_only_the_run_in_view_and_count_it_in_full()
         {
             var type = Pile(9000, 25, 20);
-            var head = HeadDetailScene.Draw(type, HeadDetailScene.PlanOf(type, 200, 125), "v1");
+            var head = HeadDetailScene.Draw(type, HeadDetailScene.PlanOf(SheetSize.A1, type, 200, 125), "v1");
             var toe = ToeDetailScene.Draw(type, ToeDetailScene.PlanOf(type, 200, 125), "v1");
             Assert.Equal("(05) 4 H20 @2000", Assert.Single(Labels(type, head)).Text);
             // The last two rings stand at 8075 and 9000. The gap above 8075 belongs to neither run.

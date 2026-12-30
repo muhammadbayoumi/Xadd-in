@@ -39,8 +39,8 @@ namespace RebarX.UI.Tests.Drawing
             Assert.NotNull(font);
             Func<string, double> width = measure ? SheetFont.Width(font) : null;
             var sheets = new[] {
-                RebarXSheet2.Of(type, title, notes, Array.Empty<Party>(), Array.Empty<Revision>(), Array.Empty<Reference>(), null, 4, "v1", width),
-                RebarXSheet3.Of(type, title, notes, Array.Empty<Party>(), Array.Empty<Revision>(), Array.Empty<Reference>(), null, 4, "v1", width) };
+                RebarXSheet2.Of(SheetSize.A1, type, title, notes, Array.Empty<Party>(), Array.Empty<Revision>(), Array.Empty<Reference>(), null, 4, "v1", width),
+                RebarXSheet3.Of(SheetSize.A1, type, title, notes, Array.Empty<Party>(), Array.Empty<Revision>(), Array.Empty<Reference>(), null, 4, "v1", width) };
             string[] expected = null;
             foreach (var sheet in sheets)
             {

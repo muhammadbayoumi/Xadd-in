@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using mbi.platform.drawing;
 using mbi.platform.editing;
 using mbi.platform.hosting;
 using mbi.platform.modules;
@@ -40,13 +41,14 @@ namespace mbi.rebarx.ui
         /// The bar bending schedule of the pile tables, as the sheets to write: what a press here writes to a workbook, and what an open
         /// project keeps (<c>RebarXProject.Calculate</c>).
         /// </summary>
+        /// <param name="size">The project drawing paper for schedule references.</param>
         /// <param name="piles">The pile tables read, as one snapshot (<see cref="BbsReads"/>, <see cref="SnapshotOf"/>).</param>
         /// <param name="calculated">When, for the stamp.</param>
         /// <param name="name">The workbook's or the project's name, for the stamp.</param>
         /// <param name="reads">All tables, including the form's title and revision.</param>
         /// <param name="hasher">The host's snapshot hasher.</param>
         /// <param name="current">The project's shared read of these tables, when available.</param>
-        internal static ResultSheetSet SheetsOf(WorkbookSnapshot piles, DateTimeOffset calculated, string name,
+        internal static ResultSheetSet SheetsOf(SheetSize size, WorkbookSnapshot piles, DateTimeOffset calculated, string name,
             IReadOnlyDictionary<TableSchema, ReadResult> reads, IContentHasher hasher, RebarXRead current = null)
         {
             var bbs = BbsSchedule.Of(PileInput.Read(piles));
@@ -56,7 +58,7 @@ namespace mbi.rebarx.ui
             var used = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             var printed = read.Schedule.Types.Where(type => type.Bars.Count > 0).Select(type =>
                 BarScheduleSheet.Of(BarScheduleSheet.NameOf(type.Mark, used), BarScheduleForm.Of(type,
-                    read.Schedule.Preferences, title, read.Input.Revisions, read.Numbers[type.Mark]?.Schedule, read.Input.Issues))).ToArray();
+                    read.Schedule.Preferences, title, read.Input.Revisions, read.Numbers(size)[type.Mark]?.Schedule, read.Input.Issues))).ToArray();
             return RebarXBbs.Of(bbs, calculated, name, printed);
         }
 

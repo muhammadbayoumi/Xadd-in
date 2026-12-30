@@ -46,7 +46,7 @@ namespace RebarX.UI.Tests.Drawing
             return format == "dwg" ? DwgReader.Read(new MemoryStream(bytes), null) : DxfReader.Read(new MemoryStream(bytes), null);
         }
 
-        private static PlatformSheet Sheet2() => RebarXSheet2.Of(RebarXSheet2Tests.P1(), Title, Notes, 3, "v1");
+        private static PlatformSheet Sheet2() => RebarXSheet2.Of(SheetSize.A1, RebarXSheet2Tests.P1(), Title, Notes, 3, "v1");
 
         // P1's spiral bar, mm: both its zones are H12.
         private static double SpiralBar() => RebarXSheet2Tests.P1().SpiralZones.Select(zone => zone.Bar).Distinct().Single();

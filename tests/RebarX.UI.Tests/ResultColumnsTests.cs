@@ -73,7 +73,7 @@ namespace RebarX.UI.Tests
                 var row = Assert.Single(type.Bars, b => b.Role == BarRole.Ring);
                 Assert.Equal(("P1-04", 3850, 7), (row.Mark, row.Length, row.PerPile));
                 Assert.Equal(new[] { 4, 3 }, type.Placements.Where(p => p.Bar == row).Select(p => p.PerPile));
-                var scene = ElevationScene.Draw(type, "v1", RebarXSheet2.ElevationExaggeration(type), null, 100);
+                var scene = ElevationScene.Draw(type, "v1", RebarXSheet2.ElevationExaggeration(SheetSize.A1, type), null, 100);
                 var texts = scene.Layers.SelectMany(l => l.Primitives).OfType<Label>().Select(l => l.Text);
                 Assert.Contains("(04) 4 H20 @1000,", texts);
                 Assert.Contains("LAST 925", texts);
@@ -410,7 +410,7 @@ namespace RebarX.UI.Tests
             RebarXInputs.SnapshotOf(reads, 0, TextHasher.Instance);
 
         private static ProjectWarnings Warnings(IReadOnlyDictionary<TableSchema, ReadResult> reads) =>
-            ProjectWarnings.Of(RebarXRead.Of(reads, TextHasher.Instance), PileDrawings.LeftOutOf(Schedule(reads)));
+            ProjectWarnings.Of(SheetSize.A1, RebarXRead.Of(reads, TextHasher.Instance), PileDrawings.LeftOutOf(Schedule(reads)));
 
         // The Errors and Warnings the Issues tab lists and the status bar counts: the tables' own and the module's, one for
         // each key, as the validator joins them.

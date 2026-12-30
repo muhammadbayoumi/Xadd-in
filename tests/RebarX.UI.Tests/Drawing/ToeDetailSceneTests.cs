@@ -254,7 +254,7 @@ namespace RebarX.UI.Tests.Drawing
             Assert.Equal(new[] { "BOTTOM −3.800", "BOTTOM −4.400" }, Labels(view).Where(t => t.StartsWith("BOTTOM ")));
 
             // The original slot still has no room for stop levels. Its full stretch of cage must survive enlargement.
-            var original = RebarXSheet2.Layout.BeforeEnlargement(type, SheetFont.Read(out _));
+            var original = RebarXSheet2.Layout.BeforeEnlargement(SheetSize.A1, type, SheetFont.Read(out _));
             var crowded = original.DetailViews(type, "v1").Single(v => v.Id == RebarXSheet2.ToeDetailSlot);
             Assert.Equal(25, crowded.Transform.Ratio, 6);
             Assert.Contains(crowded.Scene.Layers, l => l.Id == "toe.lap");
@@ -671,7 +671,7 @@ namespace RebarX.UI.Tests.Drawing
                 PileTypeSchedule type = PileBottomTests.Type(below, diameter, cutOffs: cutOffs, runs: runs);
                 Viewport view = Toe(type);
                 Assert.Contains("DETAIL: PILE TOE   SCALE 1:" + view.Transform.Ratio, Labels(view));
-                Assert.True(view.Transform.Ratio <= RebarXSheet2.ElevationRatioOf(type) + 1e-9, "1:" + view.Transform.Ratio + " is smaller than the elevation, 1:" + RebarXSheet2.ElevationRatioOf(type));
+                Assert.True(view.Transform.Ratio <= RebarXSheet2.ElevationRatioOf(SheetSize.A1, type) + 1e-9, "1:" + view.Transform.Ratio + " is smaller than the elevation, 1:" + RebarXSheet2.ElevationRatioOf(SheetSize.A1, type));
                 (string Text, double X0, double X1, double Y0, double Y1)[] texts = All(view).Select(p =>
                 {
                     var d = p as Dimension;

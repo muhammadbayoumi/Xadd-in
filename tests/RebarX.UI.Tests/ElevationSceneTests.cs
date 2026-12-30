@@ -52,7 +52,7 @@ namespace RebarX.UI.Tests
                 .OrderByDescending(l => l.Points[0].X).ToArray();
             Assert.Equal(16, right.Length);
             var gaps = right.Zip(right.Skip(1), (a, b) => 1000 * (a.Points[0].X - b.Points[0].X)).ToArray();
-            Assert.True(gaps.Min() / RebarXSheet2.ElevationRatioOf(pile) > PrintPalette.ThickMm);
+            Assert.True(gaps.Min() / RebarXSheet2.ElevationRatioOf(SheetSize.A1, pile) > PrintPalette.ThickMm);
             Assert.InRange(gaps[4], 16.001, 31.999);
             foreach (int i in new[] { 5, 6, 7, 8, 12, 13, 14 }) Assert.Equal(gaps[4], gaps[i], 9);
         }
@@ -321,14 +321,14 @@ namespace RebarX.UI.Tests
                 new LongitudinalZoneRow(0, "P1", 0, 5000, 24, 25),
                 new LongitudinalZoneRow(1, "P1", 5000, 9000, 12, lower)
             });
-            double across = RebarXSheet2.ElevationRatioOf(type) / 1000;
+            double across = RebarXSheet2.ElevationRatioOf(SheetSize.A1, type) / 1000;
             var marks = type.Bars.Where(b => b.Role == BarRole.Longitudinal).Select(b => b.Mark).ToArray();
             var bars = Callouts(BundlePaper(type)).Where(c => marks.Contains(c.Dot.Entity.Key)).ToArray();
             Assert.Equal(marks.OrderBy(m => m), bars.Select(c => c.Dot.Entity.Key).OrderBy(m => m));
             foreach (var bar in bars)
             {
                 Assert.Single(bar.Lines);
-                AssertCalloutForm(bar.Dot, bar.Leader, bar.Lines, 0.6, across, across / RebarXSheet2.ElevationExaggeration(type));
+                AssertCalloutForm(bar.Dot, bar.Leader, bar.Lines, 0.6, across, across / RebarXSheet2.ElevationExaggeration(SheetSize.A1, type));
             }
         }
 
@@ -386,7 +386,7 @@ namespace RebarX.UI.Tests
             // Case 07 has six rings above the joint and one at the foot. Increasing the scale
             // denominator first costs the lower ring's TOP, then two tail rows, then the split.
             var type = Dotted(11500, 150, 2000);
-            var calls = Callouts(ElevationScene.Draw(type, "v1", RebarXSheet2.ElevationExaggeration(type), null, ratio));
+            var calls = Callouts(ElevationScene.Draw(type, "v1", RebarXSheet2.ElevationExaggeration(SheetSize.A1, type), null, ratio));
             var rings = calls.Where(c => c.Lines[0].Text.Contains(" H20")).SelectMany(c => c.Lines).Select(l => l.Text);
             Assert.Equal(ratio >= 95 ? new[] { "(06) 7 H20 @2000,", "LAST 1425" } : ringTop ? new[] { "(06) 6 H20 @2000", "(06) 1 H20", "TOP −13.500" }
                                      : new[] { "(06) 6 H20 @2000", "(06) 1 H20" }, rings);
@@ -434,7 +434,7 @@ namespace RebarX.UI.Tests
         public void Lower_spiral_keeps_a_crowded_joint()
         {
             var type = Dotted(11500, 150, 2000);
-            var calls = Callouts(ElevationScene.Draw(type, "v1", RebarXSheet2.ElevationExaggeration(type), null, 200));
+            var calls = Callouts(ElevationScene.Draw(type, "v1", RebarXSheet2.ElevationExaggeration(SheetSize.A1, type), null, 200));
             Assert.Equal(new[] { "(03, 05) H12 @150", "TOP \u221213.000", "+1.5 TURNS AT TOE" },
                          calls.Single(c => c.Dot.Entity.Key == "P1-03" && c.Dot.Point.Y < -11).Lines.Select(l => l.Text));
         }
@@ -459,7 +459,7 @@ namespace RebarX.UI.Tests
                 "LAP 1400 mm (43.75d) / TOP \u221222.900", "COVER 100", "BOTTOM COVER 100"
             };
             Assert.Equal(expected.OrderBy(t => t), calls.Select(c => string.Join(" / ", c.Lines.Select(l => l.Text))).OrderBy(t => t));
-            AssertCalloutsClear(calls, type, 0.075, RebarXSheet2.ElevationRatioOf(type) / RebarXSheet2.ElevationExaggeration(type) / 1000);
+            AssertCalloutsClear(calls, type, 0.075, RebarXSheet2.ElevationRatioOf(SheetSize.A1, type) / RebarXSheet2.ElevationExaggeration(SheetSize.A1, type) / 1000);
         }
 
         /// <summary>The head and toe name the same five and two rings as the first and last cages in the elevation.</summary>
@@ -470,7 +470,7 @@ namespace RebarX.UI.Tests
             string[] Rings(Scene scene) => scene.Layers.SelectMany(l => l.Primitives).OfType<Label>().Select(l => l.Text)
                                                 .Where(t => t.Contains(" H20")).ToArray();
             string[] elevation = Rings(BundlePaper(type));
-            string[] details = Rings(HeadDetailScene.Draw(type, HeadDetailScene.PlanOf(type, 200, 125), "v1"))
+            string[] details = Rings(HeadDetailScene.Draw(type, HeadDetailScene.PlanOf(SheetSize.A1, type, 200, 125), "v1"))
                        .Concat(Rings(ToeDetailScene.Draw(type, ToeDetailScene.PlanOf(type, 200, 125), "v1"))).ToArray();
             Assert.Equal(new[] { "(09) 5 H20 @2000", "(10) 2 H20 @2000" }, details);
             Assert.All(details, words => Assert.Contains(words, elevation));
@@ -552,7 +552,7 @@ namespace RebarX.UI.Tests
         public void Crowded_column_keeps_the_shared_marks_and_laps()
         {
             var type = PairedPile(fewer: true);
-            var calls = Callouts(ElevationScene.Draw(type, "v1", RebarXSheet2.ElevationExaggeration(type), null, 200));
+            var calls = Callouts(ElevationScene.Draw(type, "v1", RebarXSheet2.ElevationExaggeration(SheetSize.A1, type), null, 200));
             Assert.Equal(new[] { "(01) 26 H32", "(02) 13 H32" },
                          calls.Select(c => c.Lines[0].Text).Where(text => text.EndsWith(" H32", StringComparison.Ordinal)).OrderBy(text => text));
             Assert.Equal(new[] { "LAP 1400 mm (43.75d)", "TOP \u221221.500", "CAGE JOINT" },
@@ -1337,7 +1337,7 @@ namespace RebarX.UI.Tests
             // across. So the cage is drawn 18000 / 1500 = 12 times as tall as wide, at 1200 / 1500 = 0.8 vertical; the note
             // rounds the proportion to two places, so a float a hair off 12 is written 12.
             PileTypeSchedule type = Capped();
-            double exaggeration = RebarXSheet2.ElevationExaggeration(type);
+            double exaggeration = RebarXSheet2.ElevationExaggeration(SheetSize.A1, type);
             Assert.Equal(0.8, exaggeration, 12);
             double tall = exaggeration * 18000 / 1200;
             Assert.Equal(12, tall, 9);
@@ -1366,7 +1366,7 @@ namespace RebarX.UI.Tests
             // axis, its line 18.5 mm below the foot to clear the diameter. The capped P1 is printed at 1:29.66 across under a vertical
             // exaggeration of 0.8 (#1329), so a millimetre of paper down is 29.66 / 0.8 of the model's.
             PileTypeSchedule type = Capped();
-            double ratio = RebarXSheet2.ElevationRatioOf(type), exaggeration = RebarXSheet2.ElevationExaggeration(type);
+            double ratio = RebarXSheet2.ElevationRatioOf(SheetSize.A1, type), exaggeration = RebarXSheet2.ElevationExaggeration(SheetSize.A1, type);
             Assert.Equal(29.66, ratio, 2);
             Scene paper = ElevationScene.Draw(type, "v1", exaggeration, null, ratio);
             Scene screen = ElevationScene.Draw(type, "v1", exaggeration);
@@ -1417,7 +1417,7 @@ namespace RebarX.UI.Tests
             // under a vertical exaggeration of 0.5395 (RebarXSheet2's own), so a millimetre of paper is 20 mm of the model
             // across and 37.07 mm down. A line's pitch, 1.45 × 3.5 mm, is 188.1 mm.
             PileTypeSchedule type = TwoPatterns(toe: -20.5);
-            double ratio = RebarXSheet2.ElevationRatioOf(type), exaggeration = RebarXSheet2.ElevationExaggeration(type);
+            double ratio = RebarXSheet2.ElevationRatioOf(SheetSize.A1, type), exaggeration = RebarXSheet2.ElevationExaggeration(SheetSize.A1, type);
             Assert.Equal(20, ratio, 9);
             double down = ratio / exaggeration / 1000;                              // m of the model a mm of paper down
             Scene paper = ElevationScene.Draw(type, "v1", exaggeration, null, ratio);
@@ -1596,7 +1596,7 @@ namespace RebarX.UI.Tests
         }
 
         private static Scene BundlePaper(PileTypeSchedule type)
-            => ElevationScene.Draw(type, "v1", RebarXSheet2.ElevationExaggeration(type), null, RebarXSheet2.ElevationRatioOf(type));
+            => ElevationScene.Draw(type, "v1", RebarXSheet2.ElevationExaggeration(SheetSize.A1, type), null, RebarXSheet2.ElevationRatioOf(SheetSize.A1, type));
 
         [Theory]
         [InlineData("A", "01 472 -1700 10300,01 440 -1700 10300,01 408 8900 20900,01 376 8900 20900,02 472 19500 24900")]
@@ -1746,7 +1746,7 @@ namespace RebarX.UI.Tests
         {
             PileTypeSchedule type = BundleTrialType(row);
             var calls = Callouts(BundlePaper(type));
-            double mm = RebarXSheet2.ElevationRatioOf(type) / RebarXSheet2.ElevationExaggeration(type);
+            double mm = RebarXSheet2.ElevationRatioOf(SheetSize.A1, type) / RebarXSheet2.ElevationExaggeration(SheetSize.A1, type);
             double[] depths = calls.SelectMany(c => c.Lines).Select(l => -l.Anchor.Y * 1000 / mm).OrderBy(d => d).ToArray();
             for (int i = 1; i < depths.Length; i++)
                 Assert.True(depths[i] - depths[i - 1] >= 1.45 * 3.5 - 0.01, $"Callout lines at {depths[i - 1]} and {depths[i]} mm on paper.");
@@ -1829,7 +1829,7 @@ namespace RebarX.UI.Tests
 
         // The depths of the callouts' dots on sheet 2's elevation, mm, by their words' start: a bar's, a spiral's, a ring's or a lap's.
         private static (string Kind, double Dot, double Text, double X)[] Dots(PileTypeSchedule type)
-            => Callouts(ElevationScene.Draw(type, "v1", RebarXSheet2.ElevationExaggeration(type), null, RebarXSheet2.ElevationRatioOf(type)))
+            => Callouts(ElevationScene.Draw(type, "v1", RebarXSheet2.ElevationExaggeration(SheetSize.A1, type), null, RebarXSheet2.ElevationRatioOf(SheetSize.A1, type)))
                 .Select(c => (Kind(c.Lines[0].Text), -1000 * c.Dot.Point.Y, -1000 * c.Lines[0].Anchor.Y, 1000 * c.Dot.Point.X)).ToArray();
 
         private static string Kind(string words) => words.StartsWith("LAP", StringComparison.Ordinal) ? "lap" : words.Contains(" H25") ? "bar" : words.Contains(" H12 @") ? "spiral"
@@ -1839,14 +1839,14 @@ namespace RebarX.UI.Tests
         // and each spiral's is on a front half of a spiral, on the axis.
         private static void AssertDotsClear(PileTypeSchedule type)
         {
-            double exaggeration = RebarXSheet2.ElevationExaggeration(type), down = RebarXSheet2.ElevationRatioOf(type) / exaggeration;    // mm
+            double exaggeration = RebarXSheet2.ElevationExaggeration(SheetSize.A1, type), down = RebarXSheet2.ElevationRatioOf(SheetSize.A1, type) / exaggeration;    // mm
             SpiralHalf[] halves = PileScenes.SpiralStretches(type).SelectMany(s => SpiralWinding.Of(type, s.Bar, 1 / exaggeration)).ToArray();
             double[] right = halves.Select(h => h.Front ? h.To : h.From).ToArray(), left = halves.Select(h => h.Front ? h.From : h.To).ToArray();
             double Off(double at, double[] marks) => marks.Length == 0 ? double.MaxValue : marks.Min(m => Math.Abs(m - at));
             bool Clear(double at) => Off(at, type.Rings.Select(r => r.At).ToArray()) >= 1.45 * 3.5 * down - 1e-6 && Off(at, right) >= 0.5 * down - 1e-6;
             double top = (type.Cap == null ? 0 : type.Cap.Embedment) + 1.45 * 3.5 * down;
             int seen = 0;
-            foreach ((Marker dot, Polyline _, Label[] lines) in Callouts(ElevationScene.Draw(type, "v1", exaggeration, null, RebarXSheet2.ElevationRatioOf(type))))
+            foreach ((Marker dot, Polyline _, Label[] lines) in Callouts(ElevationScene.Draw(type, "v1", exaggeration, null, RebarXSheet2.ElevationRatioOf(SheetSize.A1, type))))
             {
                 double at = -1000 * dot.Point.Y;
                 string words = lines[0].Text;
@@ -1950,7 +1950,7 @@ namespace RebarX.UI.Tests
                 new[] { new SpiralZoneRow(0, "TP1", 0, 20900, 16, 150), new SpiralZoneRow(1, "TP1", 20900, 24900, 12, 150) },
                 new[] { new RingZoneRow(0, "TP1", 0, 24900, 20, 2000) },
                 new[] { new PileRow(0, "P1", "TP1", 0, 0, -2, -27, cap: "PC1") }, new[] { new PileCapRow(0, "PC1", 2500) })).Types.Single();
-            Scene paper = ElevationScene.Draw(type, "v1", RebarXSheet2.ElevationExaggeration(type), null, RebarXSheet2.ElevationRatioOf(type));
+            Scene paper = ElevationScene.Draw(type, "v1", RebarXSheet2.ElevationExaggeration(SheetSize.A1, type), null, RebarXSheet2.ElevationRatioOf(SheetSize.A1, type));
             foreach (LongitudinalZoneRow zone in PileScenes.LongitudinalZones(type))
             {
                 Point2 dot = Assert.Single(Callouts(paper), c => c.Lines[0].Text == BarLabels.Zone(zone, type.ShapeReference)).Dot.Point;
@@ -1965,7 +1965,7 @@ namespace RebarX.UI.Tests
         public void Even_ring_callouts_match_the_five_drawn_gaps_on_paper()
         {
             PileTypeSchedule type = NineMetreRings(RingDistribution.EvenWithBothEnds);
-            Scene paper = ElevationScene.Draw(type, "v1", RebarXSheet2.ElevationExaggeration(type), null, RebarXSheet2.ElevationRatioOf(type));
+            Scene paper = ElevationScene.Draw(type, "v1", RebarXSheet2.ElevationExaggeration(SheetSize.A1, type), null, RebarXSheet2.ElevationRatioOf(SheetSize.A1, type));
             var depths = Lines(paper, "ring").Select(line => -1000 * line.Points[0].Y).OrderBy(y => y).ToArray();
             Assert.Equal(6, depths.Length);
             Assert.Equal(75, depths.First(), 6);
@@ -2029,7 +2029,7 @@ namespace RebarX.UI.Tests
                 Enumerable.Range(0, 3).Select(i => new SpiralZoneRow(i, "P1", 4000 * i, 4000 * (i + 1), 12, i == 1 ? 200 : 150)).ToArray(),
                 new[] { new RingZoneRow(0, "P1", 0, 12000, 20, 2000) }, new[] { new PileRow(0, "A", "P1", 0, 0, -2, -14.1, cap: cap ? "C" : null) },
                 cap ? new[] { new PileCapRow(0, "C", 1500) } : null)).Types.Single();
-            double ratio = RebarXSheet2.ElevationRatioOf(type), exaggeration = RebarXSheet2.ElevationExaggeration(type), down = 1000 * exaggeration / ratio;
+            double ratio = RebarXSheet2.ElevationRatioOf(SheetSize.A1, type), exaggeration = RebarXSheet2.ElevationExaggeration(SheetSize.A1, type), down = 1000 * exaggeration / ratio;
             Scene paper = ElevationScene.Draw(type, "v1", exaggeration, null, ratio);
             var ring = type.Bars.First(b => b.Role == BarRole.Ring).Mark;
             var parts = paper.Layers.SelectMany(l => l.Primitives).ToArray();
@@ -2068,7 +2068,7 @@ namespace RebarX.UI.Tests
             // stand at 0.075 and 0.1 m, and the second zone's six from 3.1 m down. Each zone is called out with its own count and
             // spacing. The next run starts at -2.5 - 3.1 = -5.600. The spiral pitch changes 3 m below -2.5, at -5.500.
             PileTypeSchedule type = TwoRingZones();
-            double ratio = RebarXSheet2.ElevationRatioOf(type), exaggeration = RebarXSheet2.ElevationExaggeration(type);
+            double ratio = RebarXSheet2.ElevationRatioOf(SheetSize.A1, type), exaggeration = RebarXSheet2.ElevationExaggeration(SheetSize.A1, type);
             double down = ratio / exaggeration / 1000;
             List<(Marker Dot, Polyline Leader, Label[] Lines)> callouts = Callouts(ElevationScene.Draw(type, "v1", exaggeration, null, ratio));
             Assert.Equal(new[]
@@ -2099,8 +2099,8 @@ namespace RebarX.UI.Tests
             // lower than cut A alone would put it. The lap's TOP is a level from the same cut-off, −2.5:
             // −2.5 − 10 = −12.500. The projection moves the lap to 10-11 m, so the ten lines ending at 11 m cross its middle.
             PileTypeSchedule capped = TwoRingZones(projection: 40, embedment: 75, capThickness: 1500);
-            ratio = RebarXSheet2.ElevationRatioOf(capped);
-            exaggeration = RebarXSheet2.ElevationExaggeration(capped);
+            ratio = RebarXSheet2.ElevationRatioOf(SheetSize.A1, capped);
+            exaggeration = RebarXSheet2.ElevationExaggeration(SheetSize.A1, capped);
             down = ratio / exaggeration / 1000;
             callouts = Callouts(ElevationScene.Draw(capped, "v1", exaggeration, null, ratio));
             AssertSloped(callouts[0], "P1-07", 0.075, -0.2631333492366412, 0.6, ratio / 1000);
@@ -2150,7 +2150,7 @@ namespace RebarX.UI.Tests
             Assert.Equal(new[] { "LAP 1000 mm (40d) / TOP \u221213.500", "LAP 1000 mm (40d) / TOP \u221224.500" }, LapCallouts(thirty));
             // Its 01 is two pieces on each line, so the bars beside the pile bracket two laps: none beside the upper 01, which
             // starts no lap, though the lower 01, of its mark, does (my own read of fix round 2: MainBarsScene.Same).
-            Assert.Equal(2, MainBarsScene.Draw(thirty, "v1", RebarXSheet2.ElevationExaggeration(thirty)).Layers
+            Assert.Equal(2, MainBarsScene.Draw(SheetSize.A1, thirty, "v1", RebarXSheet2.ElevationExaggeration(SheetSize.A1, thirty)).Layers
                                          .Single(layer => layer.Id == "main-bars.texts").Primitives.OfType<Polyline>().Count());
             string[] texts = PaperCallouts(thirty);
             Assert.Contains("(01) 20 H25", texts);
@@ -2193,7 +2193,7 @@ namespace RebarX.UI.Tests
             string lap = "LAP 1000 mm (40d)";
             PileTypeSchedule restart = Restart(BarsPastZoneChange.TypedLength, 3000);
             Assert.Equal(new[] { "LAP 1000 mm / 10 OF 20 BARS / TOP \u221210.500", lap + " / 10 OF 20 BARS / TOP \u221213.500" }, LapCallouts(restart));
-            Scene beside = MainBarsScene.Draw(restart, "v1", RebarXSheet2.ElevationExaggeration(restart));
+            Scene beside = MainBarsScene.Draw(SheetSize.A1, restart, "v1", RebarXSheet2.ElevationExaggeration(SheetSize.A1, restart));
             Assert.Equal(new[] { lap, "LAP 1000 mm" }, beside.Layers.Single(layer => layer.Id == "main-bars.texts").Primitives.OfType<Label>()
                                               .Where(label => label.Text.StartsWith("LAP ", StringComparison.Ordinal)).Select(label => label.Text));
             // Even without an extension, the added lines start at 8 m and cross the 11.5 m lap midpoint.
@@ -2238,7 +2238,7 @@ namespace RebarX.UI.Tests
                                                   new[] { new SpiralZoneRow(0, "P1", 0, 12000, 10, 150) }, Rings));
             IReadOnlyList<string> marks = early.Zones.Single(zone => zone.Table == PileTables.Rings).Marks;
             Assert.Equal(2, marks.Count);
-            Scene paper = ElevationScene.Draw(early, "v1", RebarXSheet2.ElevationExaggeration(early), null, RebarXSheet2.ElevationRatioOf(early));
+            Scene paper = ElevationScene.Draw(early, "v1", RebarXSheet2.ElevationExaggeration(SheetSize.A1, early), null, RebarXSheet2.ElevationRatioOf(SheetSize.A1, early));
             var rings = Layer(paper, "ring").Primitives.OfType<Polyline>();
             foreach (string mark in marks)
             {
@@ -2253,8 +2253,8 @@ namespace RebarX.UI.Tests
         public void One_size_ring_callouts_keep_their_primitives()
         {
             var type = Drawing.RingRunsTests.Pile(9000, 25);
-            var elevation = ElevationScene.Draw(type, "v1", RebarXSheet2.ElevationExaggeration(type), null, RebarXSheet2.ElevationRatioOf(type));
-            var head = HeadDetailScene.Draw(type, HeadDetailScene.PlanOf(type, 200, 125), "v1");
+            var elevation = ElevationScene.Draw(type, "v1", RebarXSheet2.ElevationExaggeration(SheetSize.A1, type), null, RebarXSheet2.ElevationRatioOf(SheetSize.A1, type));
+            var head = HeadDetailScene.Draw(type, HeadDetailScene.PlanOf(SheetSize.A1, type, 200, 125), "v1");
             var toe = ToeDetailScene.Draw(type, ToeDetailScene.PlanOf(type, 200, 125), "v1");
             string At(Point2 p) => FormattableString.Invariant($"{p.X:F6},{p.Y:F6}");
             string Describe(Primitive p) => p is Marker dot ? At(dot.Point) :
@@ -2285,7 +2285,7 @@ namespace RebarX.UI.Tests
             PileTypeSchedule type = TwelveHundred(new[] { new SpiralZoneRow(0, "P1", 0, 3000, 12, 100), new SpiralZoneRow(1, "P1", 3000, 12500, 12, 150),
                                                           new SpiralZoneRow(2, "P1", 12500, 18000, 12, 100) },
                                                   new[] { new RingZoneRow(0, "P1", 0, 18000, 16, 2000) });
-            double ratio = RebarXSheet2.ElevationRatioOf(type), exaggeration = RebarXSheet2.ElevationExaggeration(type);
+            double ratio = RebarXSheet2.ElevationRatioOf(SheetSize.A1, type), exaggeration = RebarXSheet2.ElevationExaggeration(SheetSize.A1, type);
             double down = ratio / exaggeration / 1000;
             Assert.Contains(Cuts(type), cut => cut.At == 12250);
             List<(Marker Dot, Polyline Leader, Label[] Lines)> callouts = Callouts(ElevationScene.Draw(type, "v1", exaggeration, null, ratio));
@@ -2307,7 +2307,7 @@ namespace RebarX.UI.Tests
                                                           new SpiralZoneRow(2, "P1", end, 18000, 12, 150) },
                                                   new[] { new RingZoneRow(0, "P1", 0, 18000, 16, spacing) });
             string mark = Assert.Single(type.Zones.Single(zone => zone.Table == PileTables.Spiral && zone.Row == 1).Marks);
-            double exaggeration = RebarXSheet2.ElevationExaggeration(type), ratio = RebarXSheet2.ElevationRatioOf(type);
+            double exaggeration = RebarXSheet2.ElevationExaggeration(SheetSize.A1, type), ratio = RebarXSheet2.ElevationRatioOf(SheetSize.A1, type);
             Scene paper = ElevationScene.Draw(type, "v1", exaggeration, null, ratio);
             Polyline arc = Assert.Single(Lines(paper, "spiral"), line => line.Entity.Key == mark);
             Assert.Equal(-end / 1000, arc.Points.Last().Y, 9);
@@ -2739,7 +2739,7 @@ namespace RebarX.UI.Tests
         /// <summary>The texts of a type's callouts on paper, at its sheet's ratio and exaggeration, in drawing order.</summary>
         private static string[] PaperCallouts(PileTypeSchedule type)
         {
-            Scene paper = ElevationScene.Draw(type, "v1", RebarXSheet2.ElevationExaggeration(type), null, RebarXSheet2.ElevationRatioOf(type));
+            Scene paper = ElevationScene.Draw(type, "v1", RebarXSheet2.ElevationExaggeration(SheetSize.A1, type), null, RebarXSheet2.ElevationRatioOf(SheetSize.A1, type));
             return Callouts(paper).Select(c => string.Join(" / ", c.Lines.Select(l => l.Text))).ToArray();
         }
 

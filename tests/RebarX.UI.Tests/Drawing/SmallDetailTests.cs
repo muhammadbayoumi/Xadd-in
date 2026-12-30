@@ -92,7 +92,7 @@ namespace RebarX.UI.Tests.Drawing
             var type = RebarXSheet2Tests.Type(900, 12000, new[] { new LongitudinalZoneRow(0, "P1", 0, 12000, 16, 25) },
                 new[] { new SpiralZoneRow(0, "P1", 0, 12000, 12, 100) }, 1500,
                 Enumerable.Range(0, 5).Select(i => new RingZoneRow(i, "P1", ends[i], ends[i + 1], 20, 60)).ToArray());
-            var original = RebarXSheet2.Layout.BeforeEnlargement(type, SheetFont.Read(out _));
+            var original = RebarXSheet2.Layout.BeforeEnlargement(SheetSize.A1, type, SheetFont.Read(out _));
             var toe = original.DetailViews(type, "v1").Single(v => v.Id == RebarXSheet2.ToeDetailSlot);
             var labels = toe.Scene.Layers.SelectMany(l => l.Primitives).OfType<Label>().Select(l => l.Text).ToArray();
             Assert.Contains(labels, t => t.EndsWith("+1.5 TURNS"));
@@ -123,7 +123,7 @@ namespace RebarX.UI.Tests.Drawing
             Assert.Equal((a.From.X + a.To.X) / 2, note.Anchor.X, 8);
             // On the sheet, the words end over the first mark's row.
             var font = new TrueTypeFont(File.ReadAllBytes(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Fonts), "segoeui.ttf")));
-            var layout = RebarXSheet3.Needed(type) ? RebarXSheet3.Layout(type) : RebarXSheet2.Layout.Of(type).Sections;
+            var layout = RebarXSheet3.Needed(SheetSize.A1, type) ? RebarXSheet3.Layout(SheetSize.A1, type) : RebarXSheet2.Layout.Of(SheetSize.A1, type).Sections;
             Viewport view = layout.Viewports(type, "test").First(v => v.Id.StartsWith("details-", StringComparison.Ordinal));
             Primitive[] drawn = view.Scene.Layers.SelectMany(l => l.Primitives).ToArray();
             Label words = drawn.OfType<Dimension>().SelectMany(d => d.Parts(view.Transform.View)).OfType<Label>().First(l => l.Text.StartsWith("A = ", StringComparison.Ordinal));

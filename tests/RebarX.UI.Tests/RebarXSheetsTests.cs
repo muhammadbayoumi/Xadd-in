@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using mbi.platform.drawing;
 using mbi.platform.editing;
 using mbi.platform.modules;
 using mbi.rebarx.core;
@@ -55,16 +56,16 @@ namespace RebarX.UI.Tests
         public void FailedFitLeavesOtherTypesNumbered(bool argument)
         {
             var read = Read(null, Copies(3));
-            read.NumberSheets((type, schedule, input, width, first, digits) =>
+            read.NumberSheets(SheetSize.A1, (size, type, schedule, input, width, first, digits) =>
             {
                 if (type.Mark != "P2")
-                    return RebarXListsSheet.ForProject(type, schedule, input, width, first, digits);
+                    return RebarXListsSheet.ForProject(size, type, schedule, input, width, first, digits);
                 if (argument) throw new ArgumentException("private note");
                 throw new InvalidOperationException("private note");
             });
             var log = new Log();
             var sheets = RebarXSheets.Of(read, log);
-            Assert.Equal(4, read.Numbers.Total);
+            Assert.Equal(4, read.Numbers(SheetSize.A1).Total);
             Assert.Contains("1 OF 4", Words(sheets.SheetOf("P1", out _)));
             Assert.Contains("2 OF 4", Words(sheets.ScheduleSheetOf("P1", out _)));
             Assert.Null(sheets.SheetOf("P2", out var reason));
@@ -134,7 +135,7 @@ namespace RebarX.UI.Tests
 
             var book = Example.Workbook(tables);
             var reads = RebarXTables.All.ToDictionary(t => t, t => ReadResult.Of(book.Tables[t.TableId]));
-            var forms = RebarXInputs.SheetsOf(book, DateTimeOffset.MinValue, "Book", reads, TextHasher.Instance).Printed;
+            var forms = RebarXInputs.SheetsOf(RebarXSheets.DefaultSize, book, DateTimeOffset.MinValue, "Book", reads, TextHasher.Instance).Printed;
             Assert.Equal(new[] { "02 01", "P2 01", "04 01" }, forms.Select(form =>
                 form.Cells.Single(c => c.Range.FirstRow == 2 && c.Range.FirstColumn == 15).Value.Text));
         }
@@ -159,7 +160,7 @@ namespace RebarX.UI.Tests
             Assert.Contains("SHEET 4 DRAWS", words);
             Assert.DoesNotContain("SHEET 1", words);
             Assert.StartsWith("Sheet 4 ", sheets.ScaleWarnings["P2"]);
-            var page = ProjectWarnings.Of(sheets.Read, sheets.Drawings.LeftOut, sheets.NoSheets(), sheets.ScaleWarnings, sheets.DetailsWarnings, sheets.ListWarnings);
+            var page = ProjectWarnings.Of(SheetSize.A1, sheets.Read, sheets.Drawings.LeftOut, sheets.NoSheets(), sheets.ScaleWarnings, sheets.DetailsWarnings, sheets.ListWarnings);
             Assert.Equal("Sheets 4, 5 and 6", page.Types.Single(t => t.Mark == "P2").State);
         }
 
@@ -178,7 +179,7 @@ namespace RebarX.UI.Tests
             {
                 Func<string, double> width = text => text.Length * 100.0 / letters;
                 var expected = whole.SelectMany(note => mbi.platform.drawing.SheetBlockContent.NoteLines(note, RebarXSheet2.ColumnWidthMm, width).Select((l, n) => (n == 0 ? "" : " ") + l));
-                Assert.Equal(expected, RebarXListsSheet.Fit(type, own, own, read.Input.Revisions, read.Input.References, null, width, 100, 3).Notes);
+                Assert.Equal(expected, RebarXListsSheet.Fit(SheetSize.A1, type, own, own, read.Input.Revisions, read.Input.References, null, width, 100, 3).Notes);
             }
         }
 
@@ -488,7 +489,7 @@ namespace RebarX.UI.Tests
             Assert.True(lines.Length > 1);
             Assert.Equal(LongNote, string.Join(" ", lines.Select(l => l.Text)));
             Assert.All(lines, l => Assert.True(Drawing.RebarXSheet2Tests.OnPaper(view, l, SheetFont.Read(out _)).MaxX
-                <= RebarXSheet2.BlocksColumn.MaxX - 1.5));
+                <= RebarXSheet2.BlocksColumn(SheetSize.A1).MaxX - 1.5));
         }
 
         /// <summary>Without the font the original line survives and one warning explains both fallbacks.</summary>
@@ -528,12 +529,12 @@ namespace RebarX.UI.Tests
             var original = Of(References(0));
             var type = original.Schedule.Types.Single();
             var lines = SheetNotes.Lines(type, original.Schedule.Preferences, Array.Empty<string>());
-            int own = RebarXListsSheet.Fit(type, lines, lines, original.Revisions, original.References,
+            int own = RebarXListsSheet.Fit(SheetSize.A1, type, lines, lines, original.Revisions, original.References,
                 original.Schedule.KeyPlan(type), SheetFont.Width(SheetFont.Read(out _))).Notes.Count;
             int count = 0;
             while (true)
             {
-                mbi.rebarx.ui.drawing.RebarXSheet2.Column(own + 1 + count + 1, original.Revisions, 0, original.Schedule.KeyPlan(type), out double over);
+                mbi.rebarx.ui.drawing.RebarXSheet2.Column(SheetSize.A1, own + 1 + count + 1, original.Revisions, 0, original.Schedule.KeyPlan(type), out double over);
                 if (over > 0) break;
                 count++;
             }
@@ -598,9 +599,9 @@ namespace RebarX.UI.Tests
             Assert.EndsWith(end, detail);
             PileTypeSchedule type = sheets.Schedule.Types.Single();
             var own = SheetNotes.Lines(type, sheets.Schedule.Preferences, new string[0], 3);
-            var fit = mbi.rebarx.ui.drawing.RebarXListsSheet.Fit(type, SheetNotes.Lines(type, sheets.Schedule.Preferences, sheets.Notes, 3), own,
+            var fit = mbi.rebarx.ui.drawing.RebarXListsSheet.Fit(SheetSize.A1, type, SheetNotes.Lines(type, sheets.Schedule.Preferences, sheets.Notes, 3), own,
                                            sheets.Revisions, sheets.References, sheets.Schedule.KeyPlan(type), SheetFont.Width(SheetFont.Read(out _)));
-            int left = mbi.rebarx.ui.drawing.RebarXListsSheet.Of(fit, sheets.Title, sheets.Parties, sheets.Version).UnprintedNotes;
+            int left = mbi.rebarx.ui.drawing.RebarXListsSheet.Of(SheetSize.A1, fit, sheets.Title, sheets.Parties, sheets.Version).UnprintedNotes;
             Assert.InRange(left, 1, typed - 1);
             Assert.Contains(left + " project notes are on no sheet", detail);
         }

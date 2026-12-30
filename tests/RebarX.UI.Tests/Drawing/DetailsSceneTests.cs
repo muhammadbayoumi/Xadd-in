@@ -592,7 +592,7 @@ namespace RebarX.UI.Tests.Drawing
                         PileTypeSchedule type = Small(diameter, cover, bar);
                         Exception refusal = Record.Exception(() => EndsInItsBoxes(type, pile));
                         Assert.True(refusal == null, pile + ": " + refusal?.Message);
-                        Assert.Null(RebarXSheet2.DetailsLeftOut(type));
+                        Assert.Null(RebarXSheet2.DetailsLeftOut(SheetSize.A1, type));
                     }
         }
 
@@ -611,7 +611,7 @@ namespace RebarX.UI.Tests.Drawing
         // Every word of the type's spiral and ring details on sheet 2 ends inside its details' box, as the PDF prints it.
         private static void EndsInItsBoxes(PileTypeSchedule type, string pile)
         {
-            var pages = RebarXSheet3.Needed(type) ? RebarXSheet3.Pages(type) : new[] { RebarXSheet2.Layout.Of(type).Sections };
+            var pages = RebarXSheet3.Needed(SheetSize.A1, type) ? RebarXSheet3.Pages(SheetSize.A1, type) : new[] { RebarXSheet2.Layout.Of(SheetSize.A1, type).Sections };
             Viewport[] details = pages.SelectMany(p => p.Viewports(type, "test")).Where(v => v.Id.StartsWith("details-", StringComparison.Ordinal)).ToArray();
             Label[] titles = details.SelectMany(v => LayerOf(v.Scene, "details.texts").Primitives.Cast<Label>()).ToArray();
             Assert.Contains(titles, l => l.Text.StartsWith("SPIRAL", StringComparison.Ordinal));
@@ -672,7 +672,7 @@ namespace RebarX.UI.Tests.Drawing
                 new[] { new RingZoneRow(0, "P1", 0, 9000, 20, 2000) },
                 new[] { new PileRow(0, "P1-1", "P1", 1000, 2000, -2, -11.1) });
             PileTypeSchedule type = PileSchedule.Build(project).Types.Single();
-            Assert.Null(RebarXSheet2.DetailsLeftOut(type));
+            Assert.Null(RebarXSheet2.DetailsLeftOut(SheetSize.A1, type));
             mbi.platform.drawing.Sheet sheet = PileBottomTests.Sheet(type);
             string[] Titles(string letter) => LayerOf(sheet.Viewports.Single(v => v.Id == "details-" + letter).Scene, "details.texts").Primitives.Cast<Label>()
                 .Select(l => l.Text).Where(t => t.StartsWith("SPIRAL", StringComparison.Ordinal) || t.StartsWith("RING", StringComparison.Ordinal)).Select(t => t.Split(' ')[0]).ToArray();
@@ -698,9 +698,9 @@ namespace RebarX.UI.Tests.Drawing
         public void A_ring_with_no_room_under_a_spiral_stands_right_of_it(bool cap)
         {
             PileTypeSchedule type = ShortColumn(cap);
-            Assert.Null(RebarXSheet2.DetailsLeftOut(type));
+            Assert.Null(RebarXSheet2.DetailsLeftOut(SheetSize.A1, type));
             EndsInItsBoxes(type, cap ? "with a cap" : "without a cap");
-            var pages = RebarXSheet3.Needed(type) ? RebarXSheet3.Pages(type) : new[] { RebarXSheet2.Layout.Of(type).Sections };
+            var pages = RebarXSheet3.Needed(SheetSize.A1, type) ? RebarXSheet3.Pages(SheetSize.A1, type) : new[] { RebarXSheet2.Layout.Of(SheetSize.A1, type).Sections };
             Viewport[] details = pages.SelectMany(p => p.Viewports(type, "test")).Where(v => v.Id.StartsWith("details-", StringComparison.Ordinal)).ToArray();
             Assert.Equal(2, details.Length);
             Assert.NotEmpty(LayerOf(details[0].Scene, "details.dims").Primitives.OfType<ArcDimension>());
@@ -775,13 +775,13 @@ namespace RebarX.UI.Tests.Drawing
         [Fact]
         public void Every_ring_mark_stands_in_the_details_of_the_types_sheets()
         {
-            Assert.True(RebarXSheet3.Needed(FourCuts()));
+            Assert.True(RebarXSheet3.Needed(SheetSize.A1, FourCuts()));
             foreach (PileTypeSchedule type in new[] { TwoSizes(), TwoAlike(), ThreeSizes(), TwoRingBars(), FourCuts() })
             {
                 var title = new TitleBlock("", "", "", "", "", "", TitleBlock.DefaultStatus, "", null);
-                mbi.platform.drawing.Sheet sheet = RebarXSheet3.Needed(type)
-                    ? RebarXSheet3.Of(type, title, new[] { "NOTE" }, Array.Empty<Party>(), Array.Empty<Revision>(), Array.Empty<Reference>(), null, 4, "v1")
-                    : RebarXSheet2.Of(type, title, new[] { "NOTE" }, Array.Empty<Party>(), Array.Empty<Revision>(), Array.Empty<Reference>(), null, 3, "v1");
+                mbi.platform.drawing.Sheet sheet = RebarXSheet3.Needed(SheetSize.A1, type)
+                    ? RebarXSheet3.Of(SheetSize.A1, type, title, new[] { "NOTE" }, Array.Empty<Party>(), Array.Empty<Revision>(), Array.Empty<Reference>(), null, 4, "v1")
+                    : RebarXSheet2.Of(SheetSize.A1, type, title, new[] { "NOTE" }, Array.Empty<Party>(), Array.Empty<Revision>(), Array.Empty<Reference>(), null, 3, "v1");
                 string[] lines = sheet.Viewports.Where(v => v.Id.StartsWith("details-", StringComparison.Ordinal))
                     .SelectMany(v => LayerOf(v.Scene, "details.texts").Primitives.Cast<Label>()).Select(l => l.Text).ToArray();
                 foreach (ScheduleBar ring in RingBars(type))

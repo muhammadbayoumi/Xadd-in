@@ -43,7 +43,7 @@ namespace RebarX.UI.Tests.Drawing
         {
             var sheets = Case(name);
             var type = sheets.Schedule.Types.Single();
-            Assert.Equal(number, RebarXScheduleSheet.NumberOf(type));
+            Assert.Equal(number, RebarXScheduleSheet.NumberOf(SheetSize.A1, type));
             Assert.Equal("Sheet " + number, sheets.ScheduleSheetView("P1"));
             var sheet = sheets.ScheduleSheetOf("P1", out var why);
             Assert.Null(why);
@@ -54,12 +54,12 @@ namespace RebarX.UI.Tests.Drawing
             Assert.Contains(count, title);
             string cutting = "FOR CUTTING AND BENDING: THE A4 SCHEDULE, " + drawing + " 01";
             Assert.Equal(cutting + " A.", CuttingLine(sheet).Text);
-            var original = RebarXScheduleSheet.Of(type, sheets.Title, sheets.Notes, sheets.Parties,
+            var original = RebarXScheduleSheet.Of(SheetSize.A1, type, sheets.Title, sheets.Notes, sheets.Parties,
                 Array.Empty<Revision>(), sheets.References, null, number, sheets.Version);
             Assert.Contains(drawing, Title(original));
             Assert.Equal(cutting + ".", CuttingLine(original).Text);
             if (number == 3) Assert.Contains("2 OF 3", Title(sheets.SectionsSheetOf("P1", out _)));
-            Assert.Throws<ArgumentOutOfRangeException>(() => RebarXScheduleSheet.Of(type, sheets.Title, sheets.Notes,
+            Assert.Throws<ArgumentOutOfRangeException>(() => RebarXScheduleSheet.Of(SheetSize.A1, type, sheets.Title, sheets.Notes,
                 sheets.Parties, sheets.Revisions, sheets.References, null, number - 1, sheets.Version));
         }
 
@@ -76,7 +76,7 @@ namespace RebarX.UI.Tests.Drawing
             var a = new Revision(0, "A", "", "First", "", "", "");
             var b = new Revision(1, "B", "", "Second", "", "", "");
             PlatformSheet Schedule(int i, params Revision[] revisions) =>
-                RebarXScheduleSheet.Of(sheets.Schedule.Types[i], title, sheets.Notes, sheets.Parties,
+                RebarXScheduleSheet.Of(SheetSize.A1, sheets.Schedule.Types[i], title, sheets.Notes, sheets.Parties,
                     revisions, sheets.References, null, 6, sheets.Version, first: 1 + 2 * i);
             var second = Schedule(1, a, b);
             var first = Schedule(0, a);
@@ -96,7 +96,7 @@ namespace RebarX.UI.Tests.Drawing
             var title = new TitleBlock("", "", "", "", "", "", "", new string('W', prefixLength), null);
             var revisions = new[] { new Revision(0, "A", "2026-02-01", "", "", "", ""), new Revision(1, "B", "2026-03-01", "", "", "", "") };
             var width = SheetFont.Width(new TrueTypeFont(SheetFontFile.Read()));
-            var sheet = RebarXScheduleSheet.Of(sheets.Schedule.Types.Single(), title, sheets.Notes,
+            var sheet = RebarXScheduleSheet.Of(SheetSize.A1, sheets.Schedule.Types.Single(), title, sheets.Notes,
                 sheets.Parties, revisions, sheets.References, null, 3, sheets.Version, width);
             Assert.Contains(new string('W', prefixLength) + (prefixLength == 0 ? "" : "-") + "02-B", Title(sheet));
             var line = CuttingLine(sheet);
@@ -155,8 +155,8 @@ namespace RebarX.UI.Tests.Drawing
             Assert.Equal(new Point2(legend.MinX + SheetBlocks.LabelInsetMm, legend.MaxY - 0.5), caption.Anchor);
             Bounds plan = Bounds.Of(Assert.IsType<Polyline>(parts[start + 2]).Points);
             Assert.Equal("KEY PLAN (NTS)", Assert.IsType<Label>(parts[start + 3]).Text);
-            Assert.True(RebarXSheet2.BlocksColumn.Contains(legend), "Legend outside column " + legend);
-            Assert.True(RebarXSheet2.BlocksColumn.Contains(plan), "Key plan outside column " + plan);
+            Assert.True(RebarXSheet2.BlocksColumn(SheetSize.A1).Contains(legend), "Legend outside column " + legend);
+            Assert.True(RebarXSheet2.BlocksColumn(SheetSize.A1).Contains(plan), "Key plan outside column " + plan);
             Assert.False(legend.Intersects(plan), "Legend " + legend + " overlaps key plan " + plan);
             Assert.Equal(SheetBlocks.GapMm, plan.MinY - legend.MaxY, 9);
             foreach (Polyline frame in parts.Take(start).OfType<Polyline>())
@@ -191,7 +191,7 @@ namespace RebarX.UI.Tests.Drawing
         {
             var sheets = Case(name);
             Assert.Empty(sheets.NoSheets());
-            var room = RebarXSheet3.Room;
+            var room = RebarXSheet3.Room(SheetSize.A1);
             double reach = SheetFrame.CentringMarkReachMm;
             var clear = new Bounds(room.MinX + reach, room.MinY + reach, room.MaxX, room.MaxY - reach);
             foreach (var type in sheets.Schedule.Types)

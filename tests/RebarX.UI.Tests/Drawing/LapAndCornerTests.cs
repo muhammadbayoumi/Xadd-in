@@ -26,7 +26,7 @@ namespace RebarX.UI.Tests.Drawing
                 var sections = views.Where(v => v.Id.StartsWith("section-")).ToArray();
                 var other = views.Except(sections).Select(v => v.Scene).ToList();
                 if (n != 13 && n != 18)
-                    other.AddRange(Sheet2(type,ProjectSheets.ScheduleOf(type)).Viewports.Where(v => !v.Id.StartsWith("section-")).Select(v => v.Scene));
+                    other.AddRange(Sheet2(type,ProjectSheets.ScheduleOf(SheetSize.A1, type)).Viewports.Where(v => !v.Id.StartsWith("section-")).Select(v => v.Scene));
                 var pane = ElevationScene.InPane(type,"v1");
                 var marks = sections.SelectMany(v => v.Scene.Layers.Single(l => l.Id == "callouts").Primitives.OfType<Marker>()).Select(m => m.Entity.Key).Distinct();
                 bool Named(IEnumerable<Scene> scenes, string mark) => scenes.SelectMany(sc => sc.Layers).SelectMany(l => l.Primitives).OfType<Label>()

@@ -1768,9 +1768,9 @@ namespace mbi.rebarx.ui.drawing
         /// <summary>
         /// The full reach of the level column, in mm of paper from the pile axis.
         /// </summary>
-        internal static double LeftMm(PileTypeSchedule type, double ratio, double available)
+        internal static double LeftMm(SheetSize size, PileTypeSchedule type, double ratio, double available)
         {
-            double down = ratio / RebarXSheet2.ElevationExaggeration(type);
+            double down = ratio / RebarXSheet2.ElevationExaggeration(size, type);
             double toe = type.Row.CageLength + PileBottom.Depth(type, type.Row.CageLength / down);
             double column = new ZoneChains(type, ratio, down, toe, available * ratio).LeftMm;
             return type.Cap == null ? column : Math.Max(column, type.Row.Diameter / 2 / ratio + CapOutMm(type) + ZigzagMm(type, ratio) + 0.5);

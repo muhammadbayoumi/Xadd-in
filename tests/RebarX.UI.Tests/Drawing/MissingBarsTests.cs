@@ -53,10 +53,10 @@ namespace RebarX.UI.Tests
             Shows(bars, new[] { drawing.Elevation });
             foreach (Scene scene in drawing.Sections.Select(s => s.Scene).Concat(new[] { drawing.Elevation })) Finite(scene);
 
-            bool three = RebarXSheet3.Needed(type);
+            bool three = RebarXSheet3.Needed(SheetSize.A1, type);
             if (missing == "whole") Assert.True(three);
-            int sheets = RebarXSheet3.SheetsOf(type);
-            PlatformSheet sheet2 = RebarXSheet2.Of(type, Title, Notes, sheets, "v1");
+            int sheets = RebarXSheet3.SheetsOf(SheetSize.A1, type);
+            PlatformSheet sheet2 = RebarXSheet2.Of(SheetSize.A1, type, Title, Notes, sheets, "v1");
             Whole(sheet2);
             var elevation = sheet2.Find("elevation");
             var chains = elevation.Scene.Layers.Single(l => l.Id == "annotation").Primitives.OfType<Dimension>()
@@ -66,7 +66,7 @@ namespace RebarX.UI.Tests
                 Assert.Equal(11.8, (-chains[0] * 1000 - type.Row.Diameter / 2) / elevation.Transform.Ratio, 6);
             Shows(bars, sheet2.Viewports.Skip(1).Select(v => v.Scene));     // The first is the paper: its frame and blocks.
             if (!three) return;
-            PlatformSheet sheet3 = RebarXSheet3.Of(type, Title, Notes, Array.Empty<Party>(), Array.Empty<Revision>(), Array.Empty<Reference>(), null,
+            PlatformSheet sheet3 = RebarXSheet3.Of(SheetSize.A1, type, Title, Notes, Array.Empty<Party>(), Array.Empty<Revision>(), Array.Empty<Reference>(), null,
                                                    sheets, "v1");
             Whole(sheet3);
         }

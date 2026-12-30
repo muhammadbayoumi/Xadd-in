@@ -111,7 +111,7 @@ namespace mbi.rebarx.ui
             }
             WorkbookSnapshot snapshot = Snapshot(reads);
             SchedulesNotRead = RebarXInputs.Refused(reads).ToArray();
-            ResultSheetSet set = RebarXInputs.SheetsOf(snapshot, _clock(), _workbook.DisplayName, reads, _hasher);
+            ResultSheetSet set = RebarXInputs.SheetsOf(RebarXSheets.DefaultSize, snapshot, _clock(), _workbook.DisplayName, reads, _hasher);
             ResultSheetsWrite write = _sheets.Write(_workbook, set, snapshot.Fingerprint, ResultSheetAgreements.None);
             if (write.Status == ResultSheetsWriteStatus.Written) LastWritten = snapshot.Fingerprint;
             return write;
