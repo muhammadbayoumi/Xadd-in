@@ -87,7 +87,7 @@ namespace mbi.rebarx.ui.drawing
             {
                 int keep = Most(references.Count - 1, n => Fits(notes.Count, n + 1));
                 fit.DocumentsLeft = references.Count - keep;
-                var row = new Reference(keep, Summary(keep, fit.DocumentsLeft) + " DOCUMENTS", see);
+                var row = new Reference(keep, DocumentSummary(keep, fit.DocumentsLeft), see);
                 fit.References = references.Take(keep).Concat(new[] { row }).ToArray();
             }
             if (fit.starts.Length > 0 && !Fits(notes.Count, fit.References.Count))
@@ -124,6 +124,9 @@ namespace mbi.rebarx.ui.drawing
         private static string Summary(int keep, int left)
             => keep == 0 ? "ALL " + Number(left) : "AND " + Number(left) + " MORE";
 
+        internal static string DocumentSummary(int keep, int left)
+            => Summary(keep, left) + (left == 1 ? " DOCUMENT" : " DOCUMENTS");
+
         // Largest prefix that fits, or zero when even the summary needs room from the other list.
         private static int Most(int count, Func<int, bool> fits)
         {
@@ -142,8 +145,9 @@ namespace mbi.rebarx.ui.drawing
         /// counts them, since no list stops a drawing (#1839).
         /// </summary>
         internal static (Sheet Sheet, int Unprinted, int UnprintedNotes) Of(SheetSize size, RebarXListsSheet fit, TitleBlock titleBlock, IReadOnlyList<Party> parties,
-                                                       string version, Func<string, double> projectWidth = null, int? total = null, Action<IReadOnlyList<string>> leftOut = null)
+                                                       string version, Action<IReadOnlyList<string>> leftOut, Func<string, double> projectWidth = null, int? total = null)
         {
+            if (leftOut == null) throw new ArgumentNullException(nameof(leftOut));
             if (fit.DocumentsLeft == 0 && fit.ProjectNotesLeft == 0)
                 throw new ArgumentException("The lists fit the drawing sheets.", nameof(fit));
 
@@ -195,7 +199,7 @@ namespace mbi.rebarx.ui.drawing
                 if ((shared || boxes.Count == columns) && i + rows < fit.allReferences.Count)
                 {
                     unprinted = fit.allReferences.Count - i - rows + 1;
-                    part[rows - 1] = ("AND " + Number(unprinted) + " MORE DOCUMENTS", "SHORTEN THE REFERENCES TABLE");
+                    part[rows - 1] = (DocumentSummary(i + rows - 1, unprinted), "SHORTEN THE REFERENCES TABLE");
                 }
                 layers.Add(new Layer("lists.references." + Number(i), SheetRoles.Text, SheetBlockContent.References(box, part, projectWidth), 0));
                 if (unprinted > 0) break;

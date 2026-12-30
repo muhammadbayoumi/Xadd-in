@@ -38,6 +38,18 @@ namespace RebarX.UI.Tests
 
         public void Dispose() => Directory.Delete(_folder, true);
 
+        [Fact]
+        public async Task FirstExportIncludesOtherTypesSectionsWarnings()
+        {
+            var sheets = RebarXSheets.Of(await Drawing.ProjectPaperTests.TwoTypes(), size: SheetSize.A3);
+            Assert.NotNull(_export.Run(false, sheets, "P1", "Bridge", null));
+            using var pdf = PdfDocument.Open(Assert.Single(Directory.GetFiles(_folder, "*Warnings.pdf")));
+            var text = string.Concat(pdf.GetPages().Select(p => p.Text)).Replace(" ", "");
+            int first = sheets.Numbers["P2"].Sections;
+            foreach (int page in new[] { first, first + 1 })
+                Assert.Contains(sheets.ColumnWarnings[page].Replace(" ", ""), text);
+        }
+
         /// <summary>Selecting only P2 leaves both its PDFs unchanged.</summary>
         [Fact]
         public void ProjectNumbersExport()

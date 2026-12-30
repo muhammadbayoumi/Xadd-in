@@ -142,12 +142,12 @@ internal static class Program
         {
             export(fit.First, () => { leftOut = RebarXSheet2.DetailsLeftOut(Paper, type);
                 return RebarXSheet2.Of(Paper, type, title, notes, input.Parties, input.Revisions, input.References,
-                    schedule.KeyPlan(type), numbers.Total, "cases", first: fit.First, leftOut: names => omitted = names); });
+                    schedule.KeyPlan(type), numbers.Total, "cases", names => omitted = names, first: fit.First); });
             if (RebarXSheet3.Needed(Paper, type))
                 export(fit.Sections, () => RebarXSheet3.Of(Paper, type, title, notes, input.Parties, input.Revisions, input.References,
-                    schedule.KeyPlan(type), numbers.Total, "cases", first: fit.First, leftOut: names => omitted = names));
+                    schedule.KeyPlan(type), numbers.Total, "cases", names => omitted = names, first: fit.First));
             export(fit.Schedule, () => RebarXScheduleSheet.Of(Paper, type, title, notes, input.Parties,
-                input.Revisions, input.References, schedule.KeyPlan(type), numbers.Total, "cases", first: fit.First, leftOut: names => omitted = names));
+                input.Revisions, input.References, schedule.KeyPlan(type), numbers.Total, "cases", names => omitted = names, first: fit.First));
         }
 
         // The A4 bar schedule (#2634) stands beside the sheets where the type has a page. It is no sheet, so it is not in `sheets`.

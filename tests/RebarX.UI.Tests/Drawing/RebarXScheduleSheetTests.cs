@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using ACadSharp.IO;
@@ -55,12 +56,12 @@ namespace RebarX.UI.Tests.Drawing
             string cutting = "FOR CUTTING AND BENDING: THE A4 SCHEDULE, " + drawing + " 01";
             Assert.Equal(cutting + " A.", CuttingLine(sheet).Text);
             var original = RebarXScheduleSheet.Of(SheetSize.A1, type, sheets.Title, sheets.Notes, sheets.Parties,
-                Array.Empty<Revision>(), sheets.References, null, number, sheets.Version);
+                Array.Empty<Revision>(), sheets.References, null, number, sheets.Version, new List<string>().AddRange);
             Assert.Contains(drawing, Title(original));
             Assert.Equal(cutting + ".", CuttingLine(original).Text);
             if (number == 3) Assert.Contains("2 OF 3", Title(sheets.SectionsSheetOf("P1", out _)));
             Assert.Throws<ArgumentOutOfRangeException>(() => RebarXScheduleSheet.Of(SheetSize.A1, type, sheets.Title, sheets.Notes,
-                sheets.Parties, sheets.Revisions, sheets.References, null, number - 1, sheets.Version));
+                sheets.Parties, sheets.Revisions, sheets.References, null, number - 1, sheets.Version, new List<string>().AddRange));
         }
 
         private static Label CuttingLine(PlatformSheet sheet) =>
@@ -77,7 +78,7 @@ namespace RebarX.UI.Tests.Drawing
             var b = new Revision(1, "B", "", "Second", "", "", "");
             PlatformSheet Schedule(int i, params Revision[] revisions) =>
                 RebarXScheduleSheet.Of(SheetSize.A1, sheets.Schedule.Types[i], title, sheets.Notes, sheets.Parties,
-                    revisions, sheets.References, null, 6, sheets.Version, first: 1 + 2 * i);
+                    revisions, sheets.References, null, 6, sheets.Version, new List<string>().AddRange, first: 1 + 2 * i);
             var second = Schedule(1, a, b);
             var first = Schedule(0, a);
             Assert.Contains("ABC-ST-02-A", Title(first));
@@ -97,7 +98,7 @@ namespace RebarX.UI.Tests.Drawing
             var revisions = new[] { new Revision(0, "A", "2026-02-01", "", "", "", ""), new Revision(1, "B", "2026-03-01", "", "", "", "") };
             var width = SheetFont.Width(new TrueTypeFont(SheetFontFile.Read()));
             var sheet = RebarXScheduleSheet.Of(SheetSize.A1, sheets.Schedule.Types.Single(), title, sheets.Notes,
-                sheets.Parties, revisions, sheets.References, null, 3, sheets.Version, width);
+                sheets.Parties, revisions, sheets.References, null, 3, sheets.Version, new List<string>().AddRange, width);
             Assert.Contains(new string('W', prefixLength) + (prefixLength == 0 ? "" : "-") + "02-B", Title(sheet));
             var line = CuttingLine(sheet);
             Assert.Equal("FOR CUTTING AND BENDING: THE A4 SCHEDULE, " + title.DrawingNumber("P1", 2) + " 01 B.", line.Text);
