@@ -104,7 +104,7 @@ namespace Window.Web.Tests
             var rows = Rows(sent[0]);
             Assert.Equal(Ids, rows.Select(r => Of(r, "id")));
             Assert.Equal(new[] {
-                "Look | The colours of the window. | list | clay | clay Clay, mint Mint",
+                "Look | The colours of the window. | list | clay | clay Clay, mint Mint, mbi mbi",
                 "Theme | The same as Office, until you choose. | list | system | system Same as Office, light Light, dark Dark",
                 "Bar beside the open page | Marks the open page in the sidebar. | switch | false | ",
                 "Main bars in the drawing | On the screen. The PDF and CAD files keep theirs. | list | standard | standard Standard, ochre Ochre, teal Teal, magenta Magenta",
@@ -159,14 +159,16 @@ namespace Window.Web.Tests
             Assert.True(File.Exists(path) && File.ReadAllText(path).Replace("\r\n", "\n") == sample, sample);
         }
 
-        [Fact]
-        public void A_look_is_seen_before_it_is_kept_and_only_it_is_kept()
+        [Theory]
+        [InlineData("mint", WindowLook.Mint)]
+        [InlineData("mbi", WindowLook.Mbi)]
+        public void A_look_is_seen_before_it_is_kept_and_only_it_is_kept(string value, WindowLook look)
         {
-            Choose("look", "mint");
-            Assert.Equal(new[] { "Mint System", "settings", "kept" }, Sent());
+            Choose("look", value);
+            Assert.Equal(new[] { look + " System", "settings", "kept" }, Sent());
             Assert.Equal("false", Of(Read(sent[1]), "open"));
-            Assert.Equal("mint", Value(sent[1], "look"));
-            Assert.Equal(Other.WithLook(WindowLook.Mint), Assert.Single(kept)(Other));
+            Assert.Equal(value, Value(sent[1], "look"));
+            Assert.Equal(Other.WithLook(look), Assert.Single(kept)(Other));
         }
 
         // Values that are all unlike those at install, as another Excel may have written them.

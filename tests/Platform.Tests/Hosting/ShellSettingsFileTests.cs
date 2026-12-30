@@ -317,12 +317,17 @@ namespace Platform.Tests.Hosting
         // The window's settings (W-S6 part 5b, #961): the windowSettings entry of the shared file, which is
         // the web window's and no module's (#1969, 2.11).
 
-        [Fact]
-        public void A_settings_write_then_a_read_gives_the_same_settings()
+        [Theory]
+        [InlineData(WindowLook.Clay, "Clay")]
+        [InlineData(WindowLook.Mint, "Mint")]
+        [InlineData(WindowLook.Mbi, "Mbi")]
+        public void A_settings_write_then_a_read_gives_the_same_settings(WindowLook look, string storedName)
         {
-            _store.ChangeWindowSettings(_ => Apart);
+            var settings = Apart.WithLook(look);
+            _store.ChangeWindowSettings(_ => settings);
 
-            Assert.Equal(Apart, _store.ReadWindowSettings());
+            Assert.Equal(storedName, (string)JObject.Parse(File.ReadAllText(SharedPath))["windowSettings"]["look"]);
+            Assert.Equal(settings, _store.ReadWindowSettings());
             Assert.Empty(_log.Warnings);
         }
 

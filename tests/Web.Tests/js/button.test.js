@@ -135,6 +135,8 @@ test('The main button has its colours in each look', async () => {
   const wanted = {
     'clay.light': [roles.primary, roles['brand-fill-foreground'], clear, '1', roles.primary, '0.9', clear, '0.8'],
     'clay.dark': [roles.primary, roles['brand-fill-foreground'], clear, '1', roles.primary, '0.9', clear, '0.9'],
+    'mbi.light': [roles.primary, roles['brand-fill-foreground'], clear, '1', roles.primary, '0.9', clear, '0.8'],
+    'mbi.dark': [roles.primary, roles['brand-fill-foreground'], clear, '1', roles.primary, '0.9', clear, '0.8'],
     'supabase.light': [roles['brand-400'], roles.foreground, roles['brand-500'], '0.75', roles['brand-default'], '0.8', roles['brand-600'], '0.8'],
     'supabase.dark': [roles['brand-500'], roles.foreground, roles['brand-default'], '0.3', roles['brand-default'], '0.5', roles['brand-default'], '0.5'],
   };
@@ -149,6 +151,14 @@ test('The main button has its colours in each look', async () => {
     seen.push(fill.opacity);
     await mouse('mouseReleased', at.x + 4, at.y + 4, { button: 'left', clickCount: 1 });
     equal([look, ...seen], [look, ...colours]);
+  }
+});
+
+// Left alone, a browser marks it in blue, and mbi has none.
+test('Selected text in mbi has no blue', async () => {
+  for (const look of ['mbi.light', 'mbi.dark']) {
+    const { page } = await openButtons(look);
+    equal([look, page.getComputedStyle(page.document.body, '::selection').backgroundColor], [look, roles.primary]);
   }
 });
 

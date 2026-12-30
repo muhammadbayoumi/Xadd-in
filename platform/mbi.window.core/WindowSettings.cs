@@ -55,7 +55,7 @@ namespace mbi.window.core
             ColouredBars = colouredBars;
             Drawing = drawing ?? throw new ArgumentNullException(nameof(drawing));
             if (!Enum.IsDefined(typeof(WindowLook), look))
-                throw new ArgumentOutOfRangeException(nameof(look), look, "The window's look is Clay or Mint.");
+                throw new ArgumentOutOfRangeException(nameof(look), look, "The window's look is Clay, Mint or mbi.");
             if (!Enum.IsDefined(typeof(WindowThemeChoice), theme))
                 throw new ArgumentOutOfRangeException(nameof(theme), theme,
                     "The window's theme is System, Light or Dark.");
