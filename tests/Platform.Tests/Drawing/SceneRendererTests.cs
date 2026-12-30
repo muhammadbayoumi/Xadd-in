@@ -31,6 +31,20 @@ namespace Platform.Tests.Drawing
 
         private static readonly EntityRef P1 = new EntityRef("pile", "P1");
 
+        /// <summary>Checks the renderer's font cache and the height of a bold capital.</summary>
+        [Fact]
+        public void Bold_uses_its_own_advance_and_preserves_capital_height()
+        {
+            var label = new DrawingLabel(P1, default, "Heading", 60, SizeUnit.Device, LabelAlignment.Centre, 0, "drawing.bar.1");
+            using var renderer = new SceneRenderer(Palette);
+            var regular = renderer.Measure(label, label.Em);
+            Assert.True(renderer.Measure(label.WithBold(), label.Em).Width > regular.Width);
+            Assert.Equal(regular, renderer.Measure(label, label.Em));
+            var capital = new DrawingLabel(P1, default, "H", 60, SizeUnit.Device, LabelAlignment.Centre, 0, "drawing.bar.1");
+            using var picture = Draw(Scene(capital.WithBold()), View(200, 200, 0, 0, 1));
+            Assert.InRange(InkedArea(picture).Height, 58, 62);
+        }
+
         [Fact]
         public void Capitals_are_drawn_the_labels_size_tall()
         {
