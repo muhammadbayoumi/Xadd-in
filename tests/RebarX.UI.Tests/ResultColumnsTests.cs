@@ -88,7 +88,7 @@ namespace RebarX.UI.Tests
                 var zone = type.SpiralZones[i];
                 var scene = DetailsScene.Draw(type, new[] { new DetailItem(DetailKind.Spiral, zone, zone.From) }, 10, "v1");
                 var texts = scene.Layers.SelectMany(l => l.Primitives).OfType<Label>().Select(l => l.Text);
-                Assert.Contains((i == 1 ? "(05) 5" : "(03) 8") + " H12 \u00B7 L = 12000", texts);
+                Assert.Contains((i == 1 ? "(05) 5" : "(03) 16") + " H12 \u00B7 L = 12000", texts);
             }
         }
 

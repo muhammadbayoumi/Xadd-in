@@ -13,12 +13,12 @@ asks for a release. A release fails when its top heading is not its version. The
 `docs/RELEASE-AUTOMATION.md`, "Cut a release".
 
 ---
-- The update is about 30% smaller to download. The license works as before.
 
 ## Unreleased
 
+- RebarX draws a section in every cage by default. Choose **Same steel once** in **Cage sections** to draw one section for all the cages with the same steel. **Lap sections** are off by default. Choose **Where needed** for short spacing or a changed bar count, or **Every lap** for every cage joint. Spacing warnings stay on.
 - RebarX sheets now draw each cage's spiral and ring as they are bent: the real turns, pitch and lap, with the centreline diameter, the rise and the turns in one stock bar beside them. Sections name the main bars, the spiral and the ring in words, at the bars' real thickness.
-- RebarX leaves extra lap sections off in new projects and when the setting is blank. Choose **Yes** for **Show lap sections** to include them. Spacing warnings and the only section of a fully lapped zone stay in place.
+- The update is about 30% smaller to download. The license works as before.
 - Numbers of 1,000 and more now have a separator between the thousands, 10,000 in place of 10000, in the add-in window's tables, results and side pane, and in the Excel sheets of new tables and results. A copy still gives plain numbers. Coordinates, levels, marks and printed sheets stay as they were.
 - When rows of a RebarX or StationX table are hidden in Excel, by a filter or by hand, a paste, a fill or another change over them in the add-in's window is now refused, and tells you to clear the filter or show the rows. The same goes for deleting rows, or adding one above the end, under a filter. Before, values could go into other rows without a word: check the rows that you changed that way under a filter.
 - RebarX and StationX no longer put pasted or filled values into the wrong rows while a filter is on in Excel. The change is refused, and a message says which sheet's filters to clear. If you pasted or filled several rows under a filter before, check those rows.

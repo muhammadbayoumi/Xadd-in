@@ -349,7 +349,7 @@ namespace RebarX.UI.Tests
                 string path = Path.Combine(_folder, "Tower A - P1 - Sheet 1.pdf");
                 Assert.Contains(Squeezed("Dana Drafter"), PdfText(path));
 
-                reader.Add(new[] { Example.Settings(Example.SettingsRow().Concat(new object[] { "Tower A", "Sami Second" }).ToArray()) });
+                reader.Add(new[] { Example.Settings(Example.ExampleDrawingSettings(new object[] { "Tower A", "Sami Second" })) });
                 PageAction recognize = content.Content.Page(RebarXContent.PilesPage).OtherActions
                                               .Single(a => a.Id == RebarXContent.RecognizeAgainAction);
                 Assert.True(Slot(recognize).Press());
@@ -706,7 +706,7 @@ namespace RebarX.UI.Tests
                 settings[4] = 80;
                 var fields = RebarXTables.CoreColumns(PileTables.Settings).ToList();
                 Array.Resize(ref settings, fields.Count);
-                settings[fields.IndexOf(PileTables.ShowLapSections)] = true;
+                settings[fields.IndexOf(PileTables.LapSections)] = "Where needed";
             }
             return new[]
             {
@@ -853,10 +853,10 @@ namespace RebarX.UI.Tests
         private static TableSnapshot[] ListTables(int references, int notes) => new[]
         {
             References(references),
-            Example.Settings(Example.SettingsRow().Concat(new object[]
+            Example.Settings(Example.ExampleDrawingSettings(new object[]
             {
                 Typed[0], Typed[1], Typed[2], Typed[3], string.Join("\n", Enumerable.Range(1, notes).Select(i => "Note " + i)),
-            }).ToArray()),
+            })),
         };
 
         // A setting the core replaces prints as the value the bars are made with, not as it was typed (#1839).
@@ -1066,7 +1066,7 @@ namespace RebarX.UI.Tests
                 string third = Path.Combine(_folder, "Bridge - P5 - Sheet 4.pdf");
                 Assert.DoesNotContain(Squeezed("Sami Second"), PdfText(third));
 
-                reader.Add(new[] { Example.Settings(Example.SettingsRow().Concat(new object[] { "Bridge", "Sami Second" }).ToArray()) });
+                reader.Add(new[] { Example.Settings(Example.ExampleDrawingSettings(new object[] { "Bridge", "Sami Second" })) });
                 PageAction recognize = content.Content.Page(RebarXContent.PilesPage).OtherActions
                                               .Single(a => a.Id == RebarXContent.RecognizeAgainAction);
                 Assert.True(Slot(recognize).Press());
@@ -1162,7 +1162,7 @@ namespace RebarX.UI.Tests
 
         [Theory]
         [InlineData(true, null)]
-        [InlineData(false, "Sheet 3 for pile type P4 has no detail of the spiral from 3000 to 9000 mm: the bar and pitch are the same as in the zone beside it, whose section and detail stand for both.")]
+        [InlineData(false, "Sheet 3 for pile type P4 has no detail of the spiral from 3000 to 9000 mm: the bar and pitch are the same as in another zone, whose section and detail stand for both.")]
         public void Export_OfASheetThatLeavesOutADetail_SaysWhichAndWhy(bool six, string warning)
         {
             object[][] spirals = six ? Enumerable.Range(0, 6).Select(i => new object[] { "P4", i + 1, 3000, 12, i % 2 == 0 ? 1000 : 1100 }).ToArray()
@@ -1705,10 +1705,10 @@ namespace RebarX.UI.Tests
         private static Reader Named()
         {
             Reader reader = Reader.Example();
-            reader.Add(new[] { Example.Settings(Example.SettingsRow().Concat(new object[]
+            reader.Add(new[] { Example.Settings(Example.ExampleDrawingSettings(new object[]
             {
                 Typed[0], Typed[1], Typed[2], Typed[3], Typed[4] + "\n" + Typed[5],
-            }).ToArray()) });
+            })) });
             return reader;
         }
 
@@ -1748,16 +1748,14 @@ namespace RebarX.UI.Tests
             return reader;
         }
 
-        // The example with P4: a 1200 mm pile, an 18 m cage of 20 T25, and its spiral at 100 for 3 m at the top and the toe and
-        // at 150 between, with no cap. Its three sections each show a spiral zone, so the ring's detail would grow the last
-        // unit and the middle column would need 611.25 mm of 574 (RebarXSheet2Tests' overflow case).
+        // Four pitches force the sections onto their own sheet even when repeated details are omitted.
         private static Reader Overflowing(int diameter = 1200, object[][] spirals = null, int[] ringSizes = null)
         {
             object[][] rings = ringSizes == null
                 // Three sizes: one size's ring fits a column of details beside the sections (#1670).
                 ? new[] { new object[] { "P4", 1, 3000, 16, 2000 }, new object[] { "P4", 2, 12000, 20, 2000 }, new object[] { "P4", 3, 3000, 25, 2000 } }
                 : ringSizes.Select((size, i) => new object[] { "P4", i + 1, 18000 / ringSizes.Length, size, 2000 }).ToArray();
-            spirals = spirals ?? new[] { new object[] { "P4", 1, 3000, 12, 100 }, new object[] { "P4", 2, 12000, 12, 150 }, new object[] { "P4", 3, 3000, 12, 100 } };
+            spirals = spirals ?? new[] { new object[] { "P4", 1, 3000, 12, 100 }, new object[] { "P4", 2, 6000, 12, 150 }, new object[] { "P4", 3, 6000, 12, 200 }, new object[] { "P4", 4, 3000, 12, 100 } };
             Dictionary<string, object[][]> rows = Example.Rows();
             Reader reader = Reader.Example();
             reader.Add(new[]

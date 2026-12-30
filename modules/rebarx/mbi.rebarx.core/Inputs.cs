@@ -6,6 +6,26 @@ using System.Linq;
 
 namespace mbi.rebarx.core
 {
+    /// <summary>How often to repeat unchanged reinforcement.</summary>
+    public enum CageSections
+    {
+        /// <summary>Show every cage.</summary>
+        EveryCage,
+        /// <summary>Show the first cage of each run.</summary>
+        SameSteelOnce
+    }
+
+    /// <summary>Which laps get an additional section.</summary>
+    public enum LapSections
+    {
+        /// <summary>No extra cuts.</summary>
+        None,
+        /// <summary>Spacing fails or the bar count changes.</summary>
+        WhereNeeded,
+        /// <summary>Every joint between cages.</summary>
+        EveryLap
+    }
+
     /// <summary>
     /// The names of the tables and columns the piles calculation reads, as issues cite them. The workbook's tables are
     /// defined from these names in mbi.rebarx.ui, which gives each column its header words and each table its sheet.
@@ -93,8 +113,11 @@ namespace mbi.rebarx.core
         /// <summary>Optional maximum aggregate size, mm, used for the default limit at a lap.</summary>
         public const string MaxAggregateSize = "MaxAggregateSize";
 
-        /// <summary>Whether to show additional cross-sections at critical laps.</summary>
-        public const string ShowLapSections = "ShowLapSections";
+        /// <summary>Ordinary section frequency.</summary>
+        public const string CageSections = "CageSections";
+
+        /// <summary>Additional sections at laps.</summary>
+        public const string LapSections = "LapSections";
 
         /// <summary>Column: which bar runs on past a change of bar size (<see cref="BarPastSizeChange"/>).</summary>
         public const string BarPastSizeChange = "BarPastSizeChange";
@@ -801,6 +824,8 @@ namespace mbi.rebarx.core
         /// <param name="barPastSizeChange">Which bar runs on where the bar size changes.</param>
         /// <param name="addedBarsStart">Where longitudinal bars added going down start.</param>
         /// <param name="lapClearSpacing">How S-01 counts the bars at a lap.</param>
+        /// <param name="cageSections">Ordinary section frequency.</param>
+        /// <param name="lapSections">Which laps to detail.</param>
         /// <param name="everyRingGap">Whether to report differences confined to the last ring gap.</param>
         /// <param name="ringDistribution">How a ring zone's rings are spread.</param>
         /// <param name="spiralEndTurns">The spiral's extra turns at its ends.</param>
@@ -858,7 +883,6 @@ namespace mbi.rebarx.core
         /// <param name="detailingReference">The code the cage is checked against (#1522); a value outside the enum is refused.</param>
         /// <param name="projectionUnit">Unit for the projection, defaulting to bar diameters.</param>
         /// <param name="maxAggregateSize">Maximum aggregate size in mm. Blank keeps the usual minimum along laps.</param>
-        /// <param name="showLapSections">Show a detail at a lap with a spacing warning or a change in the number of places.</param>
         /// <param name="transverseBelowHead">Start the spiral and rings below the pile head. Null denotes an invalid cell.</param>
         /// <param name="spiralIntoCap">Continue the head spiral and rings above cut-off as loose bars.</param>
         /// <param name="spiralIntoCapLength">Their height in mm, or NaN to stop 75 mm below the shortest projection.</param>
@@ -889,14 +913,14 @@ namespace mbi.rebarx.core
                                double maxLiftedCageLength = double.NaN,
                                SpiralAtCageJoint spiralAtCageJoint = SpiralAtCageJoint.Lap,
                                ProjectionUnit projectionUnit = ProjectionUnit.BarDiameters, double maxAggregateSize = double.NaN,
-                               bool showLapSections = DefaultShowLapSections,
                                FullStockBars fullStockBars = FullStockBars.FromTop,
                                DetailingReference detailingReference = DetailingReference.Aci318Of2025,
                                bool spiralIntoCap = false, double spiralIntoCapLength = double.NaN,
                                bool? transverseBelowHead = DefaultTransverseBelowHead,
                                ZoneLengths zoneLengths = ZoneLengths.BesideTheLine,
                                VaryingLevels varyingLevels = VaryingLevels.HighestToLowest,
-                               bool everyRingGap = false)
+                               bool everyRingGap = false, CageSections cageSections = CageSections.EveryCage,
+                               LapSections lapSections = LapSections.None)
         {
             StockLength = stockLength;
             LapLongitudinal = lapLongitudinal;
@@ -904,7 +928,8 @@ namespace mbi.rebarx.core
             LapRing = lapRing;
             MinClearSpacing = minClearSpacing;
             MaxAggregateSize = maxAggregateSize;
-            ShowLapSections = showLapSections;
+            CageSections = cageSections;
+            LapSections = lapSections;
             BarPastSizeChange = barPastSizeChange;
             AddedBarsStart = addedBarsStart;
             LapClearSpacing = lapClearSpacing;
@@ -974,11 +999,11 @@ namespace mbi.rebarx.core
         /// <summary>Maximum aggregate size, mm. NaN means unknown.</summary>
         public double MaxAggregateSize { get; }
 
-        /// <summary>Leave additional sections at critical laps off in new projects and where the setting is blank.</summary>
-        public const bool DefaultShowLapSections = false;
+        /// <summary>Ordinary section frequency.</summary>
+        public CageSections CageSections { get; }
 
-        /// <summary>Whether to show additional sections at critical laps.</summary>
-        public bool ShowLapSections { get; }
+        /// <summary>Which laps to detail.</summary>
+        public LapSections LapSections { get; }
 
         // #1222, #1692. EN 1536 7.5.2.6–7: the 80 mm allowance applies along the lap only.
         // The project treats 100 as the default. Any other specified minimum holds everywhere.

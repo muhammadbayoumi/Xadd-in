@@ -212,7 +212,8 @@ namespace mbi.rebarx.ui.drawing
                 // Keep the scale at which the section boxes fit. Grow the last page by
                 // whole cuts, taking the longest run that fits before starting another.
                 var empty = cuts.Select(c => (IReadOnlyList<DetailItem>)Array.Empty<DetailItem>()).ToArray();
-                if (moved == 0 && Place(type, cuts, empty, ratio, out _, ratio == SectionUnits.SmallerRatios.Last()) == null) continue;
+                if (moved == 0 && (type.Cages.Count <= 1 || type.CageSections == CageSections.SameSteelOnce) &&
+                    Place(type, cuts, empty, ratio, out _, ratio == SectionUnits.SmallerRatios.Last()) == null) continue;
                 var pages = new List<SectionsLayout>();
                 int start = 0;
                 while (start < cuts.Count)

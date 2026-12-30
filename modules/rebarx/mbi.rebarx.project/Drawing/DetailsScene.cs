@@ -585,7 +585,11 @@ namespace mbi.rebarx.ui.drawing
 
                 List<(string Mark, string Text)> Lines(DetailItem part)
                 {
-                    var cuts = Stretch(type, part);
+                    // One note set covers repeated pitches in the same cage, even
+                    // where a different pitch separates two matching zones.
+                    var cuts = type.SpiralZones.Where(z => z.Bar == part.Zone.Bar && z.Pitch == ((SpiralZoneRow)part.Zone).Pitch)
+                        .SelectMany(z => PileSections.SpiralBars(type, z))
+                        .Where(p => !p.InCap && DetailItem.CageAt(type, p.To) == part.Cage(type)).ToList();
                     var lines = SpiralLines(type, cuts).ToList();
                     if (part.Cage(type) == 1)
                     {

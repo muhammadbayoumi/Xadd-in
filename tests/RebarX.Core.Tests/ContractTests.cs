@@ -35,7 +35,8 @@ namespace RebarX.Core.Tests
                 { "LapRing", "LapRing" },
                 { "MinClearSpacing", "MinClearSpacing" },
                 { "MaxAggregateSize", "MaxAggregateSize" },
-                { "ShowLapSections", "ShowLapSections" },
+                { "CageSections", "CageSections" },
+                { "LapSections", "LapSections" },
                 { "BarPastSizeChange", "BarPastSizeChange" },
                 { "AddedBarsStart", "AddedBarsStart" },
                 { "BarsPastZoneChange", "BarsPastZoneChange" },
@@ -220,6 +221,8 @@ namespace RebarX.Core.Tests
                 { "SpiralAtCageJoint", "Lap=0, ClosingTurns=1, LapAndClosingTurns=2" },
                 { "FullStockBars", "FromTop=0, FromBottom=1" },
                 { "DetailingReference", "Aci318Of2025=0" },
+                { "CageSections", "EveryCage=0, SameSteelOnce=1" },
+                { "LapSections", "None=0, WhereNeeded=1, EveryLap=2" },
                 { "ZoneLengths", "BesideTheLine=0, InTheLine=1" },
                 { "VaryingLevels", "HighestToLowest=0, CutOffAndToe=1, FromCutOff=2" },
             };

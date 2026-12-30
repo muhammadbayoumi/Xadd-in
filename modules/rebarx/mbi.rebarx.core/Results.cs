@@ -555,7 +555,7 @@ namespace mbi.rebarx.core
             To = to;
             _tightestFrom = tightestFrom;
             _tightestTo = tightestTo;
-            if (detail && tightestTo > tightestFrom) SectionAt = (tightestFrom + tightestTo) / 2;
+            if (detail) SectionAt = tightestTo > tightestFrom ? (tightestFrom + tightestTo) / 2 : (from + to) / 2;
         }
 
         /// <summary>True where a forced cut already shows the same bars as the requested detail.</summary>
@@ -844,6 +844,9 @@ namespace mbi.rebarx.core
 
         /// <summary>Where the drawing writes a zone's length (#2520).</summary>
         public ZoneLengths ZoneLengths { get; internal set; }
+
+        /// <summary>Ordinary section frequency on all drawing surfaces.</summary>
+        public CageSections CageSections { get; internal set; }
 
         /// <summary>How the drawings write the type's levels where <see cref="CutOffs"/> differ (#1739).</summary>
         public VaryingLevels VaryingLevels { get; internal set; }

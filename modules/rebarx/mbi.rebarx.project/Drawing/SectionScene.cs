@@ -184,7 +184,8 @@ namespace mbi.rebarx.ui.drawing
             var names = new List<(EntityRef Entity, string Name, string Figures, int X, int Y, IEnumerable<Point2> Targets)>();
             var held = PlacesAt(type, cut.At, type.Lines.SelectMany(l => l.Bars).Where(b => Holds(b.From,b.To,cut.At)));
             int main = 0;
-            foreach (var group in bars.GroupBy(b => b.Entity.Key))
+            // Without marks the size and lap action identify the printed group.
+            var groups = bars.GroupBy(b => b.Entity.Key).Select(group =>
             {
                 var bar = type.Bars.First(b => b.Mark == group.Key);
                 var pieces = held.SelectMany(p => p).Where(b => b.Mark == group.Key).ToArray();
@@ -195,7 +196,12 @@ namespace mbi.rebarx.ui.drawing
                     bool starts = pieces.Any(b => held.Any(p => p.Contains(b) && p.Any(c => c.To < b.To)));
                     action = ends && starts ? "LAPPED" : ends ? "END" : "CONTINUE";
                 }
-                var words = BarLabels.Section(type, bar, group.Count(), null, action);
+                return (bar, action, group);
+            });
+            foreach (var same in groups.GroupBy(g => (g.bar.Bar, g.action)))
+            {
+                var group = same.SelectMany(g => g.group).ToArray();
+                var words = BarLabels.Section(type, same.First().bar, group.Length, null, same.Key.action);
                 int side = main++ % 2 == 0 ? 1 : -1;
                 names.Add((group.First().Entity, words.Name, words.Figures, side, -side, group.Select(m => m.Point)));
             }

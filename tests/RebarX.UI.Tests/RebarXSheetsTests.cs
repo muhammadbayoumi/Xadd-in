@@ -216,7 +216,7 @@ namespace RebarX.UI.Tests
 
         // P5's spiral: three zones, or at 3500 mm across 24, whose sections fit its sections sheet at no scale (#2575).
         internal static object[][] P5Spiral(int diameter) => diameter == 3500
-            ? Enumerable.Range(1, 24).Select(i => Sheet.Row("P5", i, 750, 12, i % 2 == 0 ? 150 : 100)).ToArray()
+            ? Enumerable.Range(1, 36).Select(i => Sheet.Row("P5", i, 500, 12, i % 2 == 0 ? 150 : 100)).ToArray()
             : new[] { Sheet.Row("P5", 1, 3000, 12, 100), Sheet.Row("P5", 2, 12000, 12, 150), Sheet.Row("P5", 3, 3000, 12, 100) };
 
         // A log that keeps each warning's text, so that a test can count them; Info and Error are dropped.
@@ -460,8 +460,12 @@ namespace RebarX.UI.Tests
         }
 
         private static readonly string LongNote = string.Join(" ", Enumerable.Repeat("Check the pile number against the layout.", 5));
-        private static TableSnapshot LongSettings() => Example.Settings(Example.SettingsRow().Concat(new object[]
-            { "Bridge", null, null, null, LongNote }).ToArray());
+        private static TableSnapshot LongSettings()
+        {
+            var row = Example.Rows()[PileTables.Settings].Single();
+            row[RebarXTables.CoreColumns(PileTables.Settings).ToList().IndexOf(RebarXTables.Notes)] = LongNote;
+            return Example.Settings(row);
+        }
 
         /// <summary>The complete project note prints within the frame.</summary>
         [Fact]
@@ -530,9 +534,9 @@ namespace RebarX.UI.Tests
             string[] Lines(PlatformSheet page) => page.Viewports[0].Scene.Layers.Single(l => l.Id == "block.notes")
                 .Primitives.OfType<mbi.platform.drawing.Label>().Select(l => l.Text).ToArray();
             var printed = Lines(sheets.SheetOf("P1", out _));
-            Assert.Contains("BAR SCHEDULE: SEE SHEET 2.", printed);
+            Assert.Contains("BAR SCHEDULE: SEE SHEET 3.", printed);
             Assert.Equal(printed, Lines(sheets.ScheduleSheetOf("P1", out _)));
-            Assert.Equal("Sheet 3", sheets.ListsSheetView("P1"));
+            Assert.Equal("Sheet 4", sheets.ListsSheetView("P1"));
             var extra = sheets.ListsSheetOf("P1", out _);
             var all = extra.Viewports.SelectMany(v => v.Scene.Layers).SelectMany(l => l.Primitives)
                 .OfType<mbi.platform.drawing.Label>().Select(l => l.Text.Trim()).ToArray();

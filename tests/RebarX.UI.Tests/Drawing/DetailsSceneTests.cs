@@ -51,7 +51,9 @@ namespace RebarX.UI.Tests.Drawing
             var cuts = type.Placements.Where(p => p.Role == BarRole.Spiral).ToList();
             Assert.Equal(3, cuts.Select(p => p.From).Distinct().Count());
             var assigned = RebarXSheet2.Assign(PileSections.CutsOf(type), type);
-            var shared = Assert.Single(RebarXSheet2.Arrangements(type, assigned).Last().SelectMany(r => r));
+            var parts = assigned.SelectMany(r => r).ToArray();
+            Assert.Equal(3, parts.Length);
+            var shared = new DetailItem(DetailKind.Spiral, parts[0].Zone, parts[0].At, shared: parts);
             var labels = LayerOf(DetailsScene.Draw(type, new[] { shared }, Ratio, "v1"), "details.texts")
                 .Primitives.Cast<Label>().Select(l => l.Text).ToArray();
             Assert.Contains("SPIRAL · CAGES 01–03", labels);
@@ -658,7 +660,7 @@ namespace RebarX.UI.Tests.Drawing
         }
 
         [Fact]
-        public void Each_cut_keeps_its_ring_beside_a_tall_spiral()
+        public void Only_the_first_cut_keeps_the_common_ring()
         {
             // The last spiral, @200, is the tallest: with the ring's two lines under it the column passed the sheet, and every
             // detail was left out.
@@ -675,8 +677,8 @@ namespace RebarX.UI.Tests.Drawing
             string[] Titles(string letter) => LayerOf(sheet.Viewports.Single(v => v.Id == "details-" + letter).Scene, "details.texts").Primitives.Cast<Label>()
                 .Select(l => l.Text).Where(t => t.StartsWith("SPIRAL", StringComparison.Ordinal) || t.StartsWith("RING", StringComparison.Ordinal)).Select(t => t.Split(' ')[0]).ToArray();
             Assert.Equal(new[] { "SPIRAL", "RING" }, Titles("A"));
-            Assert.Equal(new[] { "SPIRAL", "RING" }, Titles("B"));
-            Assert.Equal(new[] { "SPIRAL", "RING" }, Titles("C"));
+            Assert.Equal(new[] { "SPIRAL" }, Titles("B"));
+            Assert.Equal(new[] { "SPIRAL" }, Titles("C"));
         }
 
         // #2081's pile: three spirals equally tall, so that a ring with three marks finds no room under any of them.
@@ -700,8 +702,9 @@ namespace RebarX.UI.Tests.Drawing
             EndsInItsBoxes(type, cap ? "with a cap" : "without a cap");
             var pages = RebarXSheet3.Needed(type) ? RebarXSheet3.Pages(type) : new[] { RebarXSheet2.Layout.Of(type).Sections };
             Viewport[] details = pages.SelectMany(p => p.Viewports(type, "test")).Where(v => v.Id.StartsWith("details-", StringComparison.Ordinal)).ToArray();
-            Assert.Equal(3, details.Length);
-            Assert.All(details, v => Assert.NotEmpty(LayerOf(v.Scene, "details.dims").Primitives.OfType<ArcDimension>()));
+            Assert.Equal(2, details.Length);
+            Assert.NotEmpty(LayerOf(details[0].Scene, "details.dims").Primitives.OfType<ArcDimension>());
+            Assert.Empty(LayerOf(details[1].Scene, "details.dims").Primitives.OfType<ArcDimension>());
             Viewport both = details[0];
             Label[] titles = LayerOf(both.Scene, "details.texts").Primitives.Cast<Label>().Where(l => l.Size == RebarXSheet2.TitleMm).ToArray();
             Assert.Equal(new[] { "SPIRAL", "RING" }, titles.Select(t => t.Text.Split(' ')[0]));
@@ -714,7 +717,7 @@ namespace RebarX.UI.Tests.Drawing
             Near(titles[0].Anchor.Y, titles[1].Anchor.Y);
             Near(LayerOf(both.Scene, "details.dims").Primitives.OfType<ArcDimension>().First().Centre.X, titles[1].Anchor.X);
             Near(one + 6 + DetailsScene.Widths(type, 10).Ring, both.Paper.Width);
-            Assert.All(details, v => Near(one + 6 + DetailsScene.Widths(type, 10).Ring, v.Paper.Width));
+            Near(one, details[1].Paper.Width);
             Assert.All(details, v => Assert.Contains(LayerOf(v.Scene, "details.texts").Primitives.Cast<Label>(), l => l.Text.EndsWith(" mm BAR")));
             // Everything of the ring is in its own column.
             Assert.All(LayerOf(both.Scene, "details").Primitives.OfType<Polyline>().Where(p => p.Stroke.Role == PileRoles.Ring), arc => Assert.True(arc.Bounds.MinX >= (one + 6) * Mm - Tolerance));

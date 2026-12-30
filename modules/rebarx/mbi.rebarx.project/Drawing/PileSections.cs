@@ -56,7 +56,7 @@ namespace mbi.rebarx.ui.drawing
             return PlanCuts(type.Row.CageLength, PileScenes.LongitudinalZones(type),
                         PileScenes.SpiralZones(type).Where(zone => !Empty(type, PileTables.Spiral, zone)),
                         PileScenes.RingZones(type).Where(zone => !Empty(type, PileTables.Rings, zone)), type.Laps,
-                        LowestSteel(type));
+                        LowestSteel(type), type);
         }
 
         /// <summary>
@@ -99,7 +99,7 @@ namespace mbi.rebarx.ui.drawing
 
         private static IReadOnlyList<SectionCut> PlanCuts(double cageLength, IEnumerable<LongitudinalZoneRow> longitudinal,
                                                       IEnumerable<SpiralZoneRow> spiral, IEnumerable<RingZoneRow> rings,
-                                                      IReadOnlyList<CageLap> laps, double lowest)
+                                                      IReadOnlyList<CageLap> laps, double lowest, PileTypeSchedule type = null)
         {
             List<LongitudinalZoneRow> longRows = Copy(longitudinal, nameof(longitudinal));
             List<SpiralZoneRow> spiralRows = Copy(spiral, nameof(spiral));
@@ -108,25 +108,49 @@ namespace mbi.rebarx.ui.drawing
             // Through the reading the elevation uses too, given the rows copied above so that the arguments are read once.
             IReadOnlyList<double> levels = Levels(cageLength, longRows, spiralRows, ringRows);
             var positions = new List<(double At, bool AtLap)>();
-            SectionKey lastKey = default(SectionKey);
-
-            for (int i = 0; i < levels.Count; i++)
+            // The upper cage owns its foot. Overlapping steel inside a joint is
+            // excluded below, just like an internal splice in a single cage.
+            var ends = type?.Cages.Select(c => c.To).Where(to => to > 0 && to < lowest).ToList() ?? new List<double>();
+            ends.Add(lowest);
+            double top = 0;
+            bool once = type?.CageSections == CageSections.SameSteelOnce;
+            SectionKey? last = null;
+            var shown = new List<SectionKey>();
+            foreach (double foot in ends)
             {
-                double start = levels[i];
-                double end = i + 1 < levels.Count ? levels[i + 1] : cageLength;
-                if ((start + end) / 2 > lowest && start < lowest) end = lowest;     // else the cut would pass under the last turn (#1561)
-                double mid = (start + end) / 2.0;
+                if (!once) last = null;
+                var stretches = new List<(double From, double To, SectionKey Key)>();
+                double start = top;
+                foreach (double end in levels.Where(level => level > top && level < foot).Concat(new[] { foot }))
+                {
+                    if (end - start <= BarCutting.Tolerance) continue;
+                    double mid = (start + end) / 2;
+                    var key = new SectionKey(ZoneAt(longRows, mid), ZoneAt(spiralRows, mid), ZoneAt(ringRows, mid));
+                    double left = start;
+                    foreach (var lap in laps)
+                    {
+                        if (lap.From >= end) break;
+                        if (lap.From - left > BarCutting.Tolerance) stretches.Add((left, lap.From, key));
+                        left = Math.Max(left, lap.To);
+                    }
+                    if (end - left > BarCutting.Tolerance) stretches.Add((left, end, key));
+                    start = end;
+                }
 
-                LongitudinalZoneRow longZone = ZoneAt(longRows, mid);
-                SpiralZoneRow spiralZone = ZoneAt(spiralRows, mid);
-                RingZoneRow ringZone = ZoneAt(ringRows, mid);
-
-                var key = new SectionKey(longZone, spiralZone, ringZone);
-                if (positions.Count > 0 && key.SameAs(lastKey))
-                    continue;
-
-                lastKey = key;
-                positions.Add(OrdinaryCut(start, end, laps));
+                if (stretches.Count == 0 && foot - top > BarCutting.Tolerance)
+                    positions.Add(OrdinaryCut(top, foot, Array.Empty<(double, double)>()));
+                for (int i = 0; i < stretches.Count;)
+                {
+                    int first = i++;
+                    var key = stretches[first].Key;
+                    while (i < stretches.Count && key.SameAs(stretches[i].Key)) i++;
+                    // Once: also where the same steel comes back after another, in this cage or a lower one.
+                    if (once ? !shown.Any(key.SameAs) : !last.HasValue || !key.SameAs(last.Value))
+                        positions.Add(OrdinaryCut(top, foot, stretches.GetRange(first, i - first).Select(s => (s.From, s.To))));
+                    last = key;
+                    shown.Add(key);
+                }
+                top = foot;
             }
 
             // A forced cut can lie in the same lap but above the added bars. Only reuse a cut
@@ -141,29 +165,21 @@ namespace mbi.rebarx.ui.drawing
             return new ReadOnlyCollection<SectionCut>(cuts);
         }
 
-        // #1524: stay in the same zone, nearest its middle. Leave 200 mm at each end of
-        // a clear stretch, or use its midpoint if it is too short. The upper stretch wins a tie.
-        private static (double At, bool AtLap) OrdinaryCut(double start, double end, IReadOnlyList<CageLap> laps)
+        // The first stretch with 200 mm on each side wins. Otherwise retain the
+        // longest, breaking ties towards the head. Only an entirely lapped cage
+        // needs a compulsory cut inside the lap.
+        internal static (double At, bool AtLap) OrdinaryCut(double top, double foot, IEnumerable<(double From, double To)> clear)
         {
-            double middle = (start + end) / 2;
-            if (!laps.Any(l => l.From <= middle && middle <= l.To)) return (middle, false);
-            double? nearest = null;
-            void Consider(double from, double to)
+            double longest = 0, at = (top + foot) / 2;
+            foreach (var span in clear)
             {
-                if (to - from <= BarCutting.Tolerance) return;
-                double candidate = to - from < 400 ? (from + to) / 2 : Math.Max(from + 200, Math.Min(to - 200, middle));
-                if (!nearest.HasValue || Math.Abs(candidate - middle) < Math.Abs(nearest.Value - middle))
-                    nearest = candidate;
+                double length = span.To - span.From;
+                if (length <= longest) continue;
+                at = (span.From + span.To) / 2;
+                longest = length;
+                if (length >= 400) break;
             }
-            double left = start;
-            foreach (var lap in laps)
-            {
-                if (lap.From >= end) break;
-                Consider(left, lap.From);
-                left = Math.Max(left, lap.To);
-            }
-            Consider(left, end);
-            return (nearest ?? middle, !nearest.HasValue);
+            return (at, longest == 0);
         }
 
         /// <summary>
@@ -253,6 +269,7 @@ namespace mbi.rebarx.ui.drawing
         {
             private readonly double? _longCount;
             private readonly double? _longBar;
+            private readonly double _bundle;
             private readonly double? _spiralBar;
             private readonly double? _spiralPitch;
             private readonly double? _ringBar;
@@ -261,6 +278,7 @@ namespace mbi.rebarx.ui.drawing
             {
                 _longCount = longitudinal == null ? (double?)null : longitudinal.Count;
                 _longBar = longitudinal == null ? (double?)null : longitudinal.Bar;
+                _bundle = longitudinal?.BarsPerBundle > 1 ? longitudinal.BarsPerBundle : 1;
                 _spiralBar = spiral == null ? (double?)null : spiral.Bar;
                 _spiralPitch = spiral == null ? (double?)null : spiral.Pitch;
                 _ringBar = ring == null ? (double?)null : ring.Bar;
@@ -270,6 +288,7 @@ namespace mbi.rebarx.ui.drawing
             {
                 return Nullable.Equals(_longCount, other._longCount)
                     && Nullable.Equals(_longBar, other._longBar)
+                    && _bundle == other._bundle
                     && Nullable.Equals(_spiralBar, other._spiralBar)
                     && Nullable.Equals(_spiralPitch, other._spiralPitch)
                     && Nullable.Equals(_ringBar, other._ringBar);

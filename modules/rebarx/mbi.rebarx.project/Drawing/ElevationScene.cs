@@ -1201,7 +1201,9 @@ namespace mbi.rebarx.ui.drawing
             var taken = new List<(double From, double To)>();
             // A dense column must reserve the cover's row as before, even when a bundle will take first choice of free space.
             var column = callouts.Where(c => c.Bundle == null && (dense || !c.Inner.HasValue))
-                .OrderBy(c => byPlace ? c.Nearest : c.Preferred).ThenBy(c => c.Preferred).ToList();
+                // A bottom-cover dot below the cage must follow the last ring even
+                // when its text has to move up to clear the toe level.
+                .OrderBy(c => c.Places[0].First > length).ThenBy(c => byPlace ? c.Nearest : c.Preferred).ThenBy(c => c.Preferred).ToList();
             var floating = callouts.Where(c => c.Bundle != null).OrderBy(c => c.Preferred).ToList();
             if (!dense || floating.Count > 0) floating.AddRange(callouts.Where(c => c.Inner.HasValue));
             // Where a callout's first line would bring one of its lines to a cut's very distance, and whether all are clear there.
@@ -1239,7 +1241,13 @@ namespace mbi.rebarx.ui.drawing
                     else upper = pitch;
                 }
                 pitch = lower;
-                Reserve();
+                // A long series of cage joints can exhaust the column. Keep the
+                // full capital height between centres before giving up any more rows.
+                if (!Reserve())
+                {
+                    clear = (CalloutMm + LeaderMm) * down;
+                    Reserve();
+                }
             }
             for (int row = 0; row < column.Count + floating.Count; row++)
             {

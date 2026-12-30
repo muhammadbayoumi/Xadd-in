@@ -77,7 +77,7 @@ namespace RebarX.Pages.Tests
             }
             Width(guide ? "structure" : "concrete", "0.25");
             // Longitudinal bars are filled dots in section. The ring bar has a stroke.
-            Width(guide ? "bar" : drawing == "section" ? "ring" : "bar-1", "0.5");
+            Width(guide ? "bar" : drawing == "section" ? "ring" : "bar-1", drawing == "section" ? "2" : "0.5");
         }
 
         private void Pick(WindowTalk talk, string key) =>

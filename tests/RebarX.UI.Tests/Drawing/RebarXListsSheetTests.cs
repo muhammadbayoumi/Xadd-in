@@ -24,7 +24,7 @@ namespace RebarX.UI.Tests.Drawing
 
         // Case 21, as in SectionsSheetTests.
         private static readonly PileSchedule Trial = PileSchedule.Build(new PileProject(
-            new PilePreferences(12000, 43.75, 50, 48, 80, cover: 100, projection: 53.125, embedment: 75, bottomCover: 100, showLapSections: true),
+            new PilePreferences(12000, 43.75, 50, 48, 80, cover: 100, projection: 53.125, embedment: 75, bottomCover: 100, lapSections: LapSections.WhereNeeded),
             new[] { new PileTypeRow(0, "TP1", 1000, 100, 24900, 4) },
             new[] { new LongitudinalZoneRow(0, "TP1", 0, 20900, 26, 32, 2), new LongitudinalZoneRow(1, "TP1", 20900, 24900, 26, 25, 2) },
             new[] { new SpiralZoneRow(0, "TP1", 0, 20900, 16, 150), new SpiralZoneRow(1, "TP1", 20900, 24900, 12, 150) },
@@ -167,7 +167,7 @@ namespace RebarX.UI.Tests.Drawing
                 .Primitives.OfType<Label>().Where((_, i) => i % 2 == 0).Select(l => l.Text).ToArray();
             // The first level printed is the first ring TOP, 450 mm below cut-off −2.000 (#298).
             Assert.Equal(new[] { "26 H32", "13\u00D72H32", "@", "43.75d", "L", "(01)", "\u22122.450" }.Concat(common), Symbols(sheets[0]));
-            Assert.Equal(new[] { "52 H32", "13\u00D72H32", "@", "50d", "L", "(04)" }.Concat(common), Symbols(sheets[1]));
+            Assert.Equal(new[] { "26 H32", "13\u00D72H32", "@", "50d", "L", "(04)" }.Concat(common), Symbols(sheets[1]));
             foreach (var sheet in sheets.Skip(2)) Assert.Equal(new[] { "43.75d" }.Concat(common), Symbols(sheet));
             Bounds[] FixedBlocks(PlatformSheet sheet) => sheet.Viewports[0].Scene.Layers.Single(l => l.Id == "sheet.blocks")
                 .Primitives.OfType<Polyline>().Take(11).Select(p => p.Bounds).ToArray();

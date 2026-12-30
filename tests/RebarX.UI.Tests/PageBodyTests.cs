@@ -608,7 +608,7 @@ namespace RebarX.UI.Tests
                 // The drawing sheet's values: its key plan, then its title block and notes (#755, #681).
                 Assert.Equal(new[]
                 {
-                    H(PileTables.KeyPlanPiles), H(PileTables.ShowLapSections), H(PileTables.ZoneLengths), H(PileTables.VaryingLevels), H(PileTables.TestPileTitle), H(PileTables.SettingOutPiles), H(PileTables.CoordinateGrid),
+                    H(PileTables.KeyPlanPiles), H(PileTables.CageSections), H(PileTables.LapSections), H(PileTables.ZoneLengths), H(PileTables.VaryingLevels), H(PileTables.TestPileTitle), H(PileTables.SettingOutPiles), H(PileTables.CoordinateGrid),
                     H(RebarXTables.ProjectName), H(RebarXTables.DrawnBy), H(RebarXTables.CheckedBy),
                     H(RebarXTables.ApprovedBy), H(RebarXTables.Notes),
                 }, Column(sections[2]));
@@ -707,7 +707,8 @@ namespace RebarX.UI.Tests
                     { H(PileTables.ConcreteGrade), "The engineer" },
                     { H(PileTables.Slump), "The engineer" },
                     { H(PileTables.MaxAggregateSize), "Leave blank to keep the minimum clear spacing at laps." },
-                    { H(PileTables.ShowLapSections), "Add a section at the tightest gap if lap spacing fails or the bar count changes. Off by default." },
+                    { H(PileTables.CageSections), "Draw a section in every cage, or one for all cages with the same steel." },
+                    { H(PileTables.LapSections), "Add a section at laps with short spacing or a changed bar count, or at every lap. None by default." },
                     { H(PileTables.SteelGrade), "The engineer" },
                     { H(PileTables.OverCasting), "Blank = 1,000 mm" },
                     { H(PileTables.PositionTolerance), "The engineer; blank = 75 mm" },
@@ -787,6 +788,8 @@ namespace RebarX.UI.Tests
                     { H(PileTables.TestPileTitle), "TEST PILE TYPE <type>" },
                     { H(PileTables.SettingOutPiles), "Key plan piles" },
                     { H(PileTables.CoordinateGrid), "WGS 84 / UTM zone 38N" },
+                    { H(PileTables.CageSections), "Every cage" },
+                    { H(PileTables.LapSections), "None" },
                     { H(PileTables.ZoneLengths), "Beside the line" },
                     { H(PileTables.VaryingLevels), "From highest to lowest" },
                 };
@@ -797,16 +800,13 @@ namespace RebarX.UI.Tests
                 Assert.False((bool)Assert.IsAssignableFrom<DataGridViewCheckBoxCell>(cap.Cells["Value"]).Value);
                 Assert.True(string.IsNullOrEmpty(cap.Cells["Unit"].Value as string));
                 Assert.Equal("mm", Row(sections, H(PileTables.SpiralIntoCapLength)).Cells["Unit"].Value);
-                Assert.Equal(expected.Keys.Concat(new[] { H(PileTables.RoundAsCode), H(PileTables.ShowLapSections), H(PileTables.SpiralIntoCap), "Spiral and rings 75 mm from head", RebarXTables.LegalOwnerSpec.Header, H(PileTables.ProjectionUnit) }).OrderBy(k => k, StringComparer.Ordinal),
+                Assert.Equal(expected.Keys.Concat(new[] { H(PileTables.RoundAsCode), H(PileTables.SpiralIntoCap), "Spiral and rings 75 mm from head", RebarXTables.LegalOwnerSpec.Header, H(PileTables.ProjectionUnit) }).OrderBy(k => k, StringComparer.Ordinal),
                              RebarXTables.BlankChoices(PileTables.Settings).Select(c => c.Key).OrderBy(k => k, StringComparer.Ordinal));
                 DataGridViewCell box = sections.SelectMany(g => g.Rows.Cast<DataGridViewRow>())
                                                .Single(r => string.Equals(r.Cells["Column"].Value as string, H(PileTables.RoundAsCode), StringComparison.Ordinal))
                                                .Cells["Value"];
                 Assert.IsAssignableFrom<DataGridViewCheckBoxCell>(box);
                 Assert.Equal(true, box.Value);
-                var lapBox = Row(sections, H(PileTables.ShowLapSections)).Cells["Value"];
-                Assert.IsAssignableFrom<DataGridViewCheckBoxCell>(lapBox);
-                Assert.Equal(false, lapBox.Value);
                 foreach (KeyValuePair<string, string> option in expected)
                 {
                     DataGridViewRow row = sections.SelectMany(g => g.Rows.Cast<DataGridViewRow>())

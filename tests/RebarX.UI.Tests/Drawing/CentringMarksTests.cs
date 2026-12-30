@@ -72,13 +72,13 @@ namespace RebarX.UI.Tests.Drawing
         }
 
         // The main bars' runs and the spirals' zones equal in length, the spirals 5 mm further apart in each zone.
-        private static PileTypeSchedule Pile(double diameter, double cage, int runs, int zones, int rings)
+        private static PileTypeSchedule Pile(double diameter, double cage, int runs, int zones, int rings, double stock = 12000)
         {
             double At(int i, int n) => Math.Round(cage * i / n);
             return RebarXSheet2Tests.Type(diameter, cage,
                 Enumerable.Range(0, runs).Select(i => new LongitudinalZoneRow(i, "P1", At(i, runs), At(i + 1, runs), 12 + 2 * (i % 3), i % 2 == 0 ? 25 : 20)).ToArray(),
                 Enumerable.Range(0, zones).Select(i => new SpiralZoneRow(i, "P1", At(i, zones), At(i + 1, zones), 12, 200 + 5 * i)).ToArray(), 1500,
-                Enumerable.Range(0, rings).Select(i => new RingZoneRow(i, "P1", cage * i / rings, cage * (i + 1) / rings, 20, 1500 + 250 * i)).ToArray());
+                Enumerable.Range(0, rings).Select(i => new RingZoneRow(i, "P1", cage * i / rings, cage * (i + 1) / rings, 20, 1500 + 250 * i)).ToArray(), stock: stock);
         }
 
         private static PlatformSheet Sheet3(PileTypeSchedule type, int page = 0)
@@ -121,12 +121,18 @@ namespace RebarX.UI.Tests.Drawing
         [InlineData(20000, 16)]
         public void SectionLetters_StayBesideTheirLines_WithManySpiralZones(double cage, int zones)
         {
-            PileTypeSchedule type = Pile(850, cage, 3, zones, 1);
+            // Keep all zones visible in the first pile and test internal splices in the second.
+            CheckLetters(Pile(850, cage, 1, zones, 1, stock: 24000), cage, zones);
+            CheckLetters(Pile(850, cage, 3, zones, 1), cage, 1);
+        }
+
+        private static void CheckLetters(PileTypeSchedule type, double cage, int minimum)
+        {
             Viewport view = PileBottomTests.Sheet(type).Find(RebarXSheet2.ElevationId);
             Label[] texts = view.Scene.Layers.SelectMany(l => l.Primitives).OfType<Label>().ToArray();
             double Paper(double y) => view.Transform.ToPaper(new Point2(0, y)).Y;
             var cuts = PileSections.CutsOf(type);
-            Assert.True(cuts.Count >= zones, cuts.Count + " cuts");
+            Assert.True(cuts.Count >= minimum, cuts.Count + " cuts");
             foreach (SectionCut cut in cuts)
             {
                 Label[] letters = texts.Where(l => l.Text == cut.Letter).ToArray();

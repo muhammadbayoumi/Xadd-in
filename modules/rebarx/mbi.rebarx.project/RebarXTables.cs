@@ -83,6 +83,9 @@ namespace mbi.rebarx.ui
         /// </summary>
         internal const string LegalOwner = "LegalOwner";
 
+        internal const string CageSectionsNote = "Draw a section in every cage, or one for all cages with the same steel.";
+        internal const string LapSectionsNote = "Add a section at laps with short spacing or a changed bar count, or at every lap. None by default.";
+
         /// <summary>The rules the project turns off for reports.</summary>
         internal const string WarningChoices = "WarningChoices";
 
@@ -168,7 +171,6 @@ namespace mbi.rebarx.ui
                 [PileTables.Projection] = ("Bar projection", BarDiameters),
                 [PileTables.MinClearSpacing] = ("Minimum clear spacing", Millimetres),
                 [PileTables.MaxAggregateSize] = ("Maximum aggregate size", Millimetres),
-                [PileTables.ShowLapSections] = ("Show lap sections", null),
                 [PileTables.SpiralIntoCap] = ("Spiral into the pile cap", null),
                 [PileTables.TransverseBelowHead] = ("Spiral and rings 75 mm from head", null),
                 [PileTables.SpiralIntoCapLength] = ("Spiral height in the pile cap", Millimetres),
@@ -264,6 +266,7 @@ namespace mbi.rebarx.ui
                                                       + Header(ApprovedBy) + ". Each line of " + Header(Notes) + " prints as one note under the sheet's own notes."
                                                       + " " + Header(PileTables.MaxLiftedCageLength) + " is the longest cage the crane lifts; a blank one takes the "
                                                       + Header(PileTables.StockLength) + "."
+                                                      + " Cage sections. " + CageSectionsNote + " Lap sections. " + LapSectionsNote
                                                       + (!ShowsUnreadInputs ? string.Empty :
                                                          " The CSL tubes run " + Header(PileTables.CslAboveCutOff) + " above the cut-off, and the concrete is cast "
                                                          + Header(PileTables.OverCasting) + " above it. A blank " + Header(PileTables.CslTubeDiameter) + ", "
@@ -344,7 +347,7 @@ namespace mbi.rebarx.ui
                 Option<ProjectionUnit>(PileTables.ProjectionUnit, u => u == ProjectionUnit.Millimetres ? Millimetres : BarDiameters,
                                        header: "Bar projection unit"),
                 Number(PileTables.MaxAggregateSize, required: false),
-                Flag(PileTables.ShowLapSections, PilePreferences.DefaultShowLapSections),
+                Option<LapSections>(PileTables.LapSections, warnOnInvalidChoice: true),
                 // Keep existing workbook columns in place. A missing joint column gives the original lap (#1222, #1936).
                 Number(PileTables.MaxLiftedCageLength, required: false),
                 Option<SpiralAtCageJoint>(PileTables.SpiralAtCageJoint, header: "Spiral at a cage joint", warnOnInvalidChoice: true),
@@ -356,6 +359,7 @@ namespace mbi.rebarx.ui
                 LegalOwnerColumn,
                 Option<ZoneLengths>(PileTables.ZoneLengths, ZoneLengthsName, header: "Zone lengths", warnOnInvalidChoice: true),
                 Option<VaryingLevels>(PileTables.VaryingLevels, VaryingLevelsName, header: "Levels where cut-offs differ", warnOnInvalidChoice: true),
+                Option<CageSections>(PileTables.CageSections, warnOnInvalidChoice: true),
                 new Column(WarningChoices, new ColumnSpec(Words(WarningChoices), ColumnType.Text, required: false, quietWhenMissing: true)),
             });
 

@@ -17,7 +17,7 @@ namespace RebarX.UI.Tests.Drawing
             var project = new PileProject(
                 new PilePreferences(12000, 60, 60, 60, 100, roundAsCode: false, barShapeReference: BarShapeReference.Bs8666Of2005,
                                     cover: cover, projection: 40, embedment: 75, bottomCover: 100, maxLiftedCageLength: Example.AnyCage,
-                                    showLapSections: true),
+                                    lapSections: LapSections.WhereNeeded),
                 new[] { new PileTypeRow(0, "P1", diameter, cover, length, 1) },
                 fewer ? new[] { new LongitudinalZoneRow(0, "P1", 0, 5000, count, 25), new LongitudinalZoneRow(1, "P1", 5000, length, count / 2, 25) }
                       : new[] { new LongitudinalZoneRow(0, "P1", 0, length, count, bundle > 1 ? 32 : 25, bundle) },
@@ -42,17 +42,17 @@ namespace RebarX.UI.Tests.Drawing
         {
             var names = Names(Print(Pile(fewer: fewer)));
             var labels = names.OfType<Label>().OrderByDescending(l => l.Anchor.Y).ToArray();
-            Assert.Equal(fewer ? 2 : 1, labels.Count(l => l.Text == "MAIN BARS"));
+            Assert.Equal(1, labels.Count(l => l.Text == "MAIN BARS"));
             Assert.Contains(labels, l => l.Text == "H12 @150" && l.Anchor.X > 0 && l.Anchor.Y > 0);
             Assert.Contains(labels, l => l.Text == "H20 @2000" && l.Anchor.X < 0 && l.Anchor.Y < 0);
-            Assert.Contains(labels, l => l.Text == (fewer ? "6 H25" : "12 H25") && l.Anchor.X > 0 && l.Anchor.Y < 0);
-            if (fewer) Assert.Contains(labels,l => l.Text == "6 H25" && l.Anchor.X < 0 && l.Anchor.Y > 0);
+            Assert.Contains(labels, l => l.Text == "12 H25" && l.Anchor.X > 0 && l.Anchor.Y < 0);
+            Assert.DoesNotContain(labels, l => l.Text == "6 H25");
         }
 
         private static PileTypeSchedule Case16()
         {
             var project = new PileProject(
-                new PilePreferences(12000, 43.75, 50, 48, 80, cover: 100, projection: 53.125, embedment: 75, bottomCover: 100, showLapSections: true),
+                new PilePreferences(12000, 43.75, 50, 48, 80, cover: 100, projection: 53.125, embedment: 75, bottomCover: 100, lapSections: LapSections.WhereNeeded),
                 new[] { new PileTypeRow(0, "TP1", 1000, 100, 24900, 1) },
                 new[] { new LongitudinalZoneRow(0, "TP1", 0, 20900, 26, 32, 2), new LongitudinalZoneRow(1, "TP1", 20900, 24900, 13, 32) },
                 new[] { new SpiralZoneRow(0, "TP1", 0, 20900, 16, 150), new SpiralZoneRow(1, "TP1", 20900, 24900, 12, 150) },
@@ -76,7 +76,7 @@ namespace RebarX.UI.Tests.Drawing
             Assert.Equal(expected, SectionScene.BundleMarks(type, at, zone));
         }
 
-        /// <summary>Case 16 has one mark for both bars at B. A cuts a lap and C cuts singles.</summary>
+        /// <summary>Case 16 has two ordinary bundled sections, one lap and one section of singles.</summary>
         [Theory]
         [InlineData(10)]
         [InlineData(20)]
@@ -84,13 +84,13 @@ namespace RebarX.UI.Tests.Drawing
         {
             var type = Case16();
             var cuts = PileSections.CutsOf(type);
-            Assert.Equal(new[] { "A", "B", "C" }, cuts.Select(c => c.Letter));
+            Assert.Equal(new[] { "A", "B", "C", "D" }, cuts.Select(c => c.Letter));
             foreach (var cut in cuts)
             {
                 Assert.DoesNotContain(SectionScene.Draw(type, cut, "v").Layers, l => l.Id == "bundle.marks");
                 var scene = Print(type, cut, ratio);
                 Assert.DoesNotContain(scene.Layers, l => l.Id == "bundle.marks");
-                if (cut.Letter == "B")
+                if (!cut.AtLap && cut.Longitudinal.BarsPerBundle == 2)
                     Assert.Equal("13×2H32", Assert.Single(scene.Layers.Single(l => l.Id == "dimensions").Primitives.OfType<Label>()).Text);
             }
         }
@@ -157,10 +157,11 @@ namespace RebarX.UI.Tests.Drawing
                 var dots = Bars(scene);
                 var counts = Names(scene).OfType<Label>().Where(l => dots.Any(d => d.Entity.Key == l.Entity.Key))
                     .Where(l => char.IsDigit(l.Text[0])).ToDictionary(l => l.Entity.Key, l => int.Parse(l.Text.Split(' ')[0]));
-                if (type == bundled && cut.Letter == "A") Assert.Equal(52, dots.Length);
+                if (type == bundled && cut.AtLap) Assert.Equal(52, dots.Length);
                 Assert.Equal(dots.Length, counts.Values.Sum());
-                foreach (var mark in dots.GroupBy(d => d.Entity.Key))
-                    Assert.Equal(mark.Count(), counts[mark.Key]);
+                double Size(string mark) => type.Bars.Single(b => b.Mark == mark).Bar;
+                foreach (var size in dots.GroupBy(d => Size(d.Entity.Key)))
+                    Assert.Equal(size.Count(), counts.Where(p => Size(p.Key) == size.Key).Sum(p => p.Value));
             }
         }
 
@@ -214,9 +215,9 @@ namespace RebarX.UI.Tests.Drawing
             }
         }
 
-        /// <summary>Even where clearance runs out, every mark stays.</summary>
+        /// <summary>Even where clearance runs out, each distinct callout stays.</summary>
         [Fact]
-        public void Crowded() => Assert.Equal(4, Names(Print(Pile(300, 8, true))).OfType<Marker>().Count());
+        public void Crowded() => Assert.Equal(3, Names(Print(Pile(300, 8, true))).OfType<Marker>().Count());
 
         /// <summary>The two circles keep their names among touching bars.</summary>
         [Theory]

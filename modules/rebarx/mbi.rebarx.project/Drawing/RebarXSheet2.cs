@@ -356,7 +356,8 @@ namespace mbi.rebarx.ui.drawing
             if (!own && DetailsLeftOut(type) != null)
                 return sheet + " omits the spiral and ring details because they do not fit beside the other drawings on this sheet.";
 
-            List<PileZoneRow> assigned = Assign(PileSections.CutsOf(type), type).SelectMany(items => items).Select(i => i.Zone).Distinct().ToList();
+            var cuts = PileSections.CutsOf(type);
+            List<PileZoneRow> assigned = Assign(cuts, type).SelectMany(items => items).Select(i => i.Zone).Distinct().ToList();
             var drawn = own ? new HashSet<PileZoneRow>(RebarXSheet3.Pages(type).SelectMany(p => p.AllDetails).SelectMany(i => i.Parts).Select(i => i.Zone)) : new HashSet<PileZoneRow>(assigned);
             string Name(PileZoneRow zone) => zone is RingZoneRow ? "the " + BarLabels.Bar(zone.Bar, type.ShapeReference) + " rings"
                 : string.Format(CultureInfo.InvariantCulture, "the spiral from {0:0.##} to {1:0.##} mm", zone.From, zone.To);
@@ -366,9 +367,9 @@ namespace mbi.rebarx.ui.drawing
             List<PileZoneRow> noRoom = assigned.Where(z => !drawn.Contains(z)).ToList();
             if (noRoom.Count > 0)
                 said.Add(sheet + " omits the details of " + All(noRoom) + " because they do not fit beside the sections.");
-            List<SpiralZoneRow> alike = type.SpiralZones.Where(z => PileSections.SpiralBars(type, z).Any() && !assigned.Any(a => a is SpiralZoneRow && a.From == z.From && a.To == z.To)).ToList();
+            List<SpiralZoneRow> alike = type.SpiralZones.Where(z => PileSections.SpiralBars(type, z).Any() && !cuts.Any(c => c.Spiral?.From == z.From && c.Spiral.To == z.To)).ToList();
             if (alike.Count > 0)
-                said.Add(sheet + " has no detail of " + All(alike) + ": the bar and pitch are the same as in the zone beside it, whose section and detail stand for both.");
+                said.Add(sheet + " has no detail of " + All(alike) + ": the bar and pitch are the same as in another zone, whose section and detail stand for both.");
             return said.Count == 0 ? null : string.Join(" ", said);
         }
 
@@ -605,7 +606,7 @@ namespace mbi.rebarx.ui.drawing
 
         private static StrokeStyle Light(StrokeStyle stroke) => new StrokeStyle(stroke.Role, stroke.Kind, HelixMm, SizeUnit.Paper);
 
-        /// <summary>Keep the cut's own details together. A cage with no cut uses the nearest cut of its zone.</summary>
+        /// <summary>Keep each distinct cage detail beside its first section.</summary>
         internal static IReadOnlyList<IReadOnlyList<DetailItem>> Assign(IReadOnlyList<SectionCut> cuts, PileTypeSchedule type = null)
         {
             if (cuts == null) throw new ArgumentNullException(nameof(cuts));
@@ -617,23 +618,12 @@ namespace mbi.rebarx.ui.drawing
                 if (cut.Ring != null) items.Add(new DetailItem(DetailKind.Ring, cut.Ring, cut.At));
                 return items;
             }).ToList();
-            if (type != null && type.Cages.Count > 1)
+            if (type != null)
             {
-                foreach (var item in rows.SelectMany(r => r).ToArray())
-                {
-                    IEnumerable<double> levels = item.Kind == DetailKind.Spiral
-                        ? PileSections.SpiralBars(type, (SpiralZoneRow)item.Zone).Where(p => !p.InCap).Select(p => p.To)
-                        : type.Rings.Where(r => !r.Placement.InCap && r.Placement.Bar.Bar == item.Zone.Bar).Select(r => r.At);
-                    bool Same(DetailItem other) => other.Kind == item.Kind && (item.Kind == DetailKind.Spiral
-                        ? item.Zone.Row == other.Zone.Row : item.Zone.Bar == other.Zone.Bar);
-                    foreach (double at in levels.Distinct())
-                    {
-                        int cage = DetailItem.CageAt(type, at);
-                        if (rows.SelectMany(r => r).Any(i => Same(i) && i.Cage(type) == cage)) continue;
-                        var nearest = rows.Where(r => r.Any(Same)).OrderBy(r => Math.Abs(r[0].At - at)).First();
-                        nearest.Add(new DetailItem(item.Kind, item.Zone, at));
-                    }
-                }
+                var seen = new HashSet<(int Cage, DetailKind Kind, double Bar, double? Pitch)>();
+                foreach (var row in rows)
+                    row.RemoveAll(item => !seen.Add((item.Cage(type), item.Kind, item.Zone.Bar,
+                                                     (item.Zone as SpiralZoneRow)?.Pitch)));
             }
             return rows.Select(r => (IReadOnlyList<DetailItem>)r.OrderBy(i => type == null ? 0 : i.Cage(type)).ThenBy(i => i.Kind).ToArray()).ToArray();
         }
@@ -643,6 +633,7 @@ namespace mbi.rebarx.ui.drawing
             PileTypeSchedule type, IReadOnlyList<IReadOnlyList<DetailItem>> details)
         {
             yield return details;
+            if (type.CageSections == CageSections.EveryCage) yield break;
             if (details.SelectMany(row => row).Any(i => i.Shared != null)) yield break;
             var compact = details.Select(_ => new List<DetailItem>()).ToArray();
             var placements = details.SelectMany((row, index) => row.Select(item => (item, index)));
@@ -1349,12 +1340,28 @@ namespace mbi.rebarx.ui.drawing
             internal static double Overflow(PileTypeSchedule type)
             {
                 if (type.SpiralZones.Count == 0) return 0;
+                // Only a pile with a cut in every zone that would not go beside its elevation: any other pile that
+                // does not fit is refused with the reason, not moved to one more sheet.
+                bool HadSeparateSheet() => type.Laps.Count > 0 && PileSections.Cuts(type.Row.CageLength,
+                    type.LongitudinalZones, type.SpiralZones, type.RingZones).Count > MostSections;
                 try
                 {
                     var trial = Fit(type, false, 1, true);
-                    return trial.DetailsLeftOut == null ? 0 : trial.Sections.Ratio;
+                    double ratio = trial.Sections.Ratio;
+                    if (trial.DetailsLeftOut != null) return ratio;
+                    // Three sections may fit beside a head and toe that then have no room for their own words.
+                    if (trial.HeadPlan != null && HadSeparateSheet())
+                    {
+                        try { trial.DetailViews(type, "probe"); }
+                        catch (InvalidOperationException ex) when (IsNoFit(ex)) { return ratio; }
+                    }
+                    return 0;
                 }
-                catch (InvalidOperationException ex) when (IsNoFit(ex)) { return 0; }
+                catch (InvalidOperationException ex) when (IsNoFit(ex))
+                {
+                    // Removing lap-only cuts can leave a formerly separate group in a column too small for it.
+                    return HadSeparateSheet() ? CoarsestSectionRatio : 0;
+                }
             }
 
             private static Layout Fit(PileTypeSchedule type, bool heading, int first, bool probe = false)

@@ -40,7 +40,7 @@ namespace RebarX.UI.Tests.Drawing
         private static string Names(IEnumerable<Label> letters) => string.Concat(letters.Select(l => l.Text));
 
         // Three cuts within 1 m of the toe of a 30 m cage.
-        private static PileTypeSchedule Crowded() => Pile(1200, 30000, new[] { 29400.0 }, new[] { 29100.0, 29600.0 }, 700);
+        private static PileTypeSchedule Crowded() => Pile(1200, 30000, Array.Empty<double>(), new[] { 29100.0, 29400.0, 29600.0 }, 700);
 
         [Fact]
         public void WhereCutsAreClose_BothSidesKeepEveryLetter()

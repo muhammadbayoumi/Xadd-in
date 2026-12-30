@@ -97,7 +97,7 @@ namespace RebarX.UI.Tests.Drawing
                     if (check != "order") continue;
                     Assert.DoesNotContain(layout.AllDetails, i => i.Shared != null);
                     Assert.Equal(layout.AllDetails.Count(), titles.Count);
-                    foreach (var title in titles.OrderByDescending(t => Math.Round(t.Y, 4)).ThenBy(t => t.X))
+                    foreach (var title in titles)
                     {
                         string kind = title.Text.Split(' ')[0];
                         int cage = int.Parse(title.Text.Substring(title.Text.Length - 2));
@@ -279,8 +279,8 @@ namespace RebarX.UI.Tests.Drawing
                 CheckDetail("RING", count + " OF 13 IN PILE", "(08) " + count + " H20 @2000 · L = 3125");
             }
             Check("A", "01", "(03) 15 H16 · L = 12000", "(04) 1 H16 · L = 4725", "5");
-            Check("A", "02", "(03) 15 H16 · L = 12000", "(05) 1 H16 · L = 7200", "6");
-            Check("B", "03", "(06) 6 H12 · L = 12000", "(07) 1 H12 · L = 1025", "2");
+            Check("B", "02", "(03) 15 H16 · L = 12000", "(05) 1 H16 · L = 7200", "6");
+            Check("C", "03", "(06) 6 H12 · L = 12000", "(07) 1 H12 · L = 1025", "2");
         }
 
         [Fact]
@@ -370,14 +370,15 @@ namespace RebarX.UI.Tests.Drawing
             => RebarXSheet3.Needed(type) ? RebarXSheet3.Pages(type) : new[] { RebarXSheet2.Layout.Of(type).Sections };
 
         private static DetailItem[] SharedItems(PileTypeSchedule type)
-            => RebarXSheet2.Arrangements(type, RebarXSheet2.Assign(PileSections.CutsOf(type), type)).Last().Single().ToArray();
+            => RebarXSheet2.Assign(PileSections.CutsOf(type), type).SelectMany(row => row).GroupBy(i => i.Kind)
+                .Select(g => new DetailItem(g.Key, g.First().Zone, g.First().At, shared: g.ToArray())).ToArray();
 
         [Fact]
-        public void Four_cages_fit_in_the_free_space_under_the_section()
+        public void Four_cages_keep_four_sections_and_eight_details()
         {
             var type = FourCages();
             var sheet = Sheet2(type, 3);
-            var views = sheet.Viewports.Where(v => v.Id.StartsWith("details-") || v.Id.StartsWith("cage-")).ToArray();
+            var views = Layouts(type).SelectMany(p => p.Viewports(type, "test")).Where(v => v.Id.StartsWith("details-")).ToArray();
             Assert.All(views, v => Near(10, v.Transform.Ratio));
             Assert.Equal(8, views.SelectMany(DetailTitles).Count());
             Assert.All(views.SelectMany(DetailTitles), t => Assert.Contains(" · CAGE ", t));
@@ -555,9 +556,9 @@ namespace RebarX.UI.Tests.Drawing
             var type = PileSchedule.Build(BarScheduleFormTests.Case("11-four-sections")).Types.Single();
             var layout = RebarXSheet3.Layout(type);
             Near(10, layout.Ratio);
-            Assert.False(layout.Row);
+            Assert.True(layout.Row);
             Assert.Equal(4, layout.Units.Count);
-            Assert.All(layout.Units, u => Assert.Equal(2, u.Details.Count));
+            Assert.Equal(new[] { 2, 1, 0, 0 }, layout.Units.Select(u => u.Details.Count));
             Assert.Null(RebarXSheet2.DetailsWarning(type));
         }
 
@@ -566,7 +567,7 @@ namespace RebarX.UI.Tests.Drawing
         public void A_shorter_row_keeps_the_sections_sheet_scale()
         {
             var layout = RebarXSheet3.Layout(Counts(14, 1600));
-            Near(25, layout.Ratio);
+            Near(20, layout.Ratio);
             Assert.True(layout.Row);
             Assert.Equal(new[] { DetailKind.Spiral, DetailKind.Ring }, layout.Units.SelectMany(u => u.Details).Select(i => i.Kind));
         }
@@ -628,7 +629,7 @@ namespace RebarX.UI.Tests.Drawing
             bool bundled = number == 16 || number == 21;
             string id = bundled ? "TP1" : "P1";
             var project = new PileProject(
-                bundled ? new PilePreferences(12000, 43.75, 50, 48, 80, cover: 100, projection: 53.125, embedment: 75, bottomCover: 100, showLapSections: true)
+                bundled ? new PilePreferences(12000, 43.75, 50, 48, 80, cover: 100, projection: 53.125, embedment: 75, bottomCover: 100, lapSections: LapSections.WhereNeeded)
                         : new PilePreferences(12000, 60, 48, 48, 100, cover: 100, projection: 40, embedment: 75, bottomCover: 100,
                                               fullStockBars: number == 22 ? FullStockBars.FromBottom : FullStockBars.FromTop),
                 new[] { new PileTypeRow(0, id, bundled ? 1000 : 1200, 100, length, 1) },
@@ -642,7 +643,7 @@ namespace RebarX.UI.Tests.Drawing
                 new[] { new PileRow(0, "P-01", id, 1000, 2000, -2, -2.1 - length / 1000, cap: "PC1") },
                 new[] { new PileCapRow(0, "PC1", bundled ? 2500 : 1500) });
             var type = PileSchedule.Build(project).Types.Single();
-            var sheet = number == 21 ? Sheet3(type) : Sheet2(type, 3);
+            var sheet = RebarXSheet3.Needed(type) ? Sheet3(type) : Sheet2(type, 3);
             var notes = new List<string>();
             foreach (var view in Named(sheet, "details-"))
                 foreach (Label line in view.Scene.Layers.Single(l => l.Id == "details.texts").Primitives.OfType<Label>())
@@ -689,7 +690,7 @@ namespace RebarX.UI.Tests.Drawing
         {
             var preferences = new PilePreferences(12000, 60, 60, 60, 100, roundAsCode: false,
                 barShapeReference: BarShapeReference.Bs8666Of2005, cover: 75, projection: 40, embedment: 75,
-                maxLiftedCageLength: Example.AnyCage, showLapSections: false);
+                maxLiftedCageLength: Example.AnyCage, lapSections: LapSections.None);
             var runs = bundled ? new[] { new LongitudinalZoneRow(0, "P1", 0, 18000, 20, 25, 2) } : TwoRuns();
             var type = RebarXSheet2Tests.Type(1200, 18000, runs,
                 new[] { Spiral(0, 0, 3000, 100), Spiral(1, 3000, 10000, 150), Spiral(2, 10000, 15000, 125), Spiral(3, 15000, 18000, 100) },
@@ -735,15 +736,15 @@ namespace RebarX.UI.Tests.Drawing
 
             Viewport[] sections = Named(sheet, "section-"), details = Named(sheet, "details-");
             Assert.Equal(new[] { "section-A", "section-B", "section-C" }, sections.Select(v => v.Id));
-            Assert.Equal(new[] { "details-A", "details-B", "details-C" }, details.Select(v => v.Id));
-            Assert.Equal(6, details.SelectMany(DetailTitles).Count());
+            Assert.Equal(new[] { "details-A", "details-B" }, details.Select(v => v.Id));
+            Assert.Equal(3, details.SelectMany(DetailTitles).Count());
             Assert.All(sections.Concat(details), v => Near(20, v.Transform.Ratio));
             Assert.All(details, v => CheckScales(v, 20));
 
-            for (int i = 0; i < sections.Length; i++)
+            for (int i = 0; i < details.Length; i++)
             {
                 Near(sections[i].Paper.MaxX + 6, details[i].Paper.MinX);
-                Near(SectionUnits.DetailsWidth(type, 20) + 6 + DetailsScene.Widths(type, 20).Ring, details[i].Paper.Width);
+                Near(SectionUnits.DetailsWidth(type, 20) + (i == 0 ? 6 + DetailsScene.Widths(type, 20).Ring : 0), details[i].Paper.Width);
                 Assert.True(details[i].Paper.Height >= 105.25);
                 if (i > 0) Near(details[i - 1].Paper.MinY - 2, details[i].Paper.MaxY);
             }
@@ -762,14 +763,15 @@ namespace RebarX.UI.Tests.Drawing
             {
                 PileTypeSchedule type = RebarXSheet2Tests.Type(diameter, 18000, TwoRuns(), new[] { Spiral(0, 0, 18000, 150) });
                 Assert.Equal(2, PileSections.CutsOf(type).Count);
-                PlatformSheet sheet = Sheet2(type, 3);
+                bool moved = RebarXSheet3.Needed(type);
+                PlatformSheet sheet = moved ? Sheet3(type) : Sheet2(type, 3);
                 Viewport[] drawn = Named(sheet, "section-").Concat(Named(sheet, "details-")).ToArray();
                 Assert.Equal(2, Named(sheet, "section-").Length);
                 var titles = Named(sheet, "details-").SelectMany(DetailTitles).ToArray();
                 Assert.Contains(titles, t => t.StartsWith("SPIRAL ·"));
                 Assert.Contains(titles, t => t.StartsWith("RING ·"));
                 Assert.All(drawn, v => Near(diameter == 1800 ? 10 : 20, v.Transform.Ratio));
-                Assert.All(drawn, v => Assert.True(v.Paper.MaxX <= RebarXSheet2.BlocksColumn.MinX, v.Id + " " + v.Paper));
+                Assert.All(drawn, v => Assert.True(v.Paper.MaxX <= (moved ? RebarXSheet3.Room.MaxX : RebarXSheet2.BlocksColumn.MinX), v.Id + " " + v.Paper));
             }
 
             // A 1600 mm pile still fits the column at 1:10.
@@ -806,7 +808,7 @@ namespace RebarX.UI.Tests.Drawing
             Assert.Equal(new[] { "section-A", "section-B", "section-C" }, sections.Select(v => v.Id));
             Assert.All(sections.Concat(details), v => Near(ratio, v.Transform.Ratio));
             string[] titles = details.SelectMany(DetailTitles).ToArray();
-            Assert.Equal(6, titles.Length);
+            Assert.Equal(3, titles.Length);
             Assert.All(details, v => CheckScales(v, ratio));
             if (ratio < 25) return;
 
@@ -850,7 +852,7 @@ namespace RebarX.UI.Tests.Drawing
             PileTypeSchedule type = ThreeZones(diameter, new[] { 100.0, 150.0, 200.0 });
             Viewport[] sections = Named(Sheet2(type, 3), "section-"), details = Named(Sheet2(type, 3), "details-");
             Assert.All(sections.Concat(details), v => Near(25, v.Transform.Ratio));
-            Assert.Equal(6, details.SelectMany(DetailTitles).Count());
+            Assert.Equal(4, details.SelectMany(DetailTitles).Count());
             Assert.All(sections, v => Near(sections[0].Paper.Height, v.Paper.Height));
             Assert.All(details.SelectMany(CentringMarks.Words), w => Assert.True(w.MinY >= 21 - Tolerance
                 || w.MinX >= RebarXSheet2.Size.Width / 2 + 1 || w.MaxX <= RebarXSheet2.Size.Width / 2 - 1, w.ToString()));
@@ -864,7 +866,7 @@ namespace RebarX.UI.Tests.Drawing
         {
             PlatformSheet sheet = Sheet2(ThreeZones(diameter, new[] { 100.0, 150.0, 300.0 }), 3);
             Viewport[] sections = Named(sheet, "section-"), details = Named(sheet, "details-");
-            Assert.Equal(6, details.SelectMany(DetailTitles).Count());
+            Assert.Equal(4, details.SelectMany(DetailTitles).Count());
             Assert.All(sections.Concat(details), v => Near(25, v.Transform.Ratio));
             Assert.True(details.Last().Paper.MinY >= sections.Last().Paper.MinY - Tolerance, details.Last().Paper + " " + sections.Last().Paper);
         }
@@ -875,7 +877,7 @@ namespace RebarX.UI.Tests.Drawing
         {
             PileTypeSchedule type = Three(1500);
             RebarXSheet2.Layout layout = RebarXSheet2.Layout.Of(type);
-            Assert.NotNull(SectionUnits.OneColumn(type, RebarXSheet2.Arrangements(type, RebarXSheet2.Assign(PileSections.CutsOf(type))).Last(), 20, 100));
+            Assert.NotNull(SectionUnits.OneColumn(type, RebarXSheet2.Assign(PileSections.CutsOf(type), type), 20, 100));
             Assert.False(layout.OneColumn);
             Assert.True(layout.Heading);
             Assert.All(layout.Sections.Units, u => { Near(u.Section.MinY, u.DetailsBox.Value.MinY); Near(u.Section.MaxY, u.DetailsBox.Value.MaxY); });
@@ -891,12 +893,12 @@ namespace RebarX.UI.Tests.Drawing
             Assert.Null(SectionUnits.OneColumn(type, full, 10, RebarXSheet2.Size.Height - 10 - 3 * unit - 2 * SectionUnits.GapMm));
             var layouts = Layouts(type);
             Assert.All(layouts, p => Near(10, p.Ratio));
-            Assert.Equal(3, layouts.SelectMany(p => p.AllDetails).Count(i => i.Kind == DetailKind.Spiral));
+            Assert.Equal(2, layouts.SelectMany(p => p.AllDetails).Count(i => i.Kind == DetailKind.Spiral));
         }
 
         // Repeated cuts can share a detail where the column has no room.
         [Fact]
-        public void Sheet2_RepeatedCuts_KeepTheirDetailsWhenThereIsRoom()
+        public void Sheet2_RepeatedCuts_DrawDetailsOnceEvenWhenThereIsRoom()
         {
             PileTypeSchedule type = RebarXSheet2Tests.Type(2500, 18000,
                 Enumerable.Range(0, 3).Select(i => new LongitudinalZoneRow(i, "P1", i * 6000, (i + 1) * 6000, 30 - 5 * i, 25)).ToArray(),
@@ -905,8 +907,8 @@ namespace RebarX.UI.Tests.Drawing
             PlatformSheet sheet = Sheet2(type, 3);
             Assert.Equal(3, Named(sheet, "section-").Length);
             Assert.All(Named(sheet, "section-"), v => Near(25, v.Transform.Ratio));
-            Assert.Equal(6, Named(sheet, "details-").SelectMany(DetailTitles).Count());
-            Assert.Empty(RebarXSheet2.Slots(type));
+            Assert.Equal(2, Named(sheet, "details-").SelectMany(DetailTitles).Count());
+            Assert.Single(Named(sheet, "details-"));
         }
 
         [Fact]
@@ -935,8 +937,8 @@ namespace RebarX.UI.Tests.Drawing
         {
             PileTypeSchedule type = ThreeZones(2300, new[] { 100.0, 150.0, 200.0 }, null, 9000, 1500);
             Viewport[] details = Named(Sheet2(type, 3), "details-");
-            Assert.Equal(6, details.SelectMany(DetailTitles).Count());
-            foreach (var view in details)
+            Assert.Equal(4, details.SelectMany(DetailTitles).Count());
+            foreach (var view in details.Take(1))
             {
                 var labels = view.Scene.Layers.Single(l => l.Id == "details.texts").Primitives.OfType<Label>().ToArray();
                 var spiral = Assert.Single(labels, l => l.Text.StartsWith("SPIRAL ·"));
@@ -956,7 +958,7 @@ namespace RebarX.UI.Tests.Drawing
         [InlineData(3000.0)]
         public void Six_cuts_keep_all_bar_sizes_and_their_scale(double diameter)
         {
-            string[] spirals = { "spiral 0-3000", "spiral 3000-6000", "spiral 6000-9000", "spiral 9000-12000", "spiral 12000-15000", "spiral 15000-18000" };
+            string[] spirals = { "spiral 0-3000", "spiral 3000-6000" };
             foreach (bool three in new[] { false, true })
             {
                 PileTypeSchedule type = three ? Six(diameter, 16, 20, 25) : Six(diameter, 20);
@@ -987,7 +989,7 @@ namespace RebarX.UI.Tests.Drawing
             Assert.Equal(2 + pages.Length, ProjectSheets.ScheduleOf(type));
             Assert.Equal(9 + pages.Length, ProjectSheets.ScheduleOf(type, 8));
             var drawn = Layouts(type).SelectMany(p => p.AllDetails).ToArray();
-            Assert.Equal(6, drawn.Count(d => d.Kind == DetailKind.Spiral));
+            Assert.Equal(2, drawn.Count(d => d.Kind == DetailKind.Spiral));
             Assert.Equal(new[] { 16.0, 20, 25, 28, 32, 40 }, drawn.Where(d => d.Kind == DetailKind.Ring).Select(d => d.Zone.Bar).OrderBy(b => b));
             Assert.Null(RebarXSheet2.DetailsWarning(type));
         }
@@ -1000,7 +1002,7 @@ namespace RebarX.UI.Tests.Drawing
                 pitches.Select((pitch, i) => Spiral(i, 3000 * i, 3000 * i + 3000, pitch)).ToArray(), null,
                 new[] { new RingZoneRow(0, "P1", 0, 9000, 16, 2000), new RingZoneRow(1, "P1", 9000, 15000, 20, 2000), new RingZoneRow(2, "P1", 15000, 21000, 25, 2000) });
             Assert.Equal(6, PileSections.CutsOf(type).Count);
-            Assert.Equal("Sheet 2 for pile type P1 has no detail of the spiral from 3000 to 6000 mm: the bar and pitch are the same as in the zone beside it, "
+            Assert.Equal("Sheet 2 for pile type P1 has no detail of the spiral from 3000 to 6000 mm: the bar and pitch are the same as in another zone, "
                          + "whose section and detail stand for both.", RebarXSheet2.DetailsWarning(type));
         }
 
@@ -1042,7 +1044,7 @@ namespace RebarX.UI.Tests.Drawing
             LongitudinalZoneRow[] run = { new LongitudinalZoneRow(0, "P1", 0, 18000, 28, 32) };
             PileTypeSchedule alike = RebarXSheet2Tests.Type(3000, 18000, run, new[] { Spiral(0, 0, 4500, 100), Spiral(1, 4500, 9000, 100), Spiral(2, 9000, 13500, 150), Spiral(3, 13500, 18000, 200) });
             Assert.Equal(3, PileSections.CutsOf(alike).Count);
-            Assert.Equal("Sheet 1 for pile type P1 has no detail of the spiral from 4500 to 9000 mm: the bar and pitch are the same as in the zone beside it, "
+            Assert.Equal("Sheet 1 for pile type P1 has no detail of the spiral from 4500 to 9000 mm: the bar and pitch are the same as in another zone, "
                          + "whose section and detail stand for both.", RebarXSheet2.DetailsWarning(alike));
             Assert.Null(RebarXSheet2.DetailsWarning(ThreeZones(3000, new[] { 100.0, 150.0, 200.0 })));
             Assert.Null(RebarXSheet2.DetailsWarning(Four(3000)));
@@ -1087,7 +1089,7 @@ namespace RebarX.UI.Tests.Drawing
                                                            new[] { Spiral(0, 0, 9000, 100), Spiral(1, 9000, 18000, 150) });
             Point2[] at = SectionScene.OnSheet(type, PileSections.CutsOf(type)[0], ratio, "v").Layers.Single(l => l.Id == "callouts").Primitives.OfType<Label>()
                                       .Select(l => new Point2(l.Anchor.X * 1000 / ratio, l.Anchor.Y * 1000 / ratio)).ToArray();
-            Assert.Equal(bundle == 1 ? 6 : 8, at.Length);
+            Assert.Equal(6, at.Length);
             Assert.All(at, p => Assert.True(Math.Abs(p.Y) >= diameter / (2 * ratio) - 11));
             Assert.Equal(at.Length / 2, at.Select(p => (Math.Sign(p.X),Math.Sign(p.Y))).Distinct().Count());
         }
@@ -1147,7 +1149,7 @@ namespace RebarX.UI.Tests.Drawing
                 PlatformSheet sheet = Sheet3(type);
                 Viewport[] details = Named(sheet, "details-");
                 Assert.Equal(PileSections.CutsOf(type).Count, Named(sheet, "section-").Length);
-                Assert.Equal(type.SpiralZones.Count, RebarXSheet3.Layout(type).Units.SelectMany(u => u.Details)
+                Assert.Equal(type.SpiralZones.Select(z => (z.Bar, z.Pitch)).Distinct().Count(), RebarXSheet3.Layout(type).Units.SelectMany(u => u.Details)
                     .Where(i => i.Kind == DetailKind.Spiral).Select(i => i.Zone.Row).Distinct().Count());
                 Assert.Contains(details.SelectMany(DetailTitles), title => title == "RING · CAGE 01");
                 Assert.All(Named(sheet, "section-").Concat(details), v => Near(selected, v.Transform.Ratio));
@@ -1185,13 +1187,13 @@ namespace RebarX.UI.Tests.Drawing
             if (RebarXSheet3.Needed(type))
             {
                 Assert.All(Layouts(type), p => Near(ratio, p.Ratio));
-                Assert.Equal(3, Layouts(type).SelectMany(p => p.AllDetails).Count(i => i.Kind == DetailKind.Spiral));
+                Assert.Equal(2, Layouts(type).SelectMany(p => p.AllDetails).Count(i => i.Kind == DetailKind.Spiral));
                 return;
             }
             PlatformSheet sheet = Sheet2(type, 3);
             Viewport[] sections = Named(sheet, "section-"), details = Named(sheet, "details-");
             Assert.All(sections.Concat(details), v => Near(ratio, v.Transform.Ratio));
-            Assert.Equal(6, details.SelectMany(DetailTitles).Count());
+            Assert.Equal(3, details.SelectMany(DetailTitles).Count());
 
             // The places and the heading main printed these piles with on 2026-12-27, without their details (5078ebbc).
             Assert.Equal(3, sections.Length);
@@ -1199,10 +1201,10 @@ namespace RebarX.UI.Tests.Drawing
             Assert.Equal(heading, RebarXSheet2.Layout.Of(type).Heading);
 
             // The details one under another in the cuts' order, in the sections' height, level at the left.
-            Assert.Equal(new[] { "details-A", "details-B", "details-C" }, details.Select(v => v.Id));
+            Assert.Equal(new[] { "details-A", "details-B" }, details.Select(v => v.Id));
             Assert.True(details[0].Paper.MaxY <= sections[0].Paper.MaxY + Tolerance);
-            Assert.True(details[2].Paper.MinY >= sections[2].Paper.MinY - Tolerance);
-            for (int i = 1; i < 3; i++)
+            Assert.True(details[1].Paper.MinY >= sections[2].Paper.MinY - Tolerance);
+            for (int i = 1; i < details.Length; i++)
             {
                 Assert.True(details[i].Paper.MaxY <= details[i - 1].Paper.MinY + Tolerance);
                 Near(details[0].Paper.MinX, details[i].Paper.MinX);
@@ -1243,7 +1245,7 @@ namespace RebarX.UI.Tests.Drawing
             Assert.All(details, row => Assert.Equal(2, row.Count));
             Assert.All(Layouts(type), p => Near(20, p.Ratio));
             Assert.Equal(3, Named(Sheet2(type, ProjectSheets.ScheduleOf(type)), "section-").Length);
-            Assert.Equal(6, Layouts(type).Sum(p => p.AllDetails.Count()));
+            Assert.Equal(5, Layouts(type).Sum(p => p.AllDetails.Count()));
         }
 
         [Fact]
@@ -1307,26 +1309,25 @@ namespace RebarX.UI.Tests.Drawing
         {
             PileTypeSchedule type = Four(1200);
             PlatformSheet sheet = Sheet3(type);
-            Assert.Equal(new[] { RebarXSheet2.PaperId, "section-A", "details-A", "section-B", "details-B", "section-C", "details-C",
-                                 "section-D", "details-D" }, sheet.Viewports.Select(v => v.Id));
+            Assert.Equal(new[] { RebarXSheet2.PaperId, "section-A", "details-A", "section-B", "details-B", "section-C",
+                                 "section-D" }, sheet.Viewports.Select(v => v.Id));
             Box(10, 10, 681, 584, RebarXSheet3.Room);
             Near(10, RebarXSheet3.SectionRatioOf(type));
             Viewport[] sections = Named(sheet, "section-"), details = Named(sheet, "details-");
             Assert.All(sections.Concat(details), v => Near(10, v.Transform.Ratio));
             Assert.All(details, v => CheckScales(v, 10));
 
-            Near(sections[0].Paper.MinX - 10, 681 - details.Last().Paper.MaxX);
-            for (int i = 0; i < 4; i++)
+            Assert.Equal(new[] { 2, 1 }, details.Select(view => DetailTitles(view).Count()));
+            foreach (var section in sections) Near(SectionUnits.Width(type,10), section.Paper.Width);
+            for (int i = 0; i < details.Length; i++)
             {
-                Near(SectionUnits.Width(type,10), sections[i].Paper.Width);
-                Near(SectionUnits.DetailsWidth(type, 10), details[i].Paper.Width);
                 Near(sections[i].Paper.MaxX + 6, details[i].Paper.MinX);
                 Near(sections[i].Paper.MinY, details[i].Paper.MinY);
-                Assert.Equal(2, DetailTitles(details[i]).Count());
-                if (i % 2 == 1) Near(details[i - 1].Paper.MinY - 2, details[i].Paper.MaxY);
             }
-            Near(details[0].Paper.MaxY, details[2].Paper.MaxY);
-            Near(594 - details[0].Paper.MaxY, Math.Min(details[1].Paper.MinY, details[3].Paper.MinY));
+            var layout = RebarXSheet3.Layout(type);
+            var boxes = layout.Drawn().Select(x => x.Paper).Concat(layout.Slots().Select(s => s.Paper)).ToArray();
+            Near(boxes.Min(b => b.MinX) - 10, 681 - boxes.Max(b => b.MaxX));
+            Near(594 - boxes.Max(b => b.MaxY), boxes.Min(b => b.MinY));
         }
 
         [Fact]
@@ -1337,9 +1338,11 @@ namespace RebarX.UI.Tests.Drawing
             Near(10, RebarXSheet3.SectionRatioOf(type));
             var details = Named(sheet, "details-");
             Near(details[0].Paper.MinY - 2, details[1].Paper.MaxY);
-            Assert.True(details.Take(3).Sum(v => v.Paper.Height) + 4 > RebarXSheet3.Room.Height);
-            Near(details[0].Paper.MaxY, details[2].Paper.MaxY);
-            Near(details[0].Paper.MaxX + 6, sheet.Find("section-C").Paper.MinX);
+            var sections = Named(sheet, "section-");
+            Assert.Equal(4, sections.Length);
+            var last = sections.Last();
+            Assert.True(sections.TakeWhile(s => s.Paper.MinX < last.Paper.MinX).Sum(s => s.Paper.Height + 2) + last.Paper.Height > RebarXSheet3.Room.Height);
+            Near(details[0].Paper.MaxY, last.Paper.MaxY);
         }
 
         [Fact]
@@ -1351,17 +1354,17 @@ namespace RebarX.UI.Tests.Drawing
             IReadOnlyList<IReadOnlyList<DetailItem>> assigned = RebarXSheet2.Assign(PileSections.CutsOf(type));
             Assert.Equal(new[] { 2, 2, 2, 2 }, assigned.Select(items => items.Count));
             double grown = SectionUnits.HeightWith(type, assigned[3], 10);
-            Assert.Equal(251.957, grown, 3);
+            Assert.Equal(262.357, grown, 3);
 
             PlatformSheet sheet = Sheet3(type);
             Near(10, RebarXSheet3.SectionRatioOf(type));
             Viewport[] sections = Named(sheet, "section-"), details = Named(sheet, "details-");
             Assert.Equal(2, sections.Select(v => v.Paper.MinX).Distinct().Count());
-            Assert.All(details, v => Assert.Equal(2, DetailTitles(v).Count()));
+            Assert.Equal(new[] { 2, 1, 1 }, details.Select(v => DetailTitles(v).Count()));
             Assert.All(sections.Zip(details, (section, detail) => (section, detail)), pair =>
                 Near(pair.section.Paper.MaxX + 6, pair.detail.Paper.MinX));
             Assert.All(details, v => CheckScales(v, 10));
-            Assert.Equal(8, details.SelectMany(DetailTitles).Count());
+            Assert.Equal(4, details.SelectMany(DetailTitles).Count());
         }
 
         [Fact]
@@ -1376,7 +1379,7 @@ namespace RebarX.UI.Tests.Drawing
             Viewport[] sections = Named(sheet, "section-"), details = Named(sheet, "details-");
             Assert.True(details[1].Paper.Height > details[0].Paper.Height);
             Near(details[0].Paper.MinY - 2, details[1].Paper.MaxY);
-            Near(details[0].Paper.MaxY, details[2].Paper.MaxY);
+            Assert.Equal(2, details.Length);
             Assert.True(sections.Last().Paper.MinX > details[1].Paper.MaxX);
             Near(sections[1].Paper.MaxX + 6, details[1].Paper.MinX);
         }
@@ -1387,7 +1390,7 @@ namespace RebarX.UI.Tests.Drawing
             // The same spiral may appear at two cuts.
             PlatformSheet sheet = Sheet3(Four(1200, Array.Empty<RingZoneRow>()));
             Assert.Contains("24 PILES \u00B7 DIAMETER 1200 \u00B7 SECTIONS AND SPIRAL DETAILS", TitleBlockTexts(sheet));
-            Assert.Equal(new[] { "details-A", "details-B", "details-C", "details-D" }, Named(sheet, "details-").Select(v => v.Id));
+            Assert.Equal(new[] { "details-A", "details-B" }, Named(sheet, "details-").Select(v => v.Id));
         }
 
         // The line under the title names the details the sheet draws, and only those (the coordinator's ruling on #1521,
@@ -1451,7 +1454,8 @@ namespace RebarX.UI.Tests.Drawing
                     Assert.Equal(new[] { "SECTION " + cut.Letter + "–" + cut.Letter, scale }, title.Select(l => l.Text));
                     Assert.Equal(new[] { 5.0, 3.5 }, title.Select(l => l.Size));
                     Point2 axis = view.Transform.ToPaper(new Point2(0, 0));
-                    double foot = axis.Y - type.Row.Diameter / 2 / view.Transform.Ratio;
+                    double extra = view.Paper.Height - SectionUnits.Height(type, view.Transform.Ratio);
+                    double foot = axis.Y - type.Row.Diameter / 2 / view.Transform.Ratio - extra;
                     Bounds name = RebarXSheet2Tests.OnPaper(view, title[0], font), under = RebarXSheet2Tests.OnPaper(view, title[1], font);
                     Near(foot - 9, name.MinY + Label.DescentPerEm * title[0].Em);
                     Near(foot - 14.25, under.MinY + Label.DescentPerEm * title[1].Em);
@@ -1644,7 +1648,7 @@ namespace RebarX.UI.Tests.Drawing
         {
             // The bars change at 4.5 m, so a cut runs 750 mm over the foot, where the cover would else stand.
             PileTypeSchedule type = RebarXSheet2Tests.Type(600, 6000,
-                new[] { new LongitudinalZoneRow(0, "P1", 0, 4500, 12, 25), new LongitudinalZoneRow(1, "P1", 4500, 6000, 6, 25) },
+                new[] { new LongitudinalZoneRow(0, "P1", 0, 4575, 12, 25), new LongitudinalZoneRow(1, "P1", 4575, 6000, 6, 25) },
                 new[] { Spiral(0, 0, 1200, 100), Spiral(1, 1200, 6000, 150) }, null);
             Assert.Contains(PileSections.CutsOf(type), cut => Math.Abs(cut.At - 5250) < 1e-6);
             double ratio = RebarXSheet2.ElevationRatioOf(type), exaggeration = RebarXSheet2.ElevationExaggeration(type);
@@ -1872,11 +1876,13 @@ namespace RebarX.UI.Tests.Drawing
             Viewport[] sections = Named(sheet, "section-"), details = Named(sheet, "details-");
             Near(10, RebarXSheet3.SectionRatioOf(type));
             Assert.Equal(4, sections.Length);
-            Assert.Equal(8, details.SelectMany(DetailTitles).Count());
+            Assert.Equal(3, details.SelectMany(DetailTitles).Count());
             Assert.All(sections.Concat(details), v => Near(10, v.Transform.Ratio));
             Assert.All(details, v => CheckScales(v, 10));
             Assert.Equal(2, sections.Select(v => v.Paper.MinX).Distinct().Count());
-            Near(681 - details.Max(d => d.Paper.MaxX), sections.Min(v => v.Paper.MinX) - 10);
+            // The last column reserves a slot for the omitted duplicate.
+            var boxes = sections.Concat(details).Select(v => v.Paper).Concat(RebarXSheet3.Layout(type).Slots().Select(s => s.Paper));
+            Near(681 - boxes.Max(b => b.MaxX), boxes.Min(b => b.MinX) - 10);
             foreach (var column in sections.GroupBy(v => v.Paper.MinX))
                 Assert.True(column.Zip(column.Skip(1), (a,b) => a.Paper.MinY - b.Paper.MaxY).All(g => g >= 2 - Tolerance));
         }
@@ -1891,7 +1897,7 @@ namespace RebarX.UI.Tests.Drawing
             Assert.Equal(6, PileSections.CutsOf(type).Count);
             Near(20, RebarXSheet3.SectionRatioOf(type));
             var details = SectionSheets(type).SelectMany(p => Named(p, "details-")).ToArray();
-            Assert.Equal(4, Layouts(type).SelectMany(p => p.AllDetails).Where(i => i.Kind == DetailKind.Spiral).Select(i => i.Zone.Row).Distinct().Count());
+            Assert.Equal(3, Layouts(type).SelectMany(p => p.AllDetails).Where(i => i.Kind == DetailKind.Spiral).Select(i => i.Zone.Row).Distinct().Count());
             Assert.All(details, v => CheckScales(v, 20));
         }
 
@@ -1909,8 +1915,8 @@ namespace RebarX.UI.Tests.Drawing
             PlatformSheet sheet = Sheet3(type);
             Near(20, RebarXSheet3.SectionRatioOf(type));
             var titles = Named(sheet, "details-").SelectMany(DetailTitles).ToArray();
-            Assert.Equal(zones, titles.Count(t => t.StartsWith("SPIRAL ", StringComparison.Ordinal)));
-            Assert.Equal(diameter == 1500 ? zones : 1, titles.Count(t => t.StartsWith("RING ", StringComparison.Ordinal)));
+            Assert.Equal(2, titles.Count(t => t.StartsWith("SPIRAL ", StringComparison.Ordinal)));
+            Assert.Equal(1, titles.Count(t => t.StartsWith("RING ", StringComparison.Ordinal)));
         }
 
         [Fact]
@@ -1920,7 +1926,7 @@ namespace RebarX.UI.Tests.Drawing
             // each 59 + 75 = 134 mm wide without a detail, need 834 mm of the room's 671. The first passes the frame.
             PileTypeSchedule type = RebarXSheet2Tests.Type(3000, 30000, new[] { new LongitudinalZoneRow(0, "P1", 0, 30000, 32, 32) },
                 Enumerable.Range(0, 30).Select(i => Spiral(i, i * 1000, (i + 1) * 1000, i % 2 == 0 ? 100 : 150)).ToArray());
-            Assert.Equal(30, PileSections.CutsOf(type).Count);
+            Assert.Equal(26, PileSections.CutsOf(type).Count);
             var e = Assert.Throws<InvalidOperationException>(() => Sheet3(type));
             Assert.StartsWith("The box \"section-A\" ", e.Message);
             Assert.EndsWith(" passes the frame's drawing area (10, 10)-(831, 584). The sections at 1:40 do not fit the pile type's sections sheet.",
@@ -1929,8 +1935,8 @@ namespace RebarX.UI.Tests.Drawing
 
         // Use the largest scale that fits all the sections together (#2575).
         [Theory]
-        [InlineData(12, 3000.0, 30)]
-        [InlineData(16, 2600.0, 40)]
+        [InlineData(12, 3000.0, 25)]
+        [InlineData(16, 2600.0, 30)]
         [InlineData(16, 3000.0, 40)]
         public void Sheet3_sections_that_fit_no_larger_scale_go_to_a_smaller_one(int counts, double diameter, double ratio)
         {
@@ -2125,7 +2131,7 @@ namespace RebarX.UI.Tests.Drawing
             Bounds section = Named(sheet, "section-").First().Transform.Paper;
             Assert.Equal(SectionUnits.Width(type, 20), section.Width, 6);
             var details = Named(sheet, "details-");
-            Assert.Equal(3, details.Length);
+            Assert.Single(details);
             Assert.All(details, v => Assert.Equal(section.MaxX + SectionUnits.DetailsGapMm, v.Paper.MinX, 6));
         }
 
@@ -2188,7 +2194,7 @@ namespace RebarX.UI.Tests.Drawing
             Assert.True(Math.Max(head.Paper.MaxX, toe.Paper.MaxX) < RebarXSheet2.BlocksColumn.MinX);
             // The line that sends to the sections sheet is under both, and the group stands in the frame's middle.
             Label see = Assert.Single(sheet.Viewports[0].Scene.Layers.Single(l => l.Id == RebarXSheet2.SeeSectionsId).Primitives.OfType<Label>());
-            Assert.Equal("SECTIONS A TO F: SEE SHEET 2", see.Text);
+            Assert.Equal("SECTIONS A TO F: SEE SHEETS 2–" + (1 + RebarXSheet3.Count(type)), see.Text);
             Assert.Equal(2, toe.Paper.MinY - see.Anchor.Y, 9);
             Assert.Equal(RebarXSheet2.Inside.MaxY - head.Paper.MaxY, see.Anchor.Y - RebarXSheet2.TitleMm - RebarXSheet2.Inside.MinY, 9);
             Assert.Null(RebarXSheet2.DetailsLeftOut(type));

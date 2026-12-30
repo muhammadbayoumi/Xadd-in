@@ -752,7 +752,7 @@ namespace RebarX.UI.Tests
             object[] row = Example.SettingsRow();
             var fields = RebarXTables.CoreColumns(PileTables.Settings).ToList();
             Array.Resize(ref row, fields.Count);
-            row[fields.IndexOf(PileTables.ShowLapSections)] = true;
+            row[fields.IndexOf(PileTables.LapSections)] = "Where needed";
             row[fields.IndexOf(PileTables.AddedBarsStart)] = option;
             row[fields.IndexOf(PileTables.Projection)] = 40;
             var input = PileInput.Read(Example.Workbook(Example.Settings(row),
@@ -779,16 +779,60 @@ namespace RebarX.UI.Tests
         }
 
         [Theory]
-        [InlineData(null, 2)]
-        [InlineData(true, 3)]
-        [InlineData(false, 2)]
-        public void Lap_detail_switch_only_changes_the_drawing(bool? enabled, int sections)
+        [InlineData("Yes")]
+        [InlineData("No")]
+        [InlineData(null)]
+        public void UnrecognizedOldLapHeaderUsesDefault(string typed)
+        {
+            var headers = RebarXTables.Settings.Columns.Select(c => c.Header).Where(h => h != "Cage sections").ToArray();
+            int index = Array.IndexOf(headers, "Lap sections");
+            headers[index] = "Show lap sections";
+            var row = Example.SettingsRow();
+            Array.Resize(ref row, headers.Length);
+            row[index] = typed;
+            var settings = Sheet.ReadUnder(RebarXTables.Settings, headers, row);
+            var preferences = PileInput.Read(Example.Workbook(settings)).Project.Preferences;
+            Assert.Equal(LapSections.None, preferences.LapSections);
+            Assert.Equal(CageSections.EveryCage, preferences.CageSections);
+        }
+
+        [Theory]
+        [InlineData(null, null, 2, 0)]
+        [InlineData("Every cage", "None", 2, 0)]
+        [InlineData("Same steel once", "Where needed", 1, 0)]
+        [InlineData("Same steel once", "Every lap", 2, 1)]
+        [InlineData("Every cage", "Every lap", 3, 1)]
+        [InlineData("unknown", "unknown", 2, 0)]
+        public void SectionChoices(string cages, string laps, int expected, int atLap)
         {
             var fields = RebarXTables.CoreColumns(PileTables.Settings).ToList();
-            Assert.Contains(PileTables.ShowLapSections, fields);
+            Assert.Contains("CageSections", fields);
+            var row = SettingsWith("CageSections", cages);
+            row[fields.IndexOf("LapSections")] = laps;
+            var book = Example.Workbook(Example.Settings(row),
+                Sheet.Read(RebarXTables.PileTypes, Sheet.Row("P1", 1500, 100, 18000, 24)),
+                Sheet.Read(RebarXTables.LongitudinalZones, Sheet.Row("P1", 1, 18000, 10, 25)),
+                Sheet.Read(RebarXTables.SpiralZones, Sheet.Row("P1", 1, 18000, 16, 150)));
+            var type = Assert.Single(PileSchedule.Build(PileInput.Read(book).Project).Types);
+            var cuts = mbi.rebarx.ui.drawing.PileSections.CutsOf(type);
+            Assert.Equal(expected, cuts.Count);
+            Assert.Equal(atLap, cuts.Count(c => c.AtLap));
+            Assert.Equal(type.Laps.First().From / 2, cuts.First().At);
+        }
+
+        [Theory]
+        [InlineData(null, 2)]
+        [InlineData("Where needed", 3)]
+        [InlineData("Every lap", 3)]
+        [InlineData("None", 2)]
+        public void Lap_detail_switch_only_changes_the_drawing(string choice, int sections)
+        {
+            var fields = RebarXTables.CoreColumns(PileTables.Settings).ToList();
+            Assert.Contains(PileTables.LapSections, fields);
             object[] row = Example.SettingsRow();
             Array.Resize(ref row, fields.Count);
-            row[fields.IndexOf(PileTables.ShowLapSections)] = enabled;
+            row[fields.IndexOf(PileTables.LapSections)] = choice;
+            bool enabled = sections == 3;
             row[fields.IndexOf(PileTables.AddedBarsStart)] = "At zone top";
             row[fields.IndexOf(PileTables.Projection)] = 40;
             var input = PileInput.Read(Example.Workbook(Example.Settings(row),
@@ -801,9 +845,9 @@ namespace RebarX.UI.Tests
             Assert.Equal(2, schedule.Issues.Count(i => i.RuleId == PileRules.ClearSpacing));
             var cuts = mbi.rebarx.ui.drawing.PileSections.CutsOf(type);
             Assert.Equal(sections, cuts.Count);
-            Assert.Equal(enabled == true, input.Project.Preferences.ShowLapSections);
-            Assert.Equal(enabled == true ? new[] { "A", "B", "C" } : new[] { "A", "B" }, cuts.Select(c => c.Letter));
-            Assert.Equal(enabled == true, cuts.Any(c => c.AtLap));
+            Assert.Equal(enabled, input.Project.Preferences.LapSections != LapSections.None);
+            Assert.Equal(enabled ? new[] { "A", "B", "C" } : new[] { "A", "B" }, cuts.Select(c => c.Letter));
+            Assert.Equal(enabled, cuts.Any(c => c.AtLap));
         }
 
         [Theory]
@@ -1188,16 +1232,16 @@ namespace RebarX.UI.Tests
                                         RebarXTables.HeaderOf(PileTables.Settings, PileTables.CoordinateGrid),
                                         RebarXTables.HeaderOf(PileTables.Settings, PileTables.ProjectionUnit),
                                         RebarXTables.HeaderOf(PileTables.Settings, PileTables.MaxAggregateSize),
-                                        RebarXTables.HeaderOf(PileTables.Settings, PileTables.ShowLapSections),
+                                        RebarXTables.HeaderOf(PileTables.Settings, PileTables.LapSections),
                                         RebarXTables.HeaderOf(PileTables.Settings, PileTables.MaxLiftedCageLength),
                                         RebarXTables.HeaderOf(PileTables.Settings, PileTables.SpiralAtCageJoint),
                                         RebarXTables.HeaderOf(PileTables.Settings, PileTables.FullStockBars),
                                         RebarXTables.HeaderOf(PileTables.Settings, PileTables.DetailingReference),
                                         "Spiral into the pile cap", "Spiral height in the pile cap", "Spiral and rings 75 mm from head", "Legal owner",
                                         "Zone lengths",
-                                        "Levels where cut-offs differ", "Warning choices" },
+                                        "Levels where cut-offs differ", "Cage sections", "Warning choices" },
                          headers.Skip(embedment + 1));
-            Assert.Equal(38, settings.Problems.Count);
+            Assert.Equal(39, settings.Problems.Count);
             Assert.True(input.Project.Preferences.TransverseBelowHead);
             Assert.False(input.Project.Preferences.SpiralIntoCap);
             Assert.True(double.IsNaN(input.Project.Preferences.SpiralIntoCapLength));
@@ -1207,7 +1251,7 @@ namespace RebarX.UI.Tests
             Assert.Equal(ZoneLengths.BesideTheLine, input.Project.Preferences.ZoneLengths);
             Assert.Equal(SpiralAtCageJoint.Lap, input.Project.Preferences.SpiralAtCageJoint);
             Assert.True(double.IsNaN(input.Project.Preferences.MaxLiftedCageLength));
-            Assert.False(input.Project.Preferences.ShowLapSections);
+            Assert.Equal(LapSections.None, input.Project.Preferences.LapSections);
             Assert.True(double.IsNaN(input.Project.Preferences.MaxAggregateSize));
             Assert.Equal(ProjectionUnit.BarDiameters, input.Project.Preferences.ProjectionUnit);
             Assert.All(settings.Problems, p => Assert.True(PileInput.IsWarning(p), p.ToString()));
