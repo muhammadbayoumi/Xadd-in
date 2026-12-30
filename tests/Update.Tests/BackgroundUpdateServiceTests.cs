@@ -25,6 +25,7 @@ namespace Update.Tests
         private readonly byte[] _original;
         private readonly byte[] _binary = Encoding.UTF8.GetBytes("new payload");
         private byte[] _nextManifest, _package;
+        private string _work;
 
         public BackgroundUpdateServiceTests()
         {
@@ -43,6 +44,7 @@ namespace Update.Tests
         {
             var result = await Stage();
             Assert.False(result.RequiresManualInstall);
+            Assert.False(result.SignerChanged);
             Assert.Null(result.ManualPublisher);
             Assert.Equal(_nextManifest, File.ReadAllBytes(_manifest));
             Assert.Equal(_original, File.ReadAllBytes(_manifest + ".previous"));
@@ -73,6 +75,64 @@ namespace Update.Tests
             Assert.Equal(_original, File.ReadAllBytes(_manifest + ".previous"));
         }
 
+        [Fact]
+        public async Task Busy_subscription_is_not_a_manual_fallback()
+        {
+            using var held = new FileStream(Path.Combine(_folder, ".stage.lock"),
+                FileMode.Create, FileAccess.ReadWrite, FileShare.None);
+            await Assert.ThrowsAnyAsync<IOException>(() => Stage());
+            AssertUnchanged();
+        }
+
+        public enum LocalFault { MissingManifest, MissingFiles, BadXml, BadSignature, Unregistered }
+
+        [Theory]
+        [InlineData(LocalFault.MissingManifest, false)]
+        [InlineData(LocalFault.MissingManifest, true)]
+        [InlineData(LocalFault.MissingFiles, false)]
+        [InlineData(LocalFault.MissingFiles, true)]
+        [InlineData(LocalFault.BadXml, false)]
+        [InlineData(LocalFault.BadXml, true)]
+        [InlineData(LocalFault.BadSignature, false)]
+        [InlineData(LocalFault.BadSignature, true)]
+        [InlineData(LocalFault.Unregistered, false)]
+        [InlineData(LocalFault.Unregistered, true)]
+        public async Task Unavailable_subscription_offers_only_the_verified_candidate(LocalFault fault, bool changed)
+        {
+            string files = Path.Combine(_folder, "Application Files");
+            if (fault == LocalFault.MissingManifest) File.Delete(_manifest);
+            if (fault == LocalFault.MissingFiles) Directory.Delete(files, true);
+            if (fault == LocalFault.BadXml) File.WriteAllText(_manifest, "<assembly");
+            if (fault == LocalFault.BadSignature) File.WriteAllBytes(_manifest, Tamper(_original));
+            var before = File.Exists(_manifest) ? File.ReadAllBytes(_manifest) : null;
+
+            using var other = changed ? Certificate() : null;
+            var signer = other ?? _publisher;
+            var result = await Stage(signer: signer, unregistered: fault == LocalFault.Unregistered);
+
+            Assert.True(result.RequiresManualInstall);
+            Assert.Equal(changed, result.SignerChanged);
+            Assert.Equal(Fingerprint(signer), result.ManualPublisher, ignoreCase: true);
+            if (before == null) Assert.False(File.Exists(_manifest));
+            else Assert.Equal(before, File.ReadAllBytes(_manifest));
+            if (fault == LocalFault.MissingFiles) Assert.False(Directory.Exists(files));
+            else Assert.Equal("old payload", File.ReadAllText(_oldDll));
+            AssertNoStage();
+        }
+
+        [Theory]
+        [InlineData(Fault.TamperedSignature, typeof(CryptographicException))]
+        [InlineData(Fault.PayloadDigest, typeof(CryptographicException))]
+        [InlineData(Fault.ChangedRegistration, typeof(IOException))]
+        public async Task Missing_local_manifest_does_not_excuse_incoming_failure_or_registration_change(Fault fault, Type expected)
+        {
+            File.Delete(_manifest);
+            await Assert.ThrowsAsync(expected, () => Stage(fault));
+            Assert.False(File.Exists(_manifest));
+            Assert.Equal("old payload", File.ReadAllText(_oldDll));
+            AssertNoStage();
+        }
+
         [Theory]
         [InlineData(false)]
         [InlineData(true)]
@@ -82,6 +142,7 @@ namespace Update.Tests
             using var renewed = Issue(key, -1, 30);
             var result = await Stage(signer: renewed);
             Assert.True(result.RequiresManualInstall);
+            Assert.True(result.SignerChanged);
             Assert.Equal(Fingerprint(renewed), result.ManualPublisher, ignoreCase: true);
             AssertUnchanged();
         }
@@ -93,12 +154,14 @@ namespace Update.Tests
             // Updating the pin alone must not silently switch an old subscription.
             var before = await Stage(signer: renewed, pinned: renewed);
             Assert.True(before.RequiresManualInstall);
+            Assert.True(before.SignerChanged);
             AssertUnchanged();
 
             var registered = Sign(renewed, Manifest, Old, "");
             File.WriteAllBytes(_manifest, registered);
             var stalePin = await Stage(signer: renewed);
             Assert.True(stalePin.RequiresManualInstall);
+            Assert.True(stalePin.SignerChanged);
             AssertUnchanged(registered);
 
             var after = await Stage(signer: renewed, pinned: renewed);
@@ -196,13 +259,20 @@ namespace Update.Tests
         {
             Assert.Equal(original ?? _original, File.ReadAllBytes(_manifest));
             Assert.Equal("old payload", File.ReadAllText(_oldDll));
+            AssertNoStage();
+        }
+
+        private void AssertNoStage()
+        {
             Assert.False(File.Exists(_manifest + ".previous"));
             Assert.False(Directory.Exists(_destination));
             Assert.Empty(Directory.GetDirectories(_folder, ".stage-*"));
+            if (_work != null) Assert.False(Directory.Exists(_work));
         }
 
         private async Task<BackgroundStageResult> Stage(Fault fault = Fault.None,
-            X509Certificate2 signer = null, X509Certificate2 appSigner = null, X509Certificate2 pinned = null)
+            X509Certificate2 signer = null, X509Certificate2 appSigner = null, X509Certificate2 pinned = null,
+            bool unregistered = false)
         {
             signer ??= _publisher;
             var app = Sign(appSigner ?? signer, "mbiXaddin.dll", Next,
@@ -233,9 +303,10 @@ namespace Update.Tests
             var hash = fault == Fault.ZipHash ? new string('0', 64) : Convert.ToHexString(SHA256.HashData(_package));
             var service = new BackgroundUpdateService(Fingerprint(pinned ?? _publisher));
             using var cancel = new CancellationTokenSource();
-            var registered = new Uri(_manifest).AbsoluteUri;
+            var registered = unregistered ? null : new Uri(_manifest).AbsoluteUri;
             return await service.StageAsync(_root, () => registered, Old, Next, hash, path =>
             {
+                _work = Path.GetDirectoryName(path);
                 File.WriteAllBytes(path, _package);
                 if (fault == Fault.Cancel) cancel.Cancel();
                 if (fault == Fault.ChangedRegistration) registered = null;

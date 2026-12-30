@@ -14,23 +14,23 @@ using System.Xml.Linq;
 
 namespace mbiXaddin.Infrastructure.Update
 {
-    // A different, internally consistent signer still requires an interactive trust decision.
-    // Never treat a verification exception as proof of a certificate change.
+    // Only verified incoming packages have a manual route. A missing local
+    // subscription alone tells us nothing about the incoming signature.
     internal sealed class BackgroundStageResult
     {
-        internal static readonly BackgroundStageResult Ready = new BackgroundStageResult(false, null);
-        internal static readonly BackgroundStageResult Unmanaged = new BackgroundStageResult(true, null);
+        internal static readonly BackgroundStageResult Ready = new BackgroundStageResult(null, false);
         internal string ManualPublisher { get; }
-        internal bool RequiresManualInstall { get; }
+        internal bool RequiresManualInstall => ManualPublisher != null;
+        internal bool SignerChanged { get; }
 
-        private BackgroundStageResult(bool manual, string publisher)
+        private BackgroundStageResult(string publisher, bool signerChanged)
         {
-            RequiresManualInstall = manual;
             ManualPublisher = publisher;
+            SignerChanged = signerChanged;
         }
 
-        internal static BackgroundStageResult CertificateChanged(string publisher)
-            => new BackgroundStageResult(true, publisher);
+        internal static BackgroundStageResult Manual(string publisher, bool signerChanged)
+            => new BackgroundStageResult(publisher ?? throw new ArgumentNullException(nameof(publisher)), signerChanged);
     }
 
     // Publish locally to the *existing* ClickOnce subscription. VSTO owns activation at
@@ -105,14 +105,46 @@ namespace mbiXaddin.Infrastructure.Update
                 throw new IOException("Expected a local ClickOnce directory.");
         }
 
+        // Local registration and the old manifest can be lost when moving between
+        // machines. Neither can authorize a switch then. Never apply these catches
+        // to a downloaded package, a competing installer or a different version.
+        private static string FindLocalManifest(string localRoot, string registered)
+        {
+            try { return ResolveManifest(localRoot, registered); }
+            catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException ||
+                                       ex is ArgumentException || ex is NotSupportedException)
+            {
+                return null;
+            }
+        }
+
+        private static string ReadLocalPublisher(string manifest, string runningVersion)
+        {
+            if (manifest == null) return null;
+            try
+            {
+                VerifyManifest(manifest, Manifest, runningVersion, out string publisher, installedCopy: true);
+                return publisher;
+            }
+            catch (Exception ex) when (ex is CryptographicException || ex is XmlException ||
+                                       ex is FormatException || ex is InvalidOperationException ||
+                                       ex is FileNotFoundException || ex is UnauthorizedAccessException)
+            {
+                return null;
+            }
+        }
+
         internal async Task<BackgroundStageResult> StageAsync(string localRoot, Func<string> registration, string runningVersion,
             string version, string sha256, Func<string, Task> download, CancellationToken token)
         {
             if (UpdatePolicy.Decide(runningVersion, version, false).Kind != UpdateDecisionKind.UpdateAvailable)
                 throw new InvalidDataException("Background staging requires a newer version.");
-            string manifest = ResolveManifest(localRoot, registration());
-            if (manifest == null) return BackgroundStageResult.Unmanaged;
-            string root = Path.GetDirectoryName(manifest);
+            token.ThrowIfCancellationRequested();
+            string registered = registration();
+            string manifest = FindLocalManifest(localRoot, registered);
+            // Without a managed source use an isolated folder for verification
+            // only. Never extract beside an arbitrary registered URL.
+            string root = manifest == null ? Path.GetTempPath() : Path.GetDirectoryName(manifest);
             string work = Path.Combine(root, ".stage-" + Guid.NewGuid().ToString("N"));
             string zip = Path.Combine(work, "package.zip");
             string name = Identity.StorageKey + "_" + version.Replace('.', '_');
@@ -121,14 +153,15 @@ namespace mbiXaddin.Infrastructure.Update
 
             // An exclusive handle also serializes two Excel processes. The file is
             // released by the OS on a crash. Never overwrite an already staged release.
-            using (new FileStream(Path.Combine(root, ".stage.lock"), FileMode.OpenOrCreate,
+            using (manifest == null ? null : new FileStream(Path.Combine(root, ".stage.lock"), FileMode.OpenOrCreate,
                 FileAccess.ReadWrite, FileShare.None, 1, FileOptions.DeleteOnClose))
             {
                 token.ThrowIfCancellationRequested();
                 // A previously installed signer can have expired. Authenticate the old
                 // document for comparison only. The incoming signer must be valid today.
-                VerifyManifest(manifest, Manifest, runningVersion, out string installed, installedCopy: true);
-                if (Directory.Exists(destination)) throw new IOException("Version directory already exists.");
+                string installed = ReadLocalPublisher(manifest, runningVersion);
+                if (manifest != null && Directory.Exists(destination))
+                    throw new IOException("Version directory already exists.");
                 Directory.CreateDirectory(work);
                 try
                 {
@@ -140,15 +173,15 @@ namespace mbiXaddin.Infrastructure.Update
                     // Last operation is an atomic switch of the original URL. Excel
                     // always sees either the intact old release or a complete new one.
                     token.ThrowIfCancellationRequested();
-                    if (manifest != ResolveManifest(localRoot, registration()))
+                    if (registered != registration() || manifest != FindLocalManifest(localRoot, registered))
                         throw new IOException("Subscription changed during download.");
-                    VerifyManifest(manifest, Manifest, runningVersion, out string current, installedCopy: true);
-                    if (!HashVerification.Matches(installed, current))
+                    if (installed != ReadLocalPublisher(manifest, runningVersion))
                         throw new IOException("Installed publisher changed during download.");
                     token.ThrowIfCancellationRequested();
-                    if (!HashVerification.Matches(_publisher, publisher) ||
-                        !HashVerification.Matches(installed, publisher))
-                        return BackgroundStageResult.CertificateChanged(publisher);
+                    bool changed = !HashVerification.Matches(_publisher, publisher) ||
+                                   (installed != null && !HashVerification.Matches(installed, publisher));
+                    if (installed == null || changed)
+                        return BackgroundStageResult.Manual(publisher, changed);
 
                     Directory.Move(payload, destination);
                     try

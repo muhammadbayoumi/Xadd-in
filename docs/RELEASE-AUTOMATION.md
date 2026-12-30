@@ -569,6 +569,13 @@ Two things expire. Both procedures are here in full so you do not have to recons
 
 Do this **before** 2027-03-12, or any time the key is compromised or you move to a paid certificate.
 
+Changing development machines alone does not require a new release certificate. Each release
+runner imports the same certificate from GitHub secrets. If a local copy is lost but the release
+secrets remain usable and the key is secure, continue using the release workflow. If the signing
+key is lost entirely or the certificate expires, follow the steps below with a replacement.
+The client reads the old public certificate from the installed manifest for comparison. The old
+private key is unnecessary for this transition. Repeat the same procedure for each replacement.
+
 > #### ⚠️ Read this first
 > Every replacement certificate has a new SHA-256 fingerprint, even with the same subject or key.
 > Ship the first build signed by the replacement as a **manual update**. Users may need to confirm
@@ -800,13 +807,19 @@ the new files beside the old ones. **Update Ready** means staging finished. Clic
 local manifest when Excel next loads the add-in. Changing the flag later does not undo a completed
 switch. The previous manifest stays beside it as `mbiXaddin.vsto.previous`.
 
-Unmanaged installations use the ribbon flow. If background validation finds a valid package
-with a different signing certificate, the button returns to **Update Available**. The registered
-files stay unchanged. Clicking the button shows the new certificate's SHA-256 fingerprint and
-requires confirmation. The manual installer verifies the download again before removing the old
+The ribbon returns to **Update Available** when a verified package uses a different signing
+certificate or when the current installation cannot supply a usable deployment manifest.
+This includes missing registration, a missing or damaged local manifest and installations outside
+the managed folder. With no managed source, the client checks the new package in a temporary
+folder. The registered files stay unchanged. Clicking the button explains the reason and shows
+the incoming certificate's SHA-256 fingerprint. Compare that fingerprint with the publisher's
+copy before confirming. The manual installer verifies the download again before removing the old
 installation. See [§10.1](#101-renewing-the-signing-certificate) for the release procedure.
-Failed signature or payload checks during background validation block the candidate.
-Never approve a signer by editing `version.json`.
+
+An expired **installed** certificate can be replaced this way. An expired **incoming** certificate,
+invalid signature or failed payload check blocks the candidate. Publish a corrected package.
+If another Excel instance holds the staging lock or changes the registration during a download,
+retry after the other update finishes. Never approve a signer by editing `version.json`.
 
 Before enabling this for users, test on Windows with two signed builds. Install the supporting
 build through the regular updater, leave a workbook open while the next build stages, then close

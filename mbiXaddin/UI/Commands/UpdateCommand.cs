@@ -207,16 +207,22 @@ namespace mbiXaddin.UI.Commands
                         scope?.Complete("Update found!");
 
                         // A previously announced update normally skips confirmation.
-                        // A change of signing certificate always needs a new decision.
+                        // Recovering from a background check always needs a new decision.
                         if (result.ManualPublisher != null)
                         {
+                            bool changed = result.ManualStage.SignerChanged;
+                            string reason = changed
+                                ? $"Version {result.NewVersion} uses a different signing certificate."
+                                : "The current installation could not be verified for background updates. " +
+                                  $"Version {result.NewVersion} can be installed manually.";
                             var answer = DialogHelper.ShowConfirm(
-                                $"Version {result.NewVersion} uses a different signing certificate.\n\n" +
+                                reason + "\n\n" +
                                 $"Certificate SHA-256\n{result.ManualPublisher}\n\n" +
                                 "Verify the fingerprint with your publisher before continuing. " +
                                 "The manual installer removes the old installation and Windows may ask for approval.\n\n" +
                                 "Continue with manual installation?",
-                                "Signing certificate changed", MessageBoxButtons.YesNo);
+                                changed ? "Signing certificate changed" : "Manual update required",
+                                MessageBoxButtons.YesNo);
                             if (answer == DialogResult.Yes)
                                 await RunInstallationSequence(result);
                             else

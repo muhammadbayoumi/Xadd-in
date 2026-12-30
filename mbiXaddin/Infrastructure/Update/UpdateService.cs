@@ -48,7 +48,8 @@ namespace mbiXaddin.Infrastructure.Update
         public bool IsRequired { get; set; }
         public bool BackgroundStarted { get; set; }
         // Set from the two verified manifests only, never from the server JSON.
-        internal string ManualPublisher { get; set; }
+        internal BackgroundStageResult ManualStage { get; set; }
+        internal string ManualPublisher => ManualStage?.ManualPublisher;
         public string ErrorMessage { get; set; }
     }
 
@@ -76,7 +77,7 @@ namespace mbiXaddin.Infrastructure.Update
         private Task<UpdateCheckResult> _checking;
         private Task _staging = Task.CompletedTask;
         private UpdateAvailability _manualPackage;
-        private string _manualPublisher;
+        private BackgroundStageResult _manualStage;
         private UpdateAvailability _stagedPackage;
         private UpdateAvailability _rejectedPackage;
         private readonly IHttpClientService _http;
@@ -144,7 +145,7 @@ namespace mbiXaddin.Infrastructure.Update
                 }
 
                 bool backgroundStarted = false;
-                string manualPublisher = null;
+                BackgroundStageResult manualStage = null;
                 if (decision.Kind == UpdateDecisionKind.UpdateAvailable)
                 {
                     var available = new UpdateAvailability(info.Version, info.Url, info.Notes, info.Sha256, decision.IsRequired);
@@ -162,7 +163,7 @@ namespace mbiXaddin.Infrastructure.Update
                         if (available.SamePackage(_rejectedPackage) && !wantsBackground)
                             return FailResult("This package failed verification. Check for a corrected release.");
                         if (available.SamePackage(_manualPackage))
-                            manualPublisher = _manualPublisher;
+                            manualStage = _manualStage;
                         else if (wantsBackground)
                         {
                             StartBackground(available);
@@ -190,7 +191,7 @@ namespace mbiXaddin.Infrastructure.Update
                     Sha256 = info.Sha256,
                     IsRequired = decision.IsRequired,
                     BackgroundStarted = backgroundStarted,
-                    ManualPublisher = manualPublisher
+                    ManualStage = manualStage
                 };
             }
             catch (Exception ex)
@@ -235,15 +236,15 @@ namespace mbiXaddin.Infrastructure.Update
                     if (result.RequiresManualInstall)
                     {
                         _manualPackage = update;
-                        _manualPublisher = result.ManualPublisher;
+                        _manualStage = result;
                     }
                     else _stagedPackage = update;
                 }
                 if (result.RequiresManualInstall)
                 {
-                    _logger.LogInfo(result.ManualPublisher == null
-                        ? "No managed subscription. Using the manual updater."
-                        : "Signing certificate changed. Waiting for interactive installation.", Source);
+                    _logger.LogInfo(result.SignerChanged
+                        ? "Signing certificate changed. Waiting for interactive installation."
+                        : "Local subscription unavailable. Waiting for interactive installation.", Source);
                     if (!token.IsCancellationRequested) _state.SetUpdateResult(update);
                     return;
                 }
@@ -304,7 +305,7 @@ namespace mbiXaddin.Infrastructure.Update
                 // The current session is deliberately NOT swept on the way out. LaunchInstaller hands
                 // VSTOInstaller a .vsto path inside tempDir and returns immediately, so the folder has to
                 // outlive this method — the next install is what collects it.
-                // A certificate change requires another verified download. Keep the
+                // A manual fallback requires another verified download. Keep the
                 // registered source and its backup intact if that transfer is interrupted.
                 if (updateInfo.ManualPublisher == null) PruneStaleSessions(updatesRoot, keep: session);
 
