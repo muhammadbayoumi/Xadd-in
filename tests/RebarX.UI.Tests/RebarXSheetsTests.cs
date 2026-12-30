@@ -211,13 +211,24 @@ namespace RebarX.UI.Tests
                 }).ToArray()),
                 Sheet.Read(RebarXTables.SpiralZones, rows[PileTables.Spiral].Concat(P5Spiral(diameter)).ToArray()),
                 Sheet.Read(RebarXTables.RingZones, rows[PileTables.Rings].Concat(new[] { Sheet.Row("P5", 1, 18000, 20, 2000) }).ToArray()),
-            };
+            }.Concat(diameter == 3500 ? new[] { SameSteelOnce() } : Array.Empty<TableSnapshot>()).ToArray();
         }
 
-        // P5's spiral: three zones, or at 3500 mm across 24, whose sections fit its sections sheet at no scale (#2575).
+        // P5's spiral: three zones, or at 3500 mm across 24 of a pitch each. With SameSteelOnce all their sections go on one sheet,
+        // and fit it at no scale (#2575); a section in every cage takes more sheets in place of a refusal (#3114).
         internal static object[][] P5Spiral(int diameter) => diameter == 3500
-            ? Enumerable.Range(1, 36).Select(i => Sheet.Row("P5", i, 500, 12, i % 2 == 0 ? 150 : 100)).ToArray()
+            ? Enumerable.Range(1, 24).Select(i => Sheet.Row("P5", i, 750, 12, 100 + 5 * i)).ToArray()
             : new[] { Sheet.Row("P5", 1, 3000, 12, 100), Sheet.Row("P5", 2, 12000, 12, 150), Sheet.Row("P5", 3, 3000, 12, 100) };
+
+        /// <summary>The example's settings, with one section for all the cages of the same steel.</summary>
+        internal static TableSnapshot SameSteelOnce()
+        {
+            object[] row = Example.Rows()[PileTables.Settings].Single();
+            var fields = RebarXTables.CoreColumns(PileTables.Settings).ToList();
+            Array.Resize(ref row, fields.Count);
+            row[fields.IndexOf(PileTables.CageSections)] = "Same steel once";
+            return Example.Settings(row);
+        }
 
         // A log that keeps each warning's text, so that a test can count them; Info and Error are dropped.
         private sealed class Log : IModuleLog

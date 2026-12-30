@@ -1798,6 +1798,7 @@ namespace RebarX.UI.Tests
                     Sheet.Row("T2", "P5", 1410, 2400, -2.5, -20.575, null, null, null),
                 }).ToArray()),
             });
+            if (diameter == 3500) reader.Add(new[] { RebarXSheetsTests.SameSteelOnce() });
             return reader;
         }
 

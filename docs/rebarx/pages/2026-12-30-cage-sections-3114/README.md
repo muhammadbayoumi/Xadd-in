@@ -79,6 +79,7 @@ All desktop invocations used the window audit’s `hidden-test.ps1` with a 565-s
 - Same steel once draws each steel once in the whole pile, also where it comes back after another. Before, it came again.
 - Bars that become bundles with the same count and size are another steel, with their own section.
 - The rule that moved a section to the next sheet only to level its titles is gone (cases 10 and 12-P3).
+- With a section in every cage, a wide pile of many zones takes more sheets in place of a refusal. With Same steel once, or one cage, all the sections still go on one sheet, and are refused where they do not fit.
 - Broken one at a time, each red: a cut in every cage, the 400 mm rule, the bundles, and each detail once.
 
 ## Sheet2Words.txt
