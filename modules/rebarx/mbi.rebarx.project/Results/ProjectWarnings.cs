@@ -160,7 +160,7 @@ namespace mbi.rebarx.ui.results
                                                       cell == null ? "See Diameter in Pile types." : null, null, subjects, null, null));
                 }
                 if (detailsWarnings != null && detailsWarnings.TryGetValue(type.Mark, out string details))
-                    ofType[type.Mark].Add(new Finding("Sheet " + fit.Sections.ToString(CultureInfo.InvariantCulture) + " details", Severity.Warning, details,
+                    ofType[type.Mark].Add(new Finding("Sheet " + RebarXSheet3.FirstSection(size, type, fit.First).ToString(CultureInfo.InvariantCulture) + " details", Severity.Warning, details,
                         "See the Bar schedule for each bar's A, B and Length. B is the spiral pitch or the ring lap.",
                         null, null, null, null));
                 if (columnWarnings != null)

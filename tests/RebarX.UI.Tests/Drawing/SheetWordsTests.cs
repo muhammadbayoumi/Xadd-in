@@ -12,7 +12,7 @@ namespace RebarX.UI.Tests.Drawing
 {
     public class SheetWordsTests
     {
-        private static void Clear(string key, Viewport view, List<string> problems)
+        internal static void Clear(string key, Viewport view, List<string> problems)
         {
             var items = view.Scene.Layers.SelectMany(l => l.Primitives)
                 .SelectMany(p => p is Dimension d ? d.Parts(view.Transform.View) : p is ArcDimension arc ? arc.Parts(view.Transform.View) : new[] { p }).ToList();

@@ -13,6 +13,7 @@ namespace mbi.rebarx.ui.drawing
         // can use all the way to that edge of the elevation, in paper mm.
         internal EndNotes(double rightMm) => RightMm = rightMm;
         internal double RightMm { get; }
+        internal bool Narrow;
 
         internal readonly HashSet<(CageRing Last, string Gap)> Gaps = new HashSet<(CageRing, string)>();
         internal readonly HashSet<SpiralExtraTurns> Turns = new HashSet<SpiralExtraTurns>();

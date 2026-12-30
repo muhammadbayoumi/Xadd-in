@@ -727,7 +727,7 @@ namespace mbi.rebarx.ui.drawing
                     letters[i] = last;
                     last -= CalloutPitchMm * unit;
                 }
-                new ZoneChains(type, paperRatio.Value, unit, toe, reach).Draw(pile, type, texts, letters);
+                new ZoneChains(type, paperRatio.Value, unit, toe, reach) { FullFigures = shown?.Narrow == true }.Draw(pile, type, texts, letters);
             }
             else
             {
@@ -1679,7 +1679,7 @@ namespace mbi.rebarx.ui.drawing
             var toeLevels = ToeMarkLevels(type);
             if (!toeLevels.HasValue) return levels;
             var (high, low) = toeLevels.Value;
-            return levels.Concat(Level("TOE " + high + (high == low ? "" : "\nTO " + low), toe, start + (PileBottom.Broken(type) ? 4.2 : 2.6) * across));
+            return levels.Concat(Level("TOE " + high + (high == low ? "" : "\nTO " + low), toe, start + (shown?.Narrow == true || PileBottom.Broken(type) ? 4.2 : 2.6) * across));
         }
 
         /// <summary>

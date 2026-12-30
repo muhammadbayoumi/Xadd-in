@@ -1061,13 +1061,13 @@ namespace RebarX.UI.Tests.Drawing
             Assert.ThrowsAny<ArgumentException>(() => RebarXSheet2.Of(SheetSize.A1, type, Title, Enumerable.Repeat("NOTE", 200).ToList(), 3, "v1"));
         }
 
-        private static void AssertClear(PileTypeSchedule type, PlatformSheet sheet)
+        internal static void AssertClear(PileTypeSchedule type, PlatformSheet sheet)
         {
             Bounds inside = SheetFrame.Inside(sheet.Size, SheetFrame.DefaultMarginMm);
 
             List<(string Id, Bounds Paper)> boxes = sheet.Viewports.Skip(1).Select(v => (v.Id, v.Paper))
-                                                         .Concat(RebarXSheet2.Slots(SheetSize.A1, type).Select(s => (s.Id, s.Paper)))
-                                                         .Concat(new[] { ("blocks", RebarXSheet2.BlocksColumn(SheetSize.A1)) }).ToList();
+                                                         .Concat(sheet.Find(RebarXSheet2.ElevationId) == null ? Enumerable.Empty<(string, Bounds)>() : RebarXSheet2.Slots(sheet.Size, type).Select(s => (s.Id, s.Paper)))
+                                                         .Concat(new[] { ("blocks", RebarXSheet2.BlocksColumn(sheet.Size)) }).ToList();
             Assert.All(boxes, b => Assert.True(inside.Contains(b.Paper), b.Id));
             for (int i = 0; i < boxes.Count; i++)
                 for (int j = i + 1; j < boxes.Count; j++)
@@ -1115,7 +1115,7 @@ namespace RebarX.UI.Tests.Drawing
             return PileSchedule.Build(project).Types.Single();
         }
 
-        private static Bounds OnPaper(Viewport viewport, IEnumerable<Primitive> primitives)
+        internal static Bounds OnPaper(Viewport viewport, IEnumerable<Primitive> primitives)
         {
             Bounds drawn = primitives.Where(p => !(p is Label)).Aggregate(Bounds.Empty, (b, p) => b.Union(p.Bounds));
             return Bounds.Of(new[]

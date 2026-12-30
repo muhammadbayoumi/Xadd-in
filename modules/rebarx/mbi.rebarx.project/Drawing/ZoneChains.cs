@@ -14,6 +14,7 @@ namespace mbi.rebarx.ui.drawing
         private const double Height = RebarXSheet2.TextMm, Pitch = 1.45 * Height;
         private readonly double _face, _ratio, _down;
         private readonly bool _compact;
+        internal bool FullFigures;
         private readonly Func<string, double> _width;
 
         internal ZoneChains(PileTypeSchedule type, double ratio, double down, double toe, double reach)
@@ -58,7 +59,7 @@ namespace mbi.rebarx.ui.drawing
             const double beside = 11.8;     // the column next to the section marks' letters
             double x = beside;
             double soffitAt = type.Cap != null ? type.Cap.Embedment / _down : double.NegativeInfinity;
-            const double levelRise = 2.5 * (1 + Label.DescentPerEm / Label.CapHeightPerEm);
+            double levelRise = (FullFigures ? Height : RebarXSheet2.UnderDimensionMm) * (1 + Label.DescentPerEm / Label.CapHeightPerEm);
             void Chain<T>(IEnumerable<T> zones, string kind, Func<T, string> bar) where T : PileZoneRow
             {
                 var current = new List<(double Top, double Bottom, bool Level)>();
@@ -93,10 +94,10 @@ namespace mbi.rebarx.ui.drawing
                     double wide = _width(figure);
                     bool level = !Fits(figure);
                     // Consecutive short zones can put the centres less than one capital apart.
-                    double size = level ? RebarXSheet2.UnderDimensionMm : Height;
+                    double size = level && !FullFigures ? RebarXSheet2.UnderDimensionMm : Height;
                     if (level)
                     {
-                        lastLevel = Math.Max(Math.Max(mid, lastLevel + 3.2), upright + 1 + levelRise);
+                        lastLevel = Math.Max(Math.Max(mid, lastLevel + (FullFigures ? Pitch : 3.2)), upright + 1 + levelRise);
                         // Under the soffit's line where it would cross the figure.
                         if (lastLevel > soffitAt - 1 && lastLevel - levelRise < soffitAt + 1) lastLevel = soffitAt + 1 + levelRise;
                     }
@@ -134,7 +135,7 @@ namespace mbi.rebarx.ui.drawing
                 }
                 if (current.Count == 0) return;
                 figures = current;
-                x += _compact ? 8.5 : 10.3;
+                x += FullFigures && current.Any(f => f.Level) ? 15 : _compact ? 8.5 : 10.3;
             }
 
             string Bar(PileZoneRow z) => BarLabels.Bar(z.Bar, type.ShapeReference);

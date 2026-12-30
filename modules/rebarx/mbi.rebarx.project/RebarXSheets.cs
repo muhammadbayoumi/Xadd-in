@@ -253,7 +253,7 @@ namespace mbi.rebarx.ui
             string warning = RebarXSheet2.DetailsWarning(Size, type, Fit(type).First);
             if (warning == null) return;
             DetailsWarnings[type.Mark] = warning;
-            _log?.Warning("Sheet " + Fit(type).Sections.ToString(CultureInfo.InvariantCulture)
+            _log?.Warning("Sheet " + RebarXSheet3.FirstSection(Size, type, Fit(type).First).ToString(CultureInfo.InvariantCulture)
                 + " for " + Location(type) + " omits details.");
         }
 

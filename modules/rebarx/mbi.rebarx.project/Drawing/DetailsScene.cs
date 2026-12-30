@@ -411,7 +411,7 @@ namespace mbi.rebarx.ui.drawing
         private static double DiameterRoom(string[] notes) => 5.5 + (notes.Length - 1) * NoteStep;
 
         private static void Diameter(ScheduleBar bar, Paper paper, EntityRef entity, double middle, double y,
-                                     double leftStart, double rightStart, List<Primitive> dims, List<Primitive> texts)
+                                     double leftStart, double rightStart, List<Primitive> dims, List<Primitive> texts, bool besideTurns = false)
         {
             double span = bar.A.Value / paper.Ratio;
             var notes = DiameterNotes(bar, paper.Ratio);
@@ -423,8 +423,11 @@ namespace mbi.rebarx.ui.drawing
                                    AWords(bar), TextMm, SizeUnit.Paper, null, PileRoles.Annotation));
             if (!narrow && leftStart < start)
                 dims.Add(new Polyline(entity, new[] { paper.P(left, leftStart), paper.P(left, start + 0.54) }, false, DetailParts.Leader));
+            // A short rise carries upright notes past the top winding. Keep the diameter words
+            // between the left witness and the free space on the right in that case.
+            double indent = besideTurns && narrow ? Math.Max(0, (notes.Max(NoteWidth) - span) / 2) : 0;
             for (int i = 0; i < notes.Length; i++)
-                texts.Add(new Label(entity, paper.P(middle, y - 4.9 - i * NoteStep), notes[i], NoteMm, SizeUnit.Paper,
+                texts.Add(new Label(entity, paper.P(middle + indent, y - 4.9 - i * NoteStep), notes[i], NoteMm, SizeUnit.Paper,
                                     LabelAlignment.BottomCentre, 0, PileRoles.Annotation));
         }
 
@@ -653,7 +656,7 @@ namespace mbi.rebarx.ui.drawing
                 texts.Add(new Label(entity, paper.P(lineX + (view.Short ? 5.6 : 4.9) + i * NoteStep, bodyTop - rise / 2), view.Turns[i],
                                     NoteMm, SizeUnit.Paper, LabelAlignment.BottomCentre, Math.PI / 2, PileRoles.Annotation));
             double above = bodyTop + width / 2;
-            Diameter(bar, paper, entity, middle, above + DiameterRoom(DiameterNotes(bar, ratio)), above, above, dims, texts);
+            Diameter(bar, paper, entity, middle, above + DiameterRoom(DiameterNotes(bar, ratio)), above, above, dims, texts, view.Short);
             if (!double.IsNaN(view.PitchStart))
             {
                 double y = bodyTop - view.PitchStart;

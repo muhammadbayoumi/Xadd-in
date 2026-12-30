@@ -65,8 +65,9 @@ namespace RebarX.UI.Tests.Drawing
             Assert.Equal(3, large.Numbers.Total);
             Check(elevation, SheetSize.A0, 1, 3);
             Assert.Contains("SEE SHEET 3", Words(elevation));
-            Assert.Null(small.SheetOf("P1", out var why));
-            Assert.False(string.IsNullOrWhiteSpace(why));
+            var compact = small.SheetOf("P1", out var why);
+            Assert.Null(why);
+            Check(compact, SheetSize.A3, 1, small.Numbers.Total);
             Check(large.ScheduleSheetOf("P1", out _), SheetSize.A0, 2, large.Numbers.Total);
             var fit = small.Numbers["P1"];
             Check(small.ScheduleSheetOf("P1", out _), SheetSize.A3, fit.Schedule, fit.Sheets);
@@ -85,11 +86,67 @@ namespace RebarX.UI.Tests.Drawing
             var type = Assert.Single(read.Schedule.Types);
             var sheets = RebarXSheets.Of(read, size: SheetSize.A0);
             Assert.Equal(1, RebarXSheet3.Count(SheetSize.A2, type));
-            Assert.Equal(2, RebarXSheet3.Count(SheetSize.A3, type));
+            Assert.Equal(3, RebarXSheet3.Count(SheetSize.A3, type)); // Both ends, followed by two pages of cuts.
             Assert.Equal(1, sheets.SectionPages(type.Mark));
             Check(sheets.SectionsSheetOf(type.Mark, out _), SheetSize.A0, 2, 3);
             Assert.Contains(Words(sheets.SheetOf(type.Mark, out _)), text => text.Contains("SEE SHEET 2"));
             Assert.Equal(1, RebarXSheet3.Count(SheetSize.A2, type));
+        }
+
+        /// <summary>Follow the file names, drawings and references through all three lengths.</summary>
+        [Fact]
+        public void ContinuationsMoveLaterTypes()
+        {
+            var lengths = new[] { 9000, 12000, 15000 };
+            var read = Read(Example.Workbook(
+                Sheet.Read(RebarXTables.PileTypes, lengths.Select((l, i) => Sheet.Row("P" + i, 1200, 75, l)).ToArray()),
+                Sheet.Read(RebarXTables.LongitudinalZones, lengths.Select((l, i) => Sheet.Row("P" + i, 1, l, 12, 25)).ToArray()),
+                Sheet.Read(RebarXTables.SpiralZones, lengths.Select((l, i) => Sheet.Row("P" + i, 1, l, 12, 150)).ToArray()),
+                Sheet.Read(RebarXTables.RingZones, lengths.Select((l, i) => Sheet.Row("P" + i, 1, l, 20, 2000)).ToArray()),
+                Sheet.Read(RebarXTables.Piles, lengths.Select((l, i) => Sheet.Row("A" + i, "P" + i, 1000 + 5 * i, 2000, -2, -2 - l / 1000)).ToArray())));
+            Assert.Equal(3, read.Schedule.Types.Select(t => t.Row.CageLength).Distinct().Count());
+            foreach (var size in new[] { SheetSize.A2, SheetSize.A3 })
+            {
+                var sheets = RebarXSheets.Of(read, size: size);
+                Assert.Equal(size == SheetSize.A2 ? 9 : 12, sheets.Numbers.Total);
+                int next = 1;
+                foreach (var type in read.Schedule.Types)
+                {
+                    string mark = type.Mark;
+                    var fit = sheets.Numbers[mark];
+                    int count = RebarXSheet3.Count(size, type);
+                    Assert.Equal(next, fit.First);
+                    Assert.Equal("Sheet " + next, sheets.ElevationView(mark));
+                    Assert.Equal(next + count + 1, fit.Schedule);
+                    Assert.Equal(fit.Schedule, ProjectSheets.ScheduleOf(size, type, next));
+                    Assert.Equal("Sheet " + fit.Schedule, sheets.ScheduleSheetView(mark));
+                    void Number(PlatformSheet sheet, int n)
+                    {
+                        Check(sheet, size, n, sheets.Numbers.Total);
+                        Assert.Contains(Words(sheet), word => word.StartsWith(sheets.Title.DrawingNumber(mark, n)));
+                    }
+                    var elevation = sheets.SheetOf(mark, out _);
+                    Number(elevation, next);
+                    bool moved = elevation.Find(RebarXSheet2.HeadDetailSlot) == null;
+                    if (moved)
+                    {
+                        Assert.Equal(2, Words(elevation).Count(w => w.EndsWith("SEE SHEET " + (next + 1))));
+                        Assert.NotNull(sheets.SectionsSheetOf(mark, out _).Find(RebarXSheet2.ToeDetailSlot));
+                    }
+                    int cuts = next + RebarXSheet3.SectionsSheetOf(size, type) - 1;
+                    if (cuts > next) Assert.Contains(Words(elevation), word => word.EndsWith("SEE SHEET " + cuts));
+                    for (int p = 0; p < count; p++)
+                    {
+                        int n = next + p + 1;
+                        Assert.Equal("Sheet " + n, sheets.SectionsView(mark, p));
+                        Number(sheets.SectionsSheetOf(mark, out _, p), n);
+                    }
+                    Number(sheets.ScheduleSheetOf(mark, out _), fit.Schedule);
+                    next = fit.Sheets + 1;
+                }
+                Assert.Empty(sheets.ScaleWarnings);
+                Assert.Equal(next - 1, sheets.Numbers.Total);
+            }
         }
 
         [Fact]
@@ -112,7 +169,8 @@ namespace RebarX.UI.Tests.Drawing
                         {
                             if (sheet == null)
                             {
-                                Assert.True(why.Contains("drawings") || why.Contains("details") || why.Contains("Cage length"), why);
+                                Assert.True(n == 13 || n == 18, why);
+                                Assert.Contains("Cage length", why);
                                 return;
                             }
                             Assert.Null(why);
