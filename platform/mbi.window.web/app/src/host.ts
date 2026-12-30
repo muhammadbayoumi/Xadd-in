@@ -22,7 +22,7 @@ export const toWindow = [
 ] as const;
 export const toPage = [
   'theme', 'drawing', 'words', 'frame', 'widths', 'settings', 'record', 'topic', 'table', 'rows', 'answer',
-  'go', 'pane', 'marked', 'caption', 'finish', 'findings', 'facts', 'pressed', 'standalone', 'pageBar',
+  'go', 'pane', 'marked', 'caption', 'finish', 'findings', 'facts', 'pressed', 'standalone', 'pageBar', 'sketch',
 ] as const;
 // Each lane writes the fields of its own messages in its own folder.
 export interface ToWindow extends FrameToWindow, BodyToWindow, PaneToWindow {

@@ -154,6 +154,44 @@ namespace mbi.window.pages
         public bool Current { get; }
     }
 
+    /// <summary>A foldable scene above tables when its side tab is out of sight.</summary>
+    public sealed class TableSketch
+    {
+        /// <summary>Specifies the tab, heading, accessible name and logical pixel frame.</summary>
+        public TableSketch(string tab, string caption, string says, Scene scene, int width, int height, PrintPalette print,
+                           IReadOnlyDictionary<EntityRef, PageSelection> links = null)
+        {
+            Links = links == null ? new Dictionary<EntityRef, PageSelection>() : links.ToDictionary(l => l.Key, l => l.Value);
+            Tab = FactsBody.Need(tab, nameof(tab));
+            Caption = FactsBody.Need(caption, nameof(caption));
+            Says = FactsBody.Need(says, nameof(says));
+            if (width < 1) throw new ArgumentOutOfRangeException(nameof(width));
+            if (height < 1) throw new ArgumentOutOfRangeException(nameof(height));
+            if (print == null) throw new ArgumentNullException(nameof(print));
+            Scene = scene ?? throw new ArgumentNullException(nameof(scene));
+            Width = width;
+            Height = height;
+            Print = print;
+        }
+
+        /// <summary>Cells to visit when their shapes are pressed.</summary>
+        public IReadOnlyDictionary<EntityRef, PageSelection> Links { get; }
+        /// <summary>The tab this sketch stands in for.</summary>
+        public string Tab { get; }
+        /// <summary>The fold button's text.</summary>
+        public string Caption { get; }
+        /// <summary>The accessible name of the picture.</summary>
+        public string Says { get; }
+        /// <summary>The picture in logical pixels.</summary>
+        public Scene Scene { get; }
+        /// <summary>The width in logical pixels.</summary>
+        public int Width { get; }
+        /// <summary>The height in logical pixels.</summary>
+        public int Height { get; }
+        /// <summary>The scene's print weights.</summary>
+        public PrintPalette Print { get; }
+    }
+
     /// <summary>One or more tables the user types in, in the order the page shows them.</summary>
     public sealed class TablesBody : PageData
     {
@@ -176,6 +214,15 @@ namespace mbi.window.pages
             if (Tables.Select(t => t.Schema.TableId).Distinct(StringComparer.Ordinal).Count() != Tables.Count)
                 throw new ArgumentException("A page shows a table once.", nameof(tables));
         }
+
+        /// <summary>Creates a page with a sketch read alongside the current table values.</summary>
+        public TablesBody(RowChoice choice, TablePart[] tables, Func<TableSketch> sketch) : this(choice, tables)
+        {
+            Sketch = sketch;
+        }
+
+        /// <summary>Reads the optional sketch above the tables.</summary>
+        public Func<TableSketch> Sketch { get; }
 
         /// <summary>The row of choices over the tables, or null.</summary>
         public RowChoice Choice { get; }

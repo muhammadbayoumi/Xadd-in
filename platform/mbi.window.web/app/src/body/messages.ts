@@ -147,6 +147,8 @@ export interface RecordChoices {
 }
 
 export interface BodyToPage {
+  sketch: { sketch: null | { caption: string; says: string; svg: string;
+    links: { entity: string; table: string; row: number; column: string }[] } };
   topic: { page: string; topic: string };
   record: {
     page: string; id: string;

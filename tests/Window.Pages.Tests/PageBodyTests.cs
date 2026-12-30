@@ -18,6 +18,18 @@ namespace Window.Pages.Tests
         private static readonly TablePart Ducts = new TablePart(DuctX.Ducts), Sizes = new TablePart(DuctX.Sizes);
 
         [Fact]
+        public void Table_sketch_keeps_its_caption_description_and_alternative_tab()
+        {
+            var guide = DuctX.SizeGuide();
+            var sketch = new TableSketch("drawing", guide.Caption, guide.Says, guide.Scene, 480, 128, guide.Print);
+            var body = new TablesBody(null, new[] { Ducts }, () => sketch);
+            Assert.True(body.Sketch?.Invoke() == sketch, "The table lost its sketch");
+            Assert.Equal(("drawing", guide.Caption, guide.Says), (sketch.Tab, sketch.Caption, sketch.Says));
+            Assert.Null(new TablesBody(Ducts).Sketch);
+            Assert.Throws<ArgumentException>(() => new TableSketch("", guide.Caption, guide.Says, guide.Scene, 480, 128, guide.Print));
+        }
+
+        [Fact]
         public void A_guide_needs_two_names_and_room_for_its_scene()
         {
             var scene = DuctX.SizeGuide().Scene;

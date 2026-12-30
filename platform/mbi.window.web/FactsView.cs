@@ -52,12 +52,18 @@ namespace mbi.window.web
 
         private JsonText Sketch(GuideSketch guide)
         {
+            return new JsonText().Add("caption", guide.Caption).Add("says", guide.Says)
+                .Add("width", guide.Width).Add("height", guide.Height)
+                .Add("svg", Svg(guide.Scene, guide.Width, guide.Height, font, guide.Print));
+        }
+
+        internal static string Svg(Scene scene, int width, int height, TrueTypeFont font, PrintPalette print)
+        {
             // On paper in millimetres, so that lines, dashes and texts have the sizes they have in every drawing.
             const double pixel = 25.4 / 96;
-            var paper = new PaperTransform(new Bounds(0, 0, guide.Width * pixel, guide.Height * pixel), pixel, 1,
-                new Point2(guide.Width / 2.0, guide.Height / 2.0));
-            return new JsonText().Add("caption", guide.Caption).Add("says", guide.Says)
-                .Add("width", guide.Width).Add("height", guide.Height).Add("svg", SceneSvg.Write(guide.Scene, paper, font, guide.Print));
+            var paper = new PaperTransform(new Bounds(0, 0, width * pixel, height * pixel), pixel, 1,
+                new Point2(width / 2.0, height / 2.0));
+            return SceneSvg.Write(scene, paper, font, print);
         }
 
         private JsonText Section(FactSection section, FactsLook look)

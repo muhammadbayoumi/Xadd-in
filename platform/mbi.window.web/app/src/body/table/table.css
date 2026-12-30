@@ -12,6 +12,22 @@
   isolation: isolate;                        /* its headings and keys lie over its rows, not over the line above it */
 }
 
+.table-sketch {
+  flex: none;
+  min-width: 0;
+}
+
+.table-sketch svg[role="img"] {
+  display: block;
+  width: 100%;
+  max-width: 600px;
+  height: auto;
+}
+
+.table-sketch [data-entity] { cursor: pointer; }
+.table-sketch [data-entity][fill]:hover { fill-opacity: .45; }
+.table-sketch svg text { pointer-events: none; }
+
 .table {
   --table-corner: 12px;                      /* Clay, and 8 in Mint: the drawn frame's cards */
   --table-warning-words: var(--color-warning-600);
