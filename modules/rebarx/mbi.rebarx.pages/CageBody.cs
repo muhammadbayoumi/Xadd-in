@@ -16,9 +16,13 @@ namespace mbi.rebarx.pages
     internal static class CageBody
     {
         internal static TablesBody Of(Func<TableSchema, ReadResult> read, RebarXResults results, CageZones cage,
-                                      Func<NumberFormatInfo> numbers, RowChoice choice = null) =>
-            new TablesBody(choice, RebarXPages.Of(RebarXPages.CagePage).Tables
-                .Select(t => Part(t.Schema, read, results, cage, numbers)).ToArray());
+                                      Func<NumberFormatInfo> numbers, RowChoice choice = null)
+        {
+            string chosen = cage.CageType;
+            return new TablesBody(choice, RebarXPages.Of(RebarXPages.CagePage).Tables
+                .Select(t => Part(t.Schema, read, results, cage, numbers)).ToArray(),
+                () => chosen == null ? null : CageStrip.Of(results.Core.Current, chosen, numbers()));
+        }
 
         internal static TablePart Part(TableSchema schema, Func<TableSchema, ReadResult> read, RebarXResults results,
                                        CageZones cage, Func<NumberFormatInfo> numbers, string draft = null)

@@ -118,6 +118,9 @@ namespace mbi.window.web
         /// <summary>A topic opened on the page or reached through history.</summary>
         public const string Topic = "topic";
 
+        /// <summary>The optional picture over the tables, independent of their contents.</summary>
+        public const string Sketch = "sketch";
+
         /// <summary>A whole table: its columns and its rows.</summary>
         public const string Table = "table";
 
@@ -162,7 +165,7 @@ namespace mbi.window.web
         public static readonly IReadOnlyList<string> ToPage = Array.AsReadOnly(new[]
         {
             Theme, Drawing, Words, Frame, Widths, Settings, Record, Topic, Table, Rows,
-            Answer, Go, Pane, Marked, Caption, Finish, Findings, Facts, Pressed, Standalone, PageBar
+            Answer, Go, Pane, Marked, Caption, Finish, Findings, Facts, Pressed, Standalone, PageBar, Sketch
         });
 
         /// <summary>Writes the state of the title bar buttons for the page to draw.</summary>
