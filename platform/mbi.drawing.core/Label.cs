@@ -60,6 +60,17 @@ namespace mbi.platform.drawing
         /// <summary>The label's role when arranging annotations independently of its colour and alignment.</summary>
         public AnnotationKind Annotation { get; private set; }
 
+        /// <summary>Whether this label requests the bold face.</summary>
+        public bool Bold { get; private set; }
+
+        /// <summary>Returns a copy with the requested weight.</summary>
+        public Label WithBold(bool bold = true)
+        {
+            var copy = (Label)MemberwiseClone();
+            copy.Bold = bold;
+            return copy;
+        }
+
         internal Point2? LeaderFrom { get; private set; }
         internal Primitive Leader { get; private set; }
 
