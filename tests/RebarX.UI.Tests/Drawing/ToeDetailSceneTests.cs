@@ -83,7 +83,9 @@ namespace RebarX.UI.Tests.Drawing
             Assert.Contains("DETAIL: PILE TOE   SCALE 1:25", words);
             Assert.Contains("BOTTOM \u221210.300", words);
             Assert.Contains("+1.5 TURNS", words);
+            // Without the dot after a mark the toe has room for the last gap, so the elevation leaves it to the toe (#3114, #3139).
             Assert.Contains("LAST 925", words);
+            Assert.DoesNotContain(Labels(PileBottomTests.Sheet(PileSchedule.Build(project).Types.Single()).Find("elevation")), t => t.Contains("LAST"));
         }
 
         private static Viewport Toe(PileTypeSchedule type) => PileBottomTests.Sheet(type).Find(RebarXSheet2.ToeDetailSlot);
@@ -168,7 +170,7 @@ namespace RebarX.UI.Tests.Drawing
         {
             var view = Toe(PileBottomTests.Type(new double?[] { 100 }));
             Assert.DoesNotContain(view.Scene.Layers, l => l.Id == "toe.lap");
-            Assert.Equal(new[] { "(01) 12 H25", "(02, 03) H12 @150", "+1.5 TURNS", "(04) 6 H20 @2000" },
+            Assert.Equal(new[] { "(01) 12 H25", "(03) H12 @150 +1.5 TURNS", "(04) 6 H20 @2000" },
                 Labels(view).Where(t => t.StartsWith("(") || t.StartsWith("+") || t.StartsWith("BOTTOM ")));
         }
 
@@ -177,7 +179,7 @@ namespace RebarX.UI.Tests.Drawing
             // No short zone of smaller bars between larger ones: those would take the larger size (#1822).
             var runs = Enumerable.Range(0, 5).Select(i =>
                 new LongitudinalZoneRow(i, "P1", i * 600, (i + 1) * 600, 24 - 2 * i, i < 3 ? 25 : 20)).ToArray();
-            return PileBottomTests.Type(new double?[] { 75, 300 }, 2600, 3000, runs: runs);
+            return PileBottomTests.Type(new double?[] { 75, 300 }, 2500, 3000, runs: runs);
         }
 
         private static PileTypeSchedule Stops(double[] cutOffs = null) => PileBottomTests.Type(
@@ -254,11 +256,11 @@ namespace RebarX.UI.Tests.Drawing
             // The original slot still has no room for stop levels. Its full stretch of cage must survive enlargement.
             var original = RebarXSheet2.Layout.BeforeEnlargement(type, SheetFont.Read(out _));
             var crowded = original.DetailViews(type, "v1").Single(v => v.Id == RebarXSheet2.ToeDetailSlot);
-            Assert.Equal(30, crowded.Transform.Ratio, 6);
+            Assert.Equal(25, crowded.Transform.Ratio, 6);
             Assert.Contains(crowded.Scene.Layers, l => l.Id == "toe.lap");
             Assert.DoesNotContain(Labels(crowded), t => t.StartsWith("BOTTOM "));
             double Top(Viewport v) => v.Scene.Layers.Single(l => l.Id == "toe.concrete").Primitives.OfType<Polygon>().Single().Outer.Max(p => p.Y);
-            Assert.Equal(-1.431087866, Top(crowded), 9);
+            Assert.Equal(-1.739926778, Top(crowded), 9);
             Assert.True(Top(view) >= Top(crowded) - 1e-9);
         }
 
@@ -270,7 +272,7 @@ namespace RebarX.UI.Tests.Drawing
             var plan = ToeDetailScene.PlanAt(type, 180, 65, 20);
             var words = ToeDetailScene.Draw(type, plan, "v").Layers.SelectMany(l => l.Primitives).OfType<Label>().Select(l => l.Text);
             Assert.Contains("BOTTOM \u221210.500", words);
-            Assert.DoesNotContain(words, t => t.Contains(" TURNS"));
+            Assert.Contains(words, t => t.EndsWith(" +1.5 TURNS"));
         }
 
         private static PileTypeSchedule Lapped(int count = 12) => PileBottomTests.Type(new double?[] { 100 }, cage: 11500, cap: 1500,
@@ -709,7 +711,7 @@ namespace RebarX.UI.Tests.Drawing
                 new LongitudinalZoneRow(3, "P1", 3500, 6000, 16, 25), new LongitudinalZoneRow(4, "P1", 6000, 9000, 12, 25),
             }));
             Viewport view = sheet.Find(RebarXSheet2.ToeDetailSlot);
-            Assert.Equal(170.12, view.Paper.Width, 6);
+            Assert.Equal(163.411632, view.Paper.Width, 6);
             Assert.Equal(20, view.Transform.Ratio);
             Assert.Equal(sheet.Find(RebarXSheet2.HeadDetailSlot).Transform.Ratio, view.Transform.Ratio);
             Assert.Contains("CAGE BOTTOM\n\u221211.000", Labels(view));

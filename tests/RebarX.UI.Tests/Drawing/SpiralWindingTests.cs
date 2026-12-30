@@ -146,12 +146,12 @@ namespace RebarX.UI.Tests.Drawing
             Assert.Equal(new[] { "+1.5 TURNS AT TOP", "+1.5 TURNS AT TOE" }, stretches.Select(b => SpiralWinding.Words(type, b)));
             Assert.Equal("+1.5 TURNS AT TOP AND TOE", SpiralWinding.Words(Zones(type).Single()));
 
-            // On the printed elevation each stretch names only the end that belongs to it.
-            Scene elevation = PileBottomTests.Sheet(type).Viewports.Single(v => v.Id == "elevation").Scene;
-            var labels = elevation.Layers.SelectMany(l => l.Primitives).OfType<Label>()
-                .Where(l => l.Text.Contains(" TURNS")).OrderByDescending(l => l.Anchor.Y);
-            Assert.Equal(new[] { (stretches[0].Mark, "+1.5 TURNS AT TOP"), (stretches[1].Mark, "+1.5 TURNS AT TOE") },
-                labels.Select(l => (l.Entity.Key, l.Text)));
+            var sheet = PileBottomTests.Sheet(type);
+            foreach (string end in new[] { "head", "toe" })
+            {
+                var labels = sheet.Find("detail-pile-" + end).Scene.Layers.SelectMany(l => l.Primitives).OfType<Label>();
+                Assert.Single(labels, l => l.Entity.Key == stretches[end == "head" ? 0 : 1].Mark && l.Text.EndsWith(" +1.5 TURNS"));
+            }
         }
 
         [Theory]
@@ -364,13 +364,13 @@ namespace RebarX.UI.Tests.Drawing
                     {
                         PileTypeSchedule type = Type(cage, SpiralEndTurns.OneAndAHalf, diameter, cover, (0, cage, 10, 150));
                         if (type.DrawingStops) continue;
-                        foreach (Viewport view in PileBottomTests.Sheet(type).Viewports.Where(v => v.Id == "elevation" || v.Id.StartsWith("details-", StringComparison.Ordinal)))
+                        foreach (Viewport view in PileBottomTests.Sheet(type).Viewports.Where(v => v.Id.StartsWith("detail-pile-") || v.Id.StartsWith("details-", StringComparison.Ordinal)))
                             foreach (Label words in view.Scene.Layers.SelectMany(l => l.Primitives).OfType<Label>().Where(l => l.Text.Contains(" TURNS") && !l.Text.Contains("TURNS PER") || l.Text.StartsWith("AT ", StringComparison.Ordinal)))
                             {
-                                double right = view.Transform.ToPaper(words.Anchor).X + DetailParts.Width(words.Text);
+                                double right = RebarXSheet2Tests.OnPaper(view, words, ZoneChainsTests.Font).MaxX;
                                 Assert.True(right <= view.Paper.MaxX, $"{words.Text} on {diameter} mm, cover {cover}, {view.Id}: {right} past {view.Paper.MaxX}");
                                 if (words.Text == "+1.5 TURNS AT TOP AND TOE") whole++;
-                                if (words.Text == "AT TOP AND TOE") split++;
+                                if (words.Text.EndsWith("+1.5 TURNS")) split++;
                             }
                     }
             Assert.True(whole > 0 && split > 0, $"{whole} whole, {split} split");
@@ -387,10 +387,9 @@ namespace RebarX.UI.Tests.Drawing
             foreach (string id in new[] { "head", "toe" })
             {
                 Label[] texts = sheet.Viewports.SelectMany(v => v.Scene.Layers).Single(l => l.Id == id + ".texts").Primitives.OfType<Label>().ToArray();
-                Label words = texts.SingleOrDefault(l => l.Text == "+1.5 TURNS"), spiral = texts.Single(l => l.Text.Contains("H12 @150"));
-                Assert.Equal(named, words != null);
-                if (named) Assert.Equal((spiral.Anchor.X, spiral.Entity), (words.Anchor.X, words.Entity));
-                if (named) Assert.True(words.Anchor.Y < spiral.Anchor.Y);
+                Label spiral = texts.Single(l => l.Text.Contains("H12 @150"));
+                Assert.Equal(named, spiral.Text.EndsWith(" +1.5 TURNS"));
+                Assert.DoesNotContain(texts, l => l.Text == "+1.5 TURNS");
             }
         }
 
@@ -399,11 +398,13 @@ namespace RebarX.UI.Tests.Drawing
         [InlineData(100.0)]
         [InlineData(499.0)]
         [InlineData(4000.0)]
-        public void TheElevation_SaysTheTurns_OverAnyBottom(double shaft)
+        public void EachDetail_SaysTheTurns_OverAnyBottom(double shaft)
         {
             PileTypeSchedule type = PileBottomTests.Type(new double?[] { shaft });
-            Scene elevation = PileBottomTests.Sheet(type).Viewports.Single(v => v.Id == "elevation").Scene;
-            Assert.Contains(elevation.Layers.SelectMany(l => l.Primitives).OfType<Label>(), l => l.Text.StartsWith("+1.5 TURNS", StringComparison.Ordinal));
+            var sheet = PileBottomTests.Sheet(type);
+            foreach (string end in new[] { "head", "toe" })
+                Assert.Single(sheet.Find("detail-pile-" + end).Scene.Layers.SelectMany(l => l.Primitives).OfType<Label>(),
+                              l => l.Text.EndsWith(" +1.5 TURNS"));
         }
 
         [Fact]

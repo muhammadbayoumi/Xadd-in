@@ -183,9 +183,8 @@ namespace RebarX.UI.Tests
             double ratio = RebarXSheet2.ElevationRatioOf(type), up = RebarXSheet2.ElevationExaggeration(type);
             Scene scene = ElevationScene.Draw(type, "v1", up, null, ratio);
             var letters = Layer(scene, "annotation").Primitives.OfType<Label>().Where(l => l.Text == "B" || l.Text == "C").ToList();
-            // The left has neither: 40 mm apart, they do not both fit over their marks (#1910).
-            Assert.Equal(new[] { "B", "C" }, letters.Select(l => l.Text).OrderBy(t => t, StringComparer.Ordinal));
-            Assert.All(letters, l => Assert.True(l.Anchor.X > 0));
+            Assert.Equal(new[] { "B", "B", "C", "C" }, letters.Select(l => l.Text));
+            Assert.All(letters.GroupBy(l => l.Text), pair => Assert.Equal(-pair.First().Anchor.X, pair.Last().Anchor.X));
             Assert.True((letters.Max(t => t.Anchor.Y) - letters.Min(t => t.Anchor.Y)) * 1000 * up / ratio >= 3.5);
             foreach (double level in new[] { 10710d, 10800d })
                 Assert.All(letters, l => Assert.True(Math.Abs(l.Anchor.Y * 1000 + level) * up / ratio >= 3.5));

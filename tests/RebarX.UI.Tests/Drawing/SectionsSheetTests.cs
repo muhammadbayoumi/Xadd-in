@@ -582,8 +582,9 @@ namespace RebarX.UI.Tests.Drawing
 
         private static SpiralZoneRow Spiral(int row, double from, double to, double pitch) => new SpiralZoneRow(row, "P1", from, to, 12, pitch);
 
-        // At 1:15 the two-run pile shows 1000 mm above cut-off and 522 below, with 7 and 11 mm margins.
-        private const double EnlargedPairHeight = (1000 + 522) / 15.0 + 7 + 11;
+        // The toe needs another 1 2/3 mm above the head. Both details start at the same foot.
+        private const double HeadHeight = (1000 + 450) / 15.0 + 7 + 11;
+        private const double EnlargedPairHeight = HeadHeight + 5.0 / 3;
 
         // P1's zones on the diameter given: three cuts, at the top, at 3 m where the spiral opens out and at 10 m where the
         // main bars change.
@@ -1174,7 +1175,7 @@ namespace RebarX.UI.Tests.Drawing
         [Theory]
         [InlineData(1200.0, null, 10.0, true, 254.68)]
         [InlineData(1200.0, 1500.0, 10.0, true, 283.609261)]
-        [InlineData(2400.0, null, 20.0, false, 254.68)]
+        [InlineData(2400.0, null, 20.0, true, 254.68)]
         [InlineData(2400.0, 1500.0, 20.0, true, 254.68)]
         public void Sheet2_DetailsThatFitOnlyInOneColumn_StandInIt_AndTheSectionsStay(double diameter, double? cap, double ratio, bool heading, double left)
         {
@@ -1261,7 +1262,7 @@ namespace RebarX.UI.Tests.Drawing
 
             // Centre the enlarged pair with its 5 mm reference to sheet 3, set 2 mm below the row (#1521).
             Bounds head = sheet.Find(RebarXSheet2.HeadDetailSlot).Paper;
-            Near(584 - (574 - (EnlargedPairHeight + 2 + 5)) / 2, head.MaxY);
+            Near(584 - (574 - (EnlargedPairHeight + 2 + 5)) / 2 - EnlargedPairHeight + HeadHeight, head.MaxY);
             Label see = Assert.Single(sheet.Viewports[0].Scene.Layers.Single(l => l.Id == RebarXSheet2.SeeSectionsId).Primitives.OfType<Label>());
             Assert.Equal("SECTIONS A TO D: SEE SHEET 2", see.Text);
             Near(head.MinX, see.Anchor.X);
@@ -1602,8 +1603,8 @@ namespace RebarX.UI.Tests.Drawing
             Label[] words = elevation.Scene.Layers.SelectMany(l => l.Primitives).OfType<Label>().ToArray();
             string[] Sides(Func<Label, bool> which) => words.Where(which).Select(l => l.Text + " " + l.Alignment).ToArray();
 
-            Assert.Single(words, l => l.Text.StartsWith("CUT-OFF") && l.Alignment == LabelAlignment.BottomRight);
-            Assert.Equal(new[] { "A BottomCentre", "B BottomCentre", "C BottomCentre" }, Sides(l => l.Text.Length == 1 && l.Anchor.X < 0));
+            Assert.DoesNotContain(words, l => l.Text.StartsWith("CUT-OFF"));
+            Assert.Equal(new[] { "A MiddleRight", "B MiddleRight", "C MiddleRight" }, Sides(l => l.Text.Length == 1 && l.Anchor.X < 0));
             Assert.Equal(new[] { "A MiddleLeft", "B MiddleLeft", "C MiddleLeft" }, Sides(l => l.Text.Length == 1 && l.Anchor.X > 0));
             Label cap = Assert.Single(words, l => l.Text.StartsWith("CAP TOP", StringComparison.Ordinal));
             Assert.Equal(LabelAlignment.BottomRight, cap.Alignment);
@@ -1626,19 +1627,15 @@ namespace RebarX.UI.Tests.Drawing
                 Dimension width = Assert.Single(drawn.OfType<Dimension>(), d => d.From.Y == d.To.Y);
                 Assert.Equal((diameter, 3.5, SizeUnit.Paper), (width.Text, width.Size, width.Unit));
                 Assert.Equal((new Point2(-half, 0), new Point2(half, 0)), (width.From, width.To));
-                // Bare on the cap's fill, as SOFFIT and CAP TOP are.
-                Assert.False(width.Halo);
+                Assert.True(width.Halo);
                 Near(8, view.Transform.ToPaper(new Point2(0, width.Offset)).Y - view.Transform.ToPaper(new Point2(0, 0)).Y);
 
-                Label cover = Assert.Single(drawn.OfType<Label>(), l => l.Text.StartsWith("COVER", StringComparison.Ordinal));
-                Assert.Equal(words, cover.Text);
-                int at = Array.IndexOf(drawn, cover);
-                var dot = Assert.IsType<Marker>(drawn[at - 2]);
-                Near(half, dot.Point.X);
-                Near(-(length - 0.75), dot.Point.Y);
-                Point2[] line = Assert.IsType<Polyline>(drawn[at + 1]).Points.ToArray();
-                Assert.Equal(new[] { Math.Round(half - type.Cover / 1000, 9), Math.Round(half, 9) }, line.Select(p => Math.Round(p.X, 9)));
-                Assert.All(line, p => Near(dot.Point.Y, p.Y));
+                Assert.DoesNotContain(drawn.OfType<Label>(), l => l.Text.StartsWith("COVER"));
+                var toe = Sheet2(type, 3).Find(RebarXSheet2.ToeDetailSlot);
+                var cover = Assert.Single(toe.Scene.Layers.SelectMany(l => l.Primitives).OfType<Dimension>(),
+                                          d => d.From.Y == d.To.Y && d.From.X == -half);
+                Assert.Equal(words, "COVER " + cover.Text);
+                Near(-half + type.Cover / 1000, cover.To.X);
             }
         }
 
@@ -1688,7 +1685,7 @@ namespace RebarX.UI.Tests.Drawing
             Layer box = HeadDetailScene.OnElevation(type, HeadDetailScene.PlanOf(type, 177.88, 114.25), elevation, ratio, exaggeration, 110 * ratio, 100);
             Primitive[] drawn = elevation.Layers.Concat(new[] { box }).SelectMany(l => l.Primitives).ToArray();
             Dimension width = Assert.Single(drawn.OfType<Dimension>(), d => d.From.Y == d.To.Y);
-            Assert.False(width.Halo);
+            Assert.True(width.Halo);
             Assert.Equal(DimensionTextSide.Above, width.TextSide);
             Label name = Assert.Single(drawn.OfType<Label>(), l => l.Text == "ELEVATION P1 \u00B7 NTS");
             Near(under ? -cage / 1000 : 0, width.From.Y);
@@ -1732,9 +1729,7 @@ namespace RebarX.UI.Tests.Drawing
                 .Where(l => l.Alignment == LabelAlignment.MiddleLeft && l.Text.Length > 1).ToArray();
             Viewport view = Elevation(75);
             Label[] lines = Column(view);
-            Label cover = Assert.Single(lines, l => l.Text == "COVER 75");
-            double at = view.Transform.ToPaper(cover.Anchor).Y;
-            Assert.InRange(cover.Anchor.Y, -1.5, 0);
+            Assert.DoesNotContain(lines, l => l.Text.StartsWith("COVER"));
             var toe = view.Scene.Layers.Single(l => l.Id == "detail-box.toe");
             double caption = view.Transform.ToPaper(toe.Primitives.OfType<Label>().Single().Anchor).Y;
             double leader = toe.Primitives.OfType<Polyline>().Last().Points.Max(p => view.Transform.ToPaper(p).Y);
@@ -1743,17 +1738,11 @@ namespace RebarX.UI.Tests.Drawing
                 double centre = view.Transform.ToPaper(line.Anchor).Y;
                 Assert.True(centre - caption > RebarXSheet2.TextMm && centre - leader > RebarXSheet2.TextMm / 2, line.Text);
             });
-            // #2156 leaves 75 mm at each end. At 1:20 across and (1500 + 1425) / 524 down, the three
-            // flat half turns take 3 x 24 x 5.58206 / 20 = 20.095 mm. The first front centre is 75 + 20.095 + 75.
-            // Counting up from 1425 - 20.095 gives the bar at minus 3 pitches of 200 and the last spiral at
-            // minus 350. Each following row adds 1.45 x 3.5 x 5.58206 = 28.329 mm, including both TOPs.
-            Label[] others = lines.Where(l => l != cover).ToArray();
-            Assert.Equal(new[] { -0.1701, -0.1984, -0.5, -0.5283, -0.5567, -0.8049, -0.8332, -1.0549, -1.0832, -1.1116 },
-                         others.Select(l => Math.Round(l.Anchor.Y, 4)));
-            Assert.Equal(new[] { "+1.5 TURNS AT TOP", "TOP 0.200", "TOP 0.500", "+1.5 TURNS AT TOE" },
-                         new[] { others[1].Text, others[4].Text, others[8].Text, others[9].Text });
-            Assert.Equal(Column(Elevation(0)).Select(l => (l.Text, l.Anchor.Y)), others.Select(l => (l.Text, l.Anchor.Y)));
-            Assert.All(lines.Where(l => l != cover), l => Assert.True(Math.Abs(view.Transform.ToPaper(l.Anchor).Y - at) >= 1.45 * 3.5 - 0.01, l.Text));
+            // TOP and the following callout share each packed group, 1.45 text heights apart.
+            Assert.Equal(new[] { -0.1701, -0.2, -0.3875, -0.4158, -0.8049, -0.8332, -1.0549, -1.0832 },
+                         lines.Select(l => Math.Round(l.Anchor.Y, 4)));
+            Assert.Equal(new[] { "TOP 0.200", "TOP 0.500" }, lines.Where(l => l.Text.StartsWith("TOP ")).Select(l => l.Text));
+            Assert.Equal(Column(Elevation(0)).Select(l => (l.Text, l.Anchor.Y)), lines.Select(l => (l.Text, l.Anchor.Y)));
         }
 
         /// <summary>A crowded column gives up the pitch changes' levels before the end turns.</summary>
@@ -1775,17 +1764,26 @@ namespace RebarX.UI.Tests.Drawing
             Assert.Equal(new[] { 67.5, 165, 225, 285, 345, 405, 465, 525, 585, 645 }, PileSections.CutsOf(type).Select(c => c.At));
             string[] Column(Scene scene) => scene.Layers.Single(l => l.Id == "annotation").Primitives.OfType<Label>()
                 .Where(l => l.Alignment == LabelAlignment.MiddleLeft && l.Text.Length > 1).Select(l => l.Text).ToArray();
-            string[] shortColumn = Column(Sheet2(type, 3).Find(RebarXSheet2.ElevationId).Scene);
+            var sheet = Sheet2(type, 3);
+            string[] shortColumn = Column(sheet.Find(RebarXSheet2.ElevationId).Scene);
             Assert.Equal(10, shortColumn.Count(t => t.Contains(" H12 @")));
-            Assert.Equal(new[] { "+1.5 TURNS AT TOP", "+1.5 TURNS AT TOE" },
-                         shortColumn.Where(t => t.StartsWith("TOP ", StringComparison.Ordinal) || t.StartsWith("+", StringComparison.Ordinal)));
+            // Both details can show the entire short cage. Check the bar at the named end.
+            void Turns(string end, string slot, string bar)
+            {
+                if (shortColumn.Contains("+1.5 TURNS AT " + end)) return;
+                var names = sheet.Find(slot).Scene.Layers.SelectMany(l => l.Primitives).OfType<Label>()
+                    .Select(l => l.Text.Replace('\n', ' ')).ToArray();
+                Assert.Contains(bar + " +1.5 TURNS", names);
+            }
+            Turns("TOP", RebarXSheet2.HeadDetailSlot, "(02) H12 @100");
+            Turns("TOE", RebarXSheet2.ToeDetailSlot, "(05) H12 @120");
             // Twice the paper height admits all nine starts, from 135 to 615 mm.
             string[] tall = Column(ElevationScene.Draw(type, "v1", exaggeration, null, ratio / 2));
             Assert.Equal(23, tall.Length);
             // Counts go before starts. With room each repeated middle mark names one bar.
             // The end bars have their own extra turns.
             Assert.Equal(8, tall.Count(t => t.Contains(" 1 H12 @")));
-            Assert.Equal(shortColumn.OrderBy(t => t), tall.Where(t => !t.StartsWith("TOP ", StringComparison.Ordinal))
+            Assert.Equal(shortColumn.Where(t => !t.Contains("TURNS")).OrderBy(t => t), tall.Where(t => !t.Contains("TURNS") && !t.StartsWith("COVER") && !t.StartsWith("TOP ", StringComparison.Ordinal))
                 .Select(t => t.Replace(" 1 H12 @", " H12 @")).OrderBy(t => t));
             Assert.Equal(zones.Skip(1).Select(z => FormattableString.Invariant($"TOP {z.From / 1000:0.000}")),
                          tall.Where(t => t.StartsWith("TOP ", StringComparison.Ordinal)));

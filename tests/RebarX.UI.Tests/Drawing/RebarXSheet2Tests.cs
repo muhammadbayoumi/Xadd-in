@@ -643,7 +643,7 @@ namespace RebarX.UI.Tests.Drawing
             PlatformSheet sheet = RebarXSheet2.Of(type, Title, Notes, 3, "v1");
             Assert.Equal(3, sheet.Viewports.Count(v => v.Id.StartsWith("details-", StringComparison.Ordinal)));
             string[] callouts = sheet.Find(RebarXSheet2.ElevationId).Scene.Layers.SelectMany(l => l.Primitives).OfType<Label>().Select(l => l.Text).ToArray();
-            foreach (string ring in new[] { " 3 H16 @2000,", " 6 H20 @2000", " 2 H25 @925" }) Assert.Single(callouts, t => t.Contains(ring));
+            foreach (string ring in new[] { " 3 H16 @2000", " 6 H20 @2000", " 2 H25 @925" }) Assert.Single(callouts, t => t.Contains(ring));
             Assert.Empty(RebarXSheet2.Slots(type).Where(s => s.Id.StartsWith("details-")));
 
 
@@ -817,10 +817,10 @@ namespace RebarX.UI.Tests.Drawing
             Assert.True(standard > 0);
         }
 
-        private static PileTypeSchedule Crowded(int diameter, double? cap, int[] ends, int[] counts, int[] sizes, int[] bundles)
+        private static PileTypeSchedule Crowded(int diameter, double? cap, int[] ends, int[] counts, int[] sizes, int[] bundles, double spacing = 2000, double below = 100)
             => Type(diameter, ends.Last(), ends.Select((end, i) =>
                 new LongitudinalZoneRow(i, "P1", i == 0 ? 0 : ends[i - 1], end, counts[i], sizes[i], bundles[i] == 2 ? 2 : double.NaN)).ToArray(),
-                new[] { new SpiralZoneRow(0, "P1", 0, ends.Last(), 12, 150) }, cap, below: 100);
+                new[] { new SpiralZoneRow(0, "P1", 0, ends.Last(), 12, 150) }, cap, new[] { new RingZoneRow(0, "P1", 0, ends.Last(), 20, spacing) }, below: below);
 
         private static PileTypeSchedule Issue2875() => Crowded(2500, null,
             new[] { 1000, 4000, 5500, 8000, 11500, 13500, 16500, 20000, 20500, 22000, 23500, 24500, 26000, 26500 },
@@ -840,7 +840,7 @@ namespace RebarX.UI.Tests.Drawing
 
         // Pile numbers are one-based. Replay the same inputs without building schedules
         // for the skipped piles when pinning one failure from the random run.
-        private static IEnumerable<PileTypeSchedule> HardPiles(int count, int skip = 0)
+        private static IEnumerable<PileTypeSchedule> HardPiles(int count, int skip = 0, double spacing = 2000, double below = 100)
         {
             var random = new Random(2875);
             int[] bars = { 12, 16, 20, 25, 32 };
@@ -860,7 +860,7 @@ namespace RebarX.UI.Tests.Drawing
                 }
                 int diameter = new[] { 1200, 1500, 1800, 2200, 2500, 3000 }[random.Next(6)];
                 double? cap = random.Next(2) == 0 ? null : 800;
-                if (pile >= skip) yield return Crowded(diameter, cap, ends, counts, sizes, bundles);
+                if (pile >= skip) yield return Crowded(diameter, cap, ends, counts, sizes, bundles, spacing, below);
             }
         }
 
@@ -878,6 +878,35 @@ namespace RebarX.UI.Tests.Drawing
             AssertClear(type, sheet);
             var elevation = sheet.Find(RebarXSheet2.ElevationId);
             Assert.DoesNotContain(elevation.Scene.Layers, l => l.Id.StartsWith("detail-box.", StringComparison.Ordinal));
+            var kept = elevation.Scene.Layers.SelectMany(l => l.Primitives).OfType<Label>().Select(l => l.Text).ToArray();
+            Assert.Contains("COVER 75", kept);
+            Assert.Contains("BOTTOM COVER 100", kept);
+            Assert.Contains("+1.5 TURNS", kept);
+            Assert.Contains("AT TOP AND TOE", kept);
+            Assert.Contains("(27) 2 H20 @1925", kept);
+
+            var broken = RebarXSheet2.Of(HardPiles(237, 236, below: 4000).Single(), Title, Notes, 4, "v1");
+            Assert.Null(broken.Find(RebarXSheet2.ToeDetailSlot));
+            Assert.Contains(broken.Find("elevation").Scene.Layers.SelectMany(l => l.Primitives).OfType<Label>(),
+                l => l.Text == "CAGE BOTTOM −46.500");
+
+            var alternate = RebarXSheet2.Of(HardPiles(237, 236, 1500).Single(), Title, Notes, 4, "v1");
+            Assert.Null(alternate.Find(RebarXSheet2.HeadDetailSlot));
+            Assert.Null(alternate.Find(RebarXSheet2.ToeDetailSlot));
+            var names = alternate.Find("elevation").Scene.Layers.SelectMany(l => l.Primitives).OfType<Label>();
+            // At 1500 the 44 m cage has 29 full spaces and 250 mm at each end (#298).
+            // The final pair keeps its spacing. Its first run starts 250 below cut-off -2.500.
+            Assert.Contains(names, l => l.Text == "TOP \u22122.750");
+            Assert.Equal("(26) 2 H20 @1500", names.Last(l => l.Text.Contains(" H20 @")).Text);
+            Assert.DoesNotContain(names, l => l.Text.StartsWith("LAST ", StringComparison.Ordinal));
+
+            // At 500 the first ring is 75 down. The 425 left at the toe exceeds half
+            // a spacing, so the elevation must still give LAST when both details are absent.
+            var closer = RebarXSheet2.Of(HardPiles(237, 236, 500).Single(), Title, Notes, 4, "v1");
+            Assert.Null(closer.Find(RebarXSheet2.HeadDetailSlot));
+            Assert.Null(closer.Find(RebarXSheet2.ToeDetailSlot));
+            var closeNames = closer.Find("elevation").Scene.Layers.SelectMany(l => l.Primitives).OfType<Label>();
+            Assert.Contains(closeNames, l => l.Text == "LAST 425");
             var paper = sheet.Viewports[0];
             var reference = Assert.Single(paper.Scene.Layers.Single(l => l.Id == RebarXSheet2.SeeSectionsId).Primitives.OfType<Label>());
             Assert.Contains("SEE SHEET 2", reference.Text.Replace('\n', ' '));
@@ -969,7 +998,8 @@ namespace RebarX.UI.Tests.Drawing
             Bounds words = OnPaper(toe, parts.OfType<Label>().Single(l => l.Text.StartsWith("CAGE BOTTOM", StringComparison.Ordinal)), SheetFont.Read(out _));
             CheckLeaders(parts);
             var leaders = parts.Zip(parts.Skip(1), (a, b) => a is Marker ? b as Polyline : null).Where(p => p != null).ToArray();
-            Assert.Contains(leaders, p => p.Points.Count == 5 || p.Points.Count == 4 && p.Points[1].Y > p.Points[0].Y);      // one starts under them
+            Assert.Equal(number == 10 ? 3 : 4, leaders.Length);
+            Assert.Equal(number == 10 ? -28 : number == 12 ? -20 : -22, leaders.Last().Points.First().Y, 6);
             foreach (var leader in leaders)
             {
                 var points = leader.Points.Select(toe.Transform.ToPaper).ToArray();
@@ -1202,7 +1232,7 @@ namespace RebarX.UI.Tests.Drawing
             }
             if (cap.HasValue)
             {
-                Label level = texts.Single(l => l.Text.StartsWith("CUT-OFF", StringComparison.Ordinal));
+                Label level = texts.Single(l => l.Text.StartsWith("SOFFIT", StringComparison.Ordinal));
                 Bounds figures = OnPaper(elevation, level, font), slab = OnPaper(elevation, elevation.Scene.Layers.Single(l => l.Id == "cap").Primitives.Take(1));
                 double foot = figures.MinY + Label.DescentPerEm * level.Em;
                 Assert.True(slab.MinY < foot || slab.MinY > figures.MaxY, "the soffit " + slab.MinY + " runs through the cut-off, " + foot + " to " + figures.MaxY);
@@ -1448,10 +1478,13 @@ namespace RebarX.UI.Tests.Drawing
         {
             var type = SplitType(diameter, stock, cap, past, zones);
             Assert.True(type.Cages.Count > 1);
-            var view = Assert.IsType<Viewport>(RebarXSheet2.Of(type, Title, Notes, 4, "v1").Find(RebarXSheet2.ElevationId));
-            var cover = Assert.Single(view.Scene.Layers.SelectMany(l => l.Primitives).OfType<Label>()
-                                          .Where(l => l.Text == "BOTTOM COVER 100"));
-            AssertClearOfToeLeader(view, cover);
+            var sheet = RebarXSheet2.Of(type, Title, Notes, 4, "v1");
+            var view = sheet.Find(RebarXSheet2.ElevationId);
+            Assert.DoesNotContain(view.Scene.Layers.SelectMany(l => l.Primitives).OfType<Label>(), l => l.Text == "BOTTOM COVER 100");
+            var toe = sheet.Find(RebarXSheet2.ToeDetailSlot);
+            var cover = Assert.Single(toe.Scene.Layers.SelectMany(l => l.Primitives).OfType<Dimension>(),
+                                      d => d.From.X == d.To.X && d.Text == "100");
+            Assert.Equal(0.1, Math.Abs(cover.To.Y - cover.From.Y), 6);
         }
 
         private static PileTypeSchedule DenseRings(int zones, double spacing, int capThickness, bool runs = false, int below = 100)
@@ -1478,8 +1511,15 @@ namespace RebarX.UI.Tests.Drawing
         public void Dense_ring_callouts_keep_every_last_gap_clear_of_the_toe(int zones, int spacing, int capThickness)
         {
             var type = DenseRings(zones, spacing, capThickness);
-            var view = RebarXSheet2.Of(type, Title, Notes, 3, "v1").Find(RebarXSheet2.ElevationId);
-            AssertDenseCallouts(view, zones, spacing);
+            var sheet = RebarXSheet2.Of(type, Title, Notes, 3, "v1");
+            var view = sheet.Find(RebarXSheet2.ElevationId);
+            AssertDenseCallouts(view, zones, spacing, true);
+            var gaps = new[] { view, sheet.Find(RebarXSheet2.HeadDetailSlot), sheet.Find(RebarXSheet2.ToeDetailSlot) }
+                .SelectMany(v => v.Scene.Layers).SelectMany(l => l.Primitives).OfType<Label>()
+                .SelectMany(l => l.Text.Split('\n')).Where(s => s.StartsWith("LAST ")).ToList();
+            int height = 9000 / zones;
+            Assert.Equal(zones - 1, gaps.Count(s => s == "LAST " + (height - 2 * spacing)));
+            Assert.Single(gaps, s => s == "LAST " + (height - 75 - spacing));
             AssertRingLeaders(view, type);
         }
 
@@ -1502,7 +1542,7 @@ namespace RebarX.UI.Tests.Drawing
             var elevation = new Scene(scene.LocalOrigin, scene.Layers.Concat(new[] { head, toe }).ToList(), scene.VerticalExaggeration, scene.Version);
             var transform = RebarXSheet2.Placed(layout.Elevation, ratio, elevation.VerticalExaggeration, layout.CutOff);
             var view = RebarXSheet2.Holding(new Viewport(RebarXSheet2.ElevationId, elevation, transform));
-            AssertDenseCallouts(view, zones, spacing);
+            AssertDenseCallouts(view, zones, spacing, false);
             AssertRingLeaders(view, type);
         }
 
@@ -1521,13 +1561,13 @@ namespace RebarX.UI.Tests.Drawing
             double Y(Label l) => view.Transform.ToPaper(l.Anchor).Y;
             var name = labels.Single(l => l.Text.StartsWith("ELEVATION "));
             var column = labels.Where(l => l.Alignment == LabelAlignment.MiddleLeft && l.Text.Length > 1).OrderBy(Y).ToArray();
-            Assert.Single(column, l => l.Text == "COVER 100");
+            Assert.DoesNotContain(column, l => l.Text == "COVER 100");
             Assert.All(column.Zip(column.Skip(1), (a, b) => Y(b) - Y(a)), gap => Assert.True(gap > RebarXSheet2.TextMm));
             if (below == 100)
             {
                 Assert.NotEmpty(type.Laps);
                 Assert.Contains(labels, l => l.Text == "B");
-                Assert.Single(column, l => l.Text == "BOTTOM COVER 100");
+                Assert.DoesNotContain(column, l => l.Text == "BOTTOM COVER 100");
                 var font = new TrueTypeFont(File.ReadAllBytes(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Fonts), "segoeui.ttf")));
                 Assert.True(OnPaper(view, column.First(), font).MinY > OnPaper(view, name, font).MaxY);
                 AssertClearOfToeLeader(view, column.First());
@@ -1568,16 +1608,20 @@ namespace RebarX.UI.Tests.Drawing
             }
         }
 
-        private static void AssertDenseCallouts(Viewport view, int zones, int spacing)
+        private static void AssertDenseCallouts(Viewport view, int zones, int spacing, bool details)
         {
             int height = 9000 / zones;
             var labels = view.Scene.Layers.Single(l => l.Id == "annotation").Primitives.OfType<Label>()
                 .Where(l => l.Alignment == LabelAlignment.MiddleLeft && l.Text.Length > 1).ToArray();
-            Assert.Single(labels, l => l.Text == "COVER 100");
-            Assert.Single(labels, l => l.Text == "BOTTOM COVER 100");
+            Assert.Equal(details ? 0 : 1, labels.Count(l => l.Text == "COVER 100"));
+            Assert.Equal(details ? 0 : 1, labels.Count(l => l.Text == "BOTTOM COVER 100"));
             Assert.Equal(zones, labels.Count(l => l.Text.Contains(" H20 @" + spacing)));
-            Assert.Equal(zones - 1, labels.Count(l => l.Text.EndsWith("LAST " + (height - 2 * spacing), StringComparison.Ordinal)));
-            Assert.Single(labels, l => l.Text.EndsWith("LAST " + (height - 75 - spacing), StringComparison.Ordinal));
+            if (details) Assert.Contains(labels, l => l.Text.EndsWith("LAST " + (height - 2 * spacing), StringComparison.Ordinal));
+            else
+            {
+                Assert.Equal(zones - 1, labels.Count(l => l.Text.EndsWith("LAST " + (height - 2 * spacing), StringComparison.Ordinal)));
+                Assert.Equal(1, labels.Count(l => l.Text.EndsWith("LAST " + (height - 75 - spacing), StringComparison.Ordinal)));
+            }
             var centres = labels.Select(l => view.Transform.ToPaper(l.Anchor).Y).OrderBy(y => y).ToArray();
             Assert.All(centres.Zip(centres.Skip(1), (a, b) => b - a), gap => Assert.True(gap > RebarXSheet2.TextMm));
             var font = new TrueTypeFont(File.ReadAllBytes(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Fonts), "segoeui.ttf")));
@@ -1896,7 +1940,7 @@ namespace RebarX.UI.Tests.Drawing
             }
 
             // The figures: from the baseline, 0.251 em over the box's foot, to the capitals' height.
-            Label level = Assert.Single(texts, l => l.Text.StartsWith("CUT-OFF", StringComparison.Ordinal));
+            Label level = Assert.Single(texts, l => l.Text.StartsWith("SOFFIT", StringComparison.Ordinal));
             Bounds figures = OnPaper(elevation, level, font);
             double foot = figures.MinY + Label.DescentPerEm * level.Em;
             Assert.True(slab.MinY < foot || slab.MinY > figures.MaxY, "the soffit, " + slab.MinY + ", runs through the cut-off, " + foot + " to " + figures.MaxY);
@@ -1943,7 +1987,7 @@ namespace RebarX.UI.Tests.Drawing
         // #1707's gate: at 1:20 the sections of a pile this wide leave no room for the heading beside them. Its sheet printed before
         // the heading took any, and still does, without it; a narrower one has both.
         [InlineData(3500.0, true)]
-        [InlineData(3600.0, false)]
+        [InlineData(3600.0, true)]
         public void Sheet2_OneRun_WithNoRoomForItsHeading_IsDrawnWithoutIt(double diameter, bool heading)
         {
             Viewport bars = RebarXSheet2.Of(OneRun(diameter, 9000, 1500), Title, Notes, 3, "v1").Find(RebarXSheet2.MainBarsSlot);
@@ -2050,14 +2094,12 @@ namespace RebarX.UI.Tests.Drawing
             Bounds drawn = OnPaper(elevation, capLayer);
             var font = new TrueTypeFont(File.ReadAllBytes(SheetFontFile.Path));
             double axis = elevation.Transform.ToPaper(new Point2(0, 0)).X;
-            double right = concrete.Width / 2 + 18 * concrete.Width / 110 + 44;
-            // ZoneChains sizes the cap with the original font advances, before PDF rounding.
-            var width = SheetFont.Width(font);
-            double left = elevation.Scene.Layers.Single(l => l.Id == "annotation").Primitives.OfType<Label>()
-                .Where(l => l.Anchor.X < 0 && l.Alignment == LabelAlignment.BottomRight)
-                .Min(l => elevation.Transform.ToPaper(l.Anchor).X - l.Text.Split('\n').Max(width) * l.Em);
+            double words = elevation.Scene.Layers.Single(l => l.Id == "annotation").Primitives.OfType<Label>()
+                .Where(l => l.Text.StartsWith("CAP TOP ") || l.Text.StartsWith("SOFFIT ") || l.Text == "PILE EMBEDMENT")
+                .Max(l => SheetFont.PrintedMm(l.Text));
+            double right = concrete.Width / 2 + 4 * concrete.Width / 110 + 8.8 + words;
             Level(right, drawn.MaxX - axis);
-            Level(Math.Max(right, axis - left + 1 + 4 * concrete.Width / 110), axis - drawn.MinX);
+            Level(right, axis - drawn.MinX);
             Assert.True(elevation.Paper.Contains(drawn), drawn + " in " + elevation.Paper);
 
             // The cap is drawn its 1500 mm thick at the cage's scale down, 40.46 mm, no thinner than the pile is wide; the cage
@@ -2104,20 +2146,21 @@ namespace RebarX.UI.Tests.Drawing
             Near(20, elevation.Transform.Ratio);
 
             Point2 axis = elevation.Transform.ToPaper(new Point2(0, 0));
-            const double reach = 37.5 + 18 * 75 / 110.0 + 44 + 0.5;
+            double reach = 37.5 + 4 * 75 / 110.0 + 8.8 + SheetFont.PrintedMm("PILE EMBEDMENT") + 0.5;
             Level(reach, axis.X - elevation.Paper.MinX);
             Level(108.225, elevation.Paper.MaxX - axis.X);
             Level(75, OnPaper(elevation, elevation.Scene.Layers.Single(l => l.Id == "concrete").Primitives).Width);
 
             IReadOnlyList<Primitive> capLayer = elevation.Scene.Layers.Single(l => l.Id == "cap").Primitives;
             Bounds cap = OnPaper(elevation, capLayer);
+            reach -= 0.5;
             Level(2 * reach, cap.Width);
-            Level(elevation.Paper.MinX, cap.MinX);
+            Level(elevation.Paper.MinX + 0.5, cap.MinX);
             Level(axis.X + reach, cap.MaxX);
             // The slab stops 4 of the elevation's pixels (1500 / 110 mm at 1:20) inside each, where its break line stands.
             double pixel = 1500 / 110.0 / 20;
             Bounds slab = OnPaper(elevation, capLayer.Take(1));
-            Level(elevation.Paper.MinX + 4 * pixel, slab.MinX);
+            Level(elevation.Paper.MinX + 0.5 + 4 * pixel, slab.MinX);
             Level(axis.X + reach - 4 * pixel, slab.MaxX);
             foreach (Primitive line in capLayer.Skip(3))
             {

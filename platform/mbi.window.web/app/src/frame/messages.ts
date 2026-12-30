@@ -149,5 +149,6 @@ export interface FrameToPage {
     ask?: WindowQuestion;
   };
   widths: Widths;
+  pageBar: { shown: boolean };
   settings: { open: boolean; sections: SettingsSection[] };
 }

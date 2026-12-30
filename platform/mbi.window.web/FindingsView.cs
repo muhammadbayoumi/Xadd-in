@@ -98,9 +98,12 @@ namespace mbi.window.web
                 id = ++next;
                 ids.Add(finding.Key, id);
             }
-            return new JsonText().Add("id", id).Add("kind", finding.Severity.ToString().ToLowerInvariant())
+            var item = new JsonText().Add("id", id).Add("kind", finding.Severity.ToString().ToLowerInvariant())
                 .Add("name", row.Name).Add("title", finding.Title).Add("lines", row.Lines)
                 .Add("last", row.LastLines).Add("spoken", row.Spoken).Add("go", row.GoesTo);
+            if (row.GoesTo && body.Action?.Invoke(finding) is string action)
+                item.Add("action", action).Add("place", row.Place ?? string.Empty);
+            return item;
         }
 
         private static void Text(JsonText item, string key, string value)
@@ -141,6 +144,7 @@ namespace mbi.window.web
             else message.AddNull("checking");
             Text(message, "empty", shown.Empty);
             Text(message, "note", note);
+            if (body.Notice?.Invoke() is string notice) message.Add("notice", notice);
 
             // Focus belongs to one request. Compare only what stays on the page.
             string content = message.ToString();

@@ -22,7 +22,7 @@ export const toWindow = [
 ] as const;
 export const toPage = [
   'theme', 'drawing', 'words', 'frame', 'widths', 'settings', 'record', 'topic', 'table', 'rows', 'answer',
-  'go', 'pane', 'marked', 'caption', 'finish', 'findings', 'facts', 'pressed', 'standalone',
+  'go', 'pane', 'marked', 'caption', 'finish', 'findings', 'facts', 'pressed', 'standalone', 'pageBar',
 ] as const;
 // Each lane writes the fields of its own messages in its own folder.
 export interface ToWindow extends FrameToWindow, BodyToWindow, PaneToWindow {
@@ -59,7 +59,7 @@ let listening = false;
 const held: Message[] = [];
 // The look, the window's own buttons, the regions' places and a card that was asked for take nothing from an open cell.
 // Finish itself closes the cell that holds the queue.
-const passing = ['theme', 'caption', 'widths', 'settings', 'finish'];
+const passing = ['theme', 'caption', 'widths', 'settings', 'pageBar', 'finish'];
 let mustWait: (message: Message) => boolean = () => false;
 let typing = () => false;
 

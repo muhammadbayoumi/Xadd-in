@@ -115,6 +115,15 @@ namespace mbi.rebarx.ui.drawing
             }
         }
 
+        /// <summary>The side cover, from the pile's face at (-face, y) in to the spiral, its figure left of the pile over a line (s2:444-446).</summary>
+        internal static IEnumerable<Primitive> SideCover(EntityRef pile, Paper paper, double face, double y, double cover, double offset = 2)
+        {
+            double start = -face - offset, end = start - Width(Length(cover)), middle = (start + end) / 2;
+            yield return new Dimension(pile, paper.P(-face, y), paper.P(-face + cover / paper.Ratio, y), 0, Length(cover), TextMm, SizeUnit.Paper,
+                                       paper.P(middle, y), PileRoles.Annotation, DimensionTextSide.Above, false);
+            yield return new Polyline(pile, new[] { paper.P(middle, y), paper.P(end, y) }, false, Leader);
+        }
+
         /// <summary>
         /// The callouts, one under the other from <paramref name="first"/> down, their texts at <paramref name="text"/> (s2:438-456).
         /// Each leader runs level where its dot can stand at its text's height, and else slopes from the nearest place for it. Words
@@ -137,6 +146,62 @@ namespace mbi.rebarx.ui.drawing
                     row -= RowMm;
                 }
             }
+        }
+
+        /// <summary>
+        /// The callouts in the order of their marks from the top (the owner, 2026-12-29, #3126), each on one dot, chosen so that no leader
+        /// crosses another; or null where no choice of dots does that. A leader is straight from its dot to the bend, so two keep their order
+        /// between the bars and the words where they have it over the outermost bar. A ring is drawn right across the pile, and its dot can
+        /// stand further in: its leader then passes under those of lower marks. The least total slope wins.
+        /// </summary>
+        /// <param name="type">The pile type's schedule, whose bars are in the marks' order.</param>
+        /// <param name="callouts">What the detail names, with every place for its dots, mm of paper.</param>
+        /// <param name="text">Where the words start, mm of paper from the axis.</param>
+        /// <param name="first">The height of the first line's middle.</param>
+        internal static IReadOnlyList<DetailCallout> InMarkOrder(PileTypeSchedule type, IEnumerable<DetailCallout> callouts, double text, double first)
+        {
+            const double apart = 1, steps = 6;      // mm between two leaders over the outermost bar; places tried on a ring, out to in
+            var ranks = type.Bars.Select((bar, i) => (bar.Mark, i)).ToDictionary(b => b.Mark, b => b.i);
+            var rings = new HashSet<string>(type.Rings.Select(r => r.Mark));
+            List<DetailCallout> rows = callouts.OrderBy(c => ranks.TryGetValue(c.Entity.Key, out int rank) ? rank : int.MaxValue).ToList();
+            if (rows.Count == 0) return rows;
+            double edge = rows.Min(c => c.X), bend = text - Bend, row = first;
+            // For each row, its dots with the height of the leader over the edge, and the cheapest way down to each.
+            var ways = new List<(DetailCallout Dot, double Over, double Cost, int From)[]>();
+            foreach (DetailCallout callout in rows)
+            {
+                double at = row;
+                double[] heights = callout.Places.SelectMany(p => p.High - p.Low < apart ? new[] { (p.Low + p.High) / 2 }
+                    : new[] { Math.Min(Math.Max(at, p.Low), p.High) }.Concat(Enumerable.Range(0, 1 + (int)((p.High - p.Low) / apart)).Select(i => p.High - i * apart))).Distinct().ToArray();
+                double[] across = rings.Contains(callout.Entity.Key) ? Enumerable.Range(0, (int)steps).Select(i => callout.X * (1 - i / steps)).ToArray() : new[] { callout.X };
+                var before = ways.LastOrDefault();
+                var here = new List<(DetailCallout Dot, double Over, double Cost, int From)>();
+                foreach (double y in heights)
+                    foreach (double x in across)
+                    {
+                        double over = x >= edge ? y : y + (at - y) * (edge - x) / (bend - x), cost = Math.Abs(y - at) + (callout.X - x) * 0.1;
+                        int from = -1;
+                        if (before != null)
+                        {
+                            for (int i = 0; i < before.Length; i++)
+                                if (before[i].Over - over >= apart - 1e-9 && (from < 0 || before[i].Cost < before[from].Cost)) from = i;
+                            if (from < 0) continue;
+                            cost += before[from].Cost;
+                        }
+                        here.Add((new DetailCallout(callout.Entity, callout.Words, x, new[] { (y, y) }), over, cost, from));
+                    }
+                if (here.Count == 0) return null;
+                ways.Add(here.ToArray());
+                row -= RowMm * callout.Words.Split('\n').Length;
+            }
+            var chosen = new DetailCallout[rows.Count];
+            int pick = Array.IndexOf(ways[rows.Count - 1], ways[rows.Count - 1].OrderBy(w => w.Cost).First());
+            for (int i = rows.Count - 1; i >= 0; i--)
+            {
+                chosen[i] = ways[i][pick].Dot;
+                pick = ways[i][pick].From;
+            }
+            return chosen;
         }
 
         // A tall stack may show several more bar ends. Order their rows by the actual
@@ -198,7 +263,7 @@ namespace mbi.rebarx.ui.drawing
         /// dashed; and each stretch's callout, its dots where a front half ends. With <paramref name="turns"/>, a callout also names
         /// the extra turns drawn in its stretch.
         /// </summary>
-        internal static (List<Primitive> Lines, List<DetailCallout> Callouts) Spiral(PileTypeSchedule type, Paper paper, double from, double to, bool turns = false)
+        internal static (List<Primitive> Lines, List<DetailCallout> Callouts) Spiral(PileTypeSchedule type, Paper paper, double from, double to, bool turns = false, EndNotes shown = null)
         {
             var lines = new List<Primitive>();
             var callouts = new List<DetailCallout>();
@@ -222,8 +287,11 @@ namespace mbi.rebarx.ui.drawing
                 }
                 if (places.Count > 0)
                 {
-                    string extra = turns ? SpiralWinding.Within(type, bar, from, to) : null;
-                    callouts.Add(new DetailCallout(entity, BarLabels.Of(marks, null, bar.Bar.Bar, type.ShapeReference, pitch, null) + (extra == null ? "" : "\n" + extra),
+                    // The elevation names all cage bars, but omits the cap spiral. Only the head can name it there.
+                    bool toe = from > 0 && to >= type.Row.CageLength - BarCutting.Tolerance;
+                    var names = bar.InCap ? marks : new[] { toe ? marks.Last() : marks.First() };
+                    string extra = turns ? SpiralWinding.Within(type, bar, from, to, shown) : null;
+                    callouts.Add(new DetailCallout(entity, BarLabels.Of(names, null, bar.Bar.Bar, type.ShapeReference, pitch, null) + (extra == null ? "" : " " + extra),
                                                    dot / paper.Ratio, places));
                 }
             }
@@ -289,7 +357,7 @@ namespace mbi.rebarx.ui.drawing
         /// full count and first gap of each cage run in view. With gaps, a short last gap too, on a line of its own, if both its
         /// rings are drawn.
         /// </summary>
-        internal static (List<Primitive> Lines, List<DetailCallout> Callouts) Rings(PileTypeSchedule type, Paper paper, double from, double to, bool gaps = false)
+        internal static (List<Primitive> Lines, List<DetailCallout> Callouts) Rings(PileTypeSchedule type, Paper paper, double from, double to, bool gaps = false, EndNotes shown = null)
         {
             var lines = new List<Primitive>();
             var callouts = new List<DetailCallout>();
@@ -303,8 +371,12 @@ namespace mbi.rebarx.ui.drawing
                                            false, new StrokeStyle(PileRoles.Ring, LineKind.Solid, ring.Bar / paper.Ratio, SizeUnit.Paper)));
                 string words = BarLabels.Of(new[] { placed.Mark }, placed.Rings.Length, zone.Bar, type.ShapeReference, null, null);
                 if (placed.First != null) words += " @" + placed.First;
-                if (gaps && placed.Last != null && rings.Count >= 2 && rings.Last().At == placed.Rings.Last().At)
+                if (gaps && placed.Last != null && (rings.Last().At == placed.Rings.Last().At ||
+                    zone.To < type.Row.CageLength && rings.First().At == placed.Rings.First().At))
+                {
                     words += "\nLAST " + placed.Last;
+                    shown?.Gaps.Add((placed.Rings.Last(), placed.Last));
+                }
                 callouts.Add(new DetailCallout(new EntityRef(PileEntities.Bar, placed.Mark), words,
                                                rings[0].Diameter / 2 / paper.Ratio, new[] { (-rings[0].At / paper.Ratio, -rings[0].At / paper.Ratio) }));
             }
@@ -388,15 +460,38 @@ namespace mbi.rebarx.ui.drawing
         internal string Words { get; }
 
         // Mostly figures and spaces, about 0.48 em per character. Allow 0.50 em.
-        internal double Width => DetailParts.Width(Words) * 10 / 11;
+        // The estimate is an average for a letter, and words of wide letters print longer than it.
+        internal double Width => Math.Max(DetailParts.Width(Words) * 10 / 11, SheetFont.PrintedMm(Words));
 
         // Keep the marks together and put the count and size below them only when needed.
         internal DetailCallout Fit(double width)
         {
             if (Width <= width) return this;
+            // Keep the closing turns with the mark when the pitch needs its own line.
+            DetailCallout under = TurnsUnder(width);
+            if (under != this) return under.Fit(width);
             int space = BarLabels.AfterMark(Words);
             if (space < 0) return this;
             return new DetailCallout(Entity, Words.Substring(0, space) + "\n" + Words.Substring(space + 1), X, Places);
+        }
+
+        /// <summary>Prefer the mark and turns on one line even when the whole callout cannot fit.</summary>
+        internal DetailCallout TurnsUnder(double width)
+        {
+            int turns = Width <= width ? -1 : Words.IndexOf(" +", StringComparison.Ordinal);
+            if (turns < 0) return this;
+            var under = new DetailCallout(Entity, Words.Substring(0, turns) + "\n" + Words.Substring(turns + 1), X, Places);
+            int size = BarLabels.AfterMark(Words);
+            if (size > 0 && size < turns)
+            {
+                // Keep the cap spiral's shared size and pitch beside both marks when the turns wrap.
+                if (Words.IndexOf(',', 0, size) >= 0 && under.Width <= width) return under;
+                string first = Words.Substring(0, size) + Words.Substring(turns);
+                string second = Words.Substring(size + 1, turns - size - 1);
+                var stacked = new DetailCallout(Entity, first + "\n" + second, X, Places);
+                if (stacked.Width <= width) return stacked;
+            }
+            return under;
         }
 
         internal double X { get; }

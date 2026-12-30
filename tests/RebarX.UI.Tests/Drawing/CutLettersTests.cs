@@ -43,10 +43,10 @@ namespace RebarX.UI.Tests.Drawing
         private static PileTypeSchedule Crowded() => Pile(1200, 30000, new[] { 29400.0 }, new[] { 29100.0, 29600.0 }, 700);
 
         [Fact]
-        public void WhereCutsAreClose_TheLeftKeepsTheLettersOverTheirMarks_AndTheRightEveryOne()
+        public void WhereCutsAreClose_BothSidesKeepEveryLetter()
         {
             Viewport view = Elevation(Crowded());
-            Assert.Equal("A", Names(Letters(view, true)));
+            Assert.Equal("ABCD", Names(Letters(view, true)));
             Assert.Equal("ABCD", Names(Letters(view, false)));
         }
 
@@ -63,9 +63,9 @@ namespace RebarX.UI.Tests.Drawing
         }
 
         [Fact]
-        public void EachLeftLetterStandsOverItsMark_AndOneIsLeftOutOnlyWhereItCannot()
+        public void EachLetterStandsBesideItsMark_OnBothSides()
         {
-            int written = 0, moved = 0, struck = 0;
+            int written = 0, moved = 0;
             // Zones equal in length, and then three changes at steps of 150 mm to 2 m up from the toe.
             var piles = (from cage in new double[] { 1500, 3000, 6000, 30000 } from bars in new[] { 1, 2, 3, 4 } from spirals in new[] { 1, 2, 3 }
                          select (Cage: cage, Bars: Even(cage, bars), Spirals: Even(cage, spirals)))
@@ -90,18 +90,19 @@ namespace RebarX.UI.Tests.Drawing
                 {
                     string at = pile.Cage + " mm, " + string.Join("/", pile.Bars) + " and " + string.Join("/", pile.Spirals) + ", " + cuts[i].Letter;
                     bool aside = Math.Abs(view.Transform.ToPaper(right[cuts[i].Letter].Anchor).Y - marks[i]) > 1e-3;
-                    bool through = lines.Any(l => l > marks[i] + 1e-3 && l < marks[i] + 4.8 - 1e-3);
-                    Assert.True(left.ContainsKey(cuts[i].Letter) == (!aside && !through), at);
+                    Label letter = left[cuts[i].Letter], other = right[cuts[i].Letter];
+                    Assert.Equal(LabelAlignment.MiddleRight, letter.Alignment);
+                    Assert.Equal(LabelAlignment.MiddleLeft, other.Alignment);
+                    Assert.Equal(-other.Anchor.X, letter.Anchor.X, 9);
+                    Assert.Equal(other.Anchor.Y, letter.Anchor.Y, 9);
+                    Assert.Equal(5.4, (-letter.Anchor.X * 1000 - 450) / view.Transform.Ratio, 6);
+                    var box = RebarXSheet2Tests.OnPaper(view, letter, Font);
+                    Assert.DoesNotContain(lines, y => y > box.MinY + 1.25 && y < box.MaxY);
                     if (aside) moved++;
-                    else if (through) struck++;
-                    if (!left.TryGetValue(cuts[i].Letter, out Label letter)) continue;
                     written++;
-                    Bounds box = RebarXSheet2Tests.OnPaper(view, letter, Font);
-                    Assert.True(Math.Abs(view.Transform.ToPaper(letter.Anchor).Y - marks[i]) < 1e-3, at + " is off its mark");
-                    Assert.DoesNotContain(marks.Concat(lines), y => y > box.MinY + 1.25 && y < box.MaxY);
                 }
             }
-            Assert.True(written > 40 && moved > 5 && struck > 1, written + " written, " + moved + " moved, " + struck + " struck");
+            Assert.True(written > 40 && moved > 5);
         }
 
         // The strokes of a layer on the sheet, mm.

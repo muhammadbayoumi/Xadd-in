@@ -750,13 +750,15 @@ namespace RebarX.UI.Tests
         [Theory]
         [InlineData("From highest to lowest", 2000, false)]
         [InlineData("Above or below the cut-off", 2000, false)]
-        [InlineData("Levels at cut-off and toe only", 2000, true)]
-        [InlineData("Levels at cut-off and toe only", 3000, true)]
+        [InlineData("Levels at cut-off and toe only", 2000, false)]
+        [InlineData("Levels at cut-off and toe only", 3000, false)]
         [InlineData("Levels at cut-off and toe only", 1200, false)]
-        public void SheetOf_WithNoRoomForTheChosenLevels_WritesTheDefaultsAndSaysWhy(string way, int diameter, bool falls)
+        // A bar stopping short adds BOTTOM 5.000 BELOW CUT-OFF beside the pile.
+        [InlineData("Levels at cut-off and toe only", 1400, true, 5000)]
+        public void SheetOf_WithNoRoomForTheChosenLevels_WritesTheDefaultsAndSaysWhy(string way, int diameter, bool falls, int end = 6000)
         {
             var log = new Log();
-            RebarXSheets sheets = LevelSheets(log, way, diameter, 24, 25, 1500);
+            RebarXSheets sheets = LevelSheets(log, way, diameter, 24, 25, 1500, end);
             var sheet = sheets.SheetOf("P1", out string noSheet);
             Assert.Null(noSheet);
             string[] words = sheet.Viewports.SelectMany(v => v.Scene.Layers).SelectMany(l => l.Primitives).OfType<mbi.platform.drawing.Label>().Select(l => l.Text).ToArray();
@@ -765,11 +767,12 @@ namespace RebarX.UI.Tests
                                                 + "The sheet has no room for that way with this pile diameter and cage length.", StringComparison.Ordinal));
             Assert.Equal(falls, log.Warnings.Any(w => w.StartsWith("Pile types, row 1, Diameter. Sheet 1 shows each level", StringComparison.Ordinal)));
             // The cap's top: -0.500 at the highest pile and -1.500 at the lowest.
-            bool two = words.Contains("\u22120.500") && words.Contains("TO \u22121.500");
+            bool two = words.Contains("CAP TOP −0.500\nTO −1.500");
             Assert.Equal(falls || way == "From highest to lowest", two);
+            if (falls) Assert.Contains("BOTTOM −7.000 TO −8.000", words);
         }
 
-        private static RebarXSheets LevelSheets(Log log, string way, int diameter, int bars, int size, int cap)
+        private static RebarXSheets LevelSheets(Log log, string way, int diameter, int bars, int size, int cap, int end = 6000)
         {
             var headers = RebarXTables.Settings.Columns.Select(c => c.Header).ToArray();
             var cells = new object[headers.Length];
@@ -778,7 +781,7 @@ namespace RebarX.UI.Tests
             cells[Array.IndexOf(headers, "Levels where cut-offs differ")] = way;
             return Of(log, Sheet.Read(RebarXTables.Settings, cells),
                 Sheet.Read(RebarXTables.PileTypes, Sheet.Row("P1", diameter, 75, 6000, 2)),
-                Sheet.Read(RebarXTables.LongitudinalZones, Sheet.Row("P1", 1, 6000, bars, size)),
+                Sheet.Read(RebarXTables.LongitudinalZones, Sheet.Row("P1", 1, end, bars, size)),
                 Sheet.Read(RebarXTables.SpiralZones, Sheet.Row("P1", 1, 6000, 12, 150)),
                 Sheet.Read(RebarXTables.RingZones, Sheet.Row("P1", 1, 6000, 20, 2000)),
                 Sheet.Read(RebarXTables.Piles, Sheet.Row("Q1", "P1", 1000, 2000, -2.0, -8.075, null, null, "PC1"), Sheet.Row("Q2", "P1", 9000, 2000, -3.0, -9.075, null, null, "PC1")),

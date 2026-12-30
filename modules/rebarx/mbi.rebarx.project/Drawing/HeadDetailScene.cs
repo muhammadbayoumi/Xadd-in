@@ -32,17 +32,16 @@ namespace mbi.rebarx.ui.drawing
 
         // The least of the pile drawn under the cut-off, mm of the model: rev 7's 300 (CAP_BELOW). More is drawn where the
         // slot has the room, until the callouts beside it end level with the pile's break.
-        private const double LeastBelow = 300;
+        private const double LeastBelow = 300, PileMm = 30;
 
         // The least room over the cut-off that the bars are cut short to stand in, mm of paper. This session's own size.
         private const double LeastAboveMm = 10;
 
-        // The first ring and turn's dimension, mm: its text hangs level under its line, this far under the soffit or, without a
-        // cap, the cut-off: 75 mm is 3.75 mm of paper at 1:20, too short for a text along it (#1802).
-        private const double FirstTieDownMm = 7.8;
+        // From the pile's face to the line of its embedment, and how far over the break its side cover stands, mm of paper.
+        private const double EmbedmentOutMm = 7, CoverUpMm = 6;
 
         // The callouts, mm: their texts right of the pile's face, the first this far under the soffit, clear of its hung text.
-        private const double CalloutOutMm = 7, CalloutDownMm = 9.5;
+        private const double CalloutOutMm = 7, CalloutDownMm = 5;
 
         // What a cap with a break line keeps over the bars, mm: 3 clear of them, the break, and the 8 PILE CAP takes under the top.
         // The break is two zigzags GapMm apart, each going ZigMm up and down. This session's own sizes.
@@ -102,13 +101,8 @@ namespace mbi.rebarx.ui.drawing
                 Plan bare = At(type, ratio, widthMm, heightMm, cut, narrow: narrow);
                 if (bare == null) continue;
                 Plan plan = At(type, ratio, widthMm, heightMm, cut, turns: true, narrow: narrow) ?? bare;
-                // If the cap contains a spiral, keep both turn notes by shortening
-                // only the plain concrete above it at the same scale.
-                if (!plan.Turns && !cut && type.Cap != null &&
-                    type.Placements.Any(p => p.InCap && p.Role == BarRole.Spiral))
-                    plan = At(type, ratio, widthMm, heightMm, cut: true, turns: true, narrow: narrow, keep: plan.Below) ?? plan;
                 // The rings' last gap comes after all the rest: the elevation gives it too (#2244).
-                yield return At(type, ratio, widthMm, heightMm, plan.Cut > 0, turns: plan.Turns, gaps: true, narrow: narrow) ?? plan;
+                yield return At(type, ratio, widthMm, heightMm, cut, turns: plan.Turns, gaps: true, narrow: narrow) ?? plan;
             }
             // Preserve the last-resort drawing even if the normal fit tests fail.
             yield return At(type, DetailParts.Ratios.Last(), widthMm, heightMm, last: true);
@@ -166,14 +160,27 @@ namespace mbi.rebarx.ui.drawing
         // Keep the same depth of cage and the optional notes when enlarging a printed detail.
         internal static Plan Enlarged(PileTypeSchedule type, Plan previous, double ratio, double width, double height)
         {
-            Plan Try(bool cut) => At(type, ratio, width, height, cut, turns: previous.Turns, gaps: previous.Gaps,
-                                     narrow: true, keep: previous.Below);
+            // A shallower window can drop the first visible turn of a second spiral.
+            double keep = PileScenes.SpiralStretches(type).Count(s => s.Bar.From < previous.Below) > 1
+                ? previous.Below : Math.Min(previous.Below, PileMm * ratio);
+            Plan Try(bool cut) => At(type, ratio, width, height, cut, turns: true, gaps: true,
+                                     narrow: true, keep: keep)
+                ?? At(type, ratio, width, height, cut, turns: previous.Turns, gaps: previous.Gaps,
+                      narrow: true, keep: keep);
             return Try(false) ?? Try(true);
         }
 
         internal static double MinimumWidth(PileTypeSchedule type, double ratio)
             => LeftMm + 2 * (type.Cap == null ? type.Row.Diameter / 2 / ratio : LeastHalf(type, ratio))
                + DetailParts.LevelsWidth(Levels(type, 1));
+
+        /// <summary>The least width that names every spiral with its extra turns on one line.</summary>
+        internal static double OneLineWidth(PileTypeSchedule type, double ratio)
+            => Math.Max(MinimumWidth(type, ratio), LeftMm + (type.Cap == null ? type.Row.Diameter / 2 / ratio : LeastHalf(type, ratio))
+                                                   + type.Row.Diameter / 2 / ratio + CalloutOutMm + TieWords(type, ratio, LeastBelow));
+
+        private static double TieWords(PileTypeSchedule type, double ratio, double below)
+            => DetailParts.Spiral(type, new DetailParts.Paper(ratio), TieStart(type), below, true).Callouts.Select(c => c.Width).DefaultIfEmpty(0).Max();
 
         internal static double Height(PileTypeSchedule type, Plan plan)
             => plan.Foot + Over(type) / plan.Ratio - plan.Cut + TopMm + Second(type);
@@ -192,6 +199,8 @@ namespace mbi.rebarx.ui.drawing
             // Without a cap the levels start at the pile face. LeftMm already holds the
             // projection dimension, so a narrow stack can use both cap margins (#2875).
             if (narrow && type.Cap == null) half = type.Row.Diameter / 2 / ratio;
+            // The cap gives way to a spiral named with its extra turns on one line, down to its least (#3126).
+            else if (narrow && turns) half = Math.Max(LeastHalf(type, ratio), Math.Min(half, widthMm - LeftMm - type.Row.Diameter / 2 / ratio - CalloutOutMm - TieWords(type, ratio, least)));
             if (2 * half > room + 1e-6 && !last) return null;
             double embedded = (type.Cap?.Embedment ?? 0) / ratio, taken = 0;
             double barWidth = widthMm - LeftMm - half - type.Row.Diameter / 2 / ratio - CalloutOutMm;
@@ -203,18 +212,19 @@ namespace mbi.rebarx.ui.drawing
             if (cut)
             {
                 // What the least of the pile and its callouts lack, out of what the cap has over the bars and PlainMm.
-                taken = over + (TopMm + Second(type)) + FootMm + Math.Max(least / ratio, embedded + (CalloutDownMm + Second(type)) + (CalloutLines(type, ratio, least, turns, gaps, barLines, tieWidth) - 1) * DetailParts.RowMm + 1) - heightMm;
+                taken = over + (TopMm + Second(type)) + FootMm + Math.Max(least / ratio, embedded + CalloutDownMm + (CalloutLines(type, ratio, least, turns, gaps, barLines, barWidth, tieWidth) - 1) * DetailParts.RowMm + 1) - heightMm;
                 if (type.Cap == null || taken <= 0 || taken > (CapTop(type) - Projection(type)) / ratio - PlainMm) return null;
                 over -= taken;
             }
             double below = (heightMm - (TopMm + Second(type)) - FootMm - over) * ratio;   // mm of the model
             if (below < least - 1e-6 && !last) return null;
             // The pile goes down to level with the last callout where it can, and what more of it is drawn may show one more.
-            double drawn = least, callouts;
+            // As much of it as shows the turns at their pitch under the flat ones, where the slot has the height.
+            double drawn = Math.Max(least, Math.Min(Math.Min(below, PileMm * ratio), deepest)), callouts;
             for (int count = 0; ; )
             {
-                int now = CalloutLines(type, ratio, drawn, turns, gaps, barLines, tieWidth);
-                callouts = embedded + (CalloutDownMm + Second(type)) + (now - 1) * DetailParts.RowMm + 1;
+                int now = CalloutLines(type, ratio, drawn, turns, gaps, barLines, barWidth, tieWidth);
+                callouts = embedded + CalloutDownMm + (now - 1) * DetailParts.RowMm + 1;
                 if (now == count) break;
                 count = now;
                 drawn = Math.Max(drawn, Math.Min(Math.Min(below, callouts * ratio), deepest));
@@ -226,12 +236,12 @@ namespace mbi.rebarx.ui.drawing
         }
 
         // How many lines the detail's callouts take with this much of the pile drawn: its ring zones', its spiral stretches' and its bars'.
-        private static int CalloutLines(PileTypeSchedule type, double ratio, double below, bool turns, bool gaps, int barLines, double tieWidth)
+        private static int CalloutLines(PileTypeSchedule type, double ratio, double below, bool turns, bool gaps, int barLines, double barWidth, double tieWidth)
         {
             var paper = new DetailParts.Paper(ratio);
             double from = TieStart(type);
             return barLines + DetailParts.Rings(type, paper, from, below, gaps).Callouts
-                .Concat(DetailParts.Spiral(type, paper, from, below, turns).Callouts).Select(c => c.Fit(tieWidth)).Sum(c => c.Words.Split('\n').Length);
+                .Concat(DetailParts.Spiral(type, paper, from, below, turns).Callouts).Select(c => c.TurnsUnder(barWidth).Fit(tieWidth)).Sum(c => c.Words.Split('\n').Length);
         }
 
         /// <summary>Where the scene's origin, the pile's axis at the cut-off, stands in the slot: the detail at its left, its name on its foot.</summary>
@@ -255,7 +265,8 @@ namespace mbi.rebarx.ui.drawing
         /// <param name="type">The pile type's schedule, whose drawing does not stop.</param>
         /// <param name="plan">The scale and the extents.</param>
         /// <param name="version">The fingerprint of the inputs, kept as the scene's version.</param>
-        internal static Scene Draw(PileTypeSchedule type, Plan plan, string version)
+        /// <param name="shown">Records the notes drawn for the elevation.</param>
+        internal static Scene Draw(PileTypeSchedule type, Plan plan, string version, EndNotes shown = null)
         {
             if (type == null) throw new ArgumentNullException(nameof(type));
             if (plan == null) throw new ArgumentNullException(nameof(plan));
@@ -292,8 +303,8 @@ namespace mbi.rebarx.ui.drawing
             }
 
             double from = TieStart(type);
-            (List<Primitive> spiral, List<DetailCallout> spiralNames) = DetailParts.Spiral(type, paper, from, plan.Below, plan.Turns);
-            (List<Primitive> rings, List<DetailCallout> ringNames) = DetailParts.Rings(type, paper, from, plan.Below, plan.Gaps);
+            (List<Primitive> spiral, List<DetailCallout> spiralNames) = DetailParts.Spiral(type, paper, from, plan.Below, plan.Turns, shown);
+            (List<Primitive> rings, List<DetailCallout> ringNames) = DetailParts.Rings(type, paper, from, plan.Below, plan.Gaps, shown);
             List<(CageBar Bar, double X)> bars = DetailParts.BarsAt(type, 0);
             // Under many callouts the slot can have no room over the cut-off to show a bar in: the bars then go up whole, as the pile
             // does down, and the view's edge ends them.
@@ -313,16 +324,24 @@ namespace mbi.rebarx.ui.drawing
             }
 
             var notes = new List<Primitive>();
-            notes.AddRange(DetailParts.Levels(pile, paper, type.Cap == null ? face : half, Levels(type, sc, plan.Cut)));
-            var ties = ringNames.Concat(spiralNames).Select(c => c.Fit(plan.TieWidth));
+            var levels = Levels(type, sc, plan.Cut);
+            shown?.Record(levels);
+            notes.AddRange(DetailParts.Levels(pile, paper, type.Cap == null ? face : half, levels));
+            var ties = ringNames.Concat(spiralNames).Select(c => c.TurnsUnder(plan.BarWidth).Fit(plan.TieWidth));
             // The rows are below the cap, so its spiral leader lands on the lowest front turn.
             if (from < 0) ties = ties.OrderByDescending(c => c.Places.Min(p => p.Low));
             var names = ties.Concat(DetailParts.BarCallouts(type, paper, bars, foot, soffit).Select(c => c.Fit(plan.BarWidth)));
-            double row = soffit - (CalloutDownMm + Second(type));
-            notes.AddRange(!plan.Ordered
+            names = names.ToList();
+            double row = soffit - CalloutDownMm;
+            IReadOnlyList<DetailCallout> inOrder = plan.Ordered ? null : DetailParts.InMarkOrder(type, names, face + CalloutOutMm, row);
+            notes.AddRange(inOrder != null ? DetailParts.Callouts(paper, face + CalloutOutMm, row, inOrder)
+                : !plan.Ordered
                 ? DetailParts.Callouts(paper, face + CalloutOutMm, row, names)
                 : DetailParts.OrderedCallouts(paper, face, face + CalloutOutMm, row, 0, names));
 
+            // Keep the figure inside the cap where it fits. For a shallower
+            // cap put both texts above it, the figure first.
+            double figureY = top >= 6 ? Math.Min(5, top - 5) : 5;
             if (type.Cap != null)
             {
                 // A line drawn down has its left on +x, so an offset out to the left is negative.
@@ -330,7 +349,11 @@ namespace mbi.rebarx.ui.drawing
                 // PILE CAP over the bars, or beside them where they leave it no room, or over the cap where it is too thin for two lines.
                 double over = top - projection / sc;
                 bool thin = Thin(type, sc);
-                notes.Add(new Label(pile, over >= 8 ? paper.P(0, top - 4.5) : paper.P((face + half) / 2, thin ? top + 3.5 : (top + soffit) / 2),
+                // Leave room above the figure for half the name's height,
+                // including the second line when it stands beside the bars.
+                double centre = thin ? top + 3.5 : (top + soffit) / 2;
+                if (type.Cap.Embedment > 0) centre = Math.Max(centre, figureY + (thin ? 8 : 12));
+                notes.Add(new Label(pile, over >= 8 ? paper.P(0, top - 4.5) : paper.P((face + half) / 2, centre),
                                     over >= 8 || thin ? "PILE CAP" : "PILE\nCAP",
                                     RebarXSheet2.TextMm, SizeUnit.Paper, LabelAlignment.Centre, 0, PileRoles.Annotation));
             }
@@ -343,13 +366,30 @@ namespace mbi.rebarx.ui.drawing
             if (cap != null)
                 notes.Add(Dim(new EntityRef(PileEntities.Bar, cap.Mark), paper, bars.Min(b => b.X) / sc, -cap.From / sc, 0, SpiralOutMm, -cap.From));
             (string mark, double radius, double first) = FirstTie(type);
+            double coverY = foot + CoverUpMm;
+            int? behindTie = null;
             if (mark != null && first > 0 && first <= plan.Below)
             {
                 // Under the projection's line, from the cut-off down: the first ring and turn, 75 mm by the core's rule (#1561).
                 double x = -radius / sc, line = (bars.Count > 0 ? bars.Min(b => b.X) / sc : x) - ProjectionOutMm;
+                double firstY = Math.Min(soffit, -first / sc) - 7.8;
+                // Where the cover leader runs behind the figure, paint it
+                // first so the figure's white ground interrupts the stroke.
+                if (coverY > firstY && coverY < firstY + 5) behindTie = notes.Count;
                 notes.Add(new Dimension(new EntityRef(PileEntities.Bar, mark), paper.P(x, 0), paper.P(x, -first / sc), -(x - line) * paper.Mm,
                                         DetailParts.Length(first), RebarXSheet2.TextMm, SizeUnit.Paper,
-                                        paper.P(line, Math.Min(soffit, -first / sc) - FirstTieDownMm), PileRoles.Annotation));
+                                        paper.P(line, firstY), PileRoles.Annotation));
+            }
+            if (type.Cap?.Embedment > 0)
+                notes.Add(new Dimension(pile, paper.P(face, soffit), paper.P(face, 0), -EmbedmentOutMm * paper.Mm,
+                                        DetailParts.Length(type.Cap.Embedment), RebarXSheet2.TextMm, SizeUnit.Paper,
+                                        paper.P(face + EmbedmentOutMm, figureY), PileRoles.Annotation));
+            // Keep the side cover below the first tie's figure.
+            if (type.Cover > 0 && soffit - foot >= 11)
+            {
+                if (shown != null) shown.SideCover = DetailParts.Length(type.Cover);
+                notes.InsertRange(behindTie ?? notes.Count, DetailParts.SideCover(pile, paper, face, coverY, type.Cover,
+                    soffit - foot < 18 ? 14 : 2));
             }
             notes.Add(new Label(pile, paper.P(-half - ThicknessOutMm, -plan.Foot + 0.2), Name + "   SCALE " + SectionUnits.Scale(sc), RebarXSheet2.TitleMm,
                                 SizeUnit.Paper, LabelAlignment.BottomLeft, 0, PileRoles.Annotation));
@@ -432,7 +472,8 @@ namespace mbi.rebarx.ui.drawing
             Math.Max(0, type.Lines.SelectMany(line => line.Bars).Select(bar => -bar.From).DefaultIfEmpty(0).Max());
 
         // Whether the cap is drawn too thin at 1:ratio for PILE CAP on two lines, 11.4 mm of letters.
-        private static bool Thin(PileTypeSchedule type, double ratio) => type.Cap != null && type.Cap.Thickness / ratio < 12;
+        private static bool Thin(PileTypeSchedule type, double ratio) => type.Cap != null && (type.Cap.Thickness / ratio < 12 ||
+            type.Cap.Embedment > 0 && CapTop(type) / ratio < 24 && (CapTop(type) - Projection(type)) / ratio < 8);
 
         private static double TieStart(PileTypeSchedule type) => type.Placements.Any(b => b.InCap) ? -Projection(type) : 0;
 
@@ -450,7 +491,7 @@ namespace mbi.rebarx.ui.drawing
         {
             LevelText At(string name, double over, double less = 0) => new LevelText(name + " " + string.Join("\n", ElevationScene.LevelLines(type, -over)), over / ratio - less);
             return type.Cap == null ? new[] { At("CUT-OFF", 0) }
-                                    : new[] { At("CAP TOP", CapTop(type), cut), At("CUT-OFF", 0), At("SOFFIT", -type.Cap.Embedment) };
+                                    : new[] { At("CAP TOP", CapTop(type), cut), At("CUT-OFF", 0) };
         }
 
         private static Primitive Fill(EntityRef pile, DetailParts.Paper paper, double left, double right, double low, double high)

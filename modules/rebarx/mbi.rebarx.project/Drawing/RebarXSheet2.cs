@@ -525,7 +525,15 @@ namespace mbi.rebarx.ui.drawing
             double reach = Math.Min(layout.CutOff.X - layout.Elevation.MinX, layout.Elevation.MaxX - layout.CutOff.X) * ratio;
             // Printed at the type's scale across, so the elevation names itself as the elevation sheet writes it (#1361).
             bool refit = layout.Refit;
-            Scene elevation = ElevationScene.Build(type, version, exaggeration, reach, ratio, refit);
+            Viewport[] DrawEnds(out EndNotes notesDrawn)
+            {
+                notesDrawn = new EndNotes(layout.Elevation.MaxX - layout.CutOff.X);
+                if (layout.HeadPlan == null) return Array.Empty<Viewport>();
+                layout.HeadPlan.Ordered = layout.ToePlan.Ordered = refit;
+                return layout.DetailViews(type, version, notesDrawn);
+            }
+            var ends = DrawEnds(out var shown);
+            Scene elevation = ElevationScene.Build(type, version, exaggeration, reach, ratio, refit, shown);
             // Try the ordinary column first. A late bundle name or cover can put a leader
             // below the frame. Use the same tolerance as Holding, preserving sheets that fit.
             double floor = (layout.Elevation.MinY - layout.CutOff.Y - 1e-6) * ratio / exaggeration / 1000;
@@ -533,7 +541,8 @@ namespace mbi.rebarx.ui.drawing
                                    .OfType<Polyline>().Any(p => p.Bounds.MinY < floor))
             {
                 refit = true;
-                elevation = ElevationScene.Build(type, version, exaggeration, reach, ratio, refit);
+                ends = DrawEnds(out shown);
+                elevation = ElevationScene.Build(type, version, exaggeration, reach, ratio, refit, shown);
             }
             // Its helix prints light, at HelixMm on paper, front and back alike (#1518).
             elevation = LightHelix(elevation);
@@ -542,7 +551,6 @@ namespace mbi.rebarx.ui.drawing
             HeadDetailScene.Plan head = layout.HeadPlan;
             if (head != null)
             {
-                head.Ordered = toe.Ordered = refit;
                 var boxes = new[] { HeadDetailScene.OnElevation(type, head, elevation, ratio, exaggeration, reach, layout.Elevation.MaxY - layout.CutOff.Y),
                                     ToeDetailScene.OnElevation(type, toe, elevation, ratio, exaggeration, reach) };
                 elevation = new Scene(elevation.LocalOrigin, elevation.Layers.Concat(boxes).ToList(), elevation.VerticalExaggeration, elevation.Version);
@@ -555,7 +563,7 @@ namespace mbi.rebarx.ui.drawing
             viewports.Add(Holding(new Viewport(MainBarsSlot, MainBarsScene.Draw(type, version, exaggeration, layout.Heading),
                                               Placed(slot, ratio, exaggeration, new Point2(MainBarsLeft, layout.CutOff.Y)))));
 
-            if (head != null) viewports.AddRange(layout.DetailViews(type, version));
+            viewports.AddRange(ends);
 
             // Each section at the column's scale, and its details beside it at the same scale (#1521), as the sections sheet
             // draws them.
@@ -1129,12 +1137,12 @@ namespace mbi.rebarx.ui.drawing
                 return candidate.HeadPlan.Ratio <= original.HeadPlan.Ratio && candidate.ToePlan.Ratio <= original.ToePlan.Ratio ? candidate : null;
             }
 
-            internal Viewport[] DetailViews(PileTypeSchedule type, string version)
+            internal Viewport[] DetailViews(PileTypeSchedule type, string version, EndNotes shown = null)
                 => new[]
                 {
-                    Holding(new Viewport(HeadDetailSlot, HeadDetailScene.Draw(type, HeadPlan, version),
+                    Holding(new Viewport(HeadDetailSlot, HeadDetailScene.Draw(type, HeadPlan, version, shown),
                         Placed(HeadDetail, HeadPlan.Ratio, 1, HeadDetailScene.Origin(HeadDetail, HeadPlan)))),
-                    Holding(new Viewport(ToeDetailSlot, ToeDetailScene.Draw(type, ToePlan, version),
+                    Holding(new Viewport(ToeDetailSlot, ToeDetailScene.Draw(type, ToePlan, version, shown),
                         Placed(ToeDetail, ToePlan.Ratio, 1, ToeDetailScene.Origin(type, ToeDetail, ToePlan))))
                 };
 
@@ -1156,8 +1164,11 @@ namespace mbi.rebarx.ui.drawing
             private Layout LargerPair(PileTypeSchedule type)
             {
                 double elevation = ElevationRatioOf(type);
-                if (HeadPlan == null || HeadPlan.Ratio < elevation - 1e-9) return this;
+                if (HeadPlan == null) return this;
                 double larger = DetailParts.Ratios.Last(r => r < elevation - 1e-9);
+                // At the chosen ratio spare height can restore stop levels even if enlargement is unnecessary.
+                if (HeadPlan.Ratio < elevation - 1e-9)
+                    return !ToePlan.Stops && type.Laps.Count > 0 ? PairAt(type, HeadPlan.Ratio, false) ?? this : this;
                 foreach (double ratio in new[] { larger, elevation })
                 {
                     if (ratio >= HeadPlan.Ratio - 1e-9) break;
@@ -1179,7 +1190,7 @@ namespace mbi.rebarx.ui.drawing
                 double least = HeadDetailScene.MinimumWidth(type, ratio);
                 double width = right - x;
                 // Give the head its normal width if possible, then let the toe use the spare millimetres.
-                var widths = under ? new[] { Math.Min(width, HeadWidth), width } : new[] { Math.Max(HeadWidth, least), least };
+                var widths = under ? new[] { Math.Min(width, HeadWidth), width } : new[] { Math.Max(HeadWidth, HeadDetailScene.OneLineWidth(type, ratio)), Math.Max(HeadWidth, least), least };
                 foreach (double across in widths.Distinct())
                 {
                     double toeLeft = under ? x : x + across + ToeGap;
@@ -1190,7 +1201,7 @@ namespace mbi.rebarx.ui.drawing
                     if (head == null) continue;
                     double height = Math.Max(Math.Min(HeadDetail.Height, available), HeadDetailScene.Height(type, head));
                     double limit = under ? room - height - DetailsClearMm : room;
-                    foreach (double tall in new[] { Math.Min(toeHeight, limit), limit }.Distinct())
+                    foreach (double tall in new[] { Math.Min(toeHeight + (ToePlan.Stops ? 0 : 2 * DetailParts.RowMm), limit), Math.Min(toeHeight, limit), limit }.Distinct())
                     {
                         var toe = ToeDetailScene.PlanAt(type, right - toeLeft, tall, ratio, ToePlan.Cage);
                         if (toe == null || !ToeDetailScene.KeepsNotes(type, ToePlan, toe)) continue;

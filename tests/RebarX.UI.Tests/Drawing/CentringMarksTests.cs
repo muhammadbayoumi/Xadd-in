@@ -112,6 +112,36 @@ namespace RebarX.UI.Tests.Drawing
         public void Sheet3_NoWordStandsOnAMark(double diameter, double cage, int runs, int zones, int rings)
             => Assert.Empty(OnAMark(Sheet3(Pile(diameter, cage, runs, zones, rings))));
 
+        // A chain's words once pushed every letter down the pile and under its toe, and the sheet was refused (#3114).
+        [Theory]
+        [InlineData(6000, 13)]
+        [InlineData(6000, 16)]
+        [InlineData(9000, 14)]
+        [InlineData(12000, 12)]
+        [InlineData(20000, 16)]
+        public void SectionLetters_StayBesideTheirLines_WithManySpiralZones(double cage, int zones)
+        {
+            PileTypeSchedule type = Pile(850, cage, 3, zones, 1);
+            Viewport view = PileBottomTests.Sheet(type).Find(RebarXSheet2.ElevationId);
+            Label[] texts = view.Scene.Layers.SelectMany(l => l.Primitives).OfType<Label>().ToArray();
+            double Paper(double y) => view.Transform.ToPaper(new Point2(0, y)).Y;
+            var cuts = PileSections.CutsOf(type);
+            Assert.True(cuts.Count >= zones, cuts.Count + " cuts");
+            foreach (SectionCut cut in cuts)
+            {
+                Label[] letters = texts.Where(l => l.Text == cut.Letter).ToArray();
+                Assert.Equal(2, letters.Length);
+                Assert.All(letters, l => Assert.InRange(Math.Abs(Paper(l.Anchor.Y) - Paper(-cut.At / 1000)), 0, 6));
+                Assert.All(letters, l => Assert.True(Paper(l.Anchor.Y) > Paper(-cage / 1000), cut.Letter + " under the foot"));
+            }
+            // The words of the column beside the letters keep clear of them.
+            double beside = -(type.Row.Diameter / 2 + 11 * view.Transform.Ratio) / 1000;
+            foreach (Label words in texts.Where(l => l.Angle != 0 && l.Anchor.X > beside))
+                foreach (Label letter in texts.Where(l => l.Anchor.X < 0 && cuts.Any(c => c.Letter == l.Text)))
+                    Assert.True(Math.Abs(Paper(words.Anchor.Y) - Paper(letter.Anchor.Y)) >= SheetFont.PrintedMm(words.Text) * words.Size / RebarXSheet2.TextMm / 2 + 2.9,
+                                letter.Text + " on " + words.Text);
+        }
+
         [Theory]
         [InlineData(850)]
         [InlineData(900)]

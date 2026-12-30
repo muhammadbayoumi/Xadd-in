@@ -230,6 +230,13 @@ namespace mbi.rebarx.ui
                 : PagePlace.Of(RebarXPages.SettingsPage, TableEntities.Column(table, setting.Column));
         }
 
+        internal static string SettingAction(Finding finding)
+        {
+            var place = SettingDestination(finding);
+            if (place == null) return null;
+            return place.Entity.IsEmpty ? "Open Settings" : "Go to setting";
+        }
+
         internal static string WarningNote(RebarXRead read)
         {
             int count = read?.TurnedOff ?? 0;
