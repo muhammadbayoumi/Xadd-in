@@ -29,7 +29,8 @@ namespace mbi.rebarx.ui.drawing
         /// <returns>The PDF's bytes; null where the type has no bar, as it has no page.</returns>
         /// <exception cref="ArgumentNullException">An argument is null.</exception>
         /// <param name="number">Project sheet of the bar schedule.</param>
-        public static byte[] Write(PileTypeSchedule type, PilePreferences preferences, TitleBlock title,
+        /// <param name="size">The project drawing paper.</param>
+        public static byte[] Write(SheetSize size, PileTypeSchedule type, PilePreferences preferences, TitleBlock title,
                                    IReadOnlyList<Revision> revisions, TrueTypeFont font, ScheduleIssues issues = null, int? number = null)
         {
             if (type == null) throw new ArgumentNullException(nameof(type));
@@ -39,7 +40,7 @@ namespace mbi.rebarx.ui.drawing
             if (font == null) throw new ArgumentNullException(nameof(font));
             if (type.Bars.Count == 0) return null;
             IReadOnlyList<BarScheduleForm> forms =
-                BarScheduleForm.Of(type, preferences, title, revisions, number ?? ProjectSheets.ScheduleOf(type), issues);
+                BarScheduleForm.Of(type, preferences, title, revisions, number ?? ProjectSheets.ScheduleOf(size, type), issues);
             var pages = new Pages(font);
             foreach (BarScheduleForm form in forms) pages.Add(form);
             return pages.ToBytes();

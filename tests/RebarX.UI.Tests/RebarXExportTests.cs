@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Threading.Tasks;
+using mbi.platform.drawing;
 using mbi.platform;
 using mbi.platform.editing;
 using mbi.platform.hosting;
@@ -100,7 +101,7 @@ namespace RebarX.UI.Tests
             Assert.NotNull(_export.Run(false, sheets, "P1", "Bridge", () => true));
             Assert.Empty(_dialogs.Errors);
             var schedule = sheets.Read.Schedule;
-            byte[] Pdf(ScheduleIssues issues) => BarSchedulePdf.Write(schedule.Types.Single(), schedule.Preferences, sheets.Title, sheets.Revisions, SheetFont.Read(out _), issues);
+            byte[] Pdf(ScheduleIssues issues) => BarSchedulePdf.Write(SheetSize.A1, schedule.Types.Single(), schedule.Preferences, sheets.Title, sheets.Revisions, SheetFont.Read(out _), issues);
             byte[] saved = File.ReadAllBytes(Assert.Single(Directory.GetFiles(_folder, "*Bar schedule.pdf")));
             Assert.Equal(Pdf(kept), saved);
             Assert.NotEqual(Pdf(null), saved);

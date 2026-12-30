@@ -181,7 +181,7 @@ namespace RebarX.UI.Tests
                 new[] { new LongitudinalZoneRow(0, "P1", 0, 10710, 10, 32), new LongitudinalZoneRow(1, "P1", 10710, 18000, 14, 32) },
                 new[] { new SpiralZoneRow(0, "P1", 0, 10800, 16, 150), new SpiralZoneRow(1, "P1", 10800, 18000, 16, 125) },
                 new[] { new RingZoneRow(0, "P1", 0, 18000, 20, 2000) }, Array.Empty<PileRow>())).Types.Single();
-            double ratio = RebarXSheet2.ElevationRatioOf(type), up = RebarXSheet2.ElevationExaggeration(type);
+            double ratio = RebarXSheet2.ElevationRatioOf(SheetSize.A1, type), up = RebarXSheet2.ElevationExaggeration(SheetSize.A1, type);
             Scene scene = ElevationScene.Draw(type, "v1", up, null, ratio);
             var letters = Layer(scene, "annotation").Primitives.OfType<Label>().Where(l => l.Text == "B" || l.Text == "C").ToList();
             Assert.Equal(new[] { "B", "B", "C", "C" }, letters.Select(l => l.Text));

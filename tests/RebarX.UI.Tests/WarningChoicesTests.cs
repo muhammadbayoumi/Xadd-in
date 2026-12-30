@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Reflection;
+using mbi.platform.drawing;
 using mbi.platform;
 using mbi.platform.editing;
 using mbi.platform.hosting;
@@ -42,7 +43,7 @@ namespace RebarX.UI.Tests
             return RebarXRead.Of(RebarXTables.All.ToDictionary(t => t, t => ReadResult.Of(book.Tables[t.TableId])), TextHasher.Instance);
         }
 
-        private static ProjectWarnings Page(RebarXRead read) => ProjectWarnings.Of(read, Array.Empty<PileLeftOut>());
+        private static ProjectWarnings Page(RebarXRead read) => ProjectWarnings.Of(SheetSize.A1, read, Array.Empty<PileLeftOut>());
         private static IReadOnlyList<string> Lines(RebarXRead read) => BbsSummary.Lines(BbsSchedule.Of(read.Input));
         private static IEnumerable<Issue> Issues(RebarXRead read) => RebarXFindings.Of(read.Input, read.Schedule).SelectMany(f => f.Issues);
 

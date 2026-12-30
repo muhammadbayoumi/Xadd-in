@@ -41,7 +41,7 @@ namespace RebarX.UI.Tests.Drawing
 
         private static byte[] Write(PileTypeSchedule type, PilePreferences preferences, TitleBlock title,
                                     IReadOnlyList<Revision> revisions = null)
-            => BarSchedulePdf.Write(type, preferences, title, revisions ?? Array.Empty<Revision>(), SheetFont.Read(out _));
+            => BarSchedulePdf.Write(SheetSize.A1, type, preferences, title, revisions ?? Array.Empty<Revision>(), SheetFont.Read(out _));
 
         // A type's pages, each read back.
         private static List<List<Text>> Read(PileTypeSchedule type, PilePreferences preferences, TitleBlock title,
@@ -202,7 +202,7 @@ namespace RebarX.UI.Tests.Drawing
                 changed.Contains(i) ? new ScheduleLine(l.Member, l.BarMark, l.Cells.Select(c => c + "0"), l.Mass) : l)));
             var revisions = new[] { new Revision(0, "0", "2026-01-01", "", "", "", ""), new Revision(1, "B7", "2026-01-02", "", "", "", "") };
 
-            byte[] bytes = BarSchedulePdf.Write(type, preferences, Form.Title, revisions, SheetFont.Read(out _), issues);
+            byte[] bytes = BarSchedulePdf.Write(SheetSize.A1, type, preferences, Form.Title, revisions, SheetFont.Read(out _), issues);
             using (PdfDocument pdf = PdfDocument.Open(bytes))
             {
                 Assert.Equal(2, pdf.NumberOfPages);
@@ -309,7 +309,7 @@ namespace RebarX.UI.Tests.Drawing
             foreach (PileTypeSchedule type in schedule.Types)
             {
                 IReadOnlyList<BarScheduleForm> forms = BarScheduleForm.Of(type, schedule.Preferences, Form.Title, Array.Empty<Revision>(),
-                    RebarXScheduleSheet.NumberOf(type));
+                    RebarXScheduleSheet.NumberOf(SheetSize.A1, type));
                 List<List<Text>> pages = Read(type, schedule.Preferences, Form.Title);
                 Assert.Equal(forms.Count, pages.Count);
                 for (int i = 0; i < pages.Count; i++)
@@ -424,7 +424,7 @@ namespace RebarX.UI.Tests.Drawing
             PileTypeSchedule type = Form.Type(preferences, count - 1);
             Assert.Equal(count, type.Bars.Count);
             IReadOnlyList<BarScheduleForm> forms = BarScheduleForm.Of(type, preferences, Form.Title, Array.Empty<Revision>(),
-                RebarXScheduleSheet.NumberOf(type));
+                RebarXScheduleSheet.NumberOf(SheetSize.A1, type));
             List<List<Text>> pages = Read(type, preferences, Form.Title);
             Assert.Equal(count - 20, pages.Count);
             for (int i = 0; i < pages.Count; i++)
@@ -439,7 +439,7 @@ namespace RebarX.UI.Tests.Drawing
                 return;
             }
             Assert.Contains("2 OF 2", last);
-            Assert.Contains($"{2 + RebarXSheet3.Pages(type).Count:00} 02", last);
+            Assert.Contains($"{2 + RebarXSheet3.Pages(SheetSize.A1, type).Count:00} 02", last);
             // Its own total: the one row's weight, which is not the first page's total.
             Assert.Contains(forms[1].Total, last);
             Assert.Equal(forms[1].Rows[0][15], forms[1].Total);

@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
+using mbi.platform.drawing;
 using mbi.platform;
 using mbi.platform.editing;
 using mbi.platform.validation;
@@ -102,7 +103,8 @@ namespace mbi.rebarx.ui.results
         /// <param name="scaleWarnings">Any smaller details on sheets that actually printed, by pile type.</param>
         /// <param name="detailsWarnings">What the printed sheets leave out of the spiral and ring details, and why, by pile type.</param>
         /// <param name="listWarnings">The extra sheet number and the lists that needed it, by type.</param>
-        internal static ProjectWarnings Of(RebarXRead read, IReadOnlyList<PileLeftOut> leftOut, IReadOnlyDictionary<string, string> noSheets = null,
+        /// <param name="size">The project drawing paper.</param>
+        internal static ProjectWarnings Of(SheetSize size, RebarXRead read, IReadOnlyList<PileLeftOut> leftOut, IReadOnlyDictionary<string, string> noSheets = null,
                                            IReadOnlyDictionary<string, string> scaleWarnings = null, IReadOnlyDictionary<string, string> detailsWarnings = null,
                                            IReadOnlyDictionary<string, (int Number, string Detail)> listWarnings = null)
         {
@@ -140,7 +142,7 @@ namespace mbi.rebarx.ui.results
             foreach (PileTypeSchedule type in read.Schedule.Types)
             {
                 if (listed.Contains(type.Mark)) continue;
-                var fit = read.Numbers[type.Mark];
+                var fit = read.Numbers(size)[type.Mark];
                 if (fit == null)
                 {
                     // A caller without the export's sheet diagnostics still needs the type's findings.

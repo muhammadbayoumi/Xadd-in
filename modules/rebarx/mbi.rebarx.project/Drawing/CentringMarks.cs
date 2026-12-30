@@ -22,14 +22,15 @@ namespace mbi.rebarx.ui.drawing
         /// <param name="views">The views that move together.</param>
         /// <param name="left">How far they may move left, mm.</param>
         /// <param name="right">How far they may move right, mm.</param>
-        internal static double Move(IEnumerable<Viewport> views, double left, double right) => Move(views.SelectMany(Words), left, right);
+        /// <param name="size">The project drawing paper.</param>
+        internal static double Move(SheetSize size, IEnumerable<Viewport> views, double left, double right) => Move(size, views.SelectMany(Words), left, right);
 
-        /// <summary><see cref="Move(IEnumerable{Viewport}, double, double)"/> of the words' boxes on paper.</summary>
-        internal static double Move(IEnumerable<Bounds> words, double left, double right)
+        /// <summary><see cref="Move(SheetSize, IEnumerable{Viewport}, double, double)"/> of the words' boxes on paper.</summary>
+        internal static double Move(SheetSize size, IEnumerable<Bounds> words, double left, double right)
         {
             const double slack = 1e-9;
-            double mark = RebarXSheet2.Size.Width / 2, reach = SheetFrame.CentringMarkReachMm + ClearMm;
-            Bounds inside = RebarXSheet2.Inside;
+            double mark = size.Width / 2, reach = SheetFrame.CentringMarkReachMm + ClearMm;
+            Bounds inside = RebarXSheet2.Inside(size);
             // Each word at a mark's height closes the moves that put it on the mark.
             var closed = words.Where(w => w.MinY < inside.MinY + reach || w.MaxY > inside.MaxY - reach)
                               .Select(w => (From: mark - ClearMm - w.MaxX, To: mark + ClearMm - w.MinX)).ToList();

@@ -49,7 +49,7 @@ namespace RebarX.UI.Tests.Drawing
         }
 
         private static PlatformSheet Sheet(PileTypeSchedule type)
-            => RebarXSheet2.Of(type, new TitleBlock("[Legal owner]", "[Project]", "[Client]", "[AB]", "[CD]", "[EF]", TitleBlock.DefaultStatus, "PRJ-RX", null),
+            => RebarXSheet2.Of(SheetSize.A1, type, new TitleBlock("[Legal owner]", "[Project]", "[Client]", "[AB]", "[CD]", "[EF]", TitleBlock.DefaultStatus, "PRJ-RX", null),
                                new[] { "ALL DIMENSIONS ARE IN mm AND LEVELS IN m. DO NOT SCALE." }, 3, "v1");
 
         private static Viewport Detail(PileTypeSchedule type) => Sheet(type).Find(RebarXSheet2.HeadDetailSlot);
@@ -154,7 +154,7 @@ namespace RebarX.UI.Tests.Drawing
             double top = elevation.Scene.Layers.Where(l => l.Id.StartsWith("bar.", StringComparison.Ordinal)).SelectMany(l => l.Primitives).Max(p => p.Bounds.MaxY);
             Near(40 * bar / 1000, top);
             // The room over the bars, mm: the pile head's box and name, or the main bars' heading where two runs keep it there.
-            Near(first > 0 ? 20 : 8, RebarXSheet2.AboveCutOffMm(type) - RebarXSheet2.CageHeight(type) * 40 * bar / cage);
+            Near(first > 0 ? 20 : 8, RebarXSheet2.AboveCutOffMm(SheetSize.A1, type) - RebarXSheet2.CageHeight(SheetSize.A1, type) * 40 * bar / cage);
             var font = new TrueTypeFont(File.ReadAllBytes(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Fonts), "segoeui.ttf")));
             Viewport mainBars = sheet.Find(RebarXSheet2.MainBarsSlot);
             foreach (Label words in mainBars.Scene.Layers.SelectMany(l => l.Primitives).OfType<Label>().Where(l => l.Text == "MAIN BARS" || l.Text.StartsWith("LENGTHS", StringComparison.Ordinal)))
@@ -321,7 +321,7 @@ namespace RebarX.UI.Tests.Drawing
         {
             PileTypeSchedule type = Pile(diameter, cap);
             Viewport detail = Detail(type);
-            Assert.True(detail.Transform.Ratio <= RebarXSheet2.ElevationRatioOf(type) + 1e-6, "1:" + detail.Transform.Ratio + " beside 1:" + RebarXSheet2.ElevationRatioOf(type));
+            Assert.True(detail.Transform.Ratio <= RebarXSheet2.ElevationRatioOf(SheetSize.A1, type) + 1e-6, "1:" + detail.Transform.Ratio + " beside 1:" + RebarXSheet2.ElevationRatioOf(SheetSize.A1, type));
             AssertStandsInside(detail);
         }
 
@@ -364,11 +364,11 @@ namespace RebarX.UI.Tests.Drawing
         private static PlatformSheet CheckEnlargement(PileTypeSchedule type, double ratio, double former)
         {
             var sheet = Sheet(type);
-            Assert.True(ratio < RebarXSheet2.ElevationRatioOf(type));
+            Assert.True(ratio < RebarXSheet2.ElevationRatioOf(SheetSize.A1, type));
             Assert.Null(RebarXSheet2.ScaleWarning(type, sheet));
             Assert.Equal(ratio, sheet.Find(RebarXSheet2.HeadDetailSlot).Transform.Ratio, 6);
             Assert.Equal(ratio, sheet.Find(RebarXSheet2.ToeDetailSlot).Transform.Ratio, 6);
-            var original = RebarXSheet2.Layout.BeforeEnlargement(type, SheetFont.Read(out _));
+            var original = RebarXSheet2.Layout.BeforeEnlargement(SheetSize.A1, type, SheetFont.Read(out _));
             var views = original.DetailViews(type, "v1");
             Assert.All(views, view => Assert.Equal(former, view.Transform.Ratio, 6));
             return new PlatformSheet(sheet.Size, views, sheet.Print);
@@ -381,7 +381,7 @@ namespace RebarX.UI.Tests.Drawing
             Assert.Null(RebarXSheet2.ScaleWarning(ordinary, Sheet(ordinary)));
             var smaller = CheckEnlargement(wide, 30, 40);
             Assert.Contains("head detail at 1:40 and the toe detail at 1:40", RebarXSheet2.ScaleWarning(wide, smaller));
-            Assert.True(smaller.Find(RebarXSheet2.HeadDetailSlot).Transform.Ratio > RebarXSheet2.ElevationRatioOf(wide));
+            Assert.True(smaller.Find(RebarXSheet2.HeadDetailSlot).Transform.Ratio > RebarXSheet2.ElevationRatioOf(SheetSize.A1, wide));
         }
 
         [Theory]
@@ -454,12 +454,12 @@ namespace RebarX.UI.Tests.Drawing
                 Enumerable.Range(0, 3).Select(i => new SpiralZoneRow(i, "P1", 6000 * i, 6000 * (i + 1), 12, 100 + 50 * (i % 2))).ToArray(), 4000);
             Viewport detail = Detail(type);
             AssertStandsInside(detail);
-            Assert.True(detail.Transform.Ratio <= RebarXSheet2.ElevationRatioOf(type) + 1e-6);
+            Assert.True(detail.Transform.Ratio <= RebarXSheet2.ElevationRatioOf(SheetSize.A1, type) + 1e-6);
             Assert.Contains(Drawn<Dimension>(detail, "head.texts"), d => d.Text == "4000");
-            Bounds? top = HeadDetailScene.CapTopText(type, detail.Paper, RebarXSheet2.Layout.Of(type).HeadPlan);
+            Bounds? top = HeadDetailScene.CapTopText(SheetSize.A1, type, detail.Paper, RebarXSheet2.Layout.Of(SheetSize.A1, type).HeadPlan);
             Assert.True(top.HasValue);
-            Assert.True(top.Value.MinX >= RebarXSheet2.Size.Width / 2 + 1.5 - 1e-6 || top.Value.MaxX <= RebarXSheet2.Size.Width / 2
-                        || top.Value.MaxY <= RebarXSheet2.Inside.MaxY - SheetFrame.CentringMarkReachMm + 1e-6, top.Value.ToString());
+            Assert.True(top.Value.MinX >= SheetSize.A1.Width / 2 + 1.5 - 1e-6 || top.Value.MaxX <= SheetSize.A1.Width / 2
+                        || top.Value.MaxY <= RebarXSheet2.Inside(SheetSize.A1).MaxY - SheetFrame.CentringMarkReachMm + 1e-6, top.Value.ToString());
 
             // The cap's concrete in two pieces, 3 mm of paper apart, both over the bars and under PILE CAP.
             double Mm(double metres) => metres * 1000 / detail.Transform.Ratio;
@@ -569,7 +569,7 @@ namespace RebarX.UI.Tests.Drawing
         public void Long_projection_keeps_its_value_when_the_upper_bar_is_clipped()
         {
             var type = Other(1200, 9000, null, 0, 32, projection: 200, stock: 6000, lap: 40);
-            var plan = HeadDetailScene.PlanOf(type, 178, 55);
+            var plan = HeadDetailScene.PlanOf(SheetSize.A1, type, 178, 55);
             var scene = HeadDetailScene.Draw(type, plan, "v1");
             var dim = Assert.Single(scene.Layers.SelectMany(l => l.Primitives).OfType<Dimension>(), d => d.Text == "6400");
             double tip = scene.Layers.Where(l => l.Id.StartsWith("head.bar.", StringComparison.Ordinal))
@@ -584,7 +584,7 @@ namespace RebarX.UI.Tests.Drawing
         {
             var type = Other(1200, 9000, 3600, 100, 20, projection: 3200, unit: ProjectionUnit.Millimetres, stock: 3000);
             Assert.Contains(type.Lines.SelectMany(line => line.Bars), b => b.To < 0);
-            var plan = HeadDetailScene.PlanOf(type, 177.88, 114.25);
+            var plan = HeadDetailScene.PlanOf(SheetSize.A1, type, 177.88, 114.25);
             var scene = HeadDetailScene.Draw(type, plan, "v1");
             var dimension = scene.Layers.SelectMany(l => l.Primitives).OfType<Dimension>().ElementAt(1);
             Near(0, dimension.To.Y);

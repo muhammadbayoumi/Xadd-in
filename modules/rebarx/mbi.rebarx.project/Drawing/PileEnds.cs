@@ -35,8 +35,8 @@ namespace mbi.rebarx.ui.drawing
         internal const double ToeWidth = 170.12, ToeHeight = 91.0;
 
         internal static (HeadDetailScene.Plan Head, ToeDetailScene.Plan Toe) Plans(
-            PileTypeSchedule type, double headWidth, double headHeight, double toeWidth, double toeHeight = ToeHeight) =>
-            HeadDetailScene.Plans(type, headWidth, headHeight)
+            SheetSize size, PileTypeSchedule type, double headWidth, double headHeight, double toeWidth, double toeHeight = ToeHeight) =>
+            HeadDetailScene.Plans(size, type, headWidth, headHeight)
                 .Select(plan => (Head: plan, Toe: ToeDetailScene.PlanAt(type, toeWidth, toeHeight, plan.Ratio)))
                 .First(pair => pair.Toe != null);
 
@@ -44,7 +44,7 @@ namespace mbi.rebarx.ui.drawing
         /// The two for the pane, or null where no scale holds them. The pane scrolls, so its paper may be taller than the sheet's slot:
         /// it takes the least height at which every note stands, and says what the enlarged pair of sheet 2 says.
         /// </summary>
-        internal static (Viewport Head, Viewport Toe)? Of(PileTypeSchedule type, string version)
+        internal static (Viewport Head, Viewport Toe)? Of(SheetSize size, PileTypeSchedule type, string version)
         {
             (HeadDetailScene.Plan Head, ToeDetailScene.Plan Toe) best = default;
             double tall = 0;
@@ -53,7 +53,7 @@ namespace mbi.rebarx.ui.drawing
             // can fit its notes without a blank band above the toe.
             foreach (double times in new[] { 1, 1.3, 1.5, 1.6, 2 })
             {
-                var pair = Plans(type, HeadWidth, HeadHeight * times, ToeWidth, ToeHeight * times);
+                var pair = Plans(size, type, HeadWidth, HeadHeight * times, ToeWidth, ToeHeight * times);
                 // The last scale is taken without asking whether the words fit.
                 if (pair.Head.Ratio == DetailParts.Ratios.Last()) continue;
                 int notes = new[] { pair.Head.Turns, pair.Head.Gaps, pair.Toe.Turns, pair.Toe.Gaps, pair.Toe.Stops }.Count(said => said);

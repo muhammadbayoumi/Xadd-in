@@ -167,7 +167,7 @@ namespace mbi.rebarx.ui
             string listsView = sheets.ListsSheetView(mark);
             Sheet lists = listsView == null ? null : sheets.ListsSheetOf(mark, out _);
             if (listsView != null && lists == null) return null;
-            ProjectWarnings warnings = ProjectWarnings.Of(sheets.Read, sheets.Drawings.LeftOut, sheets.NoSheets(),
+            ProjectWarnings warnings = ProjectWarnings.Of(sheets.Size, sheets.Read, sheets.Drawings.LeftOut, sheets.NoSheets(),
                                                            sheets.ScaleWarnings, sheets.DetailsWarnings, sheets.ListWarnings);
             // Without the host's dialogs there is no one to ask where, so nothing is written.
             IDialogs dialogs = _dialogs;
@@ -231,7 +231,7 @@ namespace mbi.rebarx.ui
                     if (bars.Length > MaxPdfPath) bars = SheetPath(path, "BBS");
                     targets.Add(new KeyValuePair<string, Action<Stream>>(bars, stream =>
                     {
-                        byte[] bytes = BarSchedulePdf.Write(type, sheets.Schedule.Preferences, sheets.Title, sheets.Revisions, font, sheets.Read.Input.Issues, sheets.Read.Numbers[mark].Schedule);
+                        byte[] bytes = BarSchedulePdf.Write(sheets.Size, type, sheets.Schedule.Preferences, sheets.Title, sheets.Revisions, font, sheets.Read.Input.Issues, sheets.Numbers[mark].Schedule);
                         stream.Write(bytes, 0, bytes.Length);
                     }));
                 }

@@ -99,7 +99,7 @@ namespace RebarX.UI.Tests.Drawing
             var bars = PileScenes.SpiralStretches(type).Select(s => s.Bar).ToArray();
             var lines = PileBottomTests.Sheet(type).Viewports.Single(v => v.Id == "elevation").Scene
                 .Layers.Single(l => l.Id == "spiral").Primitives.OfType<Polyline>().ToArray();
-            int split = SpiralWinding.Of(type, bars[0], 1 / RebarXSheet2.ElevationExaggeration(type)).Count;
+            int split = SpiralWinding.Of(type, bars[0], 1 / RebarXSheet2.ElevationExaggeration(SheetSize.A1, type)).Count;
             Assert.Equal(-bars[0].To / 1000, lines.Take(split).Last(l => l.Entity.Key == bars[0].Mark).Points.Last().Y, 9);
             Assert.Equal(-bars[1].From / 1000, lines.Skip(split).First(l => l.Entity.Key == bars[1].Mark).Points.First().Y, 9);
         }
@@ -167,7 +167,7 @@ namespace RebarX.UI.Tests.Drawing
             double at = type.Cages[0].To / 1000;
             Viewport elevation = PileBottomTests.Sheet(type).Viewports.Single(v => v.Id == "elevation");
             Polyline[] lines = elevation.Scene.Layers.Single(l => l.Id == "spiral").Primitives.OfType<Polyline>().ToArray();
-            int split = SpiralWinding.Of(type, bars[0], 1 / RebarXSheet2.ElevationExaggeration(type)).Count;
+            int split = SpiralWinding.Of(type, bars[0], 1 / RebarXSheet2.ElevationExaggeration(SheetSize.A1, type)).Count;
             var above = lines.Take(split).Where(l => l.Entity.Key == bars[0].Mark).Reverse().Take(4).ToArray();
             var below = lines.Skip(split).Where(l => l.Entity.Key == bars[1].Mark).Take(4).ToArray();
             Assert.Equal(-at, above[0].Points.Last().Y, 6);
@@ -467,8 +467,8 @@ namespace RebarX.UI.Tests.Drawing
                 new[] { new SpiralZoneRow(0, "P1", 0, 3000, 12, 300), new SpiralZoneRow(1, "P1", 3000, 6000, 12, 350) },
                 new[] { new RingZoneRow(0, "P1", 0, 6000, 20, 2000) }, new PileRow[0]);
             PileTypeSchedule type = PileSchedule.Build(project).Types.Single();
-            Assert.Null(RebarXSheet2.DetailsLeftOut(type));
-            var layout = RebarXSheet3.Needed(type) ? RebarXSheet3.Layout(type) : RebarXSheet2.Layout.Of(type).Sections;
+            Assert.Null(RebarXSheet2.DetailsLeftOut(SheetSize.A1, type));
+            var layout = RebarXSheet3.Needed(SheetSize.A1, type) ? RebarXSheet3.Layout(SheetSize.A1, type) : RebarXSheet2.Layout.Of(SheetSize.A1, type).Sections;
             var views = layout.Viewports(type, "test").Where(v => v.Id.StartsWith("details-", StringComparison.Ordinal)).ToArray();
             Assert.Equal(2, views.SelectMany(v => v.Scene.Layers.Single(l => l.Id == "details").Primitives.OfType<Polyline>()).Where(l => l.Stroke.Role == PileRoles.Spiral).Select(l => l.Entity).Distinct().Count());
             Assert.All(views, v => Assert.Equal(10, v.Transform.Ratio));

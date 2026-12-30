@@ -87,7 +87,7 @@ namespace RebarX.UI.Tests.Drawing
             List<Polyline> pieces = Pieces(scene);
 
             Assert.Equal(new Point2(0, 0), scene.LocalOrigin);
-            Near(RebarXSheet2.ElevationExaggeration(type), scene.VerticalExaggeration);
+            Near(RebarXSheet2.ElevationExaggeration(SheetSize.A1, type), scene.VerticalExaggeration);
             Assert.Equal("v1", scene.Version);
             // No circled mark, and no layer for one: the words give the mark (the owner on case 01's print, #1734).
             Assert.Equal(new[] { "main-bars", "main-bars.texts" }, scene.Layers.Select(l => l.Id));
@@ -141,7 +141,7 @@ namespace RebarX.UI.Tests.Drawing
         public void MainBars_EachPieceIsLabelledInDecision4sForm()
         {
             PileTypeSchedule type = RebarXSheet2Tests.P1();
-            double exaggeration = RebarXSheet2.ElevationExaggeration(type);
+            double exaggeration = RebarXSheet2.ElevationExaggeration(SheetSize.A1, type);
             Scene scene = Draw(type);
             List<Label> texts = scene.Layers.Single(l => l.Id == "main-bars.texts").Primitives.OfType<Label>().ToList();
 
@@ -198,9 +198,9 @@ namespace RebarX.UI.Tests.Drawing
             PileTypeSchedule type = RebarXSheet2Tests.Type(1500, 18000,
                 new[] { new LongitudinalZoneRow(0, "P1", 0, 18000, 20, 25) },
                 new[] { new SpiralZoneRow(0, "P1", 0, 18000, 12, 150) }, cap: 1500);
-            double ratio = RebarXSheet2.ElevationRatioOf(type);
+            double ratio = RebarXSheet2.ElevationRatioOf(SheetSize.A1, type);
             Assert.InRange(ratio, 37.07, 37.08);
-            double up = ratio / 1000 / RebarXSheet2.ElevationExaggeration(type);      // a millimetre of paper, upwards, in metres
+            double up = ratio / 1000 / RebarXSheet2.ElevationExaggeration(SheetSize.A1, type);      // a millimetre of paper, upwards, in metres
 
             Scene scene = Draw(type);
             List<Label> texts = scene.Layers.SelectMany(l => l.Primitives).OfType<Label>().ToList();
@@ -224,7 +224,7 @@ namespace RebarX.UI.Tests.Drawing
             PileTypeSchedule type = RebarXSheet2Tests.Type(1200, 9000,
                 new[] { new LongitudinalZoneRow(0, "P1", 0, 5000, 12, 25), new LongitudinalZoneRow(1, "P1", 5000, 9000, 12, 20) },
                 new[] { new SpiralZoneRow(0, "P1", 0, 9000, 12, 150) });
-            double across = RebarXSheet2.ElevationRatioOf(type) / 1000;
+            double across = RebarXSheet2.ElevationRatioOf(SheetSize.A1, type) / 1000;
             Scene scene = Draw(type);
             List<Polyline> pieces = Pieces(scene);
             Near(0, Piece(pieces, "P1-01").Points[0].X);
@@ -370,10 +370,10 @@ namespace RebarX.UI.Tests.Drawing
             var brackets = all.OfType<Polyline>().ToArray();
             var labels = all.OfType<Label>().Where(l => l.Alignment == LabelAlignment.Centre).ToArray();
             Assert.Equal(new[] { "LAP 1500 mm (60d)", "LAP 1200 mm (60d)" }, labels.Skip(2).Select(l => l.Text));
-            double across = RebarXSheet2.ElevationRatioOf(type) / 1000;
+            double across = RebarXSheet2.ElevationRatioOf(SheetSize.A1, type) / 1000;
             Near(8.5, (brackets[3].Points[0].X - brackets[2].Points[0].X) / across);
             Near(8.5, (labels[3].Anchor.X - labels[2].Anchor.X) / across);
-            Near(40.5, MainBarsScene.ReachMm(type, false));
+            Near(40.5, MainBarsScene.ReachMm(SheetSize.A1, type, false));
         }
 
         /// <summary>Each scheduled lap has one bracket and its own centred length.</summary>
@@ -387,7 +387,7 @@ namespace RebarX.UI.Tests.Drawing
             var laps = MainBarsScene.Laps(type);
             Assert.Equal(laps.Count, brackets.Length);
             Assert.Equal(laps.Count, labels.Length);
-            double across = RebarXSheet2.ElevationRatioOf(type) / 1000;
+            double across = RebarXSheet2.ElevationRatioOf(SheetSize.A1, type) / 1000;
             double[] columns = { 0, 0, 24.8, 33.3 };
             for (int i = 0; i < laps.Count; i++)
             {
@@ -447,9 +447,9 @@ namespace RebarX.UI.Tests.Drawing
         {
             var type = CloseLaps(wide: true);
             // Three 24.8 mm gaps before compacting. Keeping a lane would fit only after compacting.
-            Assert.True(3 * 24.8 + 7.2 + 8.5 > RebarXSheet2.WidestMainBarsMm);
-            Near(68.1, MainBarsScene.ReachMm(type, false));
-            Assert.True(68.1 + 8.5 < RebarXSheet2.WidestMainBarsMm);
+            Assert.True(3 * 24.8 + 7.2 + 8.5 > RebarXSheet2.WidestMainBarsMm(SheetSize.A1));
+            Near(68.1, MainBarsScene.ReachMm(SheetSize.A1, type, false));
+            Assert.True(68.1 + 8.5 < RebarXSheet2.WidestMainBarsMm(SheetSize.A1));
             var brackets = Draw(type).Layers.Last().Primitives.OfType<Polyline>().ToArray();
             Near(brackets[2].Points[0].X, brackets[3].Points[0].X);
         }
@@ -463,7 +463,7 @@ namespace RebarX.UI.Tests.Drawing
             var type = RebarXSheet2Tests.Type(2200, 17000,
                 runs.Select((r, i) => new LongitudinalZoneRow(i, "P1", i == 0 ? 0 : runs[i - 1].End, r.End, 24, r.Bar)).ToArray(),
                 new[] { new SpiralZoneRow(0, "P1", 0, 17000, 12, 150) }, cap: 1000);
-            double across = RebarXSheet2.ElevationRatioOf(type) / 1000;
+            double across = RebarXSheet2.ElevationRatioOf(SheetSize.A1, type) / 1000;
             var brackets = Draw(type).Layers.Last().Primitives.OfType<Polyline>().Where(p => p.Points.Count == 4).ToArray();
             Assert.Equal(3, brackets.Length);
             Assert.All(brackets, b => Near(brackets[0].Points[0].X / across, b.Points[0].X / across));
@@ -477,11 +477,11 @@ namespace RebarX.UI.Tests.Drawing
             var type = RebarXSheet2Tests.Type(2200, 24000,
                 runs.Select((r, i) => new LongitudinalZoneRow(i, "P1", i == 0 ? 0 : runs[i - 1].End, r.End, r.Count, r.Bar)).ToArray(),
                 new[] { new SpiralZoneRow(0, "P1", 0, 24000, 12, 150) }, cap: 1000);
-            Near(72.1, MainBarsScene.ReachMm(type, false));
+            Near(72.1, MainBarsScene.ReachMm(SheetSize.A1, type, false));
             // The shorter labels leave room for the normal gap beside the toe.
-            var layout = RebarXSheet2.Layout.Of(type);
+            var layout = RebarXSheet2.Layout.Of(SheetSize.A1, type);
             Assert.False(layout.Under);
-            Assert.True(layout.ToeDetail.MaxX <= RebarXSheet2.BlocksColumn.MinX);
+            Assert.True(layout.ToeDetail.MaxX <= RebarXSheet2.BlocksColumn(SheetSize.A1).MinX);
             Assert.True(layout.ToeDetail.MinX - layout.HeadDetail.MaxX >= 0.5);
         }
 
@@ -494,13 +494,13 @@ namespace RebarX.UI.Tests.Drawing
                 runs.Select((r, i) => new LongitudinalZoneRow(i, "P1", i == 0 ? 0 : runs[i - 1].End, r.End, r.Count, r.Bar)).ToArray(),
                 new[] { new SpiralZoneRow(0, "P1", 0, 42000, 12, 150) }, cap: 1000);
             // 4 mm less over the mark, and still too wide.
-            Near(96.4, MainBarsScene.ReachMm(type, false));
-            Assert.True(RebarXSheet2.Layout.Of(type).Under);
+            Near(96.4, MainBarsScene.ReachMm(SheetSize.A1, type, false));
+            Assert.True(RebarXSheet2.Layout.Of(SheetSize.A1, type).Under);
         }
 
         // The scene as RebarXSheet2 draws it: under the elevation's exaggeration on the sheet.
         private static Scene Draw(PileTypeSchedule type)
-            => MainBarsScene.Draw(type, "v1", RebarXSheet2.ElevationExaggeration(type));
+            => MainBarsScene.Draw(SheetSize.A1, type, "v1", RebarXSheet2.ElevationExaggeration(SheetSize.A1, type));
 
         // Three longitudinal runs: the first two longer than one stock bar, the third 7.5 m, one bar (s2:441).
         private static PileTypeSchedule ThreeRuns()

@@ -20,11 +20,11 @@ namespace mbi.rebarx.ui
     /// </summary>
     internal sealed class RebarXSheets
     {
-        internal string ElevationView(string mark) => View(Read.Numbers[mark]?.First) ?? "elevation sheet";
+        internal string ElevationView(string mark) => View(Numbers[mark]?.First) ?? "elevation sheet";
         /// <summary>The elevation sheet as its view is titled: a type with no number has a title too.</summary>
-        internal string ElevationTitle(string mark) => View(Read.Numbers[mark]?.First) ?? "Elevation sheet";
-        internal string SectionsView(string mark, int page = 0) => View(Read.Numbers[mark]?.Sections + page);
-        internal int SectionPages(string mark) => Read.Numbers[mark] is RebarXListsSheet fit ? fit.Schedule - fit.First - 1 : 0;
+        internal string ElevationTitle(string mark) => View(Numbers[mark]?.First) ?? "Elevation sheet";
+        internal string SectionsView(string mark, int page = 0) => View(Numbers[mark]?.Sections + page);
+        internal int SectionPages(string mark) => Numbers[mark] is RebarXListsSheet fit ? fit.Schedule - fit.First - 1 : 0;
         private static string View(int? number) => number.HasValue ? "Sheet " + number.Value.ToString(CultureInfo.InvariantCulture) : null;
 
         /// <summary>
@@ -37,10 +37,10 @@ namespace mbi.rebarx.ui
         /// and <see cref="PileDrawings.Draw"/> define it as (#1196's correction from #1248's gate).
         /// <paramref name="log"/> takes the warnings of the sheets the class makes; where none is given they are not written.
         /// </summary>
-        internal static RebarXSheets Of(RebarXRead read, IModuleLog log = null)
+        internal static RebarXSheets Of(RebarXRead read, IModuleLog log = null, SheetSize size = null)
         {
             if (read == null || !read.Complete) return null;
-            return new RebarXSheets(read, PileDrawings.Draw(read.Schedule, read.Snapshot.Fingerprint), log);
+            return new RebarXSheets(read, PileDrawings.Draw(read.Schedule, read.Snapshot.Fingerprint), log, size ?? DefaultSize);
         }
 
         // Where the warnings of the sheets' making go; null leaves them unwritten.
@@ -81,9 +81,10 @@ namespace mbi.rebarx.ui
         // Why each drawn type with no sheet has none, once an export asked (NoSheets); null until then.
         private IReadOnlyDictionary<string, string> _noSheets;
 
-        private RebarXSheets(RebarXRead read, PileDrawings drawings, IModuleLog log)
+        private RebarXSheets(RebarXRead read, PileDrawings drawings, IModuleLog log, SheetSize size)
         {
             PileInput input = read.Input;
+            Size = size;
             Read = read;
             Schedule = read.Schedule;
             Drawings = drawings;
@@ -103,6 +104,9 @@ namespace mbi.rebarx.ui
                            input.SettingText(RebarXTables.CheckedBy), input.SettingText(RebarXTables.ApprovedBy), TitleBlock.DefaultStatus, "", null);
 
         // What the core made of the tables, which the warnings page is made of (#1839).
+        internal static SheetSize DefaultSize => SheetSize.A1;
+        internal SheetSize Size { get; }
+        internal ProjectSheets Numbers => Read.Numbers(Size);
         internal RebarXRead Read { get; }
         internal PileSchedule Schedule { get; }
         internal PileDrawings Drawings { get; }
@@ -131,7 +135,7 @@ namespace mbi.rebarx.ui
         {
             if (mark == null) return false;
             PileTypeSchedule type = Schedule.Types.FirstOrDefault(t => PileMarks.Comparer.Equals(t.Mark, mark));
-            return type != null && Fit(type) != null && RebarXSheet3.Needed(type);
+            return type != null && Fit(type) != null && RebarXSheet3.Needed(Size, type);
         }
 
         // The type's elevation sheet, or null with the reason where the sheet does not compose (the type has no cage yet, or
@@ -175,10 +179,12 @@ namespace mbi.rebarx.ui
         {
             var refused = Drawings.LeftOut.FirstOrDefault(t => PileMarks.Comparer.Equals(t.Mark, type.Mark));
             if (refused != null) return refused.Why;
-            var error = Read.Numbers.Failure(type.Mark);
+            var error = Numbers.Failure(type.Mark);
             if (error == null) return NoCageText(type.Mark, ElevationView(type.Mark));
             _log?.Warning("RebarX has no elevation sheet for " + Location(type) + " (" + error.GetType().Name + ").");
-            return NoSheetText(type.Mark, ElevationView(type.Mark), type, error);
+            if (RebarXSheet2.ListsOver(error).HasValue)
+                return type.Mark + " has no sheets: the title block, notes and references don't fit on " + Size.Name + ".";
+            return NoSheetText(Size, type.Mark, ElevationView(type.Mark), type, error);
         }
 
         // A type's elevation sheet, or null with the reason where it does not compose.
@@ -196,8 +202,8 @@ namespace mbi.rebarx.ui
                 Sheet Of(PileTypeSchedule written)
                 {
                     var fit = Fit(written);
-                    return RebarXSheet2.Of(written, Title, fit.Notes, Parties, Revisions, fit.References,
-                                           Schedule.KeyPlan(type), Read.Numbers.Total, Version, ProjectWidth(), fit.First);
+                    return RebarXSheet2.Of(Size, written, Title, fit.Notes, Parties, Revisions, fit.References,
+                                           Schedule.KeyPlan(type), Numbers.Total, Version, ProjectWidth(), fit.First);
                 }
                 Sheet sheet;
                 string levels = null;
@@ -211,7 +217,7 @@ namespace mbi.rebarx.ui
                     sheet = Of(type.WithLevels(VaryingLevels.HighestToLowest));
                     levels = ElevationView(type.Mark) + LevelsWarning;
                 }
-                if (!RebarXSheet3.Needed(type)) WarnOfDetails(type);
+                if (!RebarXSheet3.Needed(Size, type)) WarnOfDetails(type);
                 string smaller = RebarXSheet2.ScaleWarning(type, sheet, Fit(type).First);
                 if (levels != null) smaller = smaller == null ? levels : levels + " " + smaller;
                 if (smaller != null)
@@ -225,7 +231,7 @@ namespace mbi.rebarx.ui
             {
                 // The type alone: a message may hold a cell's text.
                 _log?.Warning("RebarX has no sheet " + Fit(type).First + " for " + Location(type) + " (" + ex.GetType().Name + ").");
-                noSheet = NoSheetText(type.Mark, ElevationView(type.Mark), type, ex);
+                noSheet = NoSheetText(Size, type.Mark, ElevationView(type.Mark), type, ex);
                 return null;
             }
         }
@@ -233,7 +239,7 @@ namespace mbi.rebarx.ui
         // Keep the full warning for the export alone.
         private void WarnOfDetails(PileTypeSchedule type)
         {
-            string warning = RebarXSheet2.DetailsWarning(type, Fit(type).First);
+            string warning = RebarXSheet2.DetailsWarning(Size, type, Fit(type).First);
             if (warning == null) return;
             DetailsWarnings[type.Mark] = warning;
             _log?.Warning("Sheet " + Fit(type).Sections.ToString(CultureInfo.InvariantCulture)
@@ -252,7 +258,7 @@ namespace mbi.rebarx.ui
                 // Reuse both successful previews and refusals. Check other types without evicting the previews.
                 string why = _noSheet;
                 if (!PileMarks.Comparer.Equals(_sheetMark, type.Mark)) Compose(type, out why);
-                if (why == null && RebarXSheet3.Needed(type))
+                if (why == null && RebarXSheet3.Needed(Size, type))
                 {
                     why = _noSectionsSheet;
                     if (!PileMarks.Comparer.Equals(_sectionsMark, type.Mark)) ComposeSections(type, out why);
@@ -289,9 +295,8 @@ namespace mbi.rebarx.ui
             _sectionsSheet = null;
             _noSectionsSheet = null;
             PileTypeSchedule type = Schedule.Types.FirstOrDefault(t => PileMarks.Comparer.Equals(t.Mark, mark));
-            if (type == null || !RebarXSheet3.Needed(type)) return null;
-            if (Fit(type) == null) _noSectionsSheet = MissingFit(type);
-            else _sectionsSheet = ComposeSections(type, out _noSectionsSheet);
+            if (type == null || !RebarXSheet3.Needed(Size, type)) return null;
+            _sectionsSheet = ComposeSections(type, out _noSectionsSheet);
             noSheet = _noSectionsSheet;
             return _sectionsSheet;
         }
@@ -299,13 +304,18 @@ namespace mbi.rebarx.ui
         // A type's sections sheet, or null with the reason where it does not compose.
         private Sheet ComposeSections(PileTypeSchedule type, out string noSheet, int page = 0)
         {
+            var fit = Fit(type);
+            if (fit == null)
+            {
+                noSheet = MissingFit(type);
+                return null;
+            }
             noSheet = null;
             try
             {
-                var fit = Fit(type);
                 Made++;
-                Sheet sheet = RebarXSheet3.Of(type, Title, fit.Notes, Parties, Revisions, fit.References,
-                                              Schedule.KeyPlan(type), Read.Numbers.Total, Version, ProjectWidth(), fit.First, page);
+                Sheet sheet = RebarXSheet3.Of(Size, type, Title, fit.Notes, Parties, Revisions, fit.References,
+                                              Schedule.KeyPlan(type), Numbers.Total, Version, ProjectWidth(), fit.First, page);
                 WarnOfDetails(type);
                 return sheet;
             }
@@ -313,7 +323,7 @@ namespace mbi.rebarx.ui
             {
                 // The type alone: a message may hold a cell's text.
                 _log?.Warning("RebarX has no sheet " + Fit(type).Sections + " for " + Location(type) + " (" + ex.GetType().Name + ").");
-                noSheet = NoSheetText(type.Mark, SectionsView(type.Mark, page), type, ex);
+                noSheet = NoSheetText(Size, type.Mark, SectionsView(type.Mark, page), type, ex);
                 return null;
             }
         }
@@ -327,9 +337,10 @@ namespace mbi.rebarx.ui
         /// <param name="sheet">The sheet as its view names it: its project sheet number.</param>
         /// <param name="type">The type's schedule.</param>
         /// <param name="refusal">What the sheet's making threw.</param>
-        internal static string NoSheetText(string mark, string sheet, PileTypeSchedule type, Exception refusal)
+        /// <param name="size">The project drawing paper.</param>
+        internal static string NoSheetText(SheetSize size, string mark, string sheet, PileTypeSchedule type, Exception refusal)
         {
-            bool noFit = RebarXSheet2.IsNoFit(refusal), proportion = !Scene.TakesExaggeration(RebarXSheet2.ElevationExaggeration(type));
+            bool noFit = RebarXSheet2.IsNoFit(refusal), proportion = !Scene.TakesExaggeration(RebarXSheet2.ElevationExaggeration(size, type));
             // A cage shorter than the pile is wide is named, with the unit it was likely typed without (#1839).
             string why = (noFit || proportion) && PileScenes.ShortCage(type) != null ? PileScenes.ShortCage(type)
                 : RebarXSheet2.IsDetailsTooWide(refusal) ? "the ring and spiral details of a " + type.Row.Diameter.ToString("#,0.###", CultureInfo.InvariantCulture) + " mm pile don't fit on the sheet"
@@ -344,7 +355,7 @@ namespace mbi.rebarx.ui
         /// </summary>
         internal static string NoCageText(string mark, string sheet) => mark + " has no " + sheet + ": its cage isn't entered yet. Type its zones in Cage first.";
 
-        private RebarXListsSheet Fit(PileTypeSchedule type) => Read.Numbers[type.Mark];
+        private RebarXListsSheet Fit(PileTypeSchedule type) => Numbers[type.Mark];
 
         private PileTypeSchedule DrawnWithCage(string mark)
         {
@@ -382,14 +393,14 @@ namespace mbi.rebarx.ui
             {
                 var fit = Fit(type);
                 Made++;
-                return RebarXScheduleSheet.Of(type, Title, fit.Notes, Parties, Revisions, fit.References,
-                                              Schedule.KeyPlan(type), Read.Numbers.Total, Version, ProjectWidth(), fit.First);
+                return RebarXScheduleSheet.Of(Size, type, Title, fit.Notes, Parties, Revisions, fit.References,
+                                              Schedule.KeyPlan(type), Numbers.Total, Version, ProjectWidth(), fit.First);
             }
             catch (Exception ex) when (ex is ArgumentException || ex is InvalidOperationException)
             {
                 string view = ScheduleSheetView(type.Mark);
                 _log?.Warning("RebarX has no " + view + " for " + Location(type) + " (" + ex.GetType().Name + ").");
-                why = NoSheetText(type.Mark, view, type, ex);
+                why = NoSheetText(Size, type.Mark, view, type, ex);
                 return null;
             }
         }
@@ -424,7 +435,7 @@ namespace mbi.rebarx.ui
             try
             {
                 Made++;
-                var extra = RebarXListsSheet.Of(fit, Title, Parties, Version, ProjectWidth(), Read.Numbers.Total);
+                var extra = RebarXListsSheet.Of(Size, fit, Title, Parties, Version, ProjectWidth(), Numbers.Total);
                 ListWarnings[type.Mark] = (fit.Sheets, results.ProjectWarnings.ListDetail(
                     fit.DocumentsLeft, References.Count, fit.ProjectNotesLeft, Notes.Count, fit.Sheets, extra.Unprinted, extra.UnprintedNotes));
                 return extra.Sheet;
@@ -433,7 +444,7 @@ namespace mbi.rebarx.ui
             {
                 string view = ListsSheetView(type.Mark);
                 _log?.Warning("RebarX has no " + view + " for " + Location(type) + " (" + ex.GetType().Name + ").");
-                why = NoSheetText(type.Mark, view, type, ex);
+                why = NoSheetText(Size, type.Mark, view, type, ex);
                 return null;
             }
         }

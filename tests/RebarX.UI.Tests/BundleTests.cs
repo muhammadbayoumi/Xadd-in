@@ -153,7 +153,7 @@ namespace RebarX.UI.Tests
             Assert.Equal(new[] { "P1-01 P1-02", "P1-03 P1-04" }, runs.Select(r => string.Join(" ", r.Select(b => b.Mark))));
             Assert.Single(runs.Select(r => (r[0].From, r[r.Count - 1].To)).Distinct());
 
-            List<Label> words = MainBarsScene.Draw(type, "v1", RebarXSheet2.ElevationExaggeration(type)).Layers
+            List<Label> words = MainBarsScene.Draw(SheetSize.A1, type, "v1", RebarXSheet2.ElevationExaggeration(SheetSize.A1, type)).Layers
                                              .Single(l => l.Id == "main-bars.texts").Primitives.OfType<Label>().ToList();
             string[] bars = words.Select(l => l.Text).Where(t => t.Contains("L = ")).ToArray();
             Assert.Equal(4, bars.Length);

@@ -40,7 +40,7 @@ namespace RebarX.UI.Tests.Drawing
             var project = Project(number, height, on);
             var type = PileSchedule.Build(project).Types.Single();
             var title = new TitleBlock("[Owner]", "[Project]", "[Client]", "[AB]", "[CD]", "[EF]", TitleBlock.DefaultStatus, "PRJ-RX", null);
-            return RebarXSheet2.Of(type, title, SheetNotes.Lines(type, project.Preferences, Array.Empty<string>()), 3, "v1");
+            return RebarXSheet2.Of(SheetSize.A1, type, title, SheetNotes.Lines(type, project.Preferences, Array.Empty<string>()), 3, "v1");
         }
 
         private static IEnumerable<T> Items<T>(Viewport view, string layer = null) where T : Primitive
@@ -50,7 +50,7 @@ namespace RebarX.UI.Tests.Drawing
         public void Pane_head_names_both_cap_spirals()
         {
             var type = PileSchedule.Build(Project(1)).Types.Single();
-            var head = PileEnds.Of(type, "v1").Value.Head;
+            var head = PileEnds.Of(SheetSize.A1, type, "v1").Value.Head;
             Assert.Contains(Items<Label>(head), l => l.Text == "(05, 06) H12 @150 +1.5 TURNS");
         }
 
@@ -91,7 +91,7 @@ namespace RebarX.UI.Tests.Drawing
                 new[] { new RingZoneRow(0, "P1", 0, zone, 20, spacing) },
                 new[] { new PileRow(0, "A1", "P1", 1000, 2000, -2, -11.1, cap: "PC1") }, new[] { new PileCapRow(0, "PC1", 1500) })).Types.Single();
             Assert.Contains(type.Rings, r => r.Placement.InCap);
-            var scene = ElevationScene.Draw(type, "v1", RebarXSheet2.ElevationExaggeration(type), null, RebarXSheet2.ElevationRatioOf(type));
+            var scene = ElevationScene.Draw(type, "v1", RebarXSheet2.ElevationExaggeration(SheetSize.A1, type), null, RebarXSheet2.ElevationRatioOf(SheetSize.A1, type));
             Assert.Equal(words, Assert.Single(scene.Layers.SelectMany(l => l.Primitives).OfType<Dimension>(), d => d.Text.StartsWith("RING ")).Text);
         }
 

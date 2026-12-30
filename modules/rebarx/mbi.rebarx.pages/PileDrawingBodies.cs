@@ -103,9 +103,9 @@ namespace mbi.rebarx.pages
             new Dictionary<string, (Viewport, Viewport)?>(PileMarks.Comparer);
 
         // The plan and the elevation stay where these two cannot be drawn, as the sheet's own maker holds the same failures.
-        private static (Viewport Head, Viewport Toe)? Ends(PileTypeSchedule type, string version)
+        private static (Viewport Head, Viewport Toe)? Ends(SheetSize size, PileTypeSchedule type, string version)
         {
-            try { return PileEnds.Of(type, version); }
+            try { return PileEnds.Of(size, type, version); }
             catch (Exception ex) when (ex is ArgumentException || ex is InvalidOperationException) { return null; }
         }
 
@@ -132,7 +132,7 @@ namespace mbi.rebarx.pages
                 if (!_ends.TryGetValue(type.Mark, out var pair))
                 {
                     var schedule = sheets.Schedule.Types.First(t => PileMarks.Comparer.Equals(t.Mark, type.Mark));
-                    _ends[type.Mark] = pair = Ends(schedule, sheets.Version);
+                    _ends[type.Mark] = pair = Ends(sheets.Size, schedule, sheets.Version);
                 }
                 if (pair == null) parts.Add(new DrawingPart(ends, notDrawn, "ends", ends, true));
                 else
@@ -190,7 +190,7 @@ namespace mbi.rebarx.pages
 
         private static void AddWarnings(RebarXSheets sheets, string mark, List<BodyNote> notes, bool canExport)
         {
-            var project = ProjectWarnings.Of(sheets.Read, sheets.Drawings.LeftOut, null,
+            var project = ProjectWarnings.Of(sheets.Size, sheets.Read, sheets.Drawings.LeftOut, null,
                 sheets.ScaleWarnings, sheets.DetailsWarnings, sheets.ListWarnings);
             var group = project.Types.FirstOrDefault(t => PileMarks.Comparer.Equals(t.Mark, mark));
             int errors = group?.Findings.Count(f => f.Severity == Severity.Error) ?? 0;

@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
+using System.Runtime.CompilerServices;
 using mbi.platform;
 using mbi.platform.drawing;
 using mbi.rebarx.core;
@@ -30,43 +31,52 @@ namespace mbi.rebarx.ui.drawing
         // Local layout role only. Printed sheet numbers come from ProjectSheets.
         internal const int Number = 2;
 
-        /// <summary>The room the sections are laid out in: the frame's drawing area left of the blocks column, 671 by 574 mm.</summary>
-        public static Bounds Room
+        /// <summary>The room the sections are laid out in: the frame's drawing area left of the blocks column.</summary>
+        public static Bounds Room(SheetSize size)
         {
-            get
+            Bounds inside = RebarXSheet2.Inside(size);
+            return new Bounds(inside.MinX, inside.MinY, RebarXSheet2.BlocksColumn(size).MinX, inside.MaxY);
+        }
+
+        // Share the plan only for the same schedule and paper. Both keys can be collected.
+        private sealed class PlanCache
+        {
+            internal readonly Lazy<double> Overflow;
+            internal readonly Lazy<IReadOnlyList<SectionsLayout>> Pages;
+
+            internal PlanCache(SheetSize size, PileTypeSchedule type)
             {
-                Bounds inside = RebarXSheet2.Inside;
-                return new Bounds(inside.MinX, inside.MinY, RebarXSheet2.BlocksColumn.MinX, inside.MaxY);
+                Overflow = new Lazy<double>(() => RebarXSheet2.Layout.Overflow(size, type));
+                Pages = new Lazy<IReadOnlyList<SectionsLayout>>(() => Plan(size, type));
             }
         }
 
-        // The schedule is immutable. Numbering, preview and export must use the same page boundaries.
-        private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<PileTypeSchedule, Lazy<IReadOnlyList<SectionsLayout>>> Plans
-            = new System.Runtime.CompilerServices.ConditionalWeakTable<PileTypeSchedule, Lazy<IReadOnlyList<SectionsLayout>>>();
+        private static readonly ConditionalWeakTable<PileTypeSchedule, ConditionalWeakTable<SheetSize, PlanCache>> Plans
+            = new ConditionalWeakTable<PileTypeSchedule, ConditionalWeakTable<SheetSize, PlanCache>>();
 
-        internal static IReadOnlyList<SectionsLayout> Pages(PileTypeSchedule type)
-            => Plans.GetValue(type, t => new Lazy<IReadOnlyList<SectionsLayout>>(() => Plan(t))).Value;
+        private static PlanCache Cache(SheetSize size, PileTypeSchedule type)
+            => Plans.GetOrCreateValue(type).GetValue(size, paper => new PlanCache(paper, type));
 
-        internal static int Count(PileTypeSchedule type)
+        internal static IReadOnlyList<SectionsLayout> Pages(SheetSize size, PileTypeSchedule type)
+            => Cache(size, type).Pages.Value;
+
+        internal static int Count(SheetSize size, PileTypeSchedule type)
         {
-            if (!Needed(type)) return 0;
-            try { return Pages(type).Count; }
+            if (!Needed(size, type)) return 0;
+            try { return Pages(size, type).Count; }
             catch (InvalidOperationException ex) when (RebarXSheet2.IsNoFit(ex)) { return 1; }
         }
 
-        private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<PileTypeSchedule, Lazy<double>> Overflow
-            = new System.Runtime.CompilerServices.ConditionalWeakTable<PileTypeSchedule, Lazy<double>>();
-
-        private static double MovedAt(PileTypeSchedule type)
-            => Overflow.GetValue(type, t => new Lazy<double>(() => RebarXSheet2.Layout.Overflow(t))).Value;
+        private static double MovedAt(SheetSize size, PileTypeSchedule type) => Cache(size, type).Overflow.Value;
 
         /// <summary>More than three cuts, or full details too tall for the elevation column.</summary>
         /// <param name="type">The pile type's schedule.</param>
         /// <exception cref="ArgumentNullException"><paramref name="type"/> is null.</exception>
-        public static bool Needed(PileTypeSchedule type)
+        /// <param name="size">The project drawing paper.</param>
+        public static bool Needed(SheetSize size, PileTypeSchedule type)
         {
             if (type == null) throw new ArgumentNullException(nameof(type));
-            return PileSections.CutsOf(type).Count > RebarXSheet2.MostSections || MovedAt(type) > 0;
+            return PileSections.CutsOf(type).Count > RebarXSheet2.MostSections || MovedAt(size, type) > 0;
         }
 
         /// <summary>
@@ -76,13 +86,15 @@ namespace mbi.rebarx.ui.drawing
         /// </summary>
         /// <param name="type">The pile type's schedule.</param>
         /// <exception cref="ArgumentNullException"><paramref name="type"/> is null.</exception>
-        public static int SectionsSheetOf(PileTypeSchedule type) => Needed(type) ? 2 : 1;
+        /// <param name="size">The project drawing paper.</param>
+        public static int SectionsSheetOf(SheetSize size, PileTypeSchedule type) => Needed(size, type) ? 2 : 1;
 
         /// <summary>
         /// Sheet count for one type through its schedule, before any continuation of the lists.</summary>
         /// <param name="type">The pile type's schedule.</param>
         /// <exception cref="ArgumentNullException"><paramref name="type"/> is null.</exception>
-        public static int SheetsOf(PileTypeSchedule type) => ProjectSheets.ScheduleOf(type);
+        /// <param name="size">The project drawing paper.</param>
+        public static int SheetsOf(SheetSize size, PileTypeSchedule type) => ProjectSheets.ScheduleOf(size, type);
 
         /// <summary>
         /// The scale of a type's sections and their details on its sections sheet, as 1:this: 1:10 where they fit the room,
@@ -92,11 +104,12 @@ namespace mbi.rebarx.ui.drawing
         /// <exception cref="ArgumentNullException"><paramref name="type"/> is null.</exception>
         /// <exception cref="ArgumentException">The type has no sections sheet (<see cref="Needed"/>).</exception>
         /// <exception cref="InvalidOperationException">The sections do not fit the room even at 1:40, or a detail's zone has no bar to draw.</exception>
-        public static double SectionRatioOf(PileTypeSchedule type)
+        /// <param name="size">The project drawing paper.</param>
+        public static double SectionRatioOf(SheetSize size, PileTypeSchedule type)
         {
             if (type == null) throw new ArgumentNullException(nameof(type));
-            if (!Needed(type)) throw new ArgumentException(NoSectionsSheet, nameof(type));
-            return Layout(type).Ratio;
+            if (!Needed(size, type)) throw new ArgumentException(NoSectionsSheet, nameof(type));
+            return Layout(size, type).Ratio;
         }
 
         /// <summary>
@@ -129,7 +142,8 @@ namespace mbi.rebarx.ui.drawing
         /// </exception>
         /// <param name="first">Elevation sheet number.</param>
         /// <param name="page">Zero-based index within the sections sheets.</param>
-        public static Sheet Of(PileTypeSchedule type, TitleBlock titleBlock, IReadOnlyList<string> notes, IReadOnlyList<Party> parties,
+        /// <param name="size">The project drawing paper.</param>
+        public static Sheet Of(SheetSize size, PileTypeSchedule type, TitleBlock titleBlock, IReadOnlyList<string> notes, IReadOnlyList<Party> parties,
                                IReadOnlyList<Revision> revisions, IReadOnlyList<Reference> references, IReadOnlyList<KeyPlanPile> keyPlan,
                                int sheets, string version, Func<string, double> projectWidth = null, int first = 1, int page = 0)
         {
@@ -143,15 +157,14 @@ namespace mbi.rebarx.ui.drawing
             RebarXSheet2.NoNullItem(revisions, nameof(revisions));
             RebarXSheet2.NoNullItem(references, nameof(references));
             if (keyPlan != null) RebarXSheet2.NoNullItem(keyPlan, nameof(keyPlan));
-            if (sheets < ProjectSheets.ScheduleOf(type, first))
+            if (sheets < ProjectSheets.ScheduleOf(size, type, first))
                 throw new ArgumentOutOfRangeException(nameof(sheets), sheets,
                                                       "The sections sheet is one of 3 sheets or more. The total must include the bar schedule.");
             if (string.IsNullOrWhiteSpace(version)) throw new ArgumentException("The version is null, empty or white space.", nameof(version));
             if (PileScenes.Stops(type)) throw new ArgumentException("The pile type is not drawn: its drawing stops.", nameof(type));
-            if (!Needed(type)) throw new ArgumentException(NoSectionsSheet, nameof(type));
+            if (!Needed(size, type)) throw new ArgumentException(NoSectionsSheet, nameof(type));
 
-            SheetSize size = RebarXSheet2.Size;
-            SectionsLayout sections = Pages(type)[page];
+            SectionsLayout sections = Pages(size, type)[page];
             var heading = new RebarXSheet2.SheetTitle(Shows(sections), first + 1 + page);
             var viewports = sections.Viewports(type, version).ToList();
             var paper = RebarXSheet2.Paper(type, heading, titleBlock, notes, parties, revisions, references, keyPlan,
@@ -163,25 +176,25 @@ namespace mbi.rebarx.ui.drawing
         private static string NoSectionsSheet
             => "The pile type has no sections sheet: it has " + RebarXSheet2.MostSections.ToString(CultureInfo.InvariantCulture) + " cuts or fewer.";
 
-        internal static SectionsLayout Layout(PileTypeSchedule type) => Pages(type)[0];
+        internal static SectionsLayout Layout(SheetSize size, PileTypeSchedule type) => Pages(size, type)[0];
 
-        private static SectionsLayout Align(PileTypeSchedule type, SectionsLayout step)
+        private static SectionsLayout Align(SheetSize size, PileTypeSchedule type, SectionsLayout step)
         {
             var cuts = step.Units.Select(u => u.Cut).ToArray();
             foreach (var items in RebarXSheet2.Rows(step, type))
             {
-                var sections = Place(type, cuts, items, step.Ratio, out _, row: true)
-                            ?? Place(type, cuts, items, step.Ratio, out _, narrow: true, row: true);
+                var sections = Place(size, type, cuts, items, step.Ratio, out _, row: true)
+                            ?? Place(size, type, cuts, items, step.Ratio, out _, narrow: true, row: true);
                 if (sections != null) return sections;
             }
             return step;
         }
 
-        private static IReadOnlyList<SectionsLayout> Plan(PileTypeSchedule type)
+        private static IReadOnlyList<SectionsLayout> Plan(SheetSize size, PileTypeSchedule type)
         {
             var cuts = PileSections.CutsOf(type);
             var assigned = RebarXSheet2.Assign(cuts, type);
-            double moved = cuts.Count <= RebarXSheet2.MostSections ? MovedAt(type) : 0;
+            double moved = cuts.Count <= RebarXSheet2.MostSections ? MovedAt(size, type) : 0;
             string refusal = null;
             foreach (double ratio in SectionUnits.Ratios.Concat(SectionUnits.SmallerRatios))
             {
@@ -190,19 +203,19 @@ namespace mbi.rebarx.ui.drawing
                 {
                     foreach (var variant in RebarXSheet2.WithNotes(type, rows))
                     {
-                        var layout = Place(type, group, variant, ratio, out refusal, ratio > RebarXSheet2.CoarsestSectionRatio);
-                        if (layout != null) return Align(type, layout);
+                        var layout = Place(size, type, group, variant, ratio, out refusal, ratio > RebarXSheet2.CoarsestSectionRatio);
+                        if (layout != null) return Align(size, type, layout);
                         foreach (var right in RebarXSheet2.BesideSteps(variant))
                         {
-                            layout = Place(type, group, right, ratio, out refusal);
-                            if (layout != null) return Align(type, layout);
+                            layout = Place(size, type, group, right, ratio, out refusal);
+                            if (layout != null) return Align(size, type, layout);
                         }
                     }
                     if (ratio == RebarXSheet2.CoarsestSectionRatio)
                         foreach (var variant in RebarXSheet2.WithNotes(type, rows))
                         {
-                            var layout = Place(type, group, variant, ratio, out refusal, true);
-                            if (layout != null) return Align(type, layout);
+                            var layout = Place(size, type, group, variant, ratio, out refusal, true);
+                            if (layout != null) return Align(size, type, layout);
                         }
                     return null;
                 }
@@ -213,7 +226,7 @@ namespace mbi.rebarx.ui.drawing
                 // whole cuts, taking the longest run that fits before starting another.
                 var empty = cuts.Select(c => (IReadOnlyList<DetailItem>)Array.Empty<DetailItem>()).ToArray();
                 if (moved == 0 && (type.Cages.Count <= 1 || type.CageSections == CageSections.SameSteelOnce) &&
-                    Place(type, cuts, empty, ratio, out _, ratio == SectionUnits.SmallerRatios.Last()) == null) continue;
+                    Place(size, type, cuts, empty, ratio, out _, ratio == SectionUnits.SmallerRatios.Last()) == null) continue;
                 var pages = new List<SectionsLayout>();
                 int start = 0;
                 while (start < cuts.Count)
@@ -232,12 +245,12 @@ namespace mbi.rebarx.ui.drawing
         // One step of the ladder (the page's PlaceSheet): the units down a column, 2 mm apart, a new column 6 mm to the right
         // where the next unit would pass the room's height; every column as wide as a unit and its details' box, or, narrow,
         // as wide as a unit alone where none of its cuts has a detail; the group centred in the room both ways, the columns' tops level. The reason it does not fit, or null.
-        private static SectionsLayout Place(PileTypeSchedule type, IReadOnlyList<SectionCut> cuts, IReadOnlyList<IReadOnlyList<DetailItem>> details,
+        private static SectionsLayout Place(SheetSize size, PileTypeSchedule type, IReadOnlyList<SectionCut> cuts, IReadOnlyList<IReadOnlyList<DetailItem>> details,
                                             double ratio, out string refusal, bool narrow = false, bool row = false)
         {
-            Bounds room = Room;
+            Bounds room = Room(size);
             var sizes = details.Select(items => SectionUnits.Measure(type, items, ratio, row)).ToList();
-            var heights = sizes.Select(size => size.Height).ToList();
+            var heights = sizes.Select(unit => unit.Height).ToList();
             for (int i = 0; i < cuts.Count; i++)
                 if (heights[i] > room.Height + 1e-6)
                 {
@@ -307,8 +320,8 @@ namespace mbi.rebarx.ui.drawing
             // The columns too wide for the room pass the frame or the blocks column: the elevation sheet's check says which box.
             SectionsLayout sections = Laid(left);
             var boxes = sections.Drawn().Concat(sections.Slots().Select(slot => (slot.Id, slot.Paper))).ToList();
-            boxes.Add((RebarXSheet2.BlocksBoxId, RebarXSheet2.BlocksColumn));
-            refusal = RebarXSheet2.Conflict(boxes, RebarXSheet2.Inside);
+            boxes.Add((RebarXSheet2.BlocksBoxId, RebarXSheet2.BlocksColumn(size)));
+            refusal = RebarXSheet2.Conflict(boxes, RebarXSheet2.Inside(size));
             if (refusal != null)
             {
                 refusal += " The sections at " + SectionUnits.Scale(ratio) + " do not fit the pile type's sections sheet.";
@@ -317,10 +330,10 @@ namespace mbi.rebarx.ui.drawing
 
             // The group stands off the room's middle by the least that takes its words off the frame's centring marks, in the room there is.
             var words = sections.Viewports(type, "place").SelectMany(CentringMarks.Words).ToArray();
-            double move = CentringMarks.Move(words, left - room.MinX, room.MaxX - left - width);
+            double move = CentringMarks.Move(size, words, left - room.MinX, room.MaxX - left - width);
             // If neither side has room, let the existing layout search try another
             // arrangement before accepting a caption across the frame mark.
-            if (move == 0 && CentringMarks.Move(words, room.Width, room.Width) != 0)
+            if (move == 0 && CentringMarks.Move(size, words, room.Width, room.Width) != 0)
             {
                 refusal = "Section detail words cross a centring mark.";
                 return null;

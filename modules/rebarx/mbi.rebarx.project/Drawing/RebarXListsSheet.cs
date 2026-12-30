@@ -28,9 +28,9 @@ namespace mbi.rebarx.ui.drawing
         internal int Sheets { get; private set; }
 
         /// <summary>Fits the lists for a drawing composed with the given font.</summary>
-        public static RebarXListsSheet Fit(PileTypeSchedule type, PileSchedule schedule, PileInput input, mbi.platform.drawing.pdf.TrueTypeFont font)
+        public static RebarXListsSheet Fit(SheetSize size, PileTypeSchedule type, PileSchedule schedule, PileInput input, mbi.platform.drawing.pdf.TrueTypeFont font)
         {
-            return ForProject(type, schedule, input, SheetFont.Width(font), 1, 1);
+            return ForProject(size, type, schedule, input, SheetFont.Width(font), 1, 1);
         }
 
         /// <summary>Number of the elevation.</summary>
@@ -40,16 +40,22 @@ namespace mbi.rebarx.ui.drawing
         /// <summary>Number of the sheet showing the sections.</summary>
         public int Sections => Math.Min(First + 1, Schedule - 1);
 
-        internal static RebarXListsSheet ForProject(PileTypeSchedule type, PileSchedule schedule, PileInput input,
+        internal static RebarXListsSheet ForProject(SheetSize size, PileTypeSchedule type, PileSchedule schedule, PileInput input,
             Func<string, double> width, int first, int digits)
         {
-            int number = ProjectSheets.ScheduleOf(type, first);
+            int number = ProjectSheets.ScheduleOf(size, type, first);
             var own = SheetNotes.Lines(type, schedule.Preferences, Array.Empty<string>(), number, first);
             var notes = input.ProjectNotes.Count == 0 ? own : SheetNotes.Lines(type, schedule.Preferences, input.ProjectNotes, number, first);
-            return Fit(type, notes, own, input.Revisions, input.References, schedule.KeyPlan(type), width, first, digits);
+            var fit = Fit(size, type, notes, own, input.Revisions, input.References, schedule.KeyPlan(type), width, first, digits);
+            // A continuation cannot make the mandatory blocks smaller. Check the schedule's actual
+            // legend before assigning numbers, even when there are no project lists to move.
+            var legend = SheetLegend.Of(type, Array.Empty<Scene>(), fit.Notes);
+            RebarXSheet2.Column(size, fit.Notes.Count, fit.revisions, fit.References.Count, fit.keyPlan, out double over, legend.Count);
+            if (over > 0) throw RebarXSheet2.ListsTooLong(over);
+            return fit;
         }
 
-        internal static RebarXListsSheet Fit(PileTypeSchedule type, IReadOnlyList<string> notes, IReadOnlyList<string> own,
+        internal static RebarXListsSheet Fit(SheetSize size, PileTypeSchedule type, IReadOnlyList<string> notes, IReadOnlyList<string> own,
                                               IReadOnlyList<Revision> revisions, IReadOnlyList<Reference> references,
                                               IReadOnlyList<KeyPlanPile> keyPlan, Func<string, double> widthAtOne = null, int first = 1, int digits = 1)
         {
@@ -66,7 +72,7 @@ namespace mbi.rebarx.ui.drawing
 
             bool Fits(int lines, int rows)
             {
-                RebarXSheet2.Column(lines, revisions, rows, keyPlan, out double over);
+                RebarXSheet2.Column(size, lines, revisions, rows, keyPlan, out double over);
                 return over == 0;
             }
 
@@ -74,15 +80,14 @@ namespace mbi.rebarx.ui.drawing
             {
                 type = type, allNotes = notes, allReferences = references, revisions = revisions, keyPlan = keyPlan,
                 Notes = notes, References = references, First = first,
-                Schedule = ProjectSheets.ScheduleOf(type, first), Sheets = ProjectSheets.ScheduleOf(type, first),
+                Schedule = ProjectSheets.ScheduleOf(size, type, first), Sheets = ProjectSheets.ScheduleOf(size, type, first),
                 // SheetNotes prefixes project lines with one space, under a heading. A note is cut only where it starts.
                 starts = Enumerable.Range(own.Count + 1, Math.Max(0, notes.Count - own.Count - 1))
                     .Where(i => !notes[i].StartsWith("  ", StringComparison.Ordinal)).ToArray()
             };
             if (Fits(notes.Count, references.Count)) return fit;
 
-            fit.Sheets++;
-            string see = "SEE SHEET " + Number(fit.Sheets);
+            string see = "SEE SHEET " + Number(fit.Schedule + 1);
             // A pointer takes the same space as a single document.
             if (references.Count > 1)
             {
@@ -93,6 +98,7 @@ namespace mbi.rebarx.ui.drawing
             }
             if (fit.starts.Length > 0 && !Fits(notes.Count, fit.References.Count))
                 (fit.Notes, fit.ProjectNotesLeft) = fit.CutNotes(n => Fits(n, fit.References.Count), see);
+            if (fit.DocumentsLeft > 0 || fit.ProjectNotesLeft > 0) fit.Sheets++;
             return fit;
         }
 
@@ -141,19 +147,18 @@ namespace mbi.rebarx.ui.drawing
         /// The sheet, and how many documents and project notes even it has no room for: its lists then end with a line that
         /// counts them, since no list stops a drawing (#1839).
         /// </summary>
-        internal static (Sheet Sheet, int Unprinted, int UnprintedNotes) Of(RebarXListsSheet fit, TitleBlock titleBlock, IReadOnlyList<Party> parties,
+        internal static (Sheet Sheet, int Unprinted, int UnprintedNotes) Of(SheetSize size, RebarXListsSheet fit, TitleBlock titleBlock, IReadOnlyList<Party> parties,
                                                        string version, Func<string, double> projectWidth = null, int? total = null)
         {
             if (fit.DocumentsLeft == 0 && fit.ProjectNotesLeft == 0)
                 throw new ArgumentException("The lists fit the drawing sheets.", nameof(fit));
 
-            var size = RebarXSheet2.Size;
             var heading = new RebarXSheet2.SheetTitle("NOTES AND REFERENCES", fit.Sheets);
             var paper = RebarXSheet2.Paper(fit.type, heading, titleBlock, fit.Notes, parties, fit.revisions, fit.References,
                                            fit.keyPlan, total ?? fit.Sheets, version, size, projectWidth, Array.Empty<Scene>());
             var layers = paper.Layers.ToList();
             var boxes = new List<(SheetBlock, Bounds)>();
-            Bounds room = RebarXSheet3.Room;
+            Bounds room = RebarXSheet3.Room(size);
             const double gap = 14, width = RebarXSheet2.ColumnWidthMm;
             double top = room.MaxY - gap, height = room.Height - 2 * gap;
             int columns = (int)((room.Width - gap) / (width + gap));

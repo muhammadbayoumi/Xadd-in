@@ -170,13 +170,14 @@ namespace mbi.rebarx.ui.drawing
         /// <param name="details">Each cut's details.</param>
         /// <param name="ratio">The scale, as 1:this.</param>
         /// <param name="top">Where the first unit starts.</param>
-        internal static IReadOnlyList<(double Top, double Bottom)?> OneColumn(PileTypeSchedule type, IReadOnlyList<IReadOnlyList<DetailItem>> details,
+        /// <param name="size">The project drawing paper.</param>
+        internal static IReadOnlyList<(double Top, double Bottom)?> OneColumn(SheetSize size, PileTypeSchedule type, IReadOnlyList<IReadOnlyList<DetailItem>> details,
                                                                               double ratio, double top)
         {
             double unit = Height(type, ratio), bottom = top + details.Count * (unit + GapMm) - GapMm;
             double[] tall = details.Select(items => items.Count == 0 ? 0 : DetailsHeight(type, items, ratio)).ToArray();
             // The last line ends above the frame's bottom centring mark where the column has the room (#1670), and never under the last section.
-            double overMark = RebarXSheet2.Size.Height - SheetFrame.DefaultMarginMm - SheetFrame.CentringMarkReachMm - CentringMarks.ClearMm + DetailsRoom - ScaleDescent;
+            double overMark = size.Height - SheetFrame.DefaultMarginMm - SheetFrame.CentringMarkReachMm - CentringMarks.ClearMm + DetailsRoom - ScaleDescent;
             if (tall.Sum() > bottom - top + 1e-6) return null;
             // Align the captions if a taller detail can borrow the unused space
             // above it without displacing the preceding drawing.

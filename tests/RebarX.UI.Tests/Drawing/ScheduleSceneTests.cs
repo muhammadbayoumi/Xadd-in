@@ -14,7 +14,7 @@ namespace RebarX.UI.Tests.Drawing
     /// <summary>Schedule figures from cases 01, 11, 12 (P3) and 16, and the paper layout of #788.</summary>
     public class ScheduleSceneTests
     {
-        private static readonly Bounds Room = RebarXSheet3.Room;
+        private static readonly Bounds Room = RebarXSheet3.Room(SheetSize.A1);
 
         private static PileTypeSchedule Case(int number = 1, int? piles = 4, int pitch = 150,
                                              BarShapeReference edition = BarShapeReference.Bs8666Of2020)

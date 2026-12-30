@@ -146,9 +146,9 @@ namespace mbi.rebarx.ui.drawing
         /// scale no smaller than the elevation's (the owner's rule for the head, #1893, and the coordinator's for the toe); where
         /// there is no such room, the one given.
         /// </summary>
-        internal static double WidthOf(PileTypeSchedule type, double widthMm, double heightMm, double mostWidth)
+        internal static double WidthOf(SheetSize size, PileTypeSchedule type, double widthMm, double heightMm, double mostWidth)
         {
-            foreach (double ratio in DetailParts.OriginalRatios.Where(r => r <= RebarXSheet2.ElevationRatioOf(type) + 1e-9))
+            foreach (double ratio in DetailParts.OriginalRatios.Where(r => r <= RebarXSheet2.ElevationRatioOf(size, type) + 1e-9))
             {
                 foreach (Plan plan in Plans(type, ratio, heightMm, Math.Max(widthMm, mostWidth)))
                 {
@@ -397,7 +397,8 @@ namespace mbi.rebarx.ui.drawing
         /// <param name="ratio">The elevation's scale across, as 1:this.</param>
         /// <param name="exaggeration">Its vertical exaggeration.</param>
         /// <param name="reach">How far from the axis its box lets it draw, mm of the model.</param>
-        internal static Layer OnElevation(PileTypeSchedule type, Plan plan, Scene elevation, double ratio, double exaggeration, double reach)
+        /// <param name="size">The project drawing paper.</param>
+        internal static Layer OnElevation(SheetSize size, PileTypeSchedule type, Plan plan, Scene elevation, double ratio, double exaggeration, double reach)
         {
             var pile = new EntityRef(PileEntities.Type, type.Mark);
             double mm = ratio / 1000, up = mm / exaggeration;                                  // a mm of paper, in metres
@@ -406,11 +407,11 @@ namespace mbi.rebarx.ui.drawing
             double face = type.Row.Diameter / 2 / ratio, pixel = 2 * face / 110, length = type.Row.CageLength;
             // Centred on the pile, as the head's box is.
             double side = face + DetailParts.BoxOutMm, left = side;
-            double high = Y(length - plan.Cage), toe = Y(length + PileBottom.Depth(type, RebarXSheet2.CageHeight(type)));
+            double high = Y(length - plan.Cage), toe = Y(length + PileBottom.Depth(type, RebarXSheet2.CageHeight(size, type)));
             double low = Math.Min(toe, Y(length + PileBottom.SteelBelowCage(type))) - 2.2;
             // The name stands right of every text under the toe: the elevation's own name and, on a narrow pile, its diameter. The
             // leader runs along the box's foot, over them, and then down to it. Half an em a character is over what those texts take.
-            double Under(Point2 at, string text, double size, double share) => at.Y / up < toe - 0.1 && at.X >= 0 ? at.X / mm + share * 0.5 * size / Label.CapHeightPerEm * text.Length : 0;
+            double Under(Point2 at, string text, double height, double share) => at.Y / up < toe - 0.1 && at.X >= 0 ? at.X / mm + share * 0.5 * height / Label.CapHeightPerEm * text.Length : 0;
             double texts = elevation.Layers.SelectMany(l => l.Primitives).Select(p => p is Label l ? Under(l.Anchor, l.Text, l.Size, l.Anchor.X > 0 ? 1 : 0.5)
                                                                                        : p is Dimension d && d.TextAt.HasValue ? Under(d.TextAt.Value, d.Text, d.Size, 0.5) : 0).Max();
             double x = Math.Min(Math.Max(side + 6, texts), reach / ratio - 2.5 - DetailParts.Width(Name)), y = low - 2.5;

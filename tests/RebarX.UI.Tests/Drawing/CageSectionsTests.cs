@@ -32,8 +32,8 @@ namespace RebarX.UI.Tests.Drawing
                 if (n == 13 || n == 18) continue;
                 var sheet = PileBottomTests.Sheet(type);
                 var views = sheet.Viewports.ToList();
-                if (RebarXSheet3.Needed(type))
-                    foreach (var page in RebarXSheet3.Pages(type)) views.AddRange(page.Viewports(type, "test"));
+                if (RebarXSheet3.Needed(SheetSize.A1, type))
+                    foreach (var page in RebarXSheet3.Pages(SheetSize.A1, type)) views.AddRange(page.Viewports(type, "test"));
                 foreach (var cut in cuts)
                 {
                     var section = views.Single(v => v.Id == RebarXSheet2.SectionId(cut));
@@ -57,7 +57,7 @@ namespace RebarX.UI.Tests.Drawing
                     foreach (var row in labels.Where(l => l.Text.StartsWith("SCALE") || l.Text.Contains("CAGE ") || l.Text.StartsWith("SECTION ")).GroupBy(l => l.Text.StartsWith("SCALE")))
                         if (row.Select(l => l.Y).Distinct().Count() > 1) failures.Add($"{key} baselines {string.Join(",",row)}");
                 }
-                var layouts = RebarXSheet3.Needed(type) ? RebarXSheet3.Pages(type) : new[] { RebarXSheet2.Layout.Of(type).Sections };
+                var layouts = RebarXSheet3.Needed(SheetSize.A1, type) ? RebarXSheet3.Pages(SheetSize.A1, type) : new[] { RebarXSheet2.Layout.Of(SheetSize.A1, type).Sections };
                 var seen = new HashSet<(int Cage, DetailKind Kind, double Bar, double? Pitch)>();
                 foreach (var item in layouts.SelectMany(p => p.AllDetails))
                 {
@@ -154,9 +154,9 @@ namespace RebarX.UI.Tests.Drawing
                     .Replace("var(--drawing-ink)", "#000").Replace("var(--drawing-paper)", "#fff"));
             }
             Save(PileBottomTests.Sheet(type), 1);
-            for (int page = 0; page < RebarXSheet3.Count(type); page++)
-                Save(RebarXSheet3.Of(type, new TitleBlock("[Legal owner]", "[Project]", "[Client]", "[AB]", "[CD]", "[EF]", TitleBlock.DefaultStatus, "PRJ-RX", null),
-                    new[] { "NOTE" }, Array.Empty<Party>(), Array.Empty<Revision>(), Array.Empty<Reference>(), null, RebarXSheet3.SheetsOf(type), "v1", page: page), page + 2);
+            for (int page = 0; page < RebarXSheet3.Count(SheetSize.A1, type); page++)
+                Save(RebarXSheet3.Of(SheetSize.A1, type, new TitleBlock("[Legal owner]", "[Project]", "[Client]", "[AB]", "[CD]", "[EF]", TitleBlock.DefaultStatus, "PRJ-RX", null),
+                    new[] { "NOTE" }, Array.Empty<Party>(), Array.Empty<Revision>(), Array.Empty<Reference>(), null, RebarXSheet3.SheetsOf(SheetSize.A1, type), "v1", page: page), page + 2);
             Assert.Equal(4450, cuts.First().At);
             Assert.Equal(count, cuts.Count);
         }

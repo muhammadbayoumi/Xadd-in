@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
+using mbi.platform.drawing;
 using mbi.platform.editing;
 using mbi.rebarx.core;
 using mbi.rebarx.ui.drawing;
@@ -28,7 +29,7 @@ namespace RebarX.UI.Tests
             foreach (var type in schedule.Types)
             {
                 var pages = BarScheduleForm.Of(type, schedule.Preferences, BarScheduleFormTests.Title,
-                    Array.Empty<Revision>(), RebarXScheduleSheet.NumberOf(type));
+                    Array.Empty<Revision>(), RebarXScheduleSheet.NumberOf(SheetSize.A1, type));
                 var page = Assert.Single(pages);
                 var sheet = BarScheduleSheet.Of(type.Mark + " bar schedule", pages);
                 Assert.Equal(("Segoe UI", 5d, 5d, 199d, 287d), (sheet.Font, sheet.LeftMm, sheet.TopMm, sheet.ColumnsMm.Sum(), sheet.RowsMm.Sum()));

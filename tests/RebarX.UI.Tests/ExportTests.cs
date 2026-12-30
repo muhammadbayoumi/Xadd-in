@@ -766,8 +766,8 @@ namespace RebarX.UI.Tests
             {
                 var read = RebarXRead.Of(RebarXTables.All.ToDictionary(s => s, reader.Read), TextHasher.Instance);
                 var type = read.Schedule.Types.Single();
-                var fit = RebarXListsSheet.Fit(type, SheetNotes.Lines(type, read.Schedule.Preferences, read.Input.ProjectNotes, RebarXScheduleSheet.NumberOf(type)),
-                    SheetNotes.Lines(type, read.Schedule.Preferences, Array.Empty<string>(), RebarXScheduleSheet.NumberOf(type)), read.Input.Revisions,
+                var fit = RebarXListsSheet.Fit(SheetSize.A1, type, SheetNotes.Lines(type, read.Schedule.Preferences, read.Input.ProjectNotes, RebarXScheduleSheet.NumberOf(SheetSize.A1, type)),
+                    SheetNotes.Lines(type, read.Schedule.Preferences, Array.Empty<string>(), RebarXScheduleSheet.NumberOf(SheetSize.A1, type)), read.Input.Revisions,
                     read.Input.References, read.Schedule.KeyPlan(type), SheetFont.Width(SheetFont.Read(out _)));
                 Assert.Contains(Squeezed(fit.DocumentsLeft + " of 38 documents don't fit there. The whole list is on Sheet " + fit.Sheets + "."), text);
                 if (!cad) Assert.Contains("GA-38", PdfText(Path.Combine(_folder, "Bridge - P1 - Sheet " + numbers.Last() + ".pdf")));
@@ -950,7 +950,7 @@ namespace RebarX.UI.Tests
                                                            Sheet.Row("P1", 3, 11500, 12, 25)));
             RebarXRead read = RebarXRead.Of(RebarXTables.All.ToDictionary(schema => schema, schema => ReadResult.Of(book.Tables[schema.TableId])), TextHasher.Instance);
 
-            ProjectWarnings page = ProjectWarnings.Of(read, PileDrawings.LeftOutOf(read.Schedule));
+            ProjectWarnings page = ProjectWarnings.Of(SheetSize.A1, read, PileDrawings.LeftOutOf(read.Schedule));
 
             Finding laid = Assert.Single(page.Types.Single(t => t.Mark == "P1").Findings, f => f.RuleId == PileRules.BarsContinue);
             Assert.Equal(Severity.Warning, laid.Severity);
@@ -970,7 +970,7 @@ namespace RebarX.UI.Tests
             TableSnapshot types = Sheet.Read(RebarXTables.PileTypes, first ? waits : ready, first ? ready : waits);
             WorkbookSnapshot book = Example.Workbook(types);
             RebarXRead read = RebarXRead.Of(RebarXTables.All.ToDictionary(schema => schema, schema => ReadResult.Of(book.Tables[schema.TableId])), TextHasher.Instance);
-            ProjectWarnings page = ProjectWarnings.Of(read, PileDrawings.LeftOutOf(read.Schedule));
+            ProjectWarnings page = ProjectWarnings.Of(SheetSize.A1, read, PileDrawings.LeftOutOf(read.Schedule));
 
             Assert.Equal((0, 0), (page.Errors, page.Warnings));
             TypeWarnings p2 = Assert.Single(page.Types, t => t.Mark == "P2");
@@ -1027,15 +1027,15 @@ namespace RebarX.UI.Tests
             PileTypeSchedule type = PileSchedule.Build(PileInput.Read(Example.Workbook()).Project).Types.First();
             InvalidOperationException fit = Assert.Throws<InvalidOperationException>(
                 () => RebarXSheet2.Check(new[] { ("a", Bounds.Of(new[] { new Point2(0, 0), new Point2(9999, 9999) })) }, Bounds.Of(new[] { new Point2(0, 0), new Point2(1, 1) })));
-            Assert.Equal("P1 has no Sheet 2: its drawings don't fit on the sheet.", RebarXSheets.NoSheetText("P1", "Sheet 2", type, fit));
+            Assert.Equal("P1 has no Sheet 2: its drawings don't fit on the sheet.", RebarXSheets.NoSheetText(SheetSize.A1, "P1", "Sheet 2", type, fit));
             // A details' box its drawing passes, which no pile is known to give since #1978.
             Scene details = DetailsScene.Draw(type, new[] { new DetailItem(DetailKind.Spiral, type.SpiralZones[0], 0) }, 10, "v1");
             InvalidOperationException wide = Assert.Throws<InvalidOperationException>(
                 () => RebarXSheet2.Holding(new mbi.platform.drawing.Viewport("details-A", details, PaperTransform.AtRatio(new Bounds(0, 0, 10, 10), 10, 1, new Point2(0, 0)))));
-            Assert.Equal("P1 has no Sheet 2: the ring and spiral details of a 1,200 mm pile don't fit on the sheet.", RebarXSheets.NoSheetText("P1", "Sheet 2", type, wide));
+            Assert.Equal("P1 has no Sheet 2: the ring and spiral details of a 1,200 mm pile don't fit on the sheet.", RebarXSheets.NoSheetText(SheetSize.A1, "P1", "Sheet 2", type, wide));
             // A bar missing from the schedule: no cause the user can be told.
             Assert.Equal("P1 has no Sheet 2: RebarX couldn't draw it.",
-                         RebarXSheets.NoSheetText("P1", "Sheet 2", type, new InvalidOperationException("no bar")));
+                         RebarXSheets.NoSheetText(SheetSize.A1, "P1", "Sheet 2", type, new InvalidOperationException("no bar")));
         }
 
         // The example's tables with P1 made 3100 mm across.
@@ -1688,7 +1688,7 @@ namespace RebarX.UI.Tests
             PileSchedule schedule = PileSchedule.Build(input.Project);
             PileTypeSchedule type = schedule.Types.Single();
             var title = new TitleBlock("", "", "", "", "", "", TitleBlock.DefaultStatus, "", null);
-            return RebarXSheet2.Of(type, title, SheetNotes.Lines(type, input.Project.Preferences, input.ProjectNotes, 2), input.Parties, input.Revisions, input.References, schedule.KeyPlan(type), 2,
+            return RebarXSheet2.Of(SheetSize.A1, type, title, SheetNotes.Lines(type, input.Project.Preferences, input.ProjectNotes, 2), input.Parties, input.Revisions, input.References, schedule.KeyPlan(type), 2,
                                    workbook.Fingerprint);
         }
 

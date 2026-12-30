@@ -30,10 +30,10 @@ namespace RebarX.UI.Tests.Drawing
         [Fact]
         public void NoMove_WhereNoWordStandsAtAMark()
         {
-            Assert.Equal(0, CentringMarks.Move(new Bounds[0], 50, 50));
-            Assert.Equal(0, CentringMarks.Move(new[] { Word(30, -1), Word(-1, 30) }, 50, 50));
+            Assert.Equal(0, CentringMarks.Move(SheetSize.A1, new Bounds[0], 50, 50));
+            Assert.Equal(0, CentringMarks.Move(SheetSize.A1, new[] { Word(30, -1), Word(-1, 30) }, 50, 50));
             // Between the marks, 1 mm and more past their ends.
-            Assert.Equal(0, CentringMarks.Move(new[] { new Bounds(Middle - 20, Bottom + 1, Middle + 20, Top - 1) }, 50, 50));
+            Assert.Equal(0, CentringMarks.Move(SheetSize.A1, new[] { new Bounds(Middle - 20, Bottom + 1, Middle + 20, Top - 1) }, 50, 50));
         }
 
         [Theory]
@@ -43,23 +43,23 @@ namespace RebarX.UI.Tests.Drawing
         [InlineData(Top - 4, Top - 0.5)]
         public void AWordAtEitherMark_MovesTheShorterWay_To1MmClear(double low, double high)
         {
-            Assert.Equal(-5, CentringMarks.Move(new[] { new Bounds(Middle - 20, low, Middle + 4, high) }, 50, 50), 6);
-            Assert.Equal(5, CentringMarks.Move(new[] { new Bounds(Middle - 4, low, Middle + 20, high) }, 50, 50), 6);
+            Assert.Equal(-5, CentringMarks.Move(SheetSize.A1, new[] { new Bounds(Middle - 20, low, Middle + 4, high) }, 50, 50), 6);
+            Assert.Equal(5, CentringMarks.Move(SheetSize.A1, new[] { new Bounds(Middle - 4, low, Middle + 20, high) }, 50, 50), 6);
         }
 
         [Fact]
         public void TheOtherWay_WhereThereIsNoRoom_AndNotAtAll_WhereNeitherSideHasIt()
         {
-            Assert.Equal(21, CentringMarks.Move(new[] { Word(20, 4) }, 4.9, 50), 6);
-            Assert.Equal(-5, CentringMarks.Move(new[] { Word(20, 4) }, 5, 50), 6);
-            Assert.Equal(0, CentringMarks.Move(new[] { Word(20, 4) }, 4.9, 20.9));
+            Assert.Equal(21, CentringMarks.Move(SheetSize.A1, new[] { Word(20, 4) }, 4.9, 50), 6);
+            Assert.Equal(-5, CentringMarks.Move(SheetSize.A1, new[] { Word(20, 4) }, 5, 50), 6);
+            Assert.Equal(0, CentringMarks.Move(SheetSize.A1, new[] { Word(20, 4) }, 4.9, 20.9));
         }
 
         [Fact]
         public void AMoveThatPutsAnotherWordOnTheMark_IsPassedOver()
         {
             // The first asks for 5 to the left, where the second, 3 to 12 mm right of the mark, would stand on it: 13 to the left clears both.
-            Assert.Equal(-13, CentringMarks.Move(new[] { Word(30, 4), Word(-3, 12) }, 50, 50), 6);
+            Assert.Equal(-13, CentringMarks.Move(SheetSize.A1, new[] { Word(30, 4), Word(-3, 12) }, 50, 50), 6);
         }
 
         [Fact]
@@ -67,8 +67,8 @@ namespace RebarX.UI.Tests.Drawing
         {
             Viewport View(Primitive drawn) => Viewport.PaperSpace("v", new Scene(new Point2(0, 0), new[] { new Layer("l", "text", new[] { drawn }, 0) }, 1, "1"), SheetSize.A1);
             Label Words(double angle) => new Label(default(EntityRef), new Point2(Middle, Bottom - 4), "WORDS", 3.5, SizeUnit.Paper, LabelAlignment.Centre, angle, "text");
-            Assert.NotEqual(0, CentringMarks.Move(new[] { View(Words(0)) }, 50, 50));
-            Assert.Equal(0, CentringMarks.Move(new[] { View(Words(Math.PI / 2)) }, 50, 50));
+            Assert.NotEqual(0, CentringMarks.Move(SheetSize.A1, new[] { View(Words(0)) }, 50, 50));
+            Assert.Equal(0, CentringMarks.Move(SheetSize.A1, new[] { View(Words(Math.PI / 2)) }, 50, 50));
         }
 
         // The main bars' runs and the spirals' zones equal in length, the spirals 5 mm further apart in each zone.
@@ -82,8 +82,8 @@ namespace RebarX.UI.Tests.Drawing
         }
 
         private static PlatformSheet Sheet3(PileTypeSchedule type, int page = 0)
-            => RebarXSheet3.Of(type, new TitleBlock("[Legal owner]", "[Project]", "[Client]", "[AB]", "[CD]", "[EF]", TitleBlock.DefaultStatus, "PRJ-RX", null),
-                               new[] { "NOTE" }, new Party[0], new Revision[0], new Reference[0], null, RebarXSheet3.SheetsOf(type), "v1", page: page);
+            => RebarXSheet3.Of(SheetSize.A1, type, new TitleBlock("[Legal owner]", "[Project]", "[Client]", "[AB]", "[CD]", "[EF]", TitleBlock.DefaultStatus, "PRJ-RX", null),
+                               new[] { "NOTE" }, new Party[0], new Revision[0], new Reference[0], null, RebarXSheet3.SheetsOf(SheetSize.A1, type), "v1", page: page);
 
         // The level words of the sheet's drawings that stand on a mark, measured in the PDF's font.
         private static IEnumerable<string> OnAMark(PlatformSheet sheet)
@@ -162,9 +162,9 @@ namespace RebarX.UI.Tests.Drawing
                     {
                         PileTypeSchedule type = Pile(diameter, cage, runs, zones, 1 + 2 * (zones % 2));
                         Assert.Empty(OnAMark(PileBottomTests.Sheet(type)));
-                        if (!RebarXSheet3.Needed(type)) continue;
+                        if (!RebarXSheet3.Needed(SheetSize.A1, type)) continue;
                         third++;
-                        for (int page = 0; page < RebarXSheet3.Count(type); page++) Assert.Empty(OnAMark(Sheet3(type, page)));
+                        for (int page = 0; page < RebarXSheet3.Count(SheetSize.A1, type); page++) Assert.Empty(OnAMark(Sheet3(type, page)));
                     }
             Assert.InRange(third, 12, 24);
         }

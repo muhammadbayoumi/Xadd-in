@@ -1,6 +1,8 @@
 using System;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Linq;
+using mbi.platform.drawing;
 using mbi.platform.editing;
 using mbi.platform.hosting;
 using mbi.platform.validation;
@@ -32,11 +34,11 @@ namespace mbi.rebarx.ui
         // The project's findings Checks counts or tells, each with its issues and types; read at the first count.
         private List<(Finding Finding, IReadOnlyList<Issue> Issues, ISet<string> Types)> _told;
 
-        private drawing.ProjectSheets _numbers;
-        internal drawing.ProjectSheets Numbers => NumberSheets(drawing.RebarXListsSheet.ForProject);
+        private readonly ConcurrentDictionary<SheetSize, drawing.ProjectSheets> _numbers = new ConcurrentDictionary<SheetSize, drawing.ProjectSheets>();
+        internal drawing.ProjectSheets Numbers(SheetSize size) => NumberSheets(size, drawing.RebarXListsSheet.ForProject);
 
-        internal drawing.ProjectSheets NumberSheets(drawing.ProjectSheets.FitType fit) =>
-            _numbers ?? (_numbers = new drawing.ProjectSheets(Schedule, Input, fit));
+        internal drawing.ProjectSheets NumberSheets(SheetSize size, drawing.ProjectSheets.FitType fit) =>
+            _numbers.GetOrAdd(size, paper => new drawing.ProjectSheets(paper, Schedule, Input, fit));
 
         private RebarXRead(IReadOnlyDictionary<TableSchema, ReadResult> reads, WorkbookSnapshot snapshot, PileInput input, PileSchedule schedule,
                            bool complete)

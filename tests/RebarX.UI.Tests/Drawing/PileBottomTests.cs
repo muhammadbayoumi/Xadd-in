@@ -37,8 +37,8 @@ namespace RebarX.UI.Tests.Drawing
         private static Viewport Elevation(PileTypeSchedule type) => Sheet(type).Find(RebarXSheet2.ElevationId);
 
         internal static PlatformSheet Sheet(PileTypeSchedule type)
-            => RebarXSheet2.Of(type, new TitleBlock("[Legal owner]", "[Project]", "[Client]", "[AB]", "[CD]", "[EF]", TitleBlock.DefaultStatus, "PRJ-RX", null),
-                               new[] { "NOTE" }, Array.Empty<Party>(), Array.Empty<Revision>(), Array.Empty<Reference>(), null, RebarXSheet3.SheetsOf(type), "v1");
+            => RebarXSheet2.Of(SheetSize.A1, type, new TitleBlock("[Legal owner]", "[Project]", "[Client]", "[AB]", "[CD]", "[EF]", TitleBlock.DefaultStatus, "PRJ-RX", null),
+                               new[] { "NOTE" }, Array.Empty<Party>(), Array.Empty<Revision>(), Array.Empty<Reference>(), null, RebarXSheet3.SheetsOf(SheetSize.A1, type), "v1");
 
         private static IEnumerable<Primitive> All(Viewport view) => view.Scene.Layers.SelectMany(l => l.Primitives);
 
@@ -81,7 +81,7 @@ namespace RebarX.UI.Tests.Drawing
             if (below == null || below < 0) Assert.Contains("CAGE BOTTOM −11.000", ToeWords(Type(new[] { below })));
             AssertNoBarUnderTheCage(view, 9000);
             // The toe stands where the cage's foot stood, whatever is under the cage: 554 mm under the frame's top.
-            Assert.Equal(RebarXSheet2.Inside.MaxY - 554, view.Transform.ToPaper(new Point2(0, toe)).Y, 6);
+            Assert.Equal(RebarXSheet2.Inside(SheetSize.A1).MaxY - 554, view.Transform.ToPaper(new Point2(0, toe)).Y, 6);
         }
 
         // Every toe is higher than its own cage's bottom, where the drawn shaft ends: no toe's level may stand there (#3152).
@@ -191,7 +191,7 @@ namespace RebarX.UI.Tests.Drawing
             double half = pieces[0].Outer.Max(p => p.X);
             Assert.Equal(3, Paper(Lowest(pieces[0].Outer.Where(p => p.X == half))) - Paper(pieces[1].Outer.Where(p => p.X == half).Max(p => p.Y)), 6);
             Assert.Equal(pieces.SelectMany(p => p.Outer).Select(p => p.Y), Concrete(deeper).SelectMany(p => p.Outer).Select(p => p.Y));
-            Assert.Equal((524 - 44) / (1 + 1425.0 / 9000), RebarXSheet2.CageHeight(type), 6);
+            Assert.Equal((524 - 44) / (1 + 1425.0 / 9000), RebarXSheet2.CageHeight(SheetSize.A1, type), 6);
             Label name = All(view).OfType<Label>().Single(l => l.Text.StartsWith("ELEVATION ", StringComparison.Ordinal));
             Assert.Equal(13, Paper(Lowest(pieces[1].Outer)) - Paper(name.Anchor.Y), 6);
 

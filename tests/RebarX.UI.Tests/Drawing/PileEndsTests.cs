@@ -92,9 +92,9 @@ namespace RebarX.UI.Tests.Drawing
         {
             var sheets = PileDrawingBodiesTests.Sheets((await SheetTextFitTests.Book(1)).Tables.Values.ToArray());
             var type = sheets.Schedule.Types.Single();
-            var ends = PileEnds.Of(type, sheets.Version).Value;
+            var ends = PileEnds.Of(SheetSize.A1, type, sheets.Version).Value;
             double tall = ends.Toe.Paper.Height / PileEnds.ToeHeight;
-            var plans = PileEnds.Plans(type, PileEnds.HeadWidth, PileEnds.HeadHeight * tall, PileEnds.ToeWidth, PileEnds.ToeHeight * tall);
+            var plans = PileEnds.Plans(SheetSize.A1, type, PileEnds.HeadWidth, PileEnds.HeadHeight * tall, PileEnds.ToeWidth, PileEnds.ToeHeight * tall);
             foreach (var (drawn, source) in new[] { (ends.Head.Scene, HeadDetailScene.Draw(type, plans.Head, sheets.Version)),
                                                     (ends.Toe.Scene, ToeDetailScene.Draw(type, plans.Toe, sheets.Version)) })
             {

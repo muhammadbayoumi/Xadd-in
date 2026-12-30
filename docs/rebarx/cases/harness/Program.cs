@@ -94,7 +94,7 @@ internal static class Program
                                    TitleBlock.DefaultStatus, "", null);
         var font = new TrueTypeFont(File.ReadAllBytes(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Fonts), "segoeui.ttf")));
 
-        var numbers = new ProjectSheets(schedule, input);
+        var numbers = new ProjectSheets(Paper, schedule, input);
         var types = schedule.Types.Select(type => Type(type, input, schedule, title, font, outDir, numbers)).ToList();
         Write(Path.Combine(outDir, "print.json"), PackVariables.Print());
         Write(Path.Combine(outDir, "facts.json"), O(
@@ -106,6 +106,9 @@ internal static class Program
                              "lap_spiral", Finite(input.Project.Preferences.LapSpiral), "bottom_cover", Finite(input.Project.Preferences.BottomCover)),
             "types", types));
     }
+
+    // The cases are kept on the paper they were checked on.
+    private static SheetSize Paper => SheetSize.A1;
 
     // One type: its sheets, and the facts the case studies' review.py checks against the standards.
     private static object Type(PileTypeSchedule type, PileInput input, PileSchedule schedule, TitleBlock title, TrueTypeFont font, string outDir, ProjectSheets numbers)
@@ -135,13 +138,13 @@ internal static class Program
         // The version is a constant, so that a sheet changes only when what it draws does.
         if (fit != null)
         {
-            export(fit.First, () => { leftOut = RebarXSheet2.DetailsLeftOut(type);
-                return RebarXSheet2.Of(type, title, notes, input.Parties, input.Revisions, input.References,
+            export(fit.First, () => { leftOut = RebarXSheet2.DetailsLeftOut(Paper, type);
+                return RebarXSheet2.Of(Paper, type, title, notes, input.Parties, input.Revisions, input.References,
                     schedule.KeyPlan(type), numbers.Total, "cases", first: fit.First); });
-            if (RebarXSheet3.Needed(type))
-                export(fit.Sections, () => RebarXSheet3.Of(type, title, notes, input.Parties, input.Revisions, input.References,
+            if (RebarXSheet3.Needed(Paper, type))
+                export(fit.Sections, () => RebarXSheet3.Of(Paper, type, title, notes, input.Parties, input.Revisions, input.References,
                     schedule.KeyPlan(type), numbers.Total, "cases", first: fit.First));
-            export(fit.Schedule, () => RebarXScheduleSheet.Of(type, title, notes, input.Parties,
+            export(fit.Schedule, () => RebarXScheduleSheet.Of(Paper, type, title, notes, input.Parties,
                 input.Revisions, input.References, schedule.KeyPlan(type), numbers.Total, "cases", first: fit.First));
         }
 
@@ -149,7 +152,7 @@ internal static class Program
         // It is refused as a sheet's export is refused: nothing is written, and the reason is printed.
         try
         {
-            byte[] pdf = BarSchedulePdf.Write(type, input.Project.Preferences, title, input.Revisions, font, number: fit?.Schedule);
+            byte[] pdf = BarSchedulePdf.Write(Paper, type, input.Project.Preferences, title, input.Revisions, font, number: fit?.Schedule);
             if (pdf != null) File.WriteAllBytes(Path.Combine(outDir, type.Mark + " - Bar schedule.pdf"), pdf);
         }
         catch (Exception ex) when (ex is ArgumentException || ex is InvalidOperationException)
