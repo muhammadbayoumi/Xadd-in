@@ -226,6 +226,27 @@ namespace Platform.Tests.Cad
             }
         }
 
+        /// <summary>A bold label takes the bold style, which the drawing holds once and only where a label asks for it (#2912).</summary>
+        [Theory]
+        [MemberData(nameof(Formats))]
+        public void Bold_labels_take_a_style_of_their_own(string format)
+        {
+            Sheet sample = Sample();
+            Label Line(string text) => new Label(default, new Point2(20, 20), text, 5, SizeUnit.Paper, LabelAlignment.BottomLeft, 0, SheetRoles.Text);
+            Sheet With(params Label[] labels) => new Sheet(sample.Size, new[]
+            {
+                Viewport.PaperSpace("words", new Scene(default, new[] { new Layer("words", SheetRoles.Text, labels, 0) }, 1, "words"), sample.Size),
+            }, sample.Print);
+
+            CadDocument read = RoundTrip(format, With(Line("PLAIN"), Line("FIRST").WithBold(), Line("SECOND").WithBold()));
+
+            Assert.Equal("segoeuib.ttf", Assert.Single(read.TextStyles, s => s.Name == "T-Segoe UI Bold").Filename);
+            Assert.Equal(new[] { "FIRST:T-Segoe UI Bold", "PLAIN:T-Segoe UI", "SECOND:T-Segoe UI Bold" },
+                         read.Entities.OfType<MText>().Select(t => t.Value + ":" + t.Style.Name).OrderBy(t => t, StringComparer.Ordinal));
+            Assert.Equal("T-Segoe UI", read.Header.CurrentTextStyleName);
+            Assert.DoesNotContain(RoundTrip(format, With(Line("PLAIN"))).TextStyles, s => s.Name.EndsWith("Bold", StringComparison.Ordinal));
+        }
+
         [Theory]
         [MemberData(nameof(Formats))]
         public void Text_is_in_the_Segoe_UI_style_at_its_capital_height(string format)

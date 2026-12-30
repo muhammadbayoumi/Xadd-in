@@ -34,6 +34,7 @@ namespace mbi.platform.drawing.svg
         /// sheet, font and prefix give the same text.
         /// </summary>
         /// <param name="sheet">The sheet.</param>
+        /// <param name="bold">Optional face for bold labels.</param>
         /// <param name="font">The font the text is written in, whose widths give each line of text its length: Segoe UI.</param>
         /// <param name="idPrefix">
         /// The start of every id the text makes: a letter, then letters, digits and hyphens. The ids count from one for
@@ -45,7 +46,7 @@ namespace mbi.platform.drawing.svg
         /// a line of the sheet's text holds a lone surrogate.
         /// </exception>
         /// <exception cref="InvalidOperationException">The font's licence forbids a subset, or the sheet holds a shape the walk has no drawing for.</exception>
-        public static string Write(Sheet sheet, TrueTypeFont font, string idPrefix)
+        public static string Write(Sheet sheet, TrueTypeFont font, string idPrefix, BoldFace bold = null)
         {
             if (sheet == null) throw new ArgumentNullException(nameof(sheet));
             if (font == null) throw new ArgumentNullException(nameof(font));
@@ -53,7 +54,7 @@ namespace mbi.platform.drawing.svg
             if (!IdStart.IsMatch(idPrefix))
                 throw new ArgumentException("The prefix is a letter, then letters, digits and hyphens.", nameof(idPrefix));
             var page = new Page(sheet.Size.Paper, idPrefix);
-            SheetPdf.Draw(sheet, font, FontSubset.Of(font, SheetPdf.TextOf(sheet)), page);
+            SheetPdf.Draw(sheet, font, FontSubset.Of(font, SheetPdf.TextOf(sheet)), page, bold);
             return page.Finish();
         }
 
@@ -69,7 +70,7 @@ namespace mbi.platform.drawing.svg
         // upper edge, so a paper height is written as that edge's without it, a curve's control points and a rectangle's
         // far edge too. A path is gathered as the text of a d attribute until it is painted, a stroke, a fill or a clip,
         // and is begun again after.
-        internal sealed class Page : IScenePage
+        internal sealed class Page : IScenePage, IBoldPage
         {
             private readonly StringBuilder text = new StringBuilder();
             private readonly StringBuilder path = new StringBuilder();
@@ -201,9 +202,16 @@ namespace mbi.platform.drawing.svg
             // size and the length the walk laid it out to, and, where it is turned, its turn about its start, the other way
             // round as y is. Its spaces are kept.
             public void ShowText(double x, double y, double sizeMm, double angle, double width, string line, string typed)
+                => ShowLine(x, y, sizeMm, angle, width, line, typed, false);
+
+            void IBoldPage.ShowBold(double x, double y, double sizeMm, double angle, double width, string line, string typed, FontSubset subset)
+                => ShowLine(x, y, sizeMm, angle, width, line, typed, true);
+
+            private void ShowLine(double x, double y, double sizeMm, double angle, double width, string line, string typed, bool bold)
             {
                 string start = Number(x) + " " + Number(FromTop(y));
                 text.Append("<text");
+                if (bold) text.Append(" font-weight=\"bold\"");
                 Named();
                 text.Append(" fill=\"").Append(Colour(fillRole)).Append('"');
                 Alpha();
