@@ -17,6 +17,8 @@
   <ItemGroup>
     <!-- SignedXml is part of System.Security in the add-in and the shared framework on net8. -->
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <PackageReference Include="Newtonsoft.Json" Version="13.0.3" />
+    <Compile Include="..\..\mbiXaddin\Infrastructure\Update\UpdateSession.cs" Link="UpdateSession.cs" />
     <Compile Include="..\..\mbiXaddin\Core\HashUtility.cs" Link="HashUtility.cs" />
     <Compile Include="..\..\mbiXaddin\Infrastructure\Update\BackgroundUpdateService.cs" Link="BackgroundUpdateService.cs" />
     <!-- Pure, dependency-free update-decision core (System-only), linked under net8 — same

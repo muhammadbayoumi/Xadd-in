@@ -636,8 +636,27 @@ namespace mbiXaddin.Core.UI
         // this closes: "Install Update" was the wording that broke this panel originally, because it
         // named a control that did not exist. It exists now, and this is its label.
 
+        public const string NoLongerRequired = "The update is no longer required. You can continue working and use the ribbon to check for updates.";
+        public static string OptionalTitle(UpdateStatus status)
+            => status == UpdateStatus.UpToDate ? UpdateLabels.UpToDate
+                : status == UpdateStatus.BackgroundReady ? UpdateLabels.BackgroundReady
+                : status == UpdateStatus.RestartRequired ? UpdateLabels.RestartExcel
+                : UpdateLabels.Available;
+
         public const string ButtonInstall = "Install Update";
         public const string ButtonInstalling = "Installing…";
+        public const string RestartInstructions =
+            "Save your work, close all Excel windows when you are ready, then reopen Excel to finish updating.";
+
+        public static RibbonButtonView InstallButton(UpdateStatus status, bool executing)
+        {
+            if (status == UpdateStatus.RestartRequired || status == UpdateStatus.BackgroundReady)
+                return new RibbonButtonView(UpdateLabels.RestartExcel, RestartInstructions, false);
+            if (status == UpdateStatus.UpToDate)
+                return new RibbonButtonView(UpdateLabels.UpToDate, "", false);
+            bool busy = executing || status == UpdateStatus.Installing || status == UpdateStatus.Checking;
+            return new RibbonButtonView(busy ? ButtonInstalling : ButtonInstall, "", !busy);
+        }
     }
 
     /// <summary>
@@ -676,7 +695,7 @@ namespace mbiXaddin.Core.UI
                 case UpdateButtonPhase.Installing:
                     label = UpdateLabels.Installing; screenTip = "Downloading and installing the update"; break;
                 case UpdateButtonPhase.RestartRequired:
-                    label = UpdateLabels.RestartExcel; screenTip = "Update Ready for Activation"; break;
+                    label = UpdateLabels.RestartExcel; screenTip = "How to finish updating Excel safely"; break;
                 case UpdateButtonPhase.BackgroundReady:
                     return new RibbonButtonView(UpdateLabels.BackgroundReady,
                         "The update takes effect the next time you open Excel.", false);

@@ -77,7 +77,7 @@ Computed by `UpdateButtonView.From` from a coarse `UpdateButtonPhase`.
 | Synchronizing | `Checking Updates...` | Checking the update server | Update lane not ready yet, or `UpdateState == Checking` | Boot/lane check for the latest version | ✗ |
 | Installing | `Installing Update...` | Downloading and installing the update | `UpdateState == Installing` | Downloading + installing the update package | ✗ |
 | BackgroundReady | `Update Ready` | The update takes effect the next time you open Excel. | `UpdateState == BackgroundReady` | The signed release is staged. Users can finish their work and close Excel normally. | ✗ |
-| RestartRequired | `Restart Excel` | Update Ready for Activation | `UpdateState == RestartRequired` | Update downloaded; restart Excel to activate | ✓ |
+| RestartRequired | `Restart Excel` | How to finish updating Excel safely | `UpdateState == RestartRequired` | Shows instructions for saving work and reopening Excel. All sessions stay open. | ✓ |
 | Offline | `Updates Offline` | Offline — can't check for updates | Offline (and not installing/restart) | No network to reach the update server | ✓ |
 | Error | `Update Check Failed` | Update check failed — click to retry | `UpdateState == Error` | The check or install errored | ✓ |
 | CriticalUpdate | `Critical Update` | Action Required: Critical Update | `UpdateAvailable` **and** `IsUpdateRequired` | A mandatory update is available | ✓ |

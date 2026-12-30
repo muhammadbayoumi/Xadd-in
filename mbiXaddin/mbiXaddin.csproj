@@ -431,6 +431,7 @@
     <Compile Include="UI\Commands\IconCommand.cs" />
     <Compile Include="UI\Commands\UpdateCommand.cs" />
     <Compile Include="Infrastructure\Update\UpdateService.cs" />
+    <Compile Include="Infrastructure\Update\UpdateSession.cs" />
     <Compile Include="Infrastructure\Update\BackgroundUpdateService.cs" />
     <Compile Include="UI\TaskPane\Views\UpdateRequiredView.cs">
       <SubType>UserControl</SubType>

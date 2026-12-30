@@ -1,5 +1,6 @@
 using mbiXaddin.Core;
 using mbiXaddin.Core.UI;
+using mbiXaddin.Core.Updates;
 using Xunit;
 
 namespace UI.Tests
@@ -10,6 +11,21 @@ namespace UI.Tests
     // tests are that regression, written as the three scenarios that actually occurred.
     public class RequiredUpdateLockTests
     {
+        [Fact]
+        public void A_required_failure_or_pending_restart_keeps_the_lock_until_activation_is_confirmed()
+        {
+            using var state = new AddinStateService(null);
+            var release = new UpdateAvailability("1.0.1.91", "url", "notes", "hash", true);
+            state.SetUpdateResult(release, UpdateStatus.RestartRequired);
+            Assert.True(state.Snapshot.IsBlockedByRequiredUpdate);
+            state.SetUpdateError("offline");
+            Assert.True(state.Snapshot.IsBlockedByRequiredUpdate);
+            state.SetUpdateStatus(UpdateStatus.UpToDate);
+            Assert.False(state.Snapshot.IsBlockedByRequiredUpdate);
+            Assert.False(state.Snapshot.IsUpdateRequired);
+            Assert.Null(state.Snapshot.NewVersion);
+        }
+
         private static RequiredUpdateLock Locked()
         {
             var gate = new RequiredUpdateLock();
@@ -45,7 +61,21 @@ namespace UI.Tests
         public void Waiting_for_the_restart_does_not_unlock_the_ribbon()
         {
             var gate = Locked();
-            Assert.True(gate.Observe(blockedNow: false, UpdateStatus.RestartRequired));
+            using var state = new AddinStateService(null);
+            state.SetUpdateResult(new UpdateAvailability("1.0.1.91", "url", null, "hash", true),
+                UpdateStatus.RestartRequired);
+            Assert.True(gate.Observe(state.Snapshot.IsBlockedByRequiredUpdate, state.Snapshot.UpdateState));
+        }
+
+        [Theory]
+        [InlineData(UpdateStatus.UpdateAvailable)]
+        [InlineData(UpdateStatus.RestartRequired)]
+        public void Server_withdrawal_releases_the_ribbon_for_an_optional_manual_update(UpdateStatus status)
+        {
+            var gate = Locked();
+            using var state = new AddinStateService(null);
+            state.SetUpdateResult(new UpdateAvailability("1.0.1.91", "url", null, "hash", false), status);
+            Assert.False(gate.Observe(state.Snapshot.IsBlockedByRequiredUpdate, state.Snapshot.UpdateState));
         }
 
         // 2. A failed install lands on Error. The lock used to never come back for the session.
@@ -65,7 +95,15 @@ namespace UI.Tests
             Assert.True(gate.Observe(blockedNow: false, UpdateStatus.Idle));
         }
 
-        // The one honest release: a check reached the server and found nothing newer.
+        [Fact]
+        public void A_verified_optional_background_release_does_not_leave_a_disabled_ribbon_locked()
+        {
+            var gate = Locked();
+            Assert.True(gate.Observe(true, UpdateStatus.RestartRequired));
+            Assert.False(gate.Observe(false, UpdateStatus.BackgroundReady));
+        }
+
+        // A check reached the server and found nothing newer.
         [Fact]
         public void A_verified_no_update_releases_the_lock()
         {
