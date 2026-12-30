@@ -5,7 +5,6 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Net.Http;
-using System.Security.Cryptography;
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -21,7 +20,8 @@ namespace mbiXaddin.Infrastructure.Update
         public bool IsRequired { get; set; }
         public bool BackgroundStarted { get; set; }
         // Only set after both manifests and their payload have passed verification.
-        internal string ManualPublisher { get; set; }
+        internal BackgroundStageResult ManualStage { get; set; }
+        internal string ManualPublisher => ManualStage?.ManualPublisher;
         public bool PendingRestart { get; set; }
         public string ErrorMessage { get; set; }
 
@@ -46,9 +46,10 @@ namespace mbiXaddin.Infrastructure.Update
         private Task<UpdateCheckResult> _checking;
         private Task _transfer = Task.CompletedTask;
         private readonly HashSet<string> _rejected = new HashSet<string>(StringComparer.Ordinal);
+        private UpdateAvailability _unverifiedPublication;
         private UpdateAvailability _manualOnly;
-        private string _manualPublisher;
-        private bool _required, _manualPending;
+        private BackgroundStageResult _manualStage;
+        private bool _manualPending;
 
         internal UpdateSession(IUpdateState state, BackgroundUpdateService deployment,
             string localRoot, string runningVersion, Func<string> registration, Func<Task<string>> fetch,
@@ -86,6 +87,7 @@ namespace mbiXaddin.Infrastructure.Update
 
         private async Task<UpdateCheckResult> CheckCoreAsync()
         {
+            UpdateAvailability mandatory = null;
             try
             {
                 ServerManifest info = null;
@@ -96,35 +98,44 @@ namespace mbiXaddin.Infrastructure.Update
                 }
                 catch (Exception ex) { failure = ex.Message; }
 
-                // Even a failed network check must not offer to install over a prepared release.
+                // Classify the feed before acquiring the deployment lock. A second process
+                // may be holding it through a download or a Windows trust prompt.
+                var decision = UpdatePolicy.Decide(_runningVersion, info?.Version, info?.IsRequired == true);
+                var published = decision.Kind == UpdateDecisionKind.UpdateAvailable
+                    ? new UpdateAvailability(info.Version, info.Url, info.Notes, info.Sha256, decision.IsRequired)
+                    : null;
+                if (decision.IsRequired) mandatory = published;
+
+                // If the last check could not acquire the lock or persist a conflict,
+                // the older receipt cannot establish readiness on a later offline retry.
+                if (_unverifiedPublication != null && decision.Kind == UpdateDecisionKind.Invalid)
+                    return Fail(failure ?? "Reconnect to verify the prepared update.",
+                        _unverifiedPublication.IsRequired ? _unverifiedPublication : null);
+                if (published != null) _unverifiedPublication = published;
                 var token = _shutdown.Token;
                 var pending = await Task.Run(() => _deployment.ReadPending(
-                    _localRoot, _registration, _runningVersion, token), token).ConfigureAwait(false);
+                    _localRoot, _registration, _runningVersion, published, token), token).ConfigureAwait(false);
                 token.ThrowIfCancellationRequested();
+                _unverifiedPublication = null;
                 if (pending != null)
                 {
-                    bool same = info?.Version == pending.Version;
-                    if (same && (!BackgroundUpdatePolicy.IsValidPackage(info.Version, info.Url, info.Sha256) ||
-                        !HashVerification.Matches(info.Sha256, pending.Sha256)))
-                        return Fail("The published package differs from the prepared update.");
-                    if (same)
+                    bool same = published?.Version == pending.Version;
+                    var prepared = new UpdateAvailability(pending.Version, same ? info.Url : null,
+                        same ? info.Notes : null, pending.Sha256, pending.Required);
+                    if (!pending.Conflict)
                     {
-                        _required = info.IsRequired;
-                        _manualPending = !(info.IsBackground is true);
+                        if (same) _manualPending = !(info.IsBackground is true);
+                        bool manual = pending.Manual || pending.Required || _manualPending;
+                        _state.SetUpdateResult(prepared, manual ? UpdateStatus.RestartRequired : UpdateStatus.BackgroundReady);
+                        return new UpdateCheckResult { PendingRestart = true, NewVersion = pending.Version, IsRequired = pending.Required };
                     }
-                    else if (info != null && UpdatePolicy.Decide(_runningVersion, info.Version, info.IsRequired).IsRequired)
-                        _required = true;
-                    bool manual = pending.Manual || _required || _manualPending;
-                    _state.SetUpdateResult(new UpdateAvailability(pending.Version, same ? info.Url : null,
-                        same ? info.Notes : null, pending.Sha256, _required),
-                        manual ? UpdateStatus.RestartRequired : UpdateStatus.BackgroundReady);
-                    return new UpdateCheckResult { PendingRestart = true, NewVersion = pending.Version };
+                    if (published == null || !pending.CanRecoverWith(published.Version))
+                        return Fail("The published package differs from the prepared update.",
+                            mandatory ?? (pending.Required ? prepared : null));
                 }
 
                 if (info == null) return Fail(failure ?? "Invalid version information.");
-                var decision = UpdatePolicy.Decide(_runningVersion, info.Version, info.IsRequired);
                 if (decision.Kind == UpdateDecisionKind.Invalid) return Fail(decision.Reason);
-                _required = decision.IsRequired;
                 _manualPending = false;
                 if (decision.Kind == UpdateDecisionKind.UpToDate)
                 {
@@ -138,16 +149,12 @@ namespace mbiXaddin.Infrastructure.Update
                     ReleaseNotes = info.Notes, Sha256 = info.Sha256, IsRequired = decision.IsRequired
                 };
                 if (!CanInstall(update))
-                {
-                    if (update.IsRequired) _state.SetUpdateResult(update.Availability, UpdateStatus.Error);
-                    return Fail("The update could not be verified. Check again for a corrected release.");
-                }
+                    return Fail("The update could not be verified. Check again for a corrected release.", mandatory);
 
                 if (update.Availability.SamePackage(_manualOnly))
-                    update.ManualPublisher = _manualPublisher;
+                    update.ManualStage = _manualStage;
                 else if (BackgroundUpdatePolicy.ShouldStage(info.IsBackground, decision.IsRequired,
-                    info.Version, info.Url, info.Sha256) &&
-                    BackgroundUpdateService.ResolveManifest(_localRoot, _registration()) != null)
+                    info.Version, info.Url, info.Sha256))
                 {
                     lock (_gate)
                     {
@@ -164,7 +171,7 @@ namespace mbiXaddin.Infrastructure.Update
             {
                 return new UpdateCheckResult { ErrorMessage = "Excel is closing." };
             }
-            catch (Exception ex) { return Fail(ex.Message); }
+            catch (Exception ex) { return Fail(ex.Message, mandatory); }
         }
 
         private static string PackageKey(UpdateCheckResult update)
@@ -174,11 +181,12 @@ namespace mbiXaddin.Infrastructure.Update
             BackgroundUpdatePolicy.IsValidPackage(update.NewVersion, update.DownloadUrl, update.Sha256)
             && !_rejected.Contains(PackageKey(update));
 
-        private UpdateCheckResult Fail(string message)
+        private UpdateCheckResult Fail(string message, UpdateAvailability mandatory = null)
         {
             _warn(message);
+            if (mandatory != null) _state.SetUpdateResult(mandatory, UpdateStatus.Error);
             _state.SetUpdateError(message);
-            return new UpdateCheckResult { ErrorMessage = message };
+            return new UpdateCheckResult { ErrorMessage = message, IsRequired = mandatory != null };
         }
 
         internal async Task InstallAsync(UpdateCheckResult update, Func<string, string, CancellationToken, Task> download,
@@ -199,7 +207,7 @@ namespace mbiXaddin.Infrastructure.Update
                     if (!update.IsUpdateAvailable || !CanInstall(update))
                         throw new InvalidDataException("The requested update could not be verified.");
                     _state.SetUpdateResult(update.Availability, UpdateStatus.Installing);
-                    operation = Task.Run(() => TransferAsync(update, true, download, publisher));
+                    operation = Task.Run(() => TransferAsync(update, true, download, publisher, confirmPublisher != null));
                     _transfer = operation;
                 }
                 publisher = await operation;
@@ -208,19 +216,20 @@ namespace mbiXaddin.Infrastructure.Update
         }
 
         private async Task<string> TransferAsync(UpdateCheckResult update, bool manual,
-            Func<string, string, CancellationToken, Task> download, string approvedPublisher = null)
+            Func<string, string, CancellationToken, Task> download, string approvedPublisher = null, bool canConfirm = true)
         {
             var token = _shutdown.Token;
             try
             {
                 var result = await _deployment.StageAsync(_localRoot, _registration, _runningVersion, update.NewVersion,
                     update.Sha256, path => download(update.DownloadUrl, path, token), token,
-                    manual ? _install : null, approvedPublisher).ConfigureAwait(false);
+                    manual ? _install : null, approvedPublisher, required: update.IsRequired, canConfirm: canConfirm,
+                    rejectPackage: () => _rejected.Add(PackageKey(update))).ConfigureAwait(false);
                 token.ThrowIfCancellationRequested();
                 if (result.RequiresManualInstall)
                 {
                     _manualOnly = update.Availability;
-                    _manualPublisher = result.ManualPublisher;
+                    _manualStage = update.ManualStage = result;
                     _state.SetUpdateResult(update.Availability);
                     return result.ManualPublisher;
                 }
@@ -231,14 +240,11 @@ namespace mbiXaddin.Infrastructure.Update
             catch (Exception ex)
             {
                 _warn(ex.Message);
-                // A network failure can be retried interactively. A rejected archive must
-                // never be re-offered through the installer, even after a policy change.
-                if (ex is CryptographicException || ex is InvalidDataException)
-                    _rejected.Add(PackageKey(update));
-                else if (!manual && (ex is HttpRequestException || ex is IOException))
+                // A busy deployment or changed registration is not permission to install.
+                if (!manual && ex is HttpRequestException)
                 {
                     _manualOnly = update.Availability;
-                    _manualPublisher = null;
+                    _manualStage = null;
                     _state.SetUpdateResult(update.Availability);
                     return null;
                 }

@@ -282,12 +282,19 @@ namespace mbiXaddin.UI.Commands
                 try
                 {
                     await _updateService.ExecuteFullInstallAsync(result, scope, publisher =>
-                        DialogHelper.ShowConfirm(
-                            $"Version {result.NewVersion} uses a different signing certificate.\n\n" +
-                            $"Certificate SHA-256\n{publisher}\n\n" +
+                    {
+                        bool changed = result.ManualStage.SignerChanged;
+                        string reason = changed
+                            ? $"Version {result.NewVersion} uses a different signing certificate."
+                            : "The current installation could not be verified for an in-place update. " +
+                              $"Version {result.NewVersion} can be installed manually.";
+                        return DialogHelper.ShowConfirm(
+                            $"{reason}\n\nCertificate SHA-256\n{publisher}\n\n" +
                             "Verify this fingerprint with your publisher before continuing. " +
                             "Windows may ask for approval.\n\nContinue with manual installation?",
-                            "Signing certificate changed", MessageBoxButtons.YesNo) == DialogResult.Yes);
+                            changed ? "Signing certificate changed" : "Manual update required",
+                            MessageBoxButtons.YesNo) == DialogResult.Yes;
+                    });
                     if (_state.Snapshot.UpdateState == UpdateStatus.RestartRequired)
                         ShowRestartInstructions();
                 }

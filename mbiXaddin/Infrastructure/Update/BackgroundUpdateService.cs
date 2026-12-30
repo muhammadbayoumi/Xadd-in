@@ -14,23 +14,23 @@ using System.Xml.Linq;
 
 namespace mbiXaddin.Infrastructure.Update
 {
-    // A different, internally consistent signer still requires an interactive trust decision.
-    // Never treat a verification exception as proof of a certificate change.
+    // Only verified incoming packages have a manual route. A missing local
+    // subscription alone tells us nothing about the incoming signature.
     internal sealed class BackgroundStageResult
     {
-        internal static readonly BackgroundStageResult Ready = new BackgroundStageResult(false, null);
-        internal static readonly BackgroundStageResult Unmanaged = new BackgroundStageResult(true, null);
+        internal static readonly BackgroundStageResult Ready = new BackgroundStageResult(null, false);
         internal string ManualPublisher { get; }
-        internal bool RequiresManualInstall { get; }
+        internal bool RequiresManualInstall => ManualPublisher != null;
+        internal bool SignerChanged { get; }
 
-        private BackgroundStageResult(bool manual, string publisher)
+        private BackgroundStageResult(string publisher, bool signerChanged)
         {
-            RequiresManualInstall = manual;
             ManualPublisher = publisher;
+            SignerChanged = signerChanged;
         }
 
-        internal static BackgroundStageResult CertificateChanged(string publisher)
-            => new BackgroundStageResult(true, publisher);
+        internal static BackgroundStageResult Manual(string publisher, bool signerChanged)
+            => new BackgroundStageResult(publisher ?? throw new ArgumentNullException(nameof(publisher)), signerChanged);
     }
 
     // Both update routes share this verifier and publisher. VSTO owns activation at
@@ -105,6 +105,35 @@ namespace mbiXaddin.Infrastructure.Update
                 throw new IOException("Expected a local ClickOnce directory.");
         }
 
+        // Local registration and the old manifest can be lost when moving between
+        // machines. Neither can authorize a switch then. Never apply these catches
+        // to a downloaded package, a competing installer or a different version.
+        private static string FindLocalManifest(string localRoot, string registered)
+        {
+            try { return ResolveManifest(localRoot, registered); }
+            catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException ||
+                                       ex is ArgumentException || ex is NotSupportedException)
+            {
+                return null;
+            }
+        }
+
+        private static string ReadLocalPublisher(string manifest, string runningVersion)
+        {
+            if (manifest == null) return null;
+            try
+            {
+                VerifyManifest(manifest, Manifest, runningVersion, out string publisher, installedCopy: true);
+                return publisher;
+            }
+            catch (Exception ex) when (ex is CryptographicException || ex is XmlException ||
+                                       ex is FormatException || ex is InvalidOperationException ||
+                                       ex is FileNotFoundException || ex is UnauthorizedAccessException)
+            {
+                return null;
+            }
+        }
+
         // The source stays in place until ClickOnce actually loads the replacement. A receipt
         // identifies the downloaded archive, never authorizes it. Recheck the signed files on disk
         // on every reconnect, including checks from another Excel process.
@@ -113,12 +142,21 @@ namespace mbiXaddin.Infrastructure.Update
             internal string Version { get; }
             internal string Sha256 { get; }
             internal bool Manual { get; }
+            internal string ManifestHash { get; }
+            internal bool Required { get; }
+            internal bool Conflict { get; }
 
-            internal PendingUpdate(string version, string sha256, bool manual)
+            internal bool CanRecoverWith(string version)
+                => Conflict && UpdatePolicy.Decide(Version, version, false).Kind == UpdateDecisionKind.UpdateAvailable;
+
+            internal PendingUpdate(string version, string sha256, bool manual, string manifestHash, bool required, bool conflict)
             {
                 Version = version;
                 Sha256 = sha256;
                 Manual = manual;
+                ManifestHash = manifestHash;
+                Required = required;
+                Conflict = conflict;
             }
         }
 
@@ -132,15 +170,46 @@ namespace mbiXaddin.Infrastructure.Update
         }
 
         internal PendingUpdate ReadPending(string localRoot, Func<string> registration, string runningVersion,
-            CancellationToken token)
+            UpdateAvailability published, CancellationToken token)
         {
             using (LockUpdates(localRoot))
             {
-                string path = ResolveManifest(localRoot, registration());
-                var pending = ReadReceipt(path, runningVersion, token);
-                if (pending != null && path != ResolveManifest(localRoot, registration()))
+                string path = FindLocalManifest(localRoot, registration());
+                var pending = ReadLocalReceipt(path, runningVersion, token, out _);
+                if (pending == null) return null;
+                if (path != FindLocalManifest(localRoot, registration()))
                     throw new IOException("The add-in registration changed during verification.");
+
+                // An offline check, including one in another Excel process, must not forget a
+                // rejected digest or lift a mandatory update. Only matching publication clears it.
+                if (published == null) return pending;
+                bool same = published.Version == pending.Version;
+                bool conflict = same
+                    ? !BackgroundUpdatePolicy.IsValidPackage(published.Version, published.DownloadUrl, published.Sha256)
+                        || !HashVerification.Matches(published.Sha256, pending.Sha256)
+                    : pending.Conflict;
+                bool required = published.IsRequired || (pending.Required && (!same || conflict));
+                if (conflict != pending.Conflict || required != pending.Required)
+                {
+                    WriteReceipt(path, pending.Version, pending.Sha256, pending.Manual, pending.ManifestHash, required, conflict);
+                    pending = new PendingUpdate(pending.Version, pending.Sha256, pending.Manual, pending.ManifestHash, required, conflict);
+                }
                 return pending;
+            }
+        }
+
+        private PendingUpdate ReadLocalReceipt(string path, string runningVersion, CancellationToken token, out bool damaged)
+        {
+            damaged = false;
+            try { return ReadReceipt(path, runningVersion, token); }
+            catch (Exception ex) when (ex is InvalidDataException || ex is CryptographicException ||
+                                       ex is XmlException || ex is FormatException || ex is InvalidOperationException ||
+                                       ex is FileNotFoundException || ex is DirectoryNotFoundException)
+            {
+                // A crash between moving the payload, writing the receipt and replacing the
+                // manifest can leave a partial deployment. Preserve it for manual recovery.
+                damaged = true;
+                return null;
             }
         }
 
@@ -148,7 +217,11 @@ namespace mbiXaddin.Infrastructure.Update
         {
             if (path == null || !File.Exists(path + ".pending")) return null;
             string[] receipt = File.ReadAllLines(path + ".pending");
-            if (receipt.Length != 5 || !Version.TryParse(receipt[0], out var parsed) ||
+            // Five-line receipts predate the persisted mandatory and conflict flags.
+            bool required = false, conflict = false;
+            if ((receipt.Length != 5 && receipt.Length != 7) ||
+                (receipt.Length == 7 && (!bool.TryParse(receipt[5], out required) || !bool.TryParse(receipt[6], out conflict))) ||
+                !Version.TryParse(receipt[0], out var parsed) ||
                 parsed.Revision < 0 || parsed.ToString() != receipt[0] ||
                 !HashVerification.IsValid(receipt[1]) || !HashVerification.IsValid(receipt[4]) ||
                 !string.Equals(path, receipt[2], StringComparison.OrdinalIgnoreCase) ||
@@ -163,7 +236,7 @@ namespace mbiXaddin.Infrastructure.Update
             string publisher = VerifyDeployment(path, version, token);
             if (!manual && !HashVerification.Matches(_publisher, publisher))
                 throw new CryptographicException("Unexpected signing certificate for the staged release.");
-            return new PendingUpdate(version, receipt[1], manual);
+            return new PendingUpdate(version, receipt[1], manual, receipt[4], required, conflict);
         }
 
         private static string FileHash(string path)
@@ -171,11 +244,27 @@ namespace mbiXaddin.Infrastructure.Update
             using (var input = File.OpenRead(path)) return HashUtility.Sha256Hex(input);
         }
 
+        // Never overwrite a pending release or reuse an orphaned version directory.
+        // A newer correction for a conflicting publication needs a fresh, approved source.
+        private string CheckSource(string existing, string runningVersion, string version, string name, CancellationToken token)
+        {
+            if (existing == null) return null;
+            var pending = ReadLocalReceipt(existing, runningVersion, token, out bool damaged);
+            if (pending != null)
+            {
+                if (pending.CanRecoverWith(version)) return null;
+                throw new InvalidDataException("An update is already pending. Close and reopen Excel.");
+            }
+            if (damaged || Directory.Exists(Path.Combine(Path.GetDirectoryName(existing), Files, name))) return null;
+            return ReadLocalPublisher(existing, runningVersion);
+        }
+
         // Both routes use the same lock, archive verifier and registered deployment URL. Only
         // an explicit manual request may launch VSTOInstaller for migration or a new signer.
         internal async Task<BackgroundStageResult> StageAsync(string localRoot, Func<string> registration, string runningVersion,
             string version, string sha256, Func<string, Task> download, CancellationToken token,
-            Func<string, Task<int>> install = null, string approvedPublisher = null)
+            Func<string, Task<int>> install = null, string approvedPublisher = null,
+            bool required = false, bool canConfirm = true, Action rejectPackage = null)
         {
             if (UpdatePolicy.Decide(runningVersion, version, false).Kind != UpdateDecisionKind.UpdateAvailable ||
                 !Version.TryParse(version, out var parsed) || parsed.Revision < 0 || parsed.ToString() != version ||
@@ -186,22 +275,16 @@ namespace mbiXaddin.Infrastructure.Update
             {
                 token.ThrowIfCancellationRequested();
                 string registered = registration();
-                string existing = ResolveManifest(localRoot, registered);
-                if (existing == null && install == null)
-                    return BackgroundStageResult.Unmanaged;
-                string installed = null;
-                if (existing != null)
-                {
-                    if (ReadReceipt(existing, runningVersion, token) != null)
-                        throw new InvalidDataException("An update is already pending. Close and reopen Excel.");
-                    VerifyManifest(existing, Manifest, runningVersion, out installed, installedCopy: true);
-                }
+                string existing = FindLocalManifest(localRoot, registered);
+                string name = Identity.StorageKey + "_" + version.Replace('.', '_');
+                string installed = CheckSource(existing, runningVersion, version, name, token);
+                if (installed == null && install != null && !canConfirm)
+                    throw new InvalidOperationException("Manual recovery requires publisher confirmation.");
 
                 string updates = Path.Combine(localRoot, "Updates");
                 string work = Path.Combine(updates, ".stage-" + Guid.NewGuid().ToString("N"));
                 string zip = Path.Combine(work, "package.zip");
                 string release = Path.Combine(work, version);
-                string name = Identity.StorageKey + "_" + version.Replace('.', '_');
                 Directory.CreateDirectory(work);
                 try
                 {
@@ -209,29 +292,34 @@ namespace mbiXaddin.Infrastructure.Update
                     token.ThrowIfCancellationRequested();
                     string next = Path.Combine(release, Manifest);
                     string publisher = approvedPublisher;
-                    if (approvedPublisher == null)
-                        publisher = VerifyAndExtract(zip, release, version, sha256, token);
-                    else
-                        next = PrepareManualInstall(zip, release, version, sha256, approvedPublisher, token);
+                    try
+                    {
+                        if (approvedPublisher == null)
+                            publisher = VerifyAndExtract(zip, release, version, sha256, token);
+                        else
+                            next = PrepareManualInstall(zip, release, version, sha256, approvedPublisher, token);
+                    }
+                    catch (Exception ex) when (ex is CryptographicException || ex is InvalidDataException)
+                    {
+                        // Only a rejected download belongs in the session's package blacklist.
+                        rejectPackage?.Invoke();
+                        throw;
+                    }
                     string manifestHash = FileHash(next);
-                    if (registered != registration() || existing != ResolveManifest(localRoot, registered))
+                    if (registered != registration() || existing != FindLocalManifest(localRoot, registered))
                         throw new IOException("Subscription changed during download.");
+                    if (installed != CheckSource(existing, runningVersion, version, name, token))
+                        throw new IOException("Installed publisher or deployment changed during download.");
                     token.ThrowIfCancellationRequested();
 
-                    if (existing != null)
-                    {
-                        VerifyManifest(existing, Manifest, runningVersion, out string current, installedCopy: true);
-                        if (!HashVerification.Matches(installed, current))
-                            throw new IOException("Installed publisher changed during download.");
-                    }
                     bool changed = !HashVerification.Matches(_publisher, publisher) ||
                         (installed != null && !HashVerification.Matches(installed, publisher));
-                    if (changed && (approvedPublisher == null || install == null))
-                        return BackgroundStageResult.CertificateChanged(publisher);
-                    if (existing == null || changed)
+                    if (installed == null || changed)
                     {
+                        if (approvedPublisher == null || install == null)
+                            return BackgroundStageResult.Manual(publisher, changed);
                         await InstallNewSourceAsync(localRoot, registration, release, version, sha256,
-                            manifestHash, install, token).ConfigureAwait(false);
+                            manifestHash, install, token, required).ConfigureAwait(false);
                         return BackgroundStageResult.Ready;
                     }
 
@@ -244,7 +332,7 @@ namespace mbiXaddin.Infrastructure.Update
                     bool receiptWritten = false;
                     try
                     {
-                        WriteReceipt(existing, version, sha256, install != null, manifestHash);
+                        WriteReceipt(existing, version, sha256, install != null, manifestHash, required);
                         receiptWritten = true;
                         File.Replace(next, existing, existing + ".previous");
                         return BackgroundStageResult.Ready;
@@ -300,7 +388,7 @@ namespace mbiXaddin.Infrastructure.Update
         }
 
         private async Task InstallNewSourceAsync(string localRoot, Func<string> registration, string release,
-            string version, string sha256, string manifestHash, Func<string, Task<int>> install, CancellationToken token)
+            string version, string sha256, string manifestHash, Func<string, Task<int>> install, CancellationToken token, bool required)
         {
             // VSTO may still reference a candidate even after an error. Never sweep a session.
             string session = Path.Combine(localRoot, "Updates", Guid.NewGuid().ToString("N").Substring(0, 8));
@@ -316,16 +404,25 @@ namespace mbiXaddin.Infrastructure.Update
                 || !HashVerification.Matches(manifestHash, FileHash(installed)))
                 throw new IOException("VSTO did not register the expected deployment manifest.");
             VerifyDeployment(installed, version, token);
-            WriteReceipt(installed, version, sha256, true, manifestHash);
+            WriteReceipt(installed, version, sha256, true, manifestHash, required);
         }
 
-        private static void WriteReceipt(string manifest, string version, string hash, bool manual, string manifestHash)
+        private static void WriteReceipt(string manifest, string version, string hash, bool manual, string manifestHash,
+            bool required, bool conflict = false)
         {
             string path = manifest + ".pending";
             string temp = path + "." + Guid.NewGuid().ToString("N");
-            File.WriteAllLines(temp, new[] { version, hash, manifest, manual.ToString(), manifestHash });
-            if (File.Exists(path)) File.Replace(temp, path, null);
-            else File.Move(temp, path);
+            try
+            {
+                File.WriteAllLines(temp, new[] { version, hash, manifest, manual.ToString(), manifestHash,
+                    required.ToString(), conflict.ToString() });
+                if (File.Exists(path)) File.Replace(temp, path, null);
+                else File.Move(temp, path);
+            }
+            finally
+            {
+                if (File.Exists(temp)) File.Delete(temp);
+            }
         }
 
         private static string VerifyDeployment(string manifest, string version, CancellationToken token)

@@ -569,6 +569,13 @@ Two things expire. Both procedures are here in full so you do not have to recons
 
 Do this **before** 2027-03-12, or any time the key is compromised or you move to a paid certificate.
 
+Changing development machines alone does not require a new release certificate. Each release
+runner imports the same certificate from GitHub secrets. If a local copy is lost but the release
+secrets remain usable and the key is secure, continue using the release workflow. If the signing
+key is lost entirely or the certificate expires, follow the steps below with a replacement.
+The client reads the old public certificate from the installed manifest for comparison. The old
+private key is unnecessary for this transition. Repeat the same procedure for each replacement.
+
 > #### ⚠️ Read this first
 > Every replacement certificate has a new SHA-256 fingerprint, even with the same subject or key.
 > Ship the first build signed by the replacement as a **manual update**. Users may need to confirm
@@ -795,17 +802,27 @@ and locks the ribbon until the user updates. Windows and VSTO still enforce trus
 ### Manual and required updates
 
 The ribbon and the required-update pane share one operation. A required release needs a click.
+If another Excel process holds the update lock, the required update stays in force. Retry after
+the other process finishes. A completed deployment prevents duplicate installs.
+
 Both routes verify the ZIP digest, publisher, root deployment manifest, application manifest,
-version and payload before publishing. A network interruption can be retried. For a rejected
-package, publish a corrected signed package with its matching digest. For [certificate rotation](#101-renewing-the-signing-certificate), both signed manifests must agree
-on a valid signer. Verify the new SHA-256 certificate fingerprint with the publisher before
-confirming the change. The updater downloads the package again and checks the approved fingerprint
-before launching the interactive installer. Never approve a signer by editing `version.json`.
+version and payload before publishing. Retry an interrupted download from the pane. If the
+incoming package fails verification, publish a corrected signed release with its matching digest.
+
+The add-in also checks the registered source. Missing registration, a missing or damaged
+local manifest or payload, and an interrupted deployment can require manual recovery.
+The updater verifies the incoming package in isolation, preserves the existing files and
+asks you to review the incoming certificate. The same review applies to [certificate
+rotation](#101-renewing-the-signing-certificate). Compare the SHA-256 fingerprint with
+the publisher's copy before confirming. The updater downloads the ZIP again and checks the
+approved fingerprint. An expired installed certificate can be replaced this way. An expired
+incoming certificate fails verification. Never approve a signer by editing `version.json`.
 
 - For a registered source under `%LOCALAPPDATA%\MBI\mbiXaddin\Updates\<session>\<version>`,
   same-certificate updates keep the existing deployment URL and switch the root manifest atomically.
   The preceding manifest remains in `mbiXaddin.vsto.previous` beside the registered file.
-- For a certificate change or a source outside this layout, only a user-initiated installation can start VSTOInstaller.
+- For recovery, a certificate change or a source outside this layout, the updater uses a new
+  folder and starts VSTOInstaller only after confirmation.
   The updater waits for its exit code and verifies the registered URL and the files again.
   On cancellation, trust refusal or an unexpected URL, investigate the error and retry from the
   pane. An existing subscription at another URL may require separate maintenance.
@@ -817,7 +834,9 @@ before launching the interactive installer. Never approve a signer by editing `v
 saves workbooks and closes Excel normally. ClickOnce checks the local manifest on the next load.
 A pending receipt beside the manifest records the source, release, package and manifest hashes.
 Checks reverify the signed files against the registered location before showing readiness again.
-Changing the flag does not undo a completed switch or start a second installation.
+If the published digest changes for the same version, the updater remembers the conflict and
+withholds readiness even offline. Restore the matching publication or publish a newer corrected
+release for manual recovery. Changing the flag alone cannot undo a completed switch.
 
 Before enabling this for users, test on Windows with two signed builds. Install the supporting
 build through the regular updater, leave a workbook open while the next build stages, then close
