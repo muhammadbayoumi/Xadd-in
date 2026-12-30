@@ -15,10 +15,10 @@ namespace mbi.rebarx.pages
         internal static GuideSketch[] Of(TableSchema schema, GuideRow guide, TableSnapshot table, RowSnapshot row)
         {
             bool bars = schema == RebarXTables.LongitudinalZones;
-            bool spiral = schema == RebarXTables.SpiralZones;
+            if (schema == RebarXTables.SpiralZones) return new[] { SpiralGuide.Help(guide) };
             string mark = guide.Value(PileTables.Type);
-            string title = bars ? "Longitudinal" : spiral ? "Spiral" : "Ring";
-            var stroke = new StrokeStyle(bars ? "drawing.bar" : spiral ? "drawing.spiral" : "drawing.ring",
+            string title = bars ? "Longitudinal" : "Ring";
+            var stroke = new StrokeStyle(bars ? "drawing.bar" : "drawing.ring",
                 LineKind.Solid, 1, SizeUnit.Device);
             var cage = new List<Primitive>();
             var zones = row == null ? new List<RowSnapshot>() : table.Rows.Where(r => CageZones.Matches(r["Type"], mark))
@@ -41,11 +41,6 @@ namespace mbi.rebarx.pages
                     int left = 57 + i * 12;
                     int h = foot + i * 18;
                     if (bars) cage.Add(Line(left, foot + 3, left, foot + 87, pen));
-                    else if (spiral)
-                    {
-                        cage.Add(Line(57, h, 105, h + 9, pen));
-                        cage.Add(Line(105, h + 9, 57, h + 18, pen));
-                    }
                     else cage.Add(Line(57, h + 9, 105, h + 9, pen));
                 }
             }
@@ -56,7 +51,7 @@ namespace mbi.rebarx.pages
             {
                 Dimension(cage, 47, y + 9, y + 27);
                 cage.Add(Text(130, y + 45, guide.Name(PileTables.Bar)));
-                cage.Add(Text(130, y + 18, guide.Name(spiral ? PileTables.Pitch : PileTables.Spacing, 116)));
+                cage.Add(Text(130, y + 18, guide.Name(PileTables.Spacing, 116)));
             }
             var elevation = guide.Sketch(title + " zones down the cage", cage, mark, 110 + (above + below) * 90);
             if (!bars) return new[] { elevation };
