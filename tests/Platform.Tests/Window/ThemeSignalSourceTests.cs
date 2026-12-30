@@ -57,6 +57,11 @@ namespace Platform.Tests.Window
         }
 
         [Theory]
+        [InlineData(WindowLook.Mbi, WindowThemeChoice.System, false, 5, 0, "mbi.light")]
+        [InlineData(WindowLook.Mbi, WindowThemeChoice.System, false, 4, 1, "mbi.dark")]
+        [InlineData(WindowLook.Mbi, WindowThemeChoice.Light, false, 4, 0, "mbi.light")]
+        [InlineData(WindowLook.Mbi, WindowThemeChoice.Dark, false, 5, 1, "mbi.dark")]
+        [InlineData(WindowLook.Mbi, WindowThemeChoice.Dark, true, 5, 1, null)]
         [InlineData(WindowLook.Clay, WindowThemeChoice.System, false, 4, 1, "clay.dark")]
         [InlineData(WindowLook.Mint, WindowThemeChoice.System, false, 5, 0, "supabase.light")]
         [InlineData(WindowLook.Mint, WindowThemeChoice.Dark, false, 5, 1, "supabase.dark")]

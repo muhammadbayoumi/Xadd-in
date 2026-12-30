@@ -49,6 +49,8 @@ namespace Gallery.Tests
         [InlineData("clay.dark")]
         [InlineData("supabase.light")]
         [InlineData("supabase.dark")]
+        [InlineData("mbi.light")]
+        [InlineData("mbi.dark")]
         public void Selected_zone(string theme) => Run("05-two-spiral-pitches.xlsx", p =>
         {
             Open(p);
@@ -179,6 +181,8 @@ namespace Gallery.Tests
         [InlineData("clay.dark")]
         [InlineData("supabase.light")]
         [InlineData("supabase.dark")]
+        [InlineData("mbi.light")]
+        [InlineData("mbi.dark")]
         public void Dense_marks(string theme) => Run(Tower, p =>
         {
             Open(p);

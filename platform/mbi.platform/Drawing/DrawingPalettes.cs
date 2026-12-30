@@ -27,6 +27,10 @@ namespace mbi.platform.drawing
         /// <summary>The roles every palette names.</summary>
         public static readonly IReadOnlyList<string> Roles = DrawingRoles.All;
 
+        // A lap is one grey in every look, light and dark (the owner, 2026-12-29, #2932). It is only drawn as an area, at
+        // Polygon.FillOpacity under the steel; darker, it would hide the spiral.
+        private const int Lap = 0x707070;
+
         // Light: #457's test palette on Clay's paper; concrete at the owner's 3.10 margin (stage 6, answer 1, #672).
         private static readonly IReadOnlyDictionary<string, int> LightRoles = new Dictionary<string, int>
         {
@@ -34,7 +38,7 @@ namespace mbi.platform.drawing
             ["drawing.annotation"] = 0x2B2B2B,
             ["drawing.concrete"] = 0x938E81,
             [ConcreteArea] = 0x938E81,
-            ["drawing.lap"] = 0x1F5FBF,
+            ["drawing.lap"] = Lap,
             ["drawing.section-cut"] = 0x111820,
             ["drawing.structure"] = 0x2B2B2B,
         };
@@ -47,7 +51,7 @@ namespace mbi.platform.drawing
             ["drawing.alignment"] = 0x256EDC,
             ["drawing.concrete"] = 0xA8A398,
             [ConcreteArea] = 0x000000,
-            ["drawing.lap"] = 0x256EDC,
+            ["drawing.lap"] = Lap,
         };
 
         // The colours a user can choose for the steel, light and dark. The study of #2920 holds each to
@@ -90,19 +94,36 @@ namespace mbi.platform.drawing
                 Color ink = PackColours.Over(paper, t.Foreground);
                 foreach (string role in DarkInkRoles) roles[role] = ink;
             }
+            if (IsMbi(pack))
+            {
+                // mbi plays from white to black, with no hue (the owner, 2026-12-29, #2932): the alignment takes the quiet
+                // text's grey, apart from the selection, and the concrete the grey nearest its own on the same paper.
+                roles["drawing.alignment"] = PackColours.Over(paper, t.MutedForeground);
+                roles["drawing.section-cut"] = PackColours.Over(paper, t.Foreground);
+                roles["drawing.concrete"] = dark ? Color.FromArgb(0xA3, 0xA3, 0xA3) : Color.FromArgb(0x8E, 0x8E, 0x8E);
+                if (!dark) roles[ConcreteArea] = roles["drawing.concrete"];
+            }
             // #2899: width and label tell the bar sizes apart. Selection keeps the pack's brand link.
             Color bar = PackColours.Over(paper, t.MutedForeground);
             foreach (string role in BarRoles) roles[role] = bar;
             roles["drawing.ring"] = PackColours.Over(paper, t.TertiaryForeground);
             // No token gives the faintest grey that holds 3.10:1 on paper and band, and 3.60:1 on dark concrete.
-            bool mint = pack.Id == PackRegistry.SupabaseLight.Id || pack.Id == PackRegistry.SupabaseDark.Id;
-            int spiral = mint ? (dark ? 0x696B6A : 0x767676) : (dark ? 0x737169 : 0x76756F);
-            roles["drawing.spiral"] = Color.FromArgb(unchecked((int)0xFF000000) | spiral);
+            roles["drawing.spiral"] = Color.FromArgb(unchecked((int)0xFF000000) | Spiral(pack));
             foreach (string role in BarRoles) roles[role] = Chosen(colours.Bars, dark) ?? roles[role];
             roles["drawing.spiral"] = Chosen(colours.Spiral, dark) ?? roles["drawing.spiral"];
             roles["drawing.ring"] = Chosen(colours.Rings, dark) ?? roles["drawing.ring"];
             roles[Link] = PackColours.Over(paper, t.BrandLink);
             return new DrawingPalette(paper, PackColours.Over(paper, t.Foreground), PackColours.Over(paper, t.BrandLink), PackColours.Over(paper, t.Ring), roles);
+        }
+
+        private static bool IsMbi(Pack pack) => pack.Id == PackRegistry.MbiLight.Id || pack.Id == PackRegistry.MbiDark.Id;
+
+        private static int Spiral(Pack pack)
+        {
+            if (pack.Id == PackRegistry.SupabaseLight.Id) return 0x767676;
+            if (pack.Id == PackRegistry.SupabaseDark.Id) return 0x696B6A;
+            if (IsMbi(pack)) return 0x777777;
+            return PackColours.IsDark(pack) ? 0x737169 : 0x76756F;
         }
 
         /// <summary>A choice's colour in light or in dark, or null for Standard, which is each part's own.</summary>

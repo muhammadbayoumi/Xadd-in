@@ -31,6 +31,11 @@ namespace RebarX.UI.Tests.Drawing
             var words = new[] { new Bounds(296, 11, 298, 15) };
             Assert.Equal(2, Math.Abs(CentringMarks.Move(SheetSize.A2, words, 10, 10)));
             Assert.Equal(0, CentringMarks.Move(SheetSize.A3, words, 10, 10));
+
+            // The top mark stands at the paper's own height.
+            var high = new[] { new Bounds(296, 405, 298, 409) };
+            Assert.Equal(2, Math.Abs(CentringMarks.Move(SheetSize.A2, high, 10, 10)));
+            Assert.Equal(0, CentringMarks.Move(SheetSize.A1, high, 10, 10));
         }
 
         private static RebarXRead Read(WorkbookSnapshot book) =>

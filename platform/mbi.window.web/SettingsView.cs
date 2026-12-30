@@ -8,7 +8,7 @@ namespace mbi.window.web
     internal sealed class SettingsView
     {
         private static readonly (WindowLook Is, string Value, string Text)[] Looks =
-            { (WindowLook.Clay, "clay", "Clay"), (WindowLook.Mint, "mint", "Mint") };
+            { (WindowLook.Clay, "clay", "Clay"), (WindowLook.Mint, "mint", "Mint"), (WindowLook.Mbi, "mbi", "mbi") };
         private static readonly (WindowThemeChoice Is, string Value, string Text)[] Themes =
         {
             (WindowThemeChoice.System, "system", "Same as Office"),

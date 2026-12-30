@@ -1,5 +1,5 @@
-/* What the two looks and a Windows contrast theme draw in a way of their own, as variables for the controls. The window's theme
-   message puts Oxygen's id of the look on the document: clay.light, clay.dark, supabase.light, supabase.dark (Mint) or contrast.
+/* What the looks and a Windows contrast theme draw in a way of their own, as variables for the controls. The window's theme
+   message puts Oxygen's id of the look on the document: clay.light, clay.dark, supabase.light, supabase.dark (Mint), mbi.light, mbi.dark or contrast.
    The main button is the drawn frame's of 2026-12-26 (issue 1969): Clay's orange with near-black words, and Supabase's green. */
 :root {
   --button-corner: 8px;                      /* Clay: Claude's window, measured 2026-12-26 */
@@ -8,7 +8,7 @@
   --button-main-hover-share: .9;
 }
 
-:root[data-theme="clay.light"] {
+:root:is([data-theme="clay.light"], [data-theme^="mbi."]) {
   --button-main-pressed-share: .8;
 }
 
@@ -36,6 +36,12 @@
   --button-main-hover-share: .5;
   --button-danger: var(--color-destructive-400);
   --button-main-hover-edge: var(--color-brand-default);
+}
+
+/* A browser marks selected text in blue, and mbi has none (the owner, 2026-12-29, issue 2932). */
+:root[data-theme^="mbi."] ::selection {
+  background: var(--color-primary);
+  color: var(--color-primary-foreground);
 }
 
 /* In the dark a plate of the card's own colour would be darker than the track. It lies over the track, one fill lighter. */
