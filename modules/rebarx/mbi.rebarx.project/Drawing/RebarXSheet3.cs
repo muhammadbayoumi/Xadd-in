@@ -133,7 +133,7 @@ namespace mbi.rebarx.ui.drawing
         /// </exception>
         /// <exception cref="ArgumentException">
         /// The type's drawing stops, the type has no sections sheet (<see cref="Needed"/>), the version is blank, one of the
-        /// lists holds a null item, or the blocks do not fit the column.
+        /// lists holds a null item.
         /// </exception>
         /// <exception cref="ArgumentOutOfRangeException"><paramref name="sheets"/> is less than 3.</exception>
         /// <exception cref="InvalidOperationException">
@@ -143,10 +143,12 @@ namespace mbi.rebarx.ui.drawing
         /// <param name="first">Elevation sheet number.</param>
         /// <param name="page">Zero-based index within the sections sheets.</param>
         /// <param name="size">The project drawing paper.</param>
+        /// <param name="leftOut">Receives the names of column boxes that did not fit.</param>
         public static Sheet Of(SheetSize size, PileTypeSchedule type, TitleBlock titleBlock, IReadOnlyList<string> notes, IReadOnlyList<Party> parties,
                                IReadOnlyList<Revision> revisions, IReadOnlyList<Reference> references, IReadOnlyList<KeyPlanPile> keyPlan,
-                               int sheets, string version, Func<string, double> projectWidth = null, int first = 1, int page = 0)
+                               int sheets, string version, Action<IReadOnlyList<string>> leftOut, Func<string, double> projectWidth = null, int first = 1, int page = 0)
         {
+            if (leftOut == null) throw new ArgumentNullException(nameof(leftOut));
             if (type == null) throw new ArgumentNullException(nameof(type));
             if (titleBlock == null) throw new ArgumentNullException(nameof(titleBlock));
             if (notes == null) throw new ArgumentNullException(nameof(notes));
@@ -168,7 +170,7 @@ namespace mbi.rebarx.ui.drawing
             var heading = new RebarXSheet2.SheetTitle(Shows(sections), first + 1 + page);
             var viewports = sections.Viewports(type, version).ToList();
             var paper = RebarXSheet2.Paper(type, heading, titleBlock, notes, parties, revisions, references, keyPlan,
-                                          sheets, version, size, projectWidth, viewports.Select(v => v.Scene));
+                                          sheets, version, size, projectWidth, viewports.Select(v => v.Scene), leftOut);
             viewports.Insert(0, Viewport.PaperSpace(RebarXSheet2.PaperId, paper, size));
             return RebarXPrint.Sheet(size, viewports);
         }

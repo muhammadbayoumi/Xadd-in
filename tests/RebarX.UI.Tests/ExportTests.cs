@@ -1689,7 +1689,7 @@ namespace RebarX.UI.Tests
             PileTypeSchedule type = schedule.Types.Single();
             var title = new TitleBlock("", "", "", "", "", "", TitleBlock.DefaultStatus, "", null);
             return RebarXSheet2.Of(SheetSize.A1, type, title, SheetNotes.Lines(type, input.Project.Preferences, input.ProjectNotes, 2), input.Parties, input.Revisions, input.References, schedule.KeyPlan(type), 2,
-                                   workbook.Fingerprint);
+                                   workbook.Fingerprint, new List<string>().AddRange);
         }
 
         private RebarXContent Content(Context context, Reader reader = null) =>

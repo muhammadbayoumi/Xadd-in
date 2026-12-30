@@ -103,10 +103,12 @@ namespace mbi.rebarx.ui.results
         /// <param name="scaleWarnings">Any smaller details on sheets that actually printed, by pile type.</param>
         /// <param name="detailsWarnings">What the printed sheets leave out of the spiral and ring details, and why, by pile type.</param>
         /// <param name="listWarnings">The extra sheet number and the lists that needed it, by type.</param>
+        /// <param name="columnWarnings">Boxes omitted for lack of room, by sheet number.</param>
         /// <param name="size">The project drawing paper.</param>
         internal static ProjectWarnings Of(SheetSize size, RebarXRead read, IReadOnlyList<PileLeftOut> leftOut, IReadOnlyDictionary<string, string> noSheets = null,
                                            IReadOnlyDictionary<string, string> scaleWarnings = null, IReadOnlyDictionary<string, string> detailsWarnings = null,
-                                           IReadOnlyDictionary<string, (int Number, string Detail)> listWarnings = null)
+                                           IReadOnlyDictionary<string, (int Number, string Detail)> listWarnings = null,
+                                           IReadOnlyDictionary<int, string> columnWarnings = null)
         {
             if (read == null) throw new ArgumentNullException(nameof(read));
             if (leftOut == null) throw new ArgumentNullException(nameof(leftOut));
@@ -161,6 +163,11 @@ namespace mbi.rebarx.ui.results
                     ofType[type.Mark].Add(new Finding("Sheet " + fit.Sections.ToString(CultureInfo.InvariantCulture) + " details", Severity.Warning, details,
                         "See the Bar schedule for each bar's A, B and Length. B is the spiral pitch or the ring lap.",
                         null, null, null, null));
+                if (columnWarnings != null)
+                    for (int number = fit.First; number <= fit.Sheets; number++)
+                        if (columnWarnings.TryGetValue(number, out string column))
+                            ofType[type.Mark].Add(new Finding("Sheet " + Counts.Number(number) + " column", Severity.Warning, column,
+                                ColumnAdvice(read.Input), null, null, null, null));
                 // Its sheets run from the elevation to the bar schedule's, and to the lists' where it has one.
                 int last = fit.Sheets;
                 if (listWarnings != null && listWarnings.TryGetValue(type.Mark, out var lists))
@@ -175,6 +182,17 @@ namespace mbi.rebarx.ui.results
             }
             if (ofProject.Count > 0) types.Add(new TypeWarnings(null, true, null, Ordered(ofProject)));
             return new ProjectWarnings(types.AsReadOnly(), read.TurnedOff);
+        }
+
+        private static string ColumnAdvice(PileInput input)
+        {
+            if (input.ProjectNotes.Count > 0)
+                return input.References.Count > 0 ? "Shorten the Project notes or the References list." : "Shorten the Project notes.";
+            if (input.References.Count > 0) return "Shorten the References list.";
+            if (input.Parties.Count > 0)
+                return input.Revisions.Count > 0 ? "Shorten or clear cells in Parties or Revisions." : "Shorten or clear cells in Parties.";
+            if (input.Revisions.Count > 0) return "Shorten or clear cells in Revisions.";
+            return "Check the boxes listed above before issuing the drawing.";
         }
 
         internal static string ListDetail(int documents, int totalDocuments, int notes, int totalNotes, int sheet,

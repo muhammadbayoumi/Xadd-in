@@ -46,13 +46,7 @@ namespace mbi.rebarx.ui.drawing
             int number = ProjectSheets.ScheduleOf(size, type, first);
             var own = SheetNotes.Lines(type, schedule.Preferences, Array.Empty<string>(), number, first);
             var notes = input.ProjectNotes.Count == 0 ? own : SheetNotes.Lines(type, schedule.Preferences, input.ProjectNotes, number, first);
-            var fit = Fit(size, type, notes, own, input.Revisions, input.References, schedule.KeyPlan(type), width, first, digits);
-            // A continuation cannot make the mandatory blocks smaller. Check the schedule's actual
-            // legend before assigning numbers, even when there are no project lists to move.
-            var legend = SheetLegend.Of(type, Array.Empty<Scene>(), fit.Notes);
-            RebarXSheet2.Column(size, fit.Notes.Count, fit.revisions, fit.References.Count, fit.keyPlan, out double over, legend.Count);
-            if (over > 0) throw RebarXSheet2.ListsTooLong(over);
-            return fit;
+            return Fit(size, type, notes, own, input.Revisions, input.References, schedule.KeyPlan(type), width, first, digits);
         }
 
         internal static RebarXListsSheet Fit(SheetSize size, PileTypeSchedule type, IReadOnlyList<string> notes, IReadOnlyList<string> own,
@@ -93,7 +87,7 @@ namespace mbi.rebarx.ui.drawing
             {
                 int keep = Most(references.Count - 1, n => Fits(notes.Count, n + 1));
                 fit.DocumentsLeft = references.Count - keep;
-                var row = new Reference(keep, Summary(keep, fit.DocumentsLeft) + " DOCUMENTS", see);
+                var row = new Reference(keep, DocumentSummary(keep, fit.DocumentsLeft), see);
                 fit.References = references.Take(keep).Concat(new[] { row }).ToArray();
             }
             if (fit.starts.Length > 0 && !Fits(notes.Count, fit.References.Count))
@@ -130,6 +124,9 @@ namespace mbi.rebarx.ui.drawing
         private static string Summary(int keep, int left)
             => keep == 0 ? "ALL " + Number(left) : "AND " + Number(left) + " MORE";
 
+        internal static string DocumentSummary(int keep, int left)
+            => Summary(keep, left) + (left == 1 ? " DOCUMENT" : " DOCUMENTS");
+
         // Largest prefix that fits, or zero when even the summary needs room from the other list.
         private static int Most(int count, Func<int, bool> fits)
         {
@@ -148,14 +145,15 @@ namespace mbi.rebarx.ui.drawing
         /// counts them, since no list stops a drawing (#1839).
         /// </summary>
         internal static (Sheet Sheet, int Unprinted, int UnprintedNotes) Of(SheetSize size, RebarXListsSheet fit, TitleBlock titleBlock, IReadOnlyList<Party> parties,
-                                                       string version, Func<string, double> projectWidth = null, int? total = null)
+                                                       string version, Action<IReadOnlyList<string>> leftOut, Func<string, double> projectWidth = null, int? total = null)
         {
+            if (leftOut == null) throw new ArgumentNullException(nameof(leftOut));
             if (fit.DocumentsLeft == 0 && fit.ProjectNotesLeft == 0)
                 throw new ArgumentException("The lists fit the drawing sheets.", nameof(fit));
 
             var heading = new RebarXSheet2.SheetTitle("NOTES AND REFERENCES", fit.Sheets);
             var paper = RebarXSheet2.Paper(fit.type, heading, titleBlock, fit.Notes, parties, fit.revisions, fit.References,
-                                           fit.keyPlan, total ?? fit.Sheets, version, size, projectWidth, Array.Empty<Scene>());
+                                           fit.keyPlan, total ?? fit.Sheets, version, size, projectWidth, Array.Empty<Scene>(), leftOut);
             var layers = paper.Layers.ToList();
             var boxes = new List<(SheetBlock, Bounds)>();
             Bounds room = RebarXSheet3.Room(size);
@@ -163,17 +161,21 @@ namespace mbi.rebarx.ui.drawing
             double top = room.MaxY - gap, height = room.Height - 2 * gap;
             int columns = (int)((room.Width - gap) / (width + gap));
 
+            bool shared = columns == 1 && fit.allReferences.Count > 0;
+
             Bounds Next(string id, double h)
             {
-                double x = room.MinX + gap + boxes.Count * (width + gap);
+                double x = room.MinX + gap + (shared ? 0 : boxes.Count) * (width + gap);
                 var box = new Bounds(x, top - h, x + width, top);
                 boxes.Add((new SheetBlock(id, RebarXSheet2.Labels[id], h), box));
                 return box;
             }
 
-            int lines = Most(fit.allNotes.Count, n => SheetBlockContent.NotesHeightMm(n) <= height);
-            // The documents keep a column of their own.
-            int most = lines * (fit.allReferences.Count > 0 ? columns - 1 : columns), unprintedNotes = 0;
+            // With room for just one column, put the documents below the notes.
+            double noteHeight = shared ? height - gap - SheetBlockContent.ReferencesHeightMm(1) : height;
+            int lines = Most(fit.allNotes.Count, n => SheetBlockContent.NotesHeightMm(n) <= noteHeight);
+            // On wider sheets the documents keep a column of their own.
+            int most = lines * (fit.allReferences.Count > 0 && !shared ? columns - 1 : columns), unprintedNotes = 0;
             IReadOnlyList<string> notes = fit.allNotes;
             if (notes.Count > most) (notes, unprintedNotes) = fit.CutNotes(n => n <= most, "SHORTEN PROJECT NOTES IN SETTINGS");
             for (int i = 0; i < notes.Count; i += lines)
@@ -183,16 +185,21 @@ namespace mbi.rebarx.ui.drawing
                 layers.Add(new Layer("lists.notes." + Number(i), SheetRoles.Text, SheetBlockContent.Notes(box, part), 0));
             }
 
+            if (shared && boxes.Count > 0)
+            {
+                top = boxes.Single().Item2.MinY - gap;
+                height = top - room.MinY - gap;
+            }
             int rows = Most(fit.allReferences.Count, n => SheetBlockContent.ReferencesHeightMm(n) <= height);
             int unprinted = 0;
             for (int i = 0; i < fit.allReferences.Count; i += rows)
             {
                 var part = fit.allReferences.Skip(i).Take(rows).Select(r => (r.Type, r.Document)).ToArray();
                 var box = Next("references", SheetBlockContent.ReferencesHeightMm(part.Length));
-                if (boxes.Count == columns && i + rows < fit.allReferences.Count)
+                if ((shared || boxes.Count == columns) && i + rows < fit.allReferences.Count)
                 {
                     unprinted = fit.allReferences.Count - i - rows + 1;
-                    part[rows - 1] = ("AND " + Number(unprinted) + " MORE DOCUMENTS", "SHORTEN THE REFERENCES TABLE");
+                    part[rows - 1] = (DocumentSummary(i + rows - 1, unprinted), "SHORTEN THE REFERENCES TABLE");
                 }
                 layers.Add(new Layer("lists.references." + Number(i), SheetRoles.Text, SheetBlockContent.References(box, part, projectWidth), 0));
                 if (unprinted > 0) break;

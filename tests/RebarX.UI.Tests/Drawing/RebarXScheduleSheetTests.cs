@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using ACadSharp.IO;
@@ -55,12 +56,12 @@ namespace RebarX.UI.Tests.Drawing
             string cutting = "FOR CUTTING AND BENDING: THE A4 SCHEDULE, " + drawing + " 01";
             Assert.Equal(cutting + " A.", CuttingLine(sheet).Text);
             var original = RebarXScheduleSheet.Of(SheetSize.A1, type, sheets.Title, sheets.Notes, sheets.Parties,
-                Array.Empty<Revision>(), sheets.References, null, number, sheets.Version);
+                Array.Empty<Revision>(), sheets.References, null, number, sheets.Version, new List<string>().AddRange);
             Assert.Contains(drawing, Title(original));
             Assert.Equal(cutting + ".", CuttingLine(original).Text);
             if (number == 3) Assert.Contains("2 OF 3", Title(sheets.SectionsSheetOf("P1", out _)));
             Assert.Throws<ArgumentOutOfRangeException>(() => RebarXScheduleSheet.Of(SheetSize.A1, type, sheets.Title, sheets.Notes,
-                sheets.Parties, sheets.Revisions, sheets.References, null, number - 1, sheets.Version));
+                sheets.Parties, sheets.Revisions, sheets.References, null, number - 1, sheets.Version, new List<string>().AddRange));
         }
 
         private static Label CuttingLine(PlatformSheet sheet) =>
@@ -77,7 +78,7 @@ namespace RebarX.UI.Tests.Drawing
             var b = new Revision(1, "B", "", "Second", "", "", "");
             PlatformSheet Schedule(int i, params Revision[] revisions) =>
                 RebarXScheduleSheet.Of(SheetSize.A1, sheets.Schedule.Types[i], title, sheets.Notes, sheets.Parties,
-                    revisions, sheets.References, null, 6, sheets.Version, first: 1 + 2 * i);
+                    revisions, sheets.References, null, 6, sheets.Version, new List<string>().AddRange, first: 1 + 2 * i);
             var second = Schedule(1, a, b);
             var first = Schedule(0, a);
             Assert.Contains("ABC-ST-02-A", Title(first));
@@ -97,7 +98,7 @@ namespace RebarX.UI.Tests.Drawing
             var revisions = new[] { new Revision(0, "A", "2026-02-01", "", "", "", ""), new Revision(1, "B", "2026-03-01", "", "", "", "") };
             var width = SheetFont.Width(new TrueTypeFont(SheetFontFile.Read()));
             var sheet = RebarXScheduleSheet.Of(SheetSize.A1, sheets.Schedule.Types.Single(), title, sheets.Notes,
-                sheets.Parties, revisions, sheets.References, null, 3, sheets.Version, width);
+                sheets.Parties, revisions, sheets.References, null, 3, sheets.Version, new List<string>().AddRange, width);
             Assert.Contains(new string('W', prefixLength) + (prefixLength == 0 ? "" : "-") + "02-B", Title(sheet));
             var line = CuttingLine(sheet);
             Assert.Equal("FOR CUTTING AND BENDING: THE A4 SCHEDULE, " + title.DrawingNumber("P1", 2) + " 01 B.", line.Text);
@@ -128,43 +129,31 @@ namespace RebarX.UI.Tests.Drawing
 
             var first = Column(two);
             var second = Column(other);
-            Assert.Equal((first.Legend.MinX, first.Legend.MaxX, first.Legend.MinY),
-                (second.Legend.MinX, second.Legend.MaxX, second.Legend.MinY));
-            Assert.Equal((first.Plan.MinX, first.Plan.MaxX, first.Plan.MaxY),
-                (second.Plan.MinX, second.Plan.MaxX, second.Plan.MaxY));
+            Assert.Equal(first, second);
             return paper.Length;
         }
 
         private static (Bounds, string)[] FixedParts(Layer layer)
         {
-            // sheet.blocks ends with the legend frame and caption, then the key plan frame and caption.
-            // Only the first three of those primitives move. Keep the key plan caption and all earlier blocks.
-            int legend = layer.Primitives.Count - 4;
-            return layer.Primitives.Where((p, i) => layer.Id != "sheet.blocks" || i < legend || i == legend + 3)
+            // The legend height depends on the sheet. Check moving dividers separately in Column.
+            return layer.Primitives.Where(p => layer.Id != "sheet.blocks" ||
+                    (p is Label label && label.Text != "LEGEND" && label.Text != "KEY PLAN (NTS)"))
                 .Select(p => (p.Bounds, (p as Label)?.Text)).ToArray();
         }
 
-        private static (Bounds Legend, Bounds Plan) Column(Viewport view)
+        private static Bounds[] Column(Viewport view)
         {
             Scene paper = view.Scene;
             var parts = paper.Layers.Single(l => l.Id == "sheet.blocks").Primitives;
-            int start = parts.Count - 4;
-            Bounds legend = Bounds.Of(Assert.IsType<Polyline>(parts[start]).Points);
-            Label caption = Assert.IsType<Label>(parts[start + 1]);
-            Assert.Equal("LEGEND", caption.Text);
+            var boxes = JoinedColumnTests.Frames(paper, SheetSize.A1);
+            Bounds legend = RebarXSheet2Tests.Frame(paper, "LEGEND");
+            Label caption = parts.OfType<Label>().Single(l => l.Text == "LEGEND");
             Assert.Equal(new Point2(legend.MinX + SheetBlocks.LabelInsetMm, legend.MaxY - 0.5), caption.Anchor);
-            Bounds plan = Bounds.Of(Assert.IsType<Polyline>(parts[start + 2]).Points);
-            Assert.Equal("KEY PLAN (NTS)", Assert.IsType<Label>(parts[start + 3]).Text);
-            Assert.True(RebarXSheet2.BlocksColumn(SheetSize.A1).Contains(legend), "Legend outside column " + legend);
-            Assert.True(RebarXSheet2.BlocksColumn(SheetSize.A1).Contains(plan), "Key plan outside column " + plan);
-            Assert.False(legend.Intersects(plan), "Legend " + legend + " overlaps key plan " + plan);
-            Assert.Equal(SheetBlocks.GapMm, plan.MinY - legend.MaxY, 9);
-            foreach (Polyline frame in parts.Take(start).OfType<Polyline>())
-            {
-                Bounds box = Bounds.Of(frame.Points);
-                Assert.False(legend.Intersects(box), "Legend overlaps " + box);
-                Assert.False(plan.Intersects(box), "Key plan overlaps " + box);
-            }
+            bool hasPlan = paper.Layers.Any(l => l.Id == "block.keyplan");
+            Bounds plan = hasPlan ? RebarXSheet2Tests.Frame(paper, "KEY PLAN (NTS)") : Bounds.Empty;
+            if (hasPlan) Assert.Equal(legend.MaxY, plan.MinY, 9);
+            Assert.Equal(hasPlan ? plan : legend, boxes.Last());
+            Assert.All(boxes, box => Assert.True(RebarXSheet2.BlocksColumn(SheetSize.A1).Contains(box)));
             Assert.NotEmpty(paper.Layers.Single(l => l.Id == "block.legend").Primitives.OfType<Label>());
             var font = new TrueTypeFont(SheetFontFile.Read());
             foreach (Layer layer in paper.Layers.Where(l => l.Id == "block.legend" || l.Id == "block.keyplan"))
@@ -178,7 +167,7 @@ namespace RebarX.UI.Tests.Drawing
                     Assert.True(frame.Contains(ink), layer.Id + " content " + ink + " outside " + frame);
                 }
             }
-            return (legend, plan);
+            return boxes.TakeWhile(b => b.MinY < legend.MinY).ToArray();
         }
 
         /// <summary>Every schedule fits between the frame marks and the side column.</summary>

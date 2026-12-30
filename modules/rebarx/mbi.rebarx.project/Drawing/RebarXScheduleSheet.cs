@@ -18,8 +18,9 @@ namespace mbi.rebarx.ui.drawing
         /// <summary>Places the schedule in the room left of the type's usual blocks column.</summary>
         public static Sheet Of(SheetSize size, PileTypeSchedule type, TitleBlock titleBlock, IReadOnlyList<string> notes, IReadOnlyList<Party> parties,
                                IReadOnlyList<Revision> revisions, IReadOnlyList<Reference> references, IReadOnlyList<KeyPlanPile> keyPlan,
-                               int sheets, string version, Func<string, double> projectWidth = null, int first = 1)
+                               int sheets, string version, Action<IReadOnlyList<string>> leftOut, Func<string, double> projectWidth = null, int first = 1)
         {
+            if (leftOut == null) throw new ArgumentNullException(nameof(leftOut));
             if (type == null) throw new ArgumentNullException(nameof(type));
             if (titleBlock == null) throw new ArgumentNullException(nameof(titleBlock));
             if (notes == null) throw new ArgumentNullException(nameof(notes));
@@ -39,7 +40,7 @@ namespace mbi.rebarx.ui.drawing
 
             var heading = new RebarXSheet2.SheetTitle("BAR SCHEDULE AND SUMMARY", number);
             var paper = RebarXSheet2.Paper(type, heading, titleBlock, notes, parties, revisions, references, keyPlan,
-                                           sheets, version, size, projectWidth, Array.Empty<Scene>());
+                                           sheets, version, size, projectWidth, Array.Empty<Scene>(), leftOut);
             string pages = BarScheduleForm.References(type, titleBlock, revisions, number);
             var layers = paper.Layers.Concat(ScheduleScene.Layers(type, RebarXSheet3.Room(size), pages, projectWidth)).ToList();
             var scene = new Scene(paper.LocalOrigin, layers, 1, version);
