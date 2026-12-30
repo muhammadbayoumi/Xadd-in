@@ -73,8 +73,9 @@ test('It opens on its first section, over the window', async () => {
 test('Settings fits the full and snapped frames', async () => {
   // The snapped window measures 960 by 516 including the Windows edges.
   for (const [width, height, bounds] of [[1920, 1032, [448, 116, 1024, 800]], [958, 515, [16, 44, 926, 427]]]) {
-    const { box, get, all, active } = await openSettings(width, height);
+    const { page, box, get, all, active } = await openSettings(width, height);
     equal(box('.settings'), bounds);
+    equal(page.getComputedStyle(get('.settings h2')).fontSize, '15px');
     const [x, y] = bounds, pane = get('.settings-rows');
     equal(box('.settings-sections').slice(0, 3), [x + 1, y + 45, 220]);
     equal(box(active()), [x + 17, y + 61, 187, 32]);
@@ -85,6 +86,21 @@ test('Settings fits the full and snapped frames', async () => {
     last.scrollIntoView({ block: 'nearest' });
     equal([last.getBoundingClientRect().bottom <= pane.getBoundingClientRect().bottom, box('.settings > header')], [true, header]);
   }
+});
+
+test('Row edges stay put across long and short sections', async () => {
+  const { page, get, box, find } = await openSettings(958, 515);
+  const overflows = () => {
+    const pane = get('.settings-rows');
+    return pane.scrollHeight > pane.clientHeight;
+  };
+  const width = () => box('.settings-row')[2];
+  const before = width();
+  equal(overflows(), true);
+  await click(find('About'));
+  equal([overflows(), width()], [false, before]);
+  // Overlay scrollbars can leave the same width even without a gutter.
+  equal(page.getComputedStyle(get('.settings-rows')).scrollbarGutter, 'stable');
 });
 
 test('Settings colours change only inside the card', async () => {

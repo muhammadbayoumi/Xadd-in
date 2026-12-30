@@ -42,7 +42,7 @@
 .settings h2,
 .settings h3 {
   margin: 0;
-  font: 600 16px/20px "Segoe UI Semibold", "Segoe UI", sans-serif;
+  font: 600 15px/20px "Segoe UI Semibold", "Segoe UI", sans-serif;
 }
 
 .settings-sections {
@@ -64,6 +64,7 @@
 .settings-rows {
   grid-area: 2 / 2;
   overflow: auto;
+  scrollbar-gutter: stable;                 /* align controls across long and short sections */
 }
 
 .settings h3 {
