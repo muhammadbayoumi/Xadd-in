@@ -121,6 +121,7 @@ namespace Platform.Tests.DesignSystem
         [InlineData("words", "#efefef", "--color-foreground")]
         [InlineData("side", "#191919", "--color-background")]
         [InlineData("current", "#3b3b3b", "--color-tertiary")]
+        [InlineData("choice", "#555555", "--color-tertiary")]
         [InlineData("edge", "#2a2a2a", "--color-border")]
         [InlineData("header", "#3a3a3a", "--color-border")]
         [InlineData("divider", "#303030", "--color-border")]

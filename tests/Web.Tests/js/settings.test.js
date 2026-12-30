@@ -15,7 +15,7 @@ async function openSettings(width = 1100, height = 640, { over = false, card = t
   await browser('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] });
   const page = await openPage(width, height);
   const get = (selector) => page.document.querySelector(selector), all = (selector) => [...page.document.querySelectorAll(selector)];
-  const theme = (id, values = {}) => page.say({ t: 'theme', v: 1, id, dark: false, contrast: id === 'contrast', values });
+  const theme = (id, values = {}) => page.say({ t: 'theme', v: 1, id, dark: id.endsWith('.dark'), contrast: id === 'contrast', values });
   theme('clay.light', { '--color-border': 'rgb(4, 4, 4)', '--window-dim': 'rgb(9, 9, 9)' });
   page.say({ t: 'widths', v: 1, sidebar: { width: 260, over, edge: null }, pane: { width: 0, left: false, expanded: false, edge: null } });
   page.say(copy(sample));
@@ -77,6 +77,8 @@ test('Settings fits the full and snapped frames', async () => {
     equal(box('.settings'), bounds);
     equal(page.getComputedStyle(get('.settings h2')).fontSize, '15px');
     const [x, y] = bounds, pane = get('.settings-rows');
+    // Overlay scrollbars can leave the same width even without a gutter.
+    equal(page.getComputedStyle(pane).scrollbarGutter, 'stable');
     equal(box('.settings-sections').slice(0, 3), [x + 1, y + 45, 220]);
     equal(box(active()), [x + 17, y + 61, 187, 32]);
     equal([box('.settings-sections svg').slice(2), box('.settings-sections .fade')[0]], [[20, 20], x + 57]);
@@ -88,8 +90,22 @@ test('Settings fits the full and snapped frames', async () => {
   }
 });
 
+test('Rows fit their text and switches line up', async () => {
+  for (const [width, height] of [[1920, 1032], [958, 515]]) {
+    const { page, get, all, box, say } = await openSettings(width, height);
+    equal(all('.settings-row').map(row => box(row)[3]), [69, 69, 69, 69, 53, 53, 53]);
+    const toggle = get('.settings .switch'), track = page.getComputedStyle(toggle, '::before');
+    equal([track.width, track.height, box(toggle).slice(2)], ['36px', '20px', [56, 28]]);
+    const right = toggle.getBoundingClientRect().right - parseFloat(page.getComputedStyle(toggle).paddingRight);
+    equal(right, get('.settings .choice').getBoundingClientRect().right);
+    say(false, { look: { help: 'Long help '.repeat(40) } });
+    const first = get('.settings-row'), help = get('.settings-help');
+    equal([box(first)[3] > 69, help.getBoundingClientRect().bottom < first.getBoundingClientRect().bottom], [true, true]);
+  }
+});
+
 test('Row edges stay put across long and short sections', async () => {
-  const { page, get, box, find } = await openSettings(958, 515);
+  const { get, box, find } = await openSettings(958, 515);
   const overflows = () => {
     const pane = get('.settings-rows');
     return pane.scrollHeight > pane.clientHeight;
@@ -99,8 +115,6 @@ test('Row edges stay put across long and short sections', async () => {
   equal(overflows(), true);
   await click(find('About'));
   equal([overflows(), width()], [false, before]);
-  // Overlay scrollbars can leave the same width even without a gutter.
-  equal(page.getComputedStyle(get('.settings-rows')).scrollbarGutter, 'stable');
 });
 
 test('Settings colours change only inside the card', async () => {
@@ -567,11 +581,13 @@ test('A choice is one track with a plate as high', async () => {
   const { page, get, all, theme, box } = await openSettings();
   const values = { '--color-tertiary': 'rgb(1, 1, 1)', '--color-secondary': 'rgb(2, 2, 2)', '--color-muted': 'rgb(3, 3, 3)', '--color-border': 'rgb(4, 4, 4)' };
   const [x, y, width, height] = box('.choice'), buttons = all('.choice > button');
-  equal([width, height, buttons.map(box)], [96, 32, [0, 1, 2].map((at) => [x + at * 32, y, 32, 32])]);
+  equal([width, height, buttons.map(box)], [80, 28, [[x, y, 28, 28], [x + 28, y, 24, 28], [x + 52, y, 28, 28]]]);
   equal(all('.choice svg').map((each) => box(each).slice(2)), [[20, 20], [20, 20], [20, 20]]);
   const look = (each) => { const { backgroundColor, borderColor, boxShadow } = page.getComputedStyle(each); return [backgroundColor, borderColor, boxShadow]; };
   const clear = 'rgba(0, 0, 0, 0)', chosen = get('.choice > [aria-checked="true"]'), other = get('.choice > [aria-checked="false"]');
-  for (const [id, track, plate] of [['clay.light', 1, 2], ['supabase.light', 1, 2], ['clay.dark', 3, 1], ['supabase.dark', 3, 1]]) {
+  values['--window-settings-edge'] = 'rgb(6, 6, 6)';
+  values['--window-settings-choice'] = 'rgb(7, 7, 7)';
+  for (const [id, track, plate] of [['mbi.dark', 6, 7], ['mbi.light', 1, 2], ['clay.light', 1, 2], ['supabase.light', 1, 2], ['clay.dark', 3, 1], ['supabase.dark', 3, 1]]) {
     theme(id, values);
     await until(() => look(chosen)[0] === `rgb(${plate}, ${plate}, ${plate})`);
     equal([look(get('.choice'))[0], look(chosen).slice(1), look(other)], [`rgb(${track}, ${track}, ${track})`, ['rgb(4, 4, 4)', 'none'], [clear, clear, 'none']]);

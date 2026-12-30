@@ -132,7 +132,7 @@
   overflow-wrap: anywhere;
 }
 
-/* The section icon sits 18 px from the start of the row, and its text starts at 40 px. */
+/* The two-column layout in both reference windows. Keep the compact layout below for narrow screens. */
 @media (width >= 760px) {
   .settings-sections > .nav-row {
     padding-left: 8px;
@@ -143,6 +143,44 @@
     width: 20px;
     height: 20px;
     margin-right: 12px;
+  }
+
+  /* A control needs 28 px. A title with one line of help needs 44 px. Longer text grows the row. */
+  .settings-row {
+    min-height: 53px;
+    padding-block: 12px;
+  }
+
+  .settings-help {
+    font: inherit;
+    margin-block-start: 4px;
+  }
+
+  /* Keep icon centres fixed as the selection changes. The outer buttons include the rounded ends. */
+  .settings-row > .choice {
+    --choice-height: 28px;
+  }
+
+  .settings-row > .choice > .button[role="radio"] {
+    min-width: 24px;
+    width: var(--choice-height);
+  }
+
+  .settings-row > .choice > .button[role="radio"]:not(:first-child, :last-child) {
+    width: 24px;
+  }
+
+  /* The label is outside the switch. Align the track with the other controls and keep a 56 by 28 target. */
+  .settings-row > .switch {
+    --inset: 2px;
+    grid-template-columns: max-content;
+    gap: 0;
+    padding: 4px 10px;
+    margin-inline-end: -10px;
+  }
+
+  .settings-row > .switch::before {
+    aspect-ratio: 1.8;
   }
 }
 

@@ -89,6 +89,7 @@ namespace mbi.platform.designsystem
             variables["--window-settings-words"] = darkMbi ? "#efefef" : variables["--color-foreground"];
             variables["--window-settings-side"] = darkMbi ? "#191919" : variables["--color-background"];
             variables["--window-settings-current"] = darkMbi ? "#3b3b3b" : variables["--color-tertiary"];
+            variables["--window-settings-choice"] = darkMbi ? "#555555" : variables["--color-tertiary"];
             variables["--window-settings-edge"] = darkMbi ? "#2a2a2a" : variables["--color-border"];
             variables["--window-settings-header"] = darkMbi ? "#3a3a3a" : variables["--color-border"];
             variables["--window-settings-divider"] = darkMbi ? "#303030" : variables["--color-border"];
