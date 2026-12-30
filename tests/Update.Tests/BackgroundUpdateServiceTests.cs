@@ -1,6 +1,10 @@
 using System;
 using System.IO;
 using System.IO.Compression;
+using System.Net.Http;
+using mbiXaddin.Core;
+using mbiXaddin.Core.Updates;
+using Newtonsoft.Json.Linq;
 using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
 using System.Security.Cryptography.Xml;
@@ -163,7 +167,7 @@ namespace Update.Tests
             AssertUnchanged();
         }
 
-        public enum Fault { None, ZipHash, TamperedSignature, TamperedDeployment, PayloadDigest, ZipPath, Cancel, Exe, ExtraFile, ChangedRegistration }
+        public enum Fault { None, ZipHash, TamperedSignature, TamperedDeployment, PayloadDigest, ZipPath, Cancel, Exe, ExtraFile, ChangedRegistration, MissingRoot, WrongVersion }
 
         [Theory]
         [InlineData(Fault.TamperedSignature)]
@@ -201,15 +205,15 @@ namespace Update.Tests
             Assert.Empty(Directory.GetDirectories(_folder, ".stage-*"));
         }
 
-        private async Task<BackgroundStageResult> Stage(Fault fault = Fault.None,
-            X509Certificate2 signer = null, X509Certificate2 appSigner = null, X509Certificate2 pinned = null)
+        private string Package(Fault fault = Fault.None,
+            X509Certificate2 signer = null, X509Certificate2 appSigner = null)
         {
             signer ??= _publisher;
             var app = Sign(appSigner ?? signer, "mbiXaddin.dll", Next,
                 $"<dependency><dependentAssembly codebase='mbiXaddin.dll'>{Digest(_binary)}</dependentAssembly></dependency>");
             if (fault == Fault.TamperedSignature) app = Tamper(app);
 
-            _nextManifest = Sign(signer, Manifest, Next,
+            _nextManifest = Sign(signer, Manifest, fault == Fault.WrongVersion ? Old : Next,
                 $@"<dependency><dependentAssembly codebase='Application Files\{Payload}\{App}'>{Digest(app)}</dependentAssembly></dependency>");
             if (fault == Fault.TamperedDeployment) _nextManifest = Tamper(_nextManifest);
             var prefix = $"{Next}/Application Files/{Payload}/";
@@ -221,7 +225,8 @@ namespace Update.Tests
                     using var entry = zip.CreateEntry(name).Open();
                     entry.Write(bytes);
                 }
-                Add($"{Next}/{Manifest}", _nextManifest);
+                Add(prefix + Manifest, _original); // nested copy must never be installed
+                if (fault != Fault.MissingRoot) Add($"{Next}/{Manifest}", _nextManifest);
                 Add(prefix + App, app);
                 Add(prefix + Dll, fault == Fault.PayloadDigest ? new byte[] { 1 } : _binary);
                 if (fault == Fault.Exe) Add(prefix + "other.exe.deploy", _binary);
@@ -231,6 +236,13 @@ namespace Update.Tests
 
             _package = data.ToArray();
             var hash = fault == Fault.ZipHash ? new string('0', 64) : Convert.ToHexString(SHA256.HashData(_package));
+            return hash;
+        }
+
+        private async Task<BackgroundStageResult> Stage(Fault fault = Fault.None,
+            X509Certificate2 signer = null, X509Certificate2 appSigner = null, X509Certificate2 pinned = null)
+        {
+            var hash = Package(fault, signer, appSigner);
             var service = new BackgroundUpdateService(Fingerprint(pinned ?? _publisher));
             using var cancel = new CancellationTokenSource();
             var registered = new Uri(_manifest).AbsoluteUri;
@@ -241,6 +253,338 @@ namespace Update.Tests
                 if (fault == Fault.ChangedRegistration) registered = null;
                 return Task.CompletedTask;
             }, cancel.Token);
+        }
+
+        private sealed class State : IUpdateState
+        {
+            internal UpdateStatus Status;
+            internal UpdateAvailability Offer;
+            public void SetUpdateStatus(UpdateStatus status) => Status = status;
+            public void SetUpdateResult(UpdateAvailability info, UpdateStatus status = UpdateStatus.UpdateAvailable)
+            {
+                Offer = info;
+                Status = status;
+            }
+            public void SetUpdateError(string error) => Status = UpdateStatus.Error;
+        }
+
+        private readonly State _state = new();
+        private string _feed, _registration;
+        private int _downloads, _launches;
+        private bool _interrupted;
+        private Func<string, Task<int>> _installer;
+
+        private void Feed(string hash, bool? background, bool required = false)
+        {
+            var info = new JObject
+            {
+                ["version"] = Next, ["sha256"] = hash, ["isRequired"] = required,
+                ["url"] = $"https://github.com/muhammadbayoumi/mbiX-hub/releases/download/v{Next}/{Next}.zip"
+            };
+            if (background.HasValue) info["isBackground"] = background.Value;
+            _feed = info.ToString();
+        }
+
+        private Task Download(string url, string path, CancellationToken token)
+        {
+            _downloads++;
+            if (_interrupted) throw new HttpRequestException("Interrupted");
+            File.WriteAllBytes(path, _package);
+            return Task.CompletedTask;
+        }
+
+        private UpdateSession Session(string running = Old) => new UpdateSession(_state,
+            new BackgroundUpdateService(Convert.ToHexString(SHA256.HashData(_publisher.RawData))),
+            _root, running, () => _registration,
+            () => _feed == null ? throw new HttpRequestException("Offline") : Task.FromResult(_feed),
+            Download, path => { _launches++; return _installer(path); }, _ => { });
+
+        private string Prepare(Fault fault = Fault.None)
+        {
+            _registration = new Uri(_manifest).AbsoluteUri;
+            return Package(fault);
+        }
+
+        [Theory]
+        [InlineData(null, false)]
+        [InlineData(false, false)]
+        [InlineData(true, true)]
+        public async Task Manual_and_required_downloads_preserve_the_registered_source_and_allow_retry(bool? background, bool required)
+        {
+            Feed(Prepare(), background, required);
+            var session = Session();
+            var offer = await session.CheckAsync();
+            Assert.False(offer.BackgroundStarted);
+            Assert.Equal(required, offer.IsRequired);
+            _interrupted = true;
+            await Assert.ThrowsAsync<HttpRequestException>(() => session.InstallAsync(offer, Download));
+            Assert.Equal(UpdateStatus.Error, _state.Status);
+            Assert.Equal(_original, File.ReadAllBytes(_manifest));
+            Assert.Equal("old payload", File.ReadAllText(_oldDll));
+            Assert.Empty(Directory.GetDirectories(Path.Combine(_root, "Updates"), ".stage-*"));
+
+            _interrupted = false;
+            await session.InstallAsync(await session.CheckAsync(), Download);
+            Assert.Equal(UpdateStatus.RestartRequired, _state.Status);
+            Assert.Equal(_original, File.ReadAllBytes(_manifest + ".previous"));
+            Assert.Equal("old payload", File.ReadAllText(_oldDll));
+            Assert.Equal(_nextManifest, File.ReadAllBytes(_manifest));
+            Assert.True((await session.CheckAsync()).PendingRestart);
+            Assert.Equal(0, _launches);
+            Assert.Equal(2, _downloads);
+            Assert.False((await Session(Next).CheckAsync()).PendingRestart);
+            Assert.Equal(UpdateStatus.UpToDate, _state.Status);
+        }
+
+        [Theory]
+        [InlineData(true)]
+        [InlineData(false)]
+        public async Task Policy_flip_and_reconnect_reuse_verified_files_instead_of_reinstalling(bool required)
+        {
+            string hash = Prepare();
+            Feed(hash, true);
+            var session = Session();
+            Assert.True((await session.CheckAsync()).BackgroundStarted);
+            await session.Transfer;
+            Assert.Equal(UpdateStatus.BackgroundReady, _state.Status);
+
+            Feed(hash, false, required);
+            _interrupted = true;
+            var result = await session.CheckAsync();
+            Assert.True(result.PendingRestart);
+            Assert.False(result.IsUpdateAvailable);
+            Assert.Equal(required, _state.Offer.IsRequired);
+            Assert.Equal(UpdateStatus.RestartRequired, _state.Status);
+            Assert.True((await Session().CheckAsync()).PendingRestart);
+            Assert.Equal(_original, File.ReadAllBytes(_manifest + ".previous"));
+            Assert.Equal(_nextManifest, File.ReadAllBytes(_manifest));
+            Assert.Equal(_binary, File.ReadAllBytes(Path.Combine(_destination, Dll)));
+            Assert.Equal("old payload", File.ReadAllText(_oldDll));
+            _feed = null;
+            Assert.True((await session.CheckAsync()).PendingRestart);
+            Assert.Equal(UpdateStatus.RestartRequired, _state.Status);
+            Assert.Equal(required, _state.Offer.IsRequired);
+            Feed(hash, true);
+            Assert.True((await session.CheckAsync()).PendingRestart);
+            Assert.Equal(UpdateStatus.BackgroundReady, _state.Status);
+            Assert.False(_state.Offer.IsRequired);
+            Assert.Equal(1, _downloads);
+            Assert.Equal(0, _launches);
+        }
+
+        [Theory]
+        [InlineData("manifest")]
+        [InlineData("payload")]
+        [InlineData("registration")]
+        [InlineData("hash")]
+        [InlineData("session")]
+        public async Task A_version_in_memory_is_not_proof_that_the_deployment_is_ready(string missing)
+        {
+            string hash = Prepare();
+            Feed(hash, true);
+            var session = Session();
+            await session.CheckAsync();
+            await session.Transfer;
+            Assert.Equal(UpdateStatus.BackgroundReady, _state.Status);
+            Feed(hash, false);
+            Assert.True((await session.CheckAsync()).PendingRestart);
+            Feed(missing == "hash" ? new string('a', 64) : hash, true);
+            if (missing == "manifest") File.Delete(_manifest);
+            if (missing == "session") Directory.Delete(_folder, true);
+            if (missing == "registration") _registration = null;
+            if (missing == "payload") File.WriteAllText(Path.Combine(_destination, Dll), "broken");
+            Assert.False((await session.CheckAsync()).PendingRestart);
+            await session.Transfer;
+            Assert.NotEqual(UpdateStatus.BackgroundReady, _state.Status);
+            Assert.NotEqual(UpdateStatus.RestartRequired, _state.Status);
+            Assert.Equal(1, _downloads);
+        }
+
+        [Theory]
+        [InlineData(Fault.TamperedDeployment)]
+        [InlineData(Fault.ZipHash)]
+        [InlineData(Fault.TamperedSignature)]
+        [InlineData(Fault.PayloadDigest)]
+        [InlineData(Fault.MissingRoot)]
+        [InlineData(Fault.WrongVersion)]
+        public async Task Rejected_content_is_never_offered_as_a_manual_fallback(Fault fault)
+        {
+            string hash = Prepare(fault);
+            Feed(hash, true);
+            var session = Session();
+            await session.CheckAsync();
+            await session.Transfer;
+            Assert.Equal(UpdateStatus.Error, _state.Status);
+            Feed(hash, false);
+            Assert.False((await session.CheckAsync()).IsUpdateAvailable);
+            Assert.Equal(1, _downloads);
+            Assert.Equal(0, _launches);
+            Assert.Equal(_original, File.ReadAllBytes(_manifest));
+
+            // Even a fresh manual session with no knowledge of the failure must verify the package.
+            var manual = Session();
+            var offer = await manual.CheckAsync();
+            var failure = await Record.ExceptionAsync(() => manual.InstallAsync(offer, Download));
+            Assert.True(failure is CryptographicException or InvalidDataException);
+            Assert.Equal(2, _downloads);
+            Assert.Equal(0, _launches);
+            Assert.Equal(_original, File.ReadAllBytes(_manifest));
+            Feed(Prepare(), false);
+            Assert.True((await session.CheckAsync()).IsUpdateAvailable);
+        }
+
+        [Theory]
+        [InlineData(null)]
+        [InlineData("SKIP")]
+        [InlineData("NONE")]
+        [InlineData("xx")]
+        public async Task Missing_or_invalid_hash_blocks_even_a_required_install(string hash)
+        {
+            Prepare();
+            Feed(hash, false, true);
+            var session = Session();
+            var result = await session.CheckAsync();
+            Assert.False(result.IsUpdateAvailable);
+            Assert.Equal(UpdateStatus.Error, _state.Status);
+            Assert.Equal(0, _downloads);
+            Assert.Equal(0, _launches);
+        }
+
+        [Theory]
+        [InlineData(-500)]
+        [InlineData(-300)]
+        [InlineData(0)]
+        public async Task Cancelled_failed_or_unregistered_install_never_claims_success(int exit)
+        {
+            string hash = Prepare();
+            _registration = null; // no managed subscription
+            Feed(hash, false, true);
+            var session = Session();
+            var offer = await session.CheckAsync();
+            _installer = path => Task.FromResult(exit);
+            if (exit == 0)
+                await Assert.ThrowsAsync<IOException>(() => session.InstallAsync(offer, Download));
+            else
+                await Assert.ThrowsAsync<InvalidOperationException>(() => session.InstallAsync(offer, Download));
+            Assert.Equal(UpdateStatus.Error, _state.Status);
+            Assert.Null(_registration);
+            Assert.Equal(_original, File.ReadAllBytes(_manifest));
+            Assert.True((await session.CheckAsync()).IsUpdateAvailable);
+            Assert.Equal(1, _launches);
+
+            _installer = path => { _registration = new Uri(path).AbsoluteUri; return Task.FromResult(0); };
+            await session.InstallAsync(await session.CheckAsync(), Download);
+            Assert.Equal(UpdateStatus.RestartRequired, _state.Status);
+            Assert.Equal(2, _launches);
+        }
+
+        [Theory]
+        [InlineData(true, false)]
+        [InlineData(false, true)]
+        [InlineData(false, false)]
+        public async Task Certificate_change_waits_for_consent_and_rechecks_the_new_source(bool background, bool required)
+        {
+            using var replacement = Certificate();
+            _registration = new Uri(_manifest).AbsoluteUri;
+            Feed(Package(signer: replacement), background, required);
+            var session = Session();
+            var offer = await session.CheckAsync();
+            if (background)
+            {
+                await session.Transfer;
+                offer = await session.CheckAsync();
+                Assert.Equal(Fingerprint(replacement), offer.ManualPublisher, ignoreCase: true);
+            }
+            int prompts = 0;
+            await session.InstallAsync(offer, Download, fingerprint =>
+            {
+                Assert.Equal(Fingerprint(replacement), fingerprint, ignoreCase: true);
+                prompts++;
+                return false;
+            });
+            Assert.Equal(1, prompts);
+            Assert.Equal(1, _downloads);
+            Assert.Equal(0, _launches);
+            Assert.Equal(UpdateStatus.UpdateAvailable, _state.Status);
+            AssertUnchanged();
+
+            _installer = path => { _registration = new Uri(path).AbsoluteUri; return Task.FromResult(0); };
+            await session.InstallAsync(await session.CheckAsync(), Download, fingerprint =>
+            {
+                Assert.Equal(Fingerprint(replacement), fingerprint, ignoreCase: true);
+                prompts++;
+                return true;
+            });
+            Assert.Equal(2, prompts);
+            Assert.Equal(2, _downloads);
+            Assert.Equal(1, _launches);
+            Assert.Equal(UpdateStatus.RestartRequired, _state.Status);
+            Assert.True((await session.CheckAsync()).PendingRestart);
+            AssertUnchanged();
+        }
+
+        [Fact]
+        public async Task Background_network_failure_keeps_the_verified_manual_route_available()
+        {
+            Feed(Prepare(), true);
+            _interrupted = true;
+            var session = Session();
+            await session.CheckAsync();
+            await session.Transfer;
+            Assert.Equal(UpdateStatus.UpdateAvailable, _state.Status);
+            _interrupted = false;
+            var manual = await session.CheckAsync();
+            Assert.False(manual.BackgroundStarted);
+            await session.InstallAsync(manual, Download);
+            Assert.Equal(UpdateStatus.RestartRequired, _state.Status);
+            Assert.Equal(_original, File.ReadAllBytes(_manifest + ".previous"));
+        }
+
+        [Fact]
+        public async Task A_failed_install_outside_the_managed_folder_preserves_the_original_registration()
+        {
+            Feed(Prepare(), false);
+            var outside = Path.Combine(_root, Manifest);
+            File.WriteAllBytes(outside, _original);
+            _registration = new Uri(outside).AbsoluteUri;
+            _installer = path => Task.FromResult(-500);
+            var session = Session();
+            var offer = await session.CheckAsync();
+            await Assert.ThrowsAsync<InvalidOperationException>(() => session.InstallAsync(offer, Download));
+            Assert.Equal(new Uri(outside).AbsoluteUri, _registration);
+            Assert.Equal(_original, File.ReadAllBytes(outside));
+            Assert.Equal(_original, File.ReadAllBytes(_manifest));
+            Assert.Equal(UpdateStatus.Error, _state.Status);
+        }
+
+        [Fact]
+        public async Task Wait_for_installer_exit_and_exact_registration_without_duplicate_downloads()
+        {
+            Feed(Prepare(), false, true);
+            _registration = null;
+            var session = Session();
+            var offer = await session.CheckAsync();
+            var started = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
+            var exit = new TaskCompletionSource<int>(TaskCreationOptions.RunContinuationsAsynchronously);
+            _installer = path => { started.SetResult(path); return exit.Task; };
+            var operation = session.InstallAsync(offer, Download);
+            string manifest = await started.Task.WaitAsync(TimeSpan.FromSeconds(10));
+            Assert.EndsWith(Path.Combine(Next, Manifest), manifest);
+            Assert.Equal(_nextManifest, File.ReadAllBytes(manifest));
+            Assert.Equal(UpdateStatus.Installing, _state.Status);
+            Assert.False(operation.IsCompleted);
+            Assert.False((await session.CheckAsync()).IsUpdateAvailable);
+            await Assert.ThrowsAsync<InvalidOperationException>(() => session.InstallAsync(offer, Download));
+            Assert.False((await Session().CheckAsync()).IsUpdateAvailable);
+            _registration = new Uri(manifest).AbsoluteUri;
+            exit.SetResult(0);
+            await operation;
+            Assert.Equal(UpdateStatus.RestartRequired, _state.Status);
+            Assert.True((await Session().CheckAsync()).PendingRestart);
+            Assert.Equal(UpdateStatus.RestartRequired, _state.Status);
+            Assert.Equal(1, _downloads);
+            Assert.Equal(1, _launches);
+            Assert.Equal(_original, File.ReadAllBytes(_manifest));
         }
 
         private static byte[] Tamper(byte[] xml) =>

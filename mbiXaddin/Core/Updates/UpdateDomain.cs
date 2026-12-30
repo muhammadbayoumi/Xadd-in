@@ -14,14 +14,22 @@
 //   * BackgroundUpdatePolicy — eligibility for unattended download of an available release.
 //   * UpdateAvailability — immutable carrier passed to IAddinState.SetUpdateResult.
 //   * SafeZipPath        — ZipSlip confinement check.
-//   * HashVerification   — SHA-256 skip/match policy.
-//   * PurgeRules         — which registry entries the purge deletes before a fresh install.
+//   * HashVerification   — mandatory SHA-256 validation.
+//   * PurgeRules         — legacy registry matching rules, isolated from the updater.
 
 using System;
 using System.IO;
+using mbiXaddin.Core.Updates;
 
 namespace mbiXaddin.Core
 {
+    public interface IUpdateState
+    {
+        void SetUpdateStatus(UpdateStatus status);
+        void SetUpdateResult(UpdateAvailability info, UpdateStatus status = UpdateStatus.UpdateAvailable);
+        void SetUpdateError(string error);
+    }
+
     // UpToDate: a live check genuinely SUCCEEDED and found no newer version. Kept distinct from Idle,
     // which now means "not verified this session" (never checked, server unreachable, version
     // unresolved, or a reset) — so the button never claims "Up to Date" without a real verification.
@@ -115,8 +123,12 @@ namespace mbiXaddin.Core.Updates
         public static bool ShouldStage(object isBackground, bool isRequired, string version, string url, string sha256)
         {
             // Only the literal JSON boolean true enables an unattended download.
-            if (!(isBackground is true) || isRequired) return false;
+            return isBackground is true && !isRequired && IsValidPackage(version, url, sha256);
+        }
 
+        // Manual, required and background updates all consume the same published package.
+        public static bool IsValidPackage(string version, string url, string sha256)
+        {
             // Round-trip to exclude abbreviated versions, signs, whitespace and zero padding.
             if (!Version.TryParse(version, out var parsed) || parsed.Revision < 0 ||
                 !string.Equals(version, parsed.ToString(4), StringComparison.Ordinal))
@@ -125,12 +137,7 @@ namespace mbiXaddin.Core.Updates
             var expectedUrl = $"{ReleaseRoot}v{version}/{version}.zip";
             if (!string.Equals(url, expectedUrl, StringComparison.Ordinal)) return false;
 
-            // The manual installer's checksum skip values are never valid for background staging.
-            if (sha256 == null || sha256.Length != 64) return false;
-            foreach (char c in sha256)
-                if (!Uri.IsHexDigit(c)) return false;
-
-            return true;
+            return HashVerification.IsValid(sha256);
         }
     }
 
@@ -198,14 +205,13 @@ namespace mbiXaddin.Core.Updates
     /// <summary>SHA-256 checksum policy for the downloaded package.</summary>
     public static class HashVerification
     {
-        /// <summary>
-        /// True when verification is deliberately skipped: the server sent no checksum, or the
-        /// sentinel "SKIP"/"NONE". (Kept as-is per review decision 3C; the caller logs it.)
-        /// </summary>
-        public static bool IsSkipped(string expected)
-            => string.IsNullOrWhiteSpace(expected)
-               || expected.Equals("SKIP", StringComparison.OrdinalIgnoreCase)
-               || expected.Equals("NONE", StringComparison.OrdinalIgnoreCase);
+        public static bool IsValid(string digest)
+        {
+            if (digest == null || digest.Length != 64) return false;
+            foreach (char c in digest)
+                if (!Uri.IsHexDigit(c)) return false;
+            return true;
+        }
 
         /// <summary>Case-insensitive, whitespace-trimmed comparison of the expected vs actual hex digest.</summary>
         public static bool Matches(string expected, string actual)
@@ -215,9 +221,8 @@ namespace mbiXaddin.Core.Updates
     }
 
     // ══════════════════════════════════════════════════════════════════════════════════════════════
-    // Purge rules (U-1, #134). Before a fresh install, UpdateService.PurgeSystem deletes what the old
-    // install left in the registry. Which entries go is decided here, so it can be tested without a
-    // registry; the service keeps the walk over the keys and the delete itself.
+    // Legacy purge rules (U-1, #134). Kept for standalone maintenance. Normal updates
+    // never walk, clear or remove registry entries (#3165).
     // ══════════════════════════════════════════════════════════════════════════════════════════════
 
     /// <summary>

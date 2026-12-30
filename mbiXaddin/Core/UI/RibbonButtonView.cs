@@ -638,6 +638,18 @@ namespace mbiXaddin.Core.UI
 
         public const string ButtonInstall = "Install Update";
         public const string ButtonInstalling = "Installing…";
+        public const string RestartInstructions =
+            "Save your work, close all Excel windows when you are ready, then reopen Excel to finish updating.";
+
+        public static RibbonButtonView InstallButton(UpdateStatus status, bool executing)
+        {
+            if (status == UpdateStatus.RestartRequired || status == UpdateStatus.BackgroundReady)
+                return new RibbonButtonView(UpdateLabels.RestartExcel, RestartInstructions, false);
+            if (status == UpdateStatus.UpToDate)
+                return new RibbonButtonView(UpdateLabels.UpToDate, "", false);
+            bool busy = executing || status == UpdateStatus.Installing || status == UpdateStatus.Checking;
+            return new RibbonButtonView(busy ? ButtonInstalling : ButtonInstall, "", !busy);
+        }
     }
 
     /// <summary>
@@ -676,7 +688,7 @@ namespace mbiXaddin.Core.UI
                 case UpdateButtonPhase.Installing:
                     label = UpdateLabels.Installing; screenTip = "Downloading and installing the update"; break;
                 case UpdateButtonPhase.RestartRequired:
-                    label = UpdateLabels.RestartExcel; screenTip = "Update Ready for Activation"; break;
+                    label = UpdateLabels.RestartExcel; screenTip = "How to finish updating Excel safely"; break;
                 case UpdateButtonPhase.BackgroundReady:
                     return new RibbonButtonView(UpdateLabels.BackgroundReady,
                         "The update takes effect the next time you open Excel.", false);

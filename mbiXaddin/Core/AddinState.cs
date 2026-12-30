@@ -332,7 +332,9 @@ namespace mbiXaddin.Core
         public bool IsLicenseActive => User != null && User.IsActiveNow;
 
         /// <summary>Should the entire UI be disabled due to a mandatory update?</summary>
-        public bool IsBlockedByRequiredUpdate => UpdateState == UpdateStatus.UpdateAvailable && IsUpdateRequired;
+        public bool IsBlockedByRequiredUpdate => IsUpdateRequired &&
+            (UpdateState == UpdateStatus.UpdateAvailable || UpdateState == UpdateStatus.RestartRequired ||
+             UpdateState == UpdateStatus.Error);
 
         // ── Per-lane enable gates ──
         // Each feature button enables as soon as ITS lane finished its first pass (IsXxxReady), without
@@ -428,7 +430,7 @@ namespace mbiXaddin.Core
     // 4. State control interface (IAddinState Interface)
     // ==============================================================================
 
-    public interface IAddinState
+    public interface IAddinState : IUpdateState
     {
         AddinSnapshot Snapshot { get; }
         event Action<AddinSnapshot> Changed;
@@ -448,9 +450,6 @@ namespace mbiXaddin.Core
         /// <summary>Ref-counted, lane-tagged user action — a service asks IsUserActionFor(lane) before interrupting.</summary>
         IDisposable BeginUserAction(BootLane lane);
         void SetBootStatus(BootStatus status);
-        void SetUpdateStatus(UpdateStatus status);
-        void SetUpdateResult(UpdateAvailability info);
-        void SetUpdateError(string error);
         void SetIconSyncStatus(IconSyncStatus status);
         void SetIconSyncProgress(int total, int downloaded);
         void SetIconVersion(string version);
@@ -567,6 +566,11 @@ namespace mbiXaddin.Core
             => Update(s =>
             {
                 s.UpdateState = status;
+                if (status == UpdateStatus.UpToDate)
+                {
+                    s.IsUpdateRequired = false;
+                    s.NewVersion = s.DownloadUrl = s.UpdateNotes = s.UpdateSha256 = null;
+                }
                 // Stamp "last checked" ONLY on outcomes that reflect a real verification (U-2): a
                 // successful up-to-date result, a found update, or a prepared release. Idle
                 // (unreachable / unresolved / reset) and Error must NOT claim a fresh check time.
@@ -576,10 +580,10 @@ namespace mbiXaddin.Core
                 s.UpdateError = null;
             });
 
-        public void SetUpdateResult(UpdateAvailability info)
+        public void SetUpdateResult(UpdateAvailability info, UpdateStatus status = UpdateStatus.UpdateAvailable)
             => Update(s =>
             {
-                s.UpdateState = UpdateStatus.UpdateAvailable;
+                s.UpdateState = status;
                 s.NewVersion = info.Version;
                 s.DownloadUrl = info.DownloadUrl;
                 s.UpdateNotes = info.Notes;

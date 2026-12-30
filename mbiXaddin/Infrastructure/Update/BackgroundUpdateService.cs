@@ -33,7 +33,7 @@ namespace mbiXaddin.Infrastructure.Update
             => new BackgroundStageResult(true, publisher);
     }
 
-    // Publish locally to the *existing* ClickOnce subscription. VSTO owns activation at
+    // Both update routes share this verifier and publisher. VSTO owns activation at
     // the next Excel start. Never edit signed XML, the ClickOnce cache or trust records.
     internal sealed class BackgroundUpdateService
     {
@@ -69,7 +69,7 @@ namespace mbiXaddin.Infrastructure.Update
 
         internal BackgroundUpdateService(string publisher = Publisher) { _publisher = publisher; }
 
-        // Only the layout owned by ExecuteFullInstallAsync. In particular a developer
+        // Only the layout owned by this updater. In particular a developer
         // checkout, arbitrary Downloads folder, network share or |vstolocal is off limits.
         internal static string ResolveManifest(string localRoot, string registered)
         {
@@ -105,66 +105,160 @@ namespace mbiXaddin.Infrastructure.Update
                 throw new IOException("Expected a local ClickOnce directory.");
         }
 
-        internal async Task<BackgroundStageResult> StageAsync(string localRoot, Func<string> registration, string runningVersion,
-            string version, string sha256, Func<string, Task> download, CancellationToken token)
+        // The source stays in place until ClickOnce actually loads the replacement. A receipt
+        // identifies the downloaded archive, never authorizes it. Recheck the signed files on disk
+        // on every reconnect, including checks from another Excel process.
+        internal sealed class PendingUpdate
         {
-            if (UpdatePolicy.Decide(runningVersion, version, false).Kind != UpdateDecisionKind.UpdateAvailable)
-                throw new InvalidDataException("Background staging requires a newer version.");
-            string manifest = ResolveManifest(localRoot, registration());
-            if (manifest == null) return BackgroundStageResult.Unmanaged;
-            string root = Path.GetDirectoryName(manifest);
-            string work = Path.Combine(root, ".stage-" + Guid.NewGuid().ToString("N"));
-            string zip = Path.Combine(work, "package.zip");
-            string name = Identity.StorageKey + "_" + version.Replace('.', '_');
-            string payload = Path.Combine(work, Files, name);
-            string destination = Path.Combine(root, Files, name);
+            internal string Version { get; }
+            internal string Sha256 { get; }
+            internal bool Manual { get; }
 
-            // An exclusive handle also serializes two Excel processes. The file is
-            // released by the OS on a crash. Never overwrite an already staged release.
-            using (new FileStream(Path.Combine(root, ".stage.lock"), FileMode.OpenOrCreate,
-                FileAccess.ReadWrite, FileShare.None, 1, FileOptions.DeleteOnClose))
+            internal PendingUpdate(string version, string sha256, bool manual)
+            {
+                Version = version;
+                Sha256 = sha256;
+                Manual = manual;
+            }
+        }
+
+        private static FileStream LockUpdates(string localRoot)
+        {
+            string updates = Path.Combine(localRoot, "Updates");
+            Directory.CreateDirectory(updates);
+            RequireDirectory(updates);
+            return new FileStream(Path.Combine(updates, ".update.lock"), FileMode.OpenOrCreate,
+                FileAccess.ReadWrite, FileShare.None, 1, FileOptions.DeleteOnClose);
+        }
+
+        internal PendingUpdate ReadPending(string localRoot, Func<string> registration, string runningVersion,
+            CancellationToken token)
+        {
+            using (LockUpdates(localRoot))
+            {
+                string path = ResolveManifest(localRoot, registration());
+                var pending = ReadReceipt(path, runningVersion, token);
+                if (pending != null && path != ResolveManifest(localRoot, registration()))
+                    throw new IOException("The add-in registration changed during verification.");
+                return pending;
+            }
+        }
+
+        private PendingUpdate ReadReceipt(string path, string runningVersion, CancellationToken token)
+        {
+            if (path == null || !File.Exists(path + ".pending")) return null;
+            string[] receipt = File.ReadAllLines(path + ".pending");
+            if (receipt.Length != 5 || !Version.TryParse(receipt[0], out var parsed) ||
+                parsed.Revision < 0 || parsed.ToString() != receipt[0] ||
+                !HashVerification.IsValid(receipt[1]) || !HashVerification.IsValid(receipt[4]) ||
+                !string.Equals(path, receipt[2], StringComparison.OrdinalIgnoreCase) ||
+                !bool.TryParse(receipt[3], out bool manual))
+                throw new InvalidDataException("Invalid update receipt.");
+
+            string version = receipt[0];
+            if (UpdatePolicy.Decide(runningVersion, version, false).Kind != UpdateDecisionKind.UpdateAvailable)
+                return null; // This process already loaded this release or a newer one.
+            if (!HashVerification.Matches(receipt[4], FileHash(path)))
+                throw new InvalidDataException("The prepared deployment manifest changed.");
+            string publisher = VerifyDeployment(path, version, token);
+            if (!manual && !HashVerification.Matches(_publisher, publisher))
+                throw new CryptographicException("Unexpected signing certificate for the staged release.");
+            return new PendingUpdate(version, receipt[1], manual);
+        }
+
+        private static string FileHash(string path)
+        {
+            using (var input = File.OpenRead(path)) return HashUtility.Sha256Hex(input);
+        }
+
+        // Both routes use the same lock, archive verifier and registered deployment URL. Only
+        // an explicit manual request may launch VSTOInstaller for migration or a new signer.
+        internal async Task<BackgroundStageResult> StageAsync(string localRoot, Func<string> registration, string runningVersion,
+            string version, string sha256, Func<string, Task> download, CancellationToken token,
+            Func<string, Task<int>> install = null, string approvedPublisher = null)
+        {
+            if (UpdatePolicy.Decide(runningVersion, version, false).Kind != UpdateDecisionKind.UpdateAvailable ||
+                !Version.TryParse(version, out var parsed) || parsed.Revision < 0 || parsed.ToString() != version ||
+                !HashVerification.IsValid(sha256))
+                throw new InvalidDataException("Invalid update version or checksum.");
+
+            using (LockUpdates(localRoot))
             {
                 token.ThrowIfCancellationRequested();
-                // A previously installed signer can have expired. Authenticate the old
-                // document for comparison only. The incoming signer must be valid today.
-                VerifyManifest(manifest, Manifest, runningVersion, out string installed, installedCopy: true);
-                if (Directory.Exists(destination)) throw new IOException("Version directory already exists.");
+                string registered = registration();
+                string existing = ResolveManifest(localRoot, registered);
+                if (existing == null && install == null)
+                    return BackgroundStageResult.Unmanaged;
+                string installed = null;
+                if (existing != null)
+                {
+                    if (ReadReceipt(existing, runningVersion, token) != null)
+                        throw new InvalidDataException("An update is already pending. Close and reopen Excel.");
+                    VerifyManifest(existing, Manifest, runningVersion, out installed, installedCopy: true);
+                }
+
+                string updates = Path.Combine(localRoot, "Updates");
+                string work = Path.Combine(updates, ".stage-" + Guid.NewGuid().ToString("N"));
+                string zip = Path.Combine(work, "package.zip");
+                string release = Path.Combine(work, version);
+                string name = Identity.StorageKey + "_" + version.Replace('.', '_');
                 Directory.CreateDirectory(work);
                 try
                 {
                     await download(zip).ConfigureAwait(false);
                     token.ThrowIfCancellationRequested();
-                    string publisher = VerifyAndExtract(zip, work, version, sha256, token);
-                    string next = Path.Combine(work, Manifest);
-
-                    // Last operation is an atomic switch of the original URL. Excel
-                    // always sees either the intact old release or a complete new one.
-                    token.ThrowIfCancellationRequested();
-                    if (manifest != ResolveManifest(localRoot, registration()))
+                    string next = Path.Combine(release, Manifest);
+                    string publisher = approvedPublisher;
+                    if (approvedPublisher == null)
+                        publisher = VerifyAndExtract(zip, release, version, sha256, token);
+                    else
+                        next = PrepareManualInstall(zip, release, version, sha256, approvedPublisher, token);
+                    string manifestHash = FileHash(next);
+                    if (registered != registration() || existing != ResolveManifest(localRoot, registered))
                         throw new IOException("Subscription changed during download.");
-                    VerifyManifest(manifest, Manifest, runningVersion, out string current, installedCopy: true);
-                    if (!HashVerification.Matches(installed, current))
-                        throw new IOException("Installed publisher changed during download.");
                     token.ThrowIfCancellationRequested();
-                    if (!HashVerification.Matches(_publisher, publisher) ||
-                        !HashVerification.Matches(installed, publisher))
-                        return BackgroundStageResult.CertificateChanged(publisher);
 
+                    if (existing != null)
+                    {
+                        VerifyManifest(existing, Manifest, runningVersion, out string current, installedCopy: true);
+                        if (!HashVerification.Matches(installed, current))
+                            throw new IOException("Installed publisher changed during download.");
+                    }
+                    bool changed = !HashVerification.Matches(_publisher, publisher) ||
+                        (installed != null && !HashVerification.Matches(installed, publisher));
+                    if (changed && (approvedPublisher == null || install == null))
+                        return BackgroundStageResult.CertificateChanged(publisher);
+                    if (existing == null || changed)
+                    {
+                        await InstallNewSourceAsync(localRoot, registration, release, version, sha256,
+                            manifestHash, install, token).ConfigureAwait(false);
+                        return BackgroundStageResult.Ready;
+                    }
+
+                    // An existing subscription already has an activation mechanism. Publish beside
+                    // it without uninstalling, clearing trust, or asking Excel to close.
+                    string destination = Path.Combine(Path.GetDirectoryName(existing), Files, name);
+                    string payload = Path.Combine(release, Files, name);
+                    token.ThrowIfCancellationRequested();
                     Directory.Move(payload, destination);
+                    bool receiptWritten = false;
                     try
                     {
-                        File.Replace(next, manifest, manifest + ".previous");
+                        WriteReceipt(existing, version, sha256, install != null, manifestHash);
+                        receiptWritten = true;
+                        File.Replace(next, existing, existing + ".previous");
                         return BackgroundStageResult.Ready;
                     }
                     catch
                     {
+                        if (receiptWritten) File.Delete(existing + ".pending");
                         Directory.Move(destination, payload);
                         throw;
                     }
                 }
                 finally
                 {
-                    // A locked temp file cannot turn a committed switch into a failure.
+                    // This is the only directory the updater may delete.
                     try { Directory.Delete(work, true); }
                     catch (IOException) { }
                     catch (UnauthorizedAccessException) { }
@@ -174,29 +268,74 @@ namespace mbiXaddin.Infrastructure.Update
 
         // On the user's explicit approval, the manual installer downloads the ZIP
         // again. Check those bytes and the selected signer before touching the old install.
-        internal static string PrepareManualInstall(string zip, string root, string version, string sha256, string approvedPublisher)
+        internal static string PrepareManualInstall(string zip, string root, string version, string sha256,
+            string approvedPublisher, CancellationToken token = default)
         {
-            var publisher = VerifyAndExtract(zip, root, version, sha256, CancellationToken.None);
+            var publisher = VerifyAndExtract(zip, root, version, sha256, token);
             if (!HashVerification.Matches(approvedPublisher, publisher))
                 throw new CryptographicException("The signing certificate changed after confirmation.");
             return Path.Combine(root, Manifest);
         }
 
-        private static string VerifyAndExtract(string zip, string work, string version, string sha256, CancellationToken token)
+        private static string VerifyAndExtract(string zip, string release, string version, string sha256,
+            CancellationToken token)
         {
             string name = Identity.StorageKey + "_" + version.Replace('.', '_');
-            string payload = Path.Combine(work, Files, name);
-            using (var input = File.OpenRead(zip))
+            try
             {
-                if (!HashVerification.Matches(sha256, HashUtility.Sha256Hex(input)))
-                    throw new CryptographicException("Background package SHA-256 mismatch.");
-                input.Position = 0;
-                using (var archive = new ZipArchive(input, ZipArchiveMode.Read))
-                    Extract(archive, work, version, name, token);
+                using (var input = File.OpenRead(zip))
+                {
+                    if (!HashVerification.Matches(sha256, HashUtility.Sha256Hex(input)))
+                        throw new CryptographicException("Update package SHA-256 mismatch.");
+                    input.Position = 0;
+                    using (var archive = new ZipArchive(input, ZipArchiveMode.Read))
+                        Extract(archive, release, version, name, token);
+                }
+                return VerifyDeployment(Path.Combine(release, Manifest), version, token);
             }
+            catch (Exception ex) when (ex is FormatException || ex is InvalidOperationException || ex is XmlException)
+            {
+                throw new InvalidDataException("Invalid ClickOnce package structure.", ex);
+            }
+        }
 
-            string next = Path.Combine(work, Manifest);
-            XElement deployment = VerifyManifest(next, Manifest, version, out string publisher);
+        private async Task InstallNewSourceAsync(string localRoot, Func<string> registration, string release,
+            string version, string sha256, string manifestHash, Func<string, Task<int>> install, CancellationToken token)
+        {
+            // VSTO may still reference a candidate even after an error. Never sweep a session.
+            string session = Path.Combine(localRoot, "Updates", Guid.NewGuid().ToString("N").Substring(0, 8));
+            string target = Path.Combine(session, version);
+            if (Directory.Exists(session)) throw new IOException("Update session already exists.");
+            Directory.CreateDirectory(session);
+            Directory.Move(release, target);
+            string installed = Path.Combine(target, Manifest);
+            int code = await install(installed).ConfigureAwait(false);
+            if (code != 0)
+                throw new InvalidOperationException($"Installation was cancelled or failed (VSTO {code}).");
+            if (!string.Equals(installed, ResolveManifest(localRoot, registration()), StringComparison.OrdinalIgnoreCase)
+                || !HashVerification.Matches(manifestHash, FileHash(installed)))
+                throw new IOException("VSTO did not register the expected deployment manifest.");
+            VerifyDeployment(installed, version, token);
+            WriteReceipt(installed, version, sha256, true, manifestHash);
+        }
+
+        private static void WriteReceipt(string manifest, string version, string hash, bool manual, string manifestHash)
+        {
+            string path = manifest + ".pending";
+            string temp = path + "." + Guid.NewGuid().ToString("N");
+            File.WriteAllLines(temp, new[] { version, hash, manifest, manual.ToString(), manifestHash });
+            if (File.Exists(path)) File.Replace(temp, path, null);
+            else File.Move(temp, path);
+        }
+
+        private static string VerifyDeployment(string manifest, string version, CancellationToken token)
+        {
+            string name = Identity.StorageKey + "_" + version.Replace('.', '_');
+            string payload = Path.Combine(Path.GetDirectoryName(manifest), Files, name);
+            if (!File.Exists(manifest) || !Directory.Exists(payload))
+                throw new InvalidDataException("Missing root deployment manifest or version payload.");
+            RequireDirectory(payload);
+            XElement deployment = VerifyManifest(manifest, Manifest, version, out string publisher);
             XElement app = deployment.Elements(V2 + "dependency").Elements(V2 + "dependentAssembly").Single();
             if ((string)app.Attribute("codebase") != Files + "\\" + name + "\\" + AppManifest ||
                 deployment.Descendants(V2 + "deploymentProvider").Any())
@@ -256,16 +395,19 @@ namespace mbiXaddin.Infrastructure.Update
                 }
                 else throw new InvalidDataException("Unexpected package layout.");
                 Directory.CreateDirectory(Path.GetDirectoryName(target));
+                if (File.Exists(target)) throw new InvalidDataException("Duplicate ClickOnce file.");
                 entry.ExtractToFile(target);
             }
         }
 
         private static void VerifyDigest(XElement file, string path)
         {
+            if (!File.Exists(path) || (File.GetAttributes(path) & FileAttributes.ReparsePoint) != 0)
+                throw new InvalidDataException("Missing or redirected ClickOnce file.");
             XElement hash = file.Elements(V2 + "hash").Single();
             if (!IsSha256((string)hash.Element(Ds + "DigestMethod")?.Attribute("Algorithm")))
                 throw new CryptographicException("Expected a SHA-256 file digest.");
-            string expected = BitConverter.ToString(Convert.FromBase64String(hash.Element(Ds + "DigestValue").Value)).Replace("-", "");
+            string expected = BitConverter.ToString(Convert.FromBase64String((string)hash.Element(Ds + "DigestValue") ?? "")).Replace("-", "");
             using (var input = File.OpenRead(path))
                 if (!HashVerification.Matches(expected, HashUtility.Sha256Hex(input)))
                     throw new CryptographicException("ClickOnce file digest mismatch.");

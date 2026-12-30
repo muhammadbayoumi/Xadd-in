@@ -37,6 +37,7 @@ namespace mbiXaddin.UI.TaskPane.Views
         private readonly System.Func<System.Threading.Tasks.Task> _onInstall;
 
         private Button _btnInstall;
+        private readonly IAddinState _state;
         private bool _installStarted;
 
         // Fonts are owned by this control and disposed below — WinForms does NOT dispose a Font that
@@ -57,12 +58,13 @@ namespace mbiXaddin.UI.TaskPane.Views
         /// Runs the update. Null when the caller has no way to start one — the pane then points at the
         /// ribbon instead of showing a button it cannot honour.
         /// </param>
-        public SimpleUpdateView(UpdateCheckResult updateInfo, ILoggerService logger,
+        public SimpleUpdateView(UpdateCheckResult updateInfo, ILoggerService logger, IAddinState state,
                                 System.Func<System.Threading.Tasks.Task> onInstall = null)
         {
             _updateInfo = updateInfo;
             _logger = logger;
             _onInstall = onInstall;
+            _state = state;
 
             // DoubleBuffered alone only buffers this control's own painting. OptimizedDoubleBuffer plus
             // AllPaintingInWmPaint stops WinForms erasing the background in a separate message first —
@@ -71,6 +73,8 @@ namespace mbiXaddin.UI.TaskPane.Views
             SetStyle(ControlStyles.OptimizedDoubleBuffer | ControlStyles.AllPaintingInWmPaint, true);
 
             InitializeUI();
+            _state.Changed += RefreshInstallButton;
+            RefreshInstallButton(_state.Snapshot);
         }
 
         private void InitializeUI()
@@ -219,30 +223,37 @@ namespace mbiXaddin.UI.TaskPane.Views
 
         private async void OnInstallClicked(object sender, System.EventArgs e)
         {
-            if (_onInstall == null || _installStarted) return;
+            if (_onInstall == null || _installStarted || !_btnInstall.Enabled) return;
 
-            // Latch before awaiting. Without it a second click during the download starts a second
-            // install; the button is disabled below, but the latch is what makes that a guarantee
-            // rather than a timing assumption.
             _installStarted = true;
-            _btnInstall.Enabled = false;
-            _btnInstall.Text = RequiredUpdateCopy.ButtonInstalling;
-
+            RefreshInstallButton(_state.Snapshot);
             try
             {
                 await _onInstall();
             }
             catch (System.Exception ex)
             {
-                // The command owns user-facing error reporting; re-arm so the user can retry.
                 _logger?.LogError("Install from the update pane failed.", ex, "UpdatePane");
-                _installStarted = false;
-                if (!_btnInstall.IsDisposed)
-                {
-                    _btnInstall.Enabled = true;
-                    _btnInstall.Text = RequiredUpdateCopy.ButtonInstall;
-                }
             }
+            finally
+            {
+                // The command handles offline, cancellation and installer failures itself.
+                // Its Task completing normally does not mean a deployment is pending.
+                _installStarted = false;
+                RefreshInstallButton(_state.Snapshot);
+            }
+        }
+
+        private void RefreshInstallButton(AddinSnapshot snapshot)
+        {
+            if (_btnInstall == null || _btnInstall.IsDisposed || IsDisposed) return;
+            var button = RequiredUpdateCopy.InstallButton(snapshot.UpdateState, _installStarted);
+            _btnInstall.Enabled = button.Enabled;
+            _btnInstall.Text = button.Label;
+            if (_lblReason != null)
+                _lblReason.Text = snapshot.UpdateState == UpdateStatus.UpToDate
+                    ? UpdateLabels.UpToDate
+                    : string.IsNullOrEmpty(button.ScreenTip) ? RequiredUpdateCopy.LockExplanation : button.ScreenTip;
         }
 
         private Control BuildRibbonPointer()
@@ -450,6 +461,7 @@ namespace mbiXaddin.UI.TaskPane.Views
         {
             if (disposing)
             {
+                _state.Changed -= RefreshInstallButton;
                 _titleFont?.Dispose();
                 _bodyFont?.Dispose();
                 _bodyStrongFont?.Dispose();
