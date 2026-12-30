@@ -261,6 +261,8 @@ asks for a release. A release fails when its top heading is not its version. The
 - On RebarX sheet 2, the pile toe detail keeps bar depths, ring spacing and the unreinforced length inside the drawing so the last digits print in full.
 - In RebarX's window, the section headings on the Cage page (Longitudinal, Spiral, Rings) now show their names instead of red boxes with an X.
 - In RebarX, Calculate also writes each pile type's bar schedule as an A4 sheet in the workbook, ready to print.
+- RebarX drawing sheets now join the boxes on the right, skip empty boxes and leave the spare space at the top. A warning names any boxes that do not fit.
+- The north arrow on RebarX key plans is thinner, with N above the tip.
 - In RebarX's window, after you press Add (Add pile type, Add zone), what you type goes straight into the new row. Before, the first value was lost, and Enter added a second empty row.
 - On RebarX sheet 2, crowded ring callouts now leave room for the unreinforced shaft note and keep the bottom cover clear of the elevation name.
 - In RebarX's window, the Cage page shows one pile type's zones at a time, and a zone added there takes that type and the next number.

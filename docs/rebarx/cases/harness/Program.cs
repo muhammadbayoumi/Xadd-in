@@ -118,17 +118,19 @@ internal static class Program
         var fit = numbers[type.Mark];
         IReadOnlyList<string> notes = fit?.Notes;
         string leftOut = null;
+        IReadOnlyList<string> omitted = Array.Empty<string>();
         Action<int, Func<Sheet>> export = (number, make) =>
         {
             string name = type.Mark + " - Sheet " + number;
             try
             {
+                omitted = Array.Empty<string>();
                 Sheet sheet = make();
                 File.WriteAllBytes(Path.Combine(outDir, name + ".pdf"), SheetPdf.Write(sheet, font));
                 File.WriteAllText(Path.Combine(outDir, name + ".svg"), SheetSvg.Write(sheet, font, "sheet"));
                 using (FileStream s = File.Create(Path.Combine(outDir, name + ".dwg"))) SheetCad.WriteDwg(s, sheet);
                 using (FileStream s = File.Create(Path.Combine(outDir, name + ".dxf"))) SheetCad.WriteDxf(s, sheet);
-                sheets.Add(O("name", name, "refused", null));
+                sheets.Add(O("name", name, "refused", null, "boxes_left_out", omitted));
             }
             catch (Exception ex) when (ex is ArgumentException || ex is InvalidOperationException)
             {
@@ -140,12 +142,12 @@ internal static class Program
         {
             export(fit.First, () => { leftOut = RebarXSheet2.DetailsLeftOut(Paper, type);
                 return RebarXSheet2.Of(Paper, type, title, notes, input.Parties, input.Revisions, input.References,
-                    schedule.KeyPlan(type), numbers.Total, "cases", first: fit.First); });
+                    schedule.KeyPlan(type), numbers.Total, "cases", first: fit.First, leftOut: names => omitted = names); });
             if (RebarXSheet3.Needed(Paper, type))
                 export(fit.Sections, () => RebarXSheet3.Of(Paper, type, title, notes, input.Parties, input.Revisions, input.References,
-                    schedule.KeyPlan(type), numbers.Total, "cases", first: fit.First));
+                    schedule.KeyPlan(type), numbers.Total, "cases", first: fit.First, leftOut: names => omitted = names));
             export(fit.Schedule, () => RebarXScheduleSheet.Of(Paper, type, title, notes, input.Parties,
-                input.Revisions, input.References, schedule.KeyPlan(type), numbers.Total, "cases", first: fit.First));
+                input.Revisions, input.References, schedule.KeyPlan(type), numbers.Total, "cases", first: fit.First, leftOut: names => omitted = names));
         }
 
         // The A4 bar schedule (#2634) stands beside the sheets where the type has a page. It is no sheet, so it is not in `sheets`.

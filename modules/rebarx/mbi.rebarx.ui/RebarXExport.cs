@@ -168,7 +168,7 @@ namespace mbi.rebarx.ui
             Sheet lists = listsView == null ? null : sheets.ListsSheetOf(mark, out _);
             if (listsView != null && lists == null) return null;
             ProjectWarnings warnings = ProjectWarnings.Of(sheets.Size, sheets.Read, sheets.Drawings.LeftOut, sheets.NoSheets(),
-                                                           sheets.ScaleWarnings, sheets.DetailsWarnings, sheets.ListWarnings);
+                                                           sheets.ScaleWarnings, sheets.DetailsWarnings, sheets.ListWarnings, sheets.ColumnWarnings);
             // Without the host's dialogs there is no one to ask where, so nothing is written.
             IDialogs dialogs = _dialogs;
             if (dialogs == null) return null;

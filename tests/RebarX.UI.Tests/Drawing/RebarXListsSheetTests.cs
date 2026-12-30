@@ -130,7 +130,7 @@ namespace RebarX.UI.Tests.Drawing
             for (int i = 0; i < sheets.Length; i++)
             {
                 var sheet = sheets[i];
-                var box = sheet.Viewports[0].Scene.Layers.Single(l => l.Id == "sheet.blocks").Primitives.OfType<Polyline>().First().Bounds;
+                var box = JoinedColumnTests.Frames(sheet.Viewports[0].Scene, sheet.Size).First();
                 Assert.Equal(RebarXSheet2.BlocksColumn(SheetSize.A1).MinY, box.MinY);
                 Assert.Equal(60, box.Height);
                 var expected = new[] { "LEGAL OWNER", "[Owner]", "DOCUMENT TYPE", "REINFORCEMENT SHOP DRAWING",
@@ -169,8 +169,8 @@ namespace RebarX.UI.Tests.Drawing
             Assert.Equal(new[] { "26 H32", "13\u00D72H32", "@", "43.75d", "L", "(01)", "\u22122.450" }.Concat(common), Symbols(sheets[0]));
             Assert.Equal(new[] { "26 H32", "13\u00D72H32", "@", "50d", "L", "(04)" }.Concat(common), Symbols(sheets[1]));
             foreach (var sheet in sheets.Skip(2)) Assert.Equal(new[] { "43.75d" }.Concat(common), Symbols(sheet));
-            Bounds[] FixedBlocks(PlatformSheet sheet) => sheet.Viewports[0].Scene.Layers.Single(l => l.Id == "sheet.blocks")
-                .Primitives.OfType<Polyline>().Take(11).Select(p => p.Bounds).ToArray();
+            Bounds[] FixedBlocks(PlatformSheet sheet) => JoinedColumnTests.Frames(sheet.Viewports[0].Scene, sheet.Size)
+                .TakeWhile(b => b.MinY < RebarXSheet2Tests.Frame(sheet.Viewports[0].Scene, "LEGEND").MinY).ToArray();
             foreach (var sheet in sheets)
             {
                 Assert.Equal(FixedBlocks(sheets[0]), FixedBlocks(sheet));

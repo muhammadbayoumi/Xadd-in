@@ -121,6 +121,19 @@ namespace mbi.rebarx.ui
         // Recorded by Compose for this read only, once per mark even after repeated previews.
         internal Dictionary<string, string> ScaleWarnings { get; } = new Dictionary<string, string>(PileMarks.Comparer);
         internal Dictionary<string, string> DetailsWarnings { get; } = new Dictionary<string, string>(PileMarks.Comparer);
+        internal Dictionary<int, string> ColumnWarnings { get; } = new Dictionary<int, string>();
+
+        private Action<IReadOnlyList<string>> WarnOfColumn(PileTypeSchedule type, int number)
+        {
+            return names =>
+            {
+                if (ColumnWarnings.ContainsKey(number)) return;
+                string warning = "The boxes need more height than the " + Size.Name + " column has. RebarX left out "
+                    + string.Join(", ", names) + " on Sheet " + number.ToString(CultureInfo.InvariantCulture) + ".";
+                ColumnWarnings.Add(number, warning);
+                _log?.Warning(Location(type) + ". " + warning);
+            };
+        }
 
         // The type to show first, the Drawing tab's choice: the first PileDrawings.Draw draws, by its own rule, that has a cage,
         // or else the first.
@@ -182,8 +195,6 @@ namespace mbi.rebarx.ui
             var error = Numbers.Failure(type.Mark);
             if (error == null) return NoCageText(type.Mark, ElevationView(type.Mark));
             _log?.Warning("RebarX has no elevation sheet for " + Location(type) + " (" + error.GetType().Name + ").");
-            if (RebarXSheet2.ListsOver(error).HasValue)
-                return type.Mark + " has no sheets: the title block, notes and references don't fit on " + Size.Name + ".";
             return NoSheetText(Size, type.Mark, ElevationView(type.Mark), type, error);
         }
 
@@ -203,7 +214,7 @@ namespace mbi.rebarx.ui
                 {
                     var fit = Fit(written);
                     return RebarXSheet2.Of(Size, written, Title, fit.Notes, Parties, Revisions, fit.References,
-                                           Schedule.KeyPlan(type), Numbers.Total, Version, ProjectWidth(), fit.First);
+                                           Schedule.KeyPlan(type), Numbers.Total, Version, ProjectWidth(), fit.First, WarnOfColumn(type, fit.First));
                 }
                 Sheet sheet;
                 string levels = null;
@@ -315,7 +326,7 @@ namespace mbi.rebarx.ui
             {
                 Made++;
                 Sheet sheet = RebarXSheet3.Of(Size, type, Title, fit.Notes, Parties, Revisions, fit.References,
-                                              Schedule.KeyPlan(type), Numbers.Total, Version, ProjectWidth(), fit.First, page);
+                                              Schedule.KeyPlan(type), Numbers.Total, Version, ProjectWidth(), fit.First, page, WarnOfColumn(type, fit.Sections + page));
                 WarnOfDetails(type);
                 return sheet;
             }
@@ -394,7 +405,7 @@ namespace mbi.rebarx.ui
                 var fit = Fit(type);
                 Made++;
                 return RebarXScheduleSheet.Of(Size, type, Title, fit.Notes, Parties, Revisions, fit.References,
-                                              Schedule.KeyPlan(type), Numbers.Total, Version, ProjectWidth(), fit.First);
+                                              Schedule.KeyPlan(type), Numbers.Total, Version, ProjectWidth(), fit.First, WarnOfColumn(type, fit.Schedule));
             }
             catch (Exception ex) when (ex is ArgumentException || ex is InvalidOperationException)
             {
@@ -435,7 +446,7 @@ namespace mbi.rebarx.ui
             try
             {
                 Made++;
-                var extra = RebarXListsSheet.Of(Size, fit, Title, Parties, Version, ProjectWidth(), Numbers.Total);
+                var extra = RebarXListsSheet.Of(Size, fit, Title, Parties, Version, ProjectWidth(), Numbers.Total, WarnOfColumn(type, fit.Sheets));
                 ListWarnings[type.Mark] = (fit.Sheets, results.ProjectWarnings.ListDetail(
                     fit.DocumentsLeft, References.Count, fit.ProjectNotesLeft, Notes.Count, fit.Sheets, extra.Unprinted, extra.UnprintedNotes));
                 return extra.Sheet;

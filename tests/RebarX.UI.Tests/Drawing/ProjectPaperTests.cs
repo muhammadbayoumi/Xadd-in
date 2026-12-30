@@ -63,9 +63,9 @@ namespace RebarX.UI.Tests.Drawing
             Assert.Null(small.SheetOf("P1", out var why));
             Assert.False(string.IsNullOrWhiteSpace(why));
             Check(large.ScheduleSheetOf("P1", out _), SheetSize.A0, 2, large.Numbers.Total);
-            Assert.Null(small.ScheduleSheetOf("P1", out var reason));
-            Assert.False(string.IsNullOrWhiteSpace(reason));
-            Assert.Equal(0, small.Numbers.Total);
+            var fit = small.Numbers["P1"];
+            Check(small.ScheduleSheetOf("P1", out _), SheetSize.A3, fit.Schedule, fit.Sheets);
+            Check(small.ListsSheetOf("P1", out _), SheetSize.A3, fit.Sheets, fit.Sheets);
             Check(large.ListsSheetOf("P1", out _), SheetSize.A0, 3, 3);
             Assert.Same(elevation, large.SheetOf("P1", out _));
         }
@@ -97,24 +97,31 @@ namespace RebarX.UI.Tests.Drawing
                 {
                     var sheets = RebarXSheets.Of(read, size: size);
                     Assert.NotEmpty(read.Schedule.Types);
-                    Assert.Equal(0, sheets.Numbers.Total);
+                    Assert.True(sheets.Numbers.Total > 0);
                     foreach (var type in read.Schedule.Types)
                     {
                         var mark = type.Mark;
-                        Assert.Null(sheets.SheetOf(mark, out var reason));
-                        Assert.Contains("don't fit on " + size.Name, reason);
-                        Assert.Null(sheets.ScheduleSheetOf(mark, out var scheduleReason));
-                        Assert.Equal(reason, scheduleReason);
-                        Assert.Null(sheets.ScheduleSheetView(mark));
-                        Assert.Equal(0, sheets.SectionPages(mark));
-                        Assert.False(sheets.NeedsListsSheet(mark));
-                        Assert.Equal(reason, sheets.NoSheets()[mark]);
-                        if (n != 11) continue;
-                        for (int i = 0; i < RebarXSheet3.Count(size, type); i++)
+                        var fit = sheets.Numbers[mark];
+                        Assert.NotNull(fit);
+                        void Verify(PlatformSheet sheet, string why)
                         {
-                            Assert.Null(sheets.SectionsSheetOf(mark, out var sectionsReason, i));
-                            Assert.Equal(reason, sectionsReason);
+                            if (sheet == null)
+                            {
+                                Assert.True(why.Contains("drawings") || why.Contains("details") || why.Contains("Cage length"), why);
+                                return;
+                            }
+                            Assert.Null(why);
+                            Assert.Same(size, sheet.Size);
+                            JoinedColumnTests.Check(sheet);
                         }
+                        Verify(sheets.SheetOf(mark, out var reason), reason);
+                        var schedule = sheets.ScheduleSheetOf(mark, out reason);
+                        Assert.NotNull(schedule);
+                        Verify(schedule, reason);
+                        Assert.Equal(RebarXSheet3.Count(size, type), sheets.SectionPages(mark));
+                        for (int i = 0; i < sheets.SectionPages(mark); i++)
+                            Verify(sheets.SectionsSheetOf(mark, out reason, i), reason);
+                        if (sheets.NeedsListsSheet(mark)) Verify(sheets.ListsSheetOf(mark, out reason), reason);
                     }
                 }
             }

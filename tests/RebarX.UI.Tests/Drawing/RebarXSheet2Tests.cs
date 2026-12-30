@@ -413,21 +413,13 @@ namespace RebarX.UI.Tests.Drawing
             Box(681, 10, 831, 584, RebarXSheet2.BlocksColumn(SheetSize.A1));
 
             Layer frames = Sheet2().Viewports[0].Scene.Layers.Single(l => l.Id == "sheet.blocks");
-            List<Bounds> boxes = frames.Primitives.OfType<Polyline>().Select(p => Bounds.Of(p.Points)).ToList();
-            // The owner's order, bottom to top, the optional code block left out (SheetBlocks.OwnerOrder, blk:116-117).
-            Assert.Equal(SheetBlocks.OwnerOrder.Count - 1, boxes.Count);
+            var boxes = JoinedColumnTests.Frames(Sheet2().Viewports[0].Scene, SheetSize.A1);
+            Assert.Equal(4, boxes.Length);
             Assert.All(boxes, b => { Near(681, b.MinX); Near(831, b.MaxX); });
-            // The title block on the frame's bottom, the key plan filling to its top (blk:121-124).
-            Near(10, boxes.Min(b => b.MinY));
-            Near(584, boxes.Max(b => b.MaxY));
-            Near(10 + SheetBlockContent.IsoTitleBlockHeightMm(), boxes.OrderBy(b => b.MinY).First().MaxY);
-            // Each block's label (blk:146-188), the title block without one.
-            string[] labels = frames.Primitives.OfType<Label>().Select(l => l.Text).ToArray();
-            Assert.Equal(new[]
-            {
-                "CONTRACTOR", "CONTRACTOR'S DESIGNER", "OWNER'S CONSULTANT", "OWNER'S DESIGNER", "PROJECT MANAGEMENT (PMO)",
-                "PROJECT", "OWNER", "REVISIONS", "REFERENCE DRAWINGS AND DOCUMENTS", "NOTES", "LEGEND", "KEY PLAN (NTS)",
-            }, labels);
+            Near(10, boxes.First().MinY);
+            Assert.True(boxes.Last().MaxY < 584);
+            Near(10 + SheetBlockContent.IsoTitleBlockHeightMm(), boxes.First().MaxY);
+            Assert.Equal(new[] { "PROJECT", "NOTES", "LEGEND" }, frames.Primitives.OfType<Label>().Select(l => l.Text));
 
             // The title block filled from the title block's values (#1184), the drawing number made for the elevation sheet.
             string[] texts = Sheet2().Viewports[0].Scene.Layers.Where(l => l.Id == "block.title").SelectMany(l => l.Primitives).OfType<Label>().Select(l => l.Text).ToArray();
@@ -2208,18 +2200,11 @@ namespace RebarX.UI.Tests.Drawing
         {
             PlatformSheet sheet = Sheet2();
             Scene paper = sheet.Viewports[0].Scene;
-            Layer frames = paper.Layers.Single(l => l.Id == "sheet.blocks");
-            List<Bounds> boxes = frames.Primitives.OfType<Polyline>().Select(p => Bounds.Of(p.Points)).ToList();
-            Bounds BoxOf(string label) => boxes.Single(b => b.Contains(frames.Primitives.OfType<Label>().Single(l => l.Text == label).Anchor));
             string[] Texts(IEnumerable<Primitive> primitives) => primitives.OfType<Label>().Select(l => l.Text).ToArray();
             IReadOnlyList<Primitive> Content(string id) => paper.Layers.Single(l => l.Id == "block." + id).Primitives;
 
-            // Each block's height from its content (SheetBlockContent's), and what it holds: the project's name; the
-            // revisions' header and five blank rows (blk:89); the references' header; the notes given.
-            Bounds project = BoxOf("PROJECT"), revisions = BoxOf("REVISIONS"), references = BoxOf("REFERENCE DRAWINGS AND DOCUMENTS"), notes = BoxOf("NOTES");
+            Bounds project = Frame(paper, "PROJECT"), notes = Frame(paper, "NOTES");
             Near(SheetBlockContent.ProjectHeightMm(), project.Height);
-            Near(SheetBlockContent.RevisionsHeightMm(5, 0), revisions.Height);
-            Near(SheetBlockContent.ReferencesHeightMm(0), references.Height);
             Near(SheetBlockContent.NotesHeightMm(Notes.Count), notes.Height);
 
             IReadOnlyList<Primitive> expectedProject = SheetBlockContent.Project(project, "[Project]", null, null);
@@ -2227,15 +2212,8 @@ namespace RebarX.UI.Tests.Drawing
             Assert.Equal(Texts(expectedProject), Texts(Content("project")));
             Assert.Contains("[Project]", Texts(Content("project")));
 
-            IReadOnlyList<Primitive> expectedRevisions = SheetBlockContent.Revisions(revisions, Array.Empty<SheetRevision>(), RevisionColumns.All, 5);
-            Assert.Equal(expectedRevisions.Count, Content("revisions").Count);
-            Assert.Equal(Texts(expectedRevisions), Texts(Content("revisions")));
-            Assert.Contains("REV", Texts(Content("revisions")));
-
-            IReadOnlyList<Primitive> expectedReferences = SheetBlockContent.References(references, Array.Empty<(string, string)>());
-            Assert.Equal(expectedReferences.Count, Content("references").Count);
-            Assert.Equal(Texts(expectedReferences), Texts(Content("references")));
-            Assert.Contains("DOCUMENT NO.", Texts(Content("references")));
+            Assert.DoesNotContain("revisions", Blocks(paper));
+            Assert.DoesNotContain("references", Blocks(paper));
 
             // The title block: its subtitle (blk:224) and its scale (blk:228).
             string[] title = Texts(Content("title"));
@@ -2284,10 +2262,10 @@ namespace RebarX.UI.Tests.Drawing
             => paper.Layers.Single(l => l.Id == "block." + id).Primitives.OfType<Label>().Select(l => l.Text).ToArray();
 
         // A block's frame box, found by its label as Sheet2_Blocks_HoldTheirContent finds one.
-        private static Bounds Frame(Scene paper, string label)
+        internal static Bounds Frame(Scene paper, string label)
         {
             Layer frames = paper.Layers.Single(l => l.Id == "sheet.blocks");
-            List<Bounds> boxes = frames.Primitives.OfType<Polyline>().Select(p => Bounds.Of(p.Points)).ToList();
+            var boxes = JoinedColumnTests.Frames(paper, SheetSize.A1);
             return boxes.Single(b => b.Contains(frames.Primitives.OfType<Label>().Single(l => l.Text == label).Anchor));
         }
 
@@ -2319,11 +2297,12 @@ namespace RebarX.UI.Tests.Drawing
             foreach (string other in PartyBlocks.Select(b => b.Id).Where(id => id != "contractor"))
                 Assert.DoesNotContain(paper.Layers, l => l.Id == "block." + other);
 
-            // Each of the six keeps its height with a party and without.
-            foreach (var (_, label, _) in PartyBlocks)
+            Near(SheetBlockContent.PartyHeightMm(), Frame(paper, "CONTRACTOR").Height);
+            foreach (var (id, label, _) in PartyBlocks)
             {
-                Near(SheetBlockContent.PartyHeightMm(), Frame(paper, label).Height);
-                Near(SheetBlockContent.PartyHeightMm(), Frame(bare, label).Height);
+                Assert.DoesNotContain(bare.Layers.Single(l => l.Id == "sheet.blocks").Primitives.OfType<Label>(), l => l.Text == label);
+                if (id != "contractor")
+                    Assert.DoesNotContain(paper.Layers.Single(l => l.Id == "sheet.blocks").Primitives.OfType<Label>(), l => l.Text == label);
             }
         }
 
@@ -2378,8 +2357,7 @@ namespace RebarX.UI.Tests.Drawing
             string[] texts = BlockTexts(paper, "revisions");
             Assert.All(Enumerable.Range(1, 5), i => Assert.Contains("D" + i, texts));
             Assert.DoesNotContain("D0", texts);
-            // Five shown at most: the block keeps the height it has with none.
-            Near(Frame(Sheet2().Viewports[0].Scene, "REVISIONS").Height, Frame(paper, "REVISIONS").Height);
+            Near(SheetBlockContent.RevisionsHeightMm(5, 5), Frame(paper, "REVISIONS").Height);
         }
 
         [Fact]
@@ -2395,22 +2373,17 @@ namespace RebarX.UI.Tests.Drawing
             // The header on top, then a row for each document in the list's order: the first is the higher.
             Assert.True(Anchor(block, "GA-001").Y > Anchor(block, "PL-002").Y);
 
-            // So the block is one document's row taller than with none.
-            const string label = "REFERENCE DRAWINGS AND DOCUMENTS";
-            double taller = Frame(paper, label).Height - Frame(Sheet2().Viewports[0].Scene, label).Height;
-            Near(SheetBlockContent.ReferencesHeightMm(2) - SheetBlockContent.ReferencesHeightMm(0), taller);
+            Near(SheetBlockContent.ReferencesHeightMm(2), Frame(paper, "REFERENCE DRAWINGS AND DOCUMENTS").Height);
         }
 
-        /// <summary>Even a direct refusal by paper space uses the ordinary sheet wording.</summary>
         [Fact]
-        public void Sheet2_RawOverflowUsesTheOrdinaryRefusal()
+        public void Sheet2_RawOverflowKeepsTheDrawing()
         {
             var references = Enumerable.Range(0, 200).Select(i => new Reference(i, "GENERAL ARRANGEMENT", "GA-" + i)).ToArray();
             var type = P1();
-            var refusal = Assert.ThrowsAny<ArgumentException>(() =>
-                RebarXSheet2.Of(SheetSize.A1, type, Title, Notes, Array.Empty<Party>(), Array.Empty<Revision>(), references, 3, "v1"));
-            Assert.Equal(type.Mark + " has no Sheet 2: RebarX couldn't draw it.",
-                mbi.rebarx.ui.RebarXSheets.NoSheetText(SheetSize.A1, type.Mark, "Sheet 2", type, refusal));
+            var sheet = RebarXSheet2.Of(SheetSize.A1, type, Title, Notes, Array.Empty<Party>(), Array.Empty<Revision>(), references, 3, "v1");
+            Assert.DoesNotContain("references", Blocks(sheet.Viewports[0].Scene));
+            Assert.Contains("title", Blocks(sheet.Viewports[0].Scene));
         }
 
         [Fact]
@@ -2532,7 +2505,8 @@ namespace RebarX.UI.Tests.Drawing
             var font = SheetFont.Read(out _);
             var ink = parts.OfType<Label>().ToDictionary(l => l.Text,
                 l => FontMeasure.OnPaper(l, paper, font, fromCapitals: true));
-            Assert.True(ink["N"].MinY > ink.Single(p => p.Key.StartsWith("PILE TYPE")).Value.MaxY);
+            var arrow = Assert.Single(parts.OfType<Symbol>());
+            Assert.True(arrow.Anchor.Y - paper.PaperLength(arrow.Size, SizeUnit.Device) / 2 > ink.Single(p => p.Key.StartsWith("PILE TYPE")).Value.MaxY);
             foreach (var mark in plan.Select(p => ink[p.Pile.Row.Mark]))
                 foreach (var dot in parts.OfType<Marker>())
                     Assert.True(mark.MaxY < dot.Point.Y - dot.Size / 2 || mark.MinY > dot.Point.Y + dot.Size / 2);
@@ -2545,9 +2519,7 @@ namespace RebarX.UI.Tests.Drawing
         [InlineData(4, 51, 9)]
         public void Sheet2_KeyPlan_KeepsItsLeastRoom_HoweverLongTheLists(int rows, double least, int fewer)
         {
-            // One reference more at a time, until the sheet refuses them: every sheet before has its key plan, at least as tall
-            // as its rows of piles need (7 mm apart, and its 30 mm of margins; one row, 34 mm). It was left empty just before
-            // the refusal (#1786). A plan of few rows keeps less room, so no sheet whose plan reads is refused for it.
+            // Check every list length up to the existing continuation threshold.
             PileSchedule schedule = Schedule(Grid().Take(6 * rows).ToArray());
             PileTypeSchedule type = schedule.Types.Single(t => t.Mark == "P1");
             int withPlan = References(type, schedule.KeyPlan(type), paper =>
@@ -2556,7 +2528,7 @@ namespace RebarX.UI.Tests.Drawing
                 Assert.True(Frame(paper, KeyPlanLabel).Height >= least - 1e-9);
             });
 
-            // A type with no pile to show keeps the room it had: its block is empty anyway, and it takes more references.
+            // List pagination still reserves the former minimum band without piles.
             int without = References(type, new KeyPlanPile[0], paper => Assert.DoesNotContain(paper.Layers, l => l.Id == "block.keyplan"));
             Assert.Equal(fewer, without - withPlan);
         }
@@ -2564,22 +2536,17 @@ namespace RebarX.UI.Tests.Drawing
         // How many references the type's sheet takes, each sheet on the way checked.
         private static int References(PileTypeSchedule type, IReadOnlyList<KeyPlanPile> keyPlan, Action<Scene> check)
         {
+            int entries = KeyPlanPaper(type, keyPlan).Layers.Single(l => l.Id == "block.legend").Primitives.OfType<Label>().Count() / 2;
             for (int count = 0; count < 200; count++)
             {
                 Reference[] references = Enumerable.Range(0, count).Select(i => new Reference(i, "GENERAL ARRANGEMENT", "GA-" + i)).ToArray();
-                Scene paper;
-                try
-                {
-                    paper = RebarXSheet2.Of(SheetSize.A1, type, Title, Notes, Array.Empty<Party>(), Array.Empty<Revision>(), references, keyPlan, 3, "v1").Viewports[0].Scene;
-                }
-                catch (ArgumentException refusal)
-                {
-                    Assert.NotNull(RebarXSheet2.ListsOver(refusal));
-                    return count - 1;
-                }
+                RebarXSheet2.Column(SheetSize.A1, Notes.Count, Array.Empty<Revision>(), count, keyPlan, out double over,
+                    entries);
+                if (over > 0) return count - 1;
+                var paper = RebarXSheet2.Of(SheetSize.A1, type, Title, Notes, Array.Empty<Party>(), Array.Empty<Revision>(), references, keyPlan, 3, "v1").Viewports[0].Scene;
                 check(paper);
             }
-            throw new InvalidOperationException("200 references were not refused.");
+            throw new InvalidOperationException("200 references still fit.");
         }
 
         [Fact]
@@ -2675,27 +2642,11 @@ namespace RebarX.UI.Tests.Drawing
             Bounds box = Frame(paper, KeyPlanLabel);
             Layer layer = KeyPlanLayer(paper);
 
-            // The north arrow, 18 mm in from the box's right side: a solid head pointing up the sheet, notched at its foot.
-            Polygon arrow = Assert.Single(layer.Primitives.OfType<Polygon>());
-            double ax = box.MaxX - 18;
-            Point2[] head = { new Point2(ax, box.MaxY - 13), new Point2(ax + 3, box.MaxY - 22), new Point2(ax, box.MaxY - 19.5), new Point2(ax - 3, box.MaxY - 22) };
-            Assert.Equal(head.Length, arrow.Outer.Count);
-            for (int i = 0; i < head.Length; i++)
-            {
-                Near(head[i].X, arrow.Outer[i].X);
-                Near(head[i].Y, arrow.Outer[i].Y);
-            }
-            Assert.Empty(arrow.Holes);
-            Assert.Equal(SheetRoles.Text, arrow.FillRole);
-            Assert.Equal(FillPattern.Solid, arrow.Pattern);
-            Assert.Null(arrow.Stroke);
-
-            // N under it, 2.5 mm high.
-            Label north = Assert.Single(layer.Primitives.OfType<Label>(), l => l.Text == "N");
-            Near(ax, north.Anchor.X);
-            Near(box.MaxY - 26.5, north.Anchor.Y);
-            Near(2.5, north.Size);
-            Assert.Equal(LabelAlignment.BottomCentre, north.Alignment);
+            Symbol arrow = Assert.Single(layer.Primitives.OfType<Symbol>());
+            Assert.Equal(SymbolKind.NorthArrow, arrow.Kind);
+            Near(box.MaxX - 18, arrow.Anchor.X);
+            Assert.Empty(layer.Primitives.OfType<Polygon>());
+            Assert.DoesNotContain(layer.Primitives.OfType<Label>(), l => l.Text == "N");
 
             // The caption, centred 4 mm above the box's foot, 1.8 mm high: the type, and how many of its piles the plan shows.
             Label caption = Assert.Single(layer.Primitives.OfType<Label>(), l => l.Text.StartsWith("PILE TYPE", StringComparison.Ordinal));
@@ -2706,7 +2657,7 @@ namespace RebarX.UI.Tests.Drawing
             Assert.Equal(LabelAlignment.BottomCentre, caption.Alignment);
 
             // Every text as the other blocks' texts are (SheetBlockContent): paper sized, level, in the text's role. Nothing
-            // names an entity, and the block holds nothing more than the 24 dots, their marks, the arrow, N and the caption.
+            // names an entity, and the block holds nothing more than the 24 dots, their marks, the north symbol and the caption.
             Assert.All(layer.Primitives.OfType<Label>(), l =>
             {
                 Assert.Equal(SizeUnit.Paper, l.Unit);
@@ -2714,7 +2665,7 @@ namespace RebarX.UI.Tests.Drawing
                 Assert.Equal(SheetRoles.Text, l.Role);
             });
             Assert.All(layer.Primitives, p => Assert.True(p.Entity.IsEmpty));
-            Assert.Equal(24 + 24 + 3, layer.Primitives.Count);
+            Assert.Equal(24 + 24 + 2, layer.Primitives.Count);
         }
 
         [Fact]
@@ -2745,7 +2696,7 @@ namespace RebarX.UI.Tests.Drawing
 
             Assert.Equal(24, layer.Primitives.OfType<Marker>().Count());
             Label[] labels = layer.Primitives.OfType<Label>().ToArray();
-            Assert.Equal(23 + 2, labels.Length);
+            Assert.Equal(23 + 1, labels.Length);
             Assert.DoesNotContain(labels, l => string.IsNullOrWhiteSpace(l.Text) || l.Text == "P2");
         }
 
@@ -2767,16 +2718,15 @@ namespace RebarX.UI.Tests.Drawing
         [Fact]
         public void Sheet2_KeyPlan_NullOrEmpty_DrawsNothing()
         {
-            // No key plan (an Error blocks it, PileSchedule.KeyPlan) or a key plan of no pile: the block is its frame alone,
-            // as tall as with a plan, for it takes the height the other blocks leave.
             PileSchedule schedule = Schedule();
             PileTypeSchedule type = schedule.Types.Single();
-            double height = Frame(KeyPlanPaper(type, schedule.KeyPlan(type)), KeyPlanLabel).Height;
+            var withPlan = Frame(KeyPlanPaper(type, schedule.KeyPlan(type)), KeyPlanLabel);
             foreach (IReadOnlyList<KeyPlanPile> none in new IReadOnlyList<KeyPlanPile>[] { null, Array.Empty<KeyPlanPile>() })
             {
                 Scene paper = KeyPlanPaper(type, none);
                 Assert.DoesNotContain(paper.Layers, l => l.Id == "block.keyplan");
-                Near(height, Frame(paper, KeyPlanLabel).Height);
+                Assert.DoesNotContain(paper.Layers.Single(l => l.Id == "sheet.blocks").Primitives.OfType<Label>(), l => l.Text == KeyPlanLabel);
+                Near(withPlan.MinY, JoinedColumnTests.Frames(paper, SheetSize.A1).Last().MaxY);
             }
         }
 
