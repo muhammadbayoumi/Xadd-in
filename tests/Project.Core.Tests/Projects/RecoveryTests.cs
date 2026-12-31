@@ -546,6 +546,117 @@ namespace Platform.Tests.ProjectList
             Assert.NotNull(Copy);
         }
 
+        [Fact]
+        public async Task A_project_that_runs_out_of_memory_leaves_its_copy_and_the_others_open()
+        {
+            _rig.Projects.New(_product).Do(b => b.InsertRow("types", 0, new Dictionary<string, CellValue> { ["Type"] = CellValue.FromText("M1") }));
+            _rig.CopyTimePasses();
+            _rig.Now = _rig.Now.AddMinutes(1);
+            _project.Set("types", "P1", "Pitch", 160);
+            _rig.CopyTimePasses();
+            _rig = new Rig(_rig, _product);
+            _product.Opening = () => throw new OutOfMemoryException();
+            Assert.Null(Assert.Single(await _rig.Projects.BringBackAsync()).Path);
+            Assert.Contains(Rig.TowerA, Assert.Single(_rig.Logged));
+            Assert.Equal(2, _rig.Copies.Kept.Count);
+        }
+
+        [Theory]
+        [InlineData(true)]
+        [InlineData(false)]
+        public async Task Only_a_memory_failure_blocks_older_copies_of_the_same_file(bool memory)
+        {
+            _project.Set("types", "P1", "Pitch", 160);
+            _rig.CopyTimePasses();
+            RecoveryCopy older = Copy;
+            _rig.Now = _rig.Now.AddMinutes(1);
+            _project.Set("types", "P1", "Pitch", 170);
+            _rig.CopyTimePasses();
+            _rig.Copies.Kept.Add("older", older);
+            _rig.Copies.Kept.Add("oldest", older);
+            _rig = new Rig(_rig, _product);
+            _product.Opening = () =>
+            {
+                if (memory) throw new OutOfMemoryException();
+                throw new InvalidOperationException();
+            };
+            var back = await _rig.Projects.BringBackAsync();
+            Assert.Equal(memory ? 0 : 1, back.Count);
+            Assert.Equal(3, _rig.Copies.Kept.Count);
+            Assert.Contains(memory ? Rig.TowerA : older.Name, Assert.Single(_rig.Logged));
+        }
+
+        // There is no callback between the two operations at which to stop the opening thread.
+        [Fact]
+        public void Publishing_a_project_and_releasing_its_path_share_one_lock()
+        {
+            var root = new System.IO.DirectoryInfo(AppContext.BaseDirectory);
+            while (root != null && !System.IO.File.Exists(System.IO.Path.Combine(root.FullName, "mbiXaddin.slnx"))) root = root.Parent;
+            Assert.NotNull(root);
+            string source = System.IO.File.ReadAllText(System.IO.Path.Combine(root.FullName, "platform", "mbi.project.core", "Projects", "Projects.cs"));
+            Assert.Matches(@"lock\s*\(_gate\)\s*\{(?=[^{}]*_opening\.Remove\(path\))[^{}]*_all\.Add\(end\.Project\)", source);
+        }
+
+        [Fact]
+        public async Task A_listener_that_runs_out_of_memory_does_not_hide_a_restored_project()
+        {
+            _project.Set("types", "P1", "Pitch", 160);
+            _rig.CopyTimePasses();
+            _rig = new Rig(_rig, _product);
+            _rig.Projects.Changed += () => throw new OutOfMemoryException();
+            var back = await _rig.Projects.BringBackAsync();
+            Assert.Same(Assert.Single(_rig.Projects.All), Assert.Single(back));
+            Assert.DoesNotContain(_rig.Logged, message => message.Contains("restore unsaved work"));
+        }
+
+        [Fact]
+        public async Task An_opening_that_runs_out_of_memory_releases_the_waiting_copy()
+        {
+            _project.Set("types", "P1", "Pitch", 160);
+            _rig.CopyTimePasses();
+            _rig = new Rig(_rig, _product);
+            _rig.Files.HeldOpening = new TaskCompletionSource<bool>();
+            _rig.Files.Throws = new OutOfMemoryException();
+            var opening = _rig.Projects.OpenAsync(Rig.TowerA);
+            Assert.Same(opening, _rig.Projects.OpenAsync(Rig.TowerA));
+            var back = _rig.Projects.BringBackAsync();
+            Assert.False(back.IsCompleted);
+            _rig.Files.HeldOpening.SetResult(true);
+            Assert.True(opening.Wait(5000));
+            Assert.Equal(FileProblem.Other, (await opening).Problem);
+            Assert.Contains("enough memory", (await opening).Reason);
+            Assert.True(back.Wait(5000));
+            _rig.Projects.Close(Assert.Single(await back));
+            _rig.Files.Throws = null;
+            Assert.NotNull((await _rig.Projects.OpenAsync(Rig.TowerA)).Project);
+        }
+
+        [Fact]
+        public void Only_the_newest_copy_waits_for_a_file_that_fails_to_open()
+        {
+            _project.Set("types", "P1", "Pitch", 160);
+            _rig.CopyTimePasses();
+            RecoveryCopy older = Copy;
+            _rig.Now = _rig.Now.AddMinutes(1);
+            _project.Set("types", "P1", "Pitch", 170);
+            _rig.CopyTimePasses();
+            _rig.Copies.Kept.Add("older", older);
+            _rig = new Rig(_rig, _product);
+            _rig.Files.HeldOpening = new TaskCompletionSource<bool>();
+            _rig.Files.OpeningProblem = FileProblem.DriveGone;
+            Task<ProjectOpened> opening = _rig.Projects.OpenAsync(Rig.TowerA);
+            int before = _product.All.Count;
+            var back = _rig.Projects.BringBackAsync();
+            int waiting = _product.All.Count - before;
+            Assert.False(back.IsCompleted);
+            _rig.Files.HeldOpening.SetResult(true);
+            Assert.Null(opening.Result.Project);
+            _project = Assert.Single(back.Result);
+            Assert.Contains("P1 600 170", Window);
+            Assert.Same(older, _rig.Copies.Kept["older"]);
+            Assert.Equal(1, waiting);
+        }
+
         // The newest one's file is being opened from a network place that does not answer: the others are there all the same, and the window hears of them.
         // One that the user closes before the answer is in is not in it.
         [Theory]
