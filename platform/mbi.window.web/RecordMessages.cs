@@ -101,6 +101,7 @@ namespace mbi.window.web
                 if (topic.Cover != null) json.Add("cover", Cover(topic.Cover));
                 if (topic.Laps?.DefaultsOf(value, input.Numbers) is RecordLapDefaults defaults)
                     json.Add("laps", Laps(topic.Laps, defaults));
+                if (topic.Head != null) json.Add("head", Head(topic.Head));
                 if (choices == null) return json.Add("rows", cells.Lines(topic, value).Select(Row));
 
                 var words = choices.Words;
@@ -115,6 +116,13 @@ namespace mbi.window.web
             if (body.FaultsTab != null) record.Add("faultsTab", body.FaultsTab);
             return record.ToString();
         }
+
+        private JsonText Head(RecordHead head) => new JsonText()
+            .Add("headings", head.Headings).Add("hints", head.Hints).Add("captions", head.Captions).Add("labels", head.Labels)
+            .Add("decimal", input.Numbers.NumberDecimalSeparator).Add("units", head.Units).Add("setback", head.Setback)
+            .Add("cutOff", head.CutOff).Add("soffit", head.Soffit).Add("ends", head.Ends)
+            .Add("automatic", head.Automatic).Add("scope", head.Scope).Add("unitNames", head.UnitNames)
+            .Add("exampleDiameter", head.ExampleDiameter).Add("example", head.Example).Add("flush", head.Flush);
 
         private JsonText Laps(RecordLaps laps, RecordLapDefaults defaults)
         {

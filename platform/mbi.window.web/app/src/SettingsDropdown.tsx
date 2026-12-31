@@ -5,7 +5,7 @@ import { ignoreSecondClick } from './controls/held.js';
 
 type Props = {
   title: string;
-  choices: { text: string; value: string; colour?: string }[];
+  choices: { text: string; value: string; colour?: string; short?: string }[];
   value: string;
   said: ButtonHTMLAttributes<HTMLButtonElement>;
   select: (value: string) => void;
@@ -36,7 +36,7 @@ export function SettingsDropdown({ title, choices, value, said, select }: Props)
   }), []);
   return <>
     <button ref={button} className="button dropdown" data-kind="plain" {...said}>
-      {colour && <i className="colour-patch" style={{ background: `var(${colour})` }} />}<span dir="auto">{texts[at] ?? value}</span><Icon name="chevron-down" /></button>
+      {colour && <i className="colour-patch" style={{ background: `var(${colour})` }} />}<span dir="auto">{choices[at]?.short ?? texts[at] ?? value}</span><Icon name="chevron-down" /></button>
     {/* Keep the popup with its button, including inside a modal settings card. */}
     <div ref={list} className="list" aria-label={title} />
   </>;

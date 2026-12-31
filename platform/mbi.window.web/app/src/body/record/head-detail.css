@@ -1,0 +1,38 @@
+.record[data-illustrated][data-head] {
+  & tr.record-group, & tr.record-group:first-child { margin-top: 13px; }
+  & .cover-detail > figure figcaption { padding-block: 8px 10px; }
+  & tr[tabindex][data-defined] { padding-block: 7px; }
+  & tr[data-inactive] :is(th, input, .input-unit) { color: var(--color-muted-foreground); }
+  & tr[data-inactive] .input { background: none; }
+  & tr[data-projection] .record-value {
+    gap: 0;
+    border-radius: var(--input-corner, 7px);
+    background: var(--color-muted);
+  }
+  & tr[data-projection] .input { background: none; }
+  & tr[data-projection] .dropdown {
+    flex: 0 0 66px;
+    padding-inline: 10px 8px;
+    border-start-start-radius: 0;
+    border-end-start-radius: 0;
+  }
+  & tr[data-projection] .input:not(:focus-within) + .dropdown:not(:focus-visible) {
+    box-shadow: inset 1px 0 var(--color-border-control-hover);
+  }
+  & .record-value .switch { margin-inline-end: 4px; }
+  & .record-value input::placeholder { font-size: 13px; color: var(--color-muted-foreground); }
+}
+.cover-detail .head-plots { display: block; }
+.cover-detail .head-plots svg { height: clamp(140px, 23vh, 198px); }
+.cover-detail .head-plots svg text { font-size: 15px; font-weight: 400; fill: var(--color-foreground); }
+.cover-detail .head-plots svg :is([data-head-measure], [data-no-projection]) text {
+  font-size: 17px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  fill: var(--color-brand-link);
+}
+.cover-detail .head-plots svg [data-no-projection] text { font-size: 15px; }
+.cover-detail .cover-enlarged .head-plots svg { height: auto; max-height: 60vh; }
+@media (max-height: 640px) {
+  .cover-detail > figure .head-plots svg { height: 120px; }
+}

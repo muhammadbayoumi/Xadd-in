@@ -144,6 +144,12 @@ export interface LapSettings {
   labels: string[]; captions: string[]; lap: string; offset: string; below: string; from: string;
 }
 
+export interface HeadSettings {
+  unitNames: string[]; exampleDiameter: number; example: string; flush: string;
+  headings: string[]; hints: string[]; captions: string[]; labels: string[]; decimal: string; units: string[];
+  setback: number; cutOff: string; soffit: string; ends: string; automatic: string; scope: string;
+}
+
 export interface RecordTopic {
   id: string; group: string; title: string; icon: Shape[];
   own: number;
@@ -152,6 +158,7 @@ export interface RecordTopic {
   choices?: RecordChoices;
   cover?: CoverSettings;
   laps?: LapSettings;
+  head?: HeadSettings;
 }
 
 export interface RecordRow {
