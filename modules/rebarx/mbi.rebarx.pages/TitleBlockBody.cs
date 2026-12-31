@@ -11,10 +11,12 @@ namespace mbi.rebarx.pages
         internal static TablesBody Tables() =>
             new TablesBody(RebarXPages.Of(RebarXPages.TitleBlockPage).Tables.Select(t => Part(t.Schema)).ToArray());
 
-        internal static TablePart Part(TableSchema schema) =>
+        // Add starts blank. Copying the previous revision would put a false statement on the drawing.
+        internal static TablePart Part(TableSchema schema, string whyNoRows = null) =>
             new TablePart(schema)
                 .WithCaption(RebarXPages.CaptionOf(schema.TableId))
                 .WithAbout(RebarXTabs.HelpId)
+                .WithNoRows(whyNoRows)
                 .WithWords(RebarXWords.Of(schema.TableId))
                 .WithRefusalWords(KeyFaults.Refused)
                 .WithFaultsInFindings();

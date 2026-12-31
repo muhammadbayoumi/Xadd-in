@@ -150,7 +150,7 @@ namespace mbi.rebarx.pages
                 {
                     var setting = RebarXIssues.SettingDestination(finding);
                     if (setting != null) return setting;
-                    var subject = finding.Subjects.FirstOrDefault();
+                    var subject = RebarXIssues.Destination(finding);
                     if (!TableEntities.TryRead(subject, out var table, out var key, out _)) return null;
                     _project.Edits.Current.Tables.TryGetValue(table, out var snapshot);
                     var place = PlaceOf(table, snapshot?.Rows.FirstOrDefault(row => TableReading.KeyComparer.Equals(row.Key, key)));

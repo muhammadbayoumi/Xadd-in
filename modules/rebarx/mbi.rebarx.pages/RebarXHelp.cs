@@ -135,8 +135,8 @@ namespace mbi.rebarx.pages
                 {
                     case "Role": return "Which party this is. Each has its own block on the sheet.";
                     case "Name": return "The party's name, as its block prints it.";
-                    case "Arabic name": return "Optional. Printed beside the name.";
-                    case "Address": return "Optional. Printed under the name.";
+                    case "Arabic name": return "Optional. Printed under the name.";
+                    case "Address": return "Optional. Printed under the names.";
                 }
             }
             if (schema == RebarXTables.Revisions)

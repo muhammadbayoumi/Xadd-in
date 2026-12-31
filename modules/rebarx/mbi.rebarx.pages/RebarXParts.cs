@@ -29,7 +29,11 @@ namespace mbi.rebarx.pages
             if (CageZones.IsZoneTable(schema)) return CageBody.Part(schema, _read, _results, _cage, numbers);
             if (schema == RebarXTables.Piles) return PilesBody.Of(_read).Tables[0];
             if (schema == RebarXTables.PileCaps) return PileCapsBody.Of(_read).Tables[0];
-            if (RebarXPages.SectionOf(schema.TableId) == RebarXPages.TitleBlockPage) return TitleBlockBody.Part(schema);
+            if (RebarXPages.SectionOf(schema.TableId) == RebarXPages.TitleBlockPage)
+            {
+                var found = _read(schema);
+                return TitleBlockBody.Part(schema, found.Found ? null : RebarXWords.Unread(schema, found));
+            }
             return null;
         }
     }

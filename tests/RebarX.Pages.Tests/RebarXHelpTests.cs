@@ -438,8 +438,8 @@ namespace RebarX.Pages.Tests
             Check(RebarXTables.PileCaps, "Thickness", "The cap's thickness, typed once for every pile under it.");
             Check(RebarXTables.Parties, "Role", "Which party this is. Each has its own block on the sheet.");
             Check(RebarXTables.Parties, "Name", "The party's name, as its block prints it.");
-            Check(RebarXTables.Parties, "Arabic name", "Optional. Printed beside the name.");
-            Check(RebarXTables.Parties, "Address", "Optional. Printed under the name.");
+            Check(RebarXTables.Parties, "Arabic name", "Optional. Printed under the name.");
+            Check(RebarXTables.Parties, "Address", "Optional. Printed under the names.");
             Check(RebarXTables.Revisions, "Rev", "The revision's number or letter.");
             Check(RebarXTables.Revisions, "Date", "The revision's date, as a date or as text.");
             Check(RebarXTables.Revisions, "Description", "What this revision changed.");

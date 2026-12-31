@@ -221,6 +221,19 @@ namespace mbi.rebarx.ui
             return topic == null ? default : (topic, column);
         }
 
+        // A key finding can name just the row. The key need not be the first column.
+        internal static EntityRef Destination(Finding finding)
+        {
+            var subject = finding.Subjects.FirstOrDefault();
+            if ((finding.RuleId == TableRuleIds.DuplicateKey || finding.RuleId == TableRuleIds.MissingKey)
+                && TableEntities.TryRead(subject, out var table, out var key, out var header) && key != null && header == null)
+            {
+                var column = RebarXTables.Find(table)?.KeyHeaders.FirstOrDefault();
+                if (column != null) return TableEntities.Cell(table, key, column);
+            }
+            return subject;
+        }
+
         internal static PagePlace SettingDestination(Finding finding)
         {
             if (!TableEntities.TryRead(finding.Subjects.FirstOrDefault(), out var table, out _, out var header)
