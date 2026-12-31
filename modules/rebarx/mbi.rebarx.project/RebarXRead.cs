@@ -84,8 +84,9 @@ namespace mbi.rebarx.ui
         private readonly ConcurrentDictionary<SheetSize, IReadOnlyList<Finding>> _letters =
             new ConcurrentDictionary<SheetSize, IReadOnlyList<Finding>>();
 
-        internal IReadOnlyList<Finding> Letters(SheetSize size) =>
-            _letters.GetOrAdd(size, paper => Complete ? SheetFontWarnings.Of(Input, Schedule, paper) : Array.Empty<Finding>());
+        /// <summary>The characters the sheets of this size cannot print. Nothing is kept while the font cannot be read, so the next call asks again.</summary>
+        internal IReadOnlyList<Finding> Letters(SheetSize size) => !Complete || drawing.SheetFont.Read(out _) == null
+            ? Array.Empty<Finding>() : _letters.GetOrAdd(size, paper => SheetFontWarnings.Of(Input, Schedule, paper));
 
         internal int TurnedOffFor(SheetSize size) => Input.Warnings.TurnedOff(Schedule.Issues) +
             (!Input.Warnings.IsOn(WarningChoices.MissingLetters) && Letters(size).Count != 0 ? 1 : 0);
