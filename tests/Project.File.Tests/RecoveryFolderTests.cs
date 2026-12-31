@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Threading;
 using System.Threading.Tasks;
 using mbi.platform.editing;
 using mbi.platform.modules;
@@ -265,8 +266,84 @@ namespace Project.File.Tests
             Assert.Equal(new[] { "a P3", "b P4" }, (await Program().TakeOverAsync()).Select(c => c.Key + " " + MarkOf(c.Value)).OrderBy(c => c));
         }
 
+        [Theory]
+        [InlineData("memory")]
+        [InlineData("locked")]
+        [InlineData("missing")]
+        [InlineData("broken")]
+        public async Task One_unreadable_copy_is_named_and_does_not_stop_the_others(string failure)
+        {
+            RecoveryFolder program = Program();
+            await Kept(program, "a", Copy());
+            string path = Files().Single();
+            if (failure == "memory")
+            {
+                // A failed allocation says nothing about whether the newest copy is whole.
+                path = Path.Combine(Path.GetDirectoryName(path), "a-00000002.copy");
+                System.IO.File.WriteAllBytes(path, RecoveryForm.Write(Copy("P3")));
+            }
+            await Kept(program, "b", Copy("P2"));
+            program.Dispose();
+
+            byte[] Read(string file)
+            {
+                if (file != path) return System.IO.File.ReadAllBytes(file);
+                if (failure == "memory") throw new OutOfMemoryException();
+                if (failure == "missing") throw new DirectoryNotFoundException();
+                if (failure == "locked") throw new IOException();
+                return new byte[0];
+            }
+
+            using (var next = new RecoveryFolder(_folder, this, WindowsDisk.Instance, Read))
+            {
+                Assert.Equal("b", Assert.Single(await next.TakeOverAsync()).Key);
+                Assert.Contains(path, Assert.Single(_logged));
+                Assert.Equal(_logged, next.RecoveryWarnings);
+                Assert.Contains("Restart the program", _logged.Single());
+                if (failure == "memory") Assert.Contains("memory", _logged.Single());
+                Assert.True(System.IO.File.Exists(path));
+                var restored = Assert.Single(await Program().TakeOverAsync());
+                Assert.Equal("a", restored.Key);
+                Assert.Equal(failure == "memory" ? "P3" : "P1", MarkOf(restored.Value));
+            }
+        }
+
+        [Fact]
+        public async Task Another_projects_retry_holds_the_lock_until_the_old_copy_is_gone()
+        {
+            var disk = new FullDisk();
+            using var program = new RecoveryFolder(_folder, this, disk);
+            await Kept(program, "a", Copy());
+            using (new FileStream(Files().Single(), FileMode.Open, FileAccess.Read, FileShare.Read))
+                Assert.Null(await program.ForgetAsync("a"));
+
+            using var deleting = new ManualResetEventSlim();
+            using var proceed = new ManualResetEventSlim();
+            disk.Deleting = () => { deleting.Set(); proceed.Wait(); };
+            var retry = Task.Run(async () =>
+            {
+                try { await Kept(program, "b", Copy("P2")); }
+                finally { deleting.Set(); }
+            });
+            deleting.Wait();
+            bool entered;
+            try
+            {
+                object gate = typeof(RecoveryFolder).GetField("_toGo", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance).GetValue(program);
+                entered = Monitor.TryEnter(gate);
+                if (entered) Monitor.Exit(gate);
+            }
+            finally { proceed.Set(); }
+            await retry;
+            Assert.False(entered);
+            await Kept(program, "a", Copy("P3"));
+            program.Dispose();
+            Assert.Equal(new[] { "P2", "P3" }, (await Program().TakeOverAsync()).Select(c => MarkOf(c.Value)).OrderBy(m => m));
+        }
+
         private sealed class FullDisk : IProjectDisk
         {
+            internal Action Deleting;
             internal bool IsFull;
             internal int Tries;
 
@@ -288,7 +365,11 @@ namespace Project.File.Tests
             public byte[] Read(string path, int most) => throw new NotSupportedException();
             public void Replace(string file, string over, string backup) => throw new NotSupportedException();
             public void Move(string file, string to) => throw new NotSupportedException();
-            public void Delete(string path) => throw new NotSupportedException();
+            public void Delete(string path)
+            {
+                Deleting?.Invoke();
+                System.IO.File.Delete(path);
+            }
             public Task Pause(int milliseconds) => throw new NotSupportedException();
         }
 

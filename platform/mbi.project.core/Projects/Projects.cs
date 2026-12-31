@@ -264,16 +264,33 @@ namespace mbi.platform.projects
             {
                 _log.Error("Unsaved work could not be looked for.", exception);
             }
-            OpenProject[] back = await Task.WhenAll(copies.Select(kept => BringBack(kept.Key, kept.Value))).ConfigureAwait(false);
+            // Copies arrive newest first. Only copies of the same file wait for one another.
+            var pending = new Dictionary<string, Task<OpenProject>>(StringComparer.OrdinalIgnoreCase);
+            var attempts = new List<Task<OpenProject>>();
+            foreach (var kept in copies)
+            {
+                string path = kept.Value.Path;
+                Task<OpenProject> newer = null;
+                if (path != null) pending.TryGetValue(path, out newer);
+                Task<OpenProject> attempt = BringBack(kept.Key, kept.Value, newer);
+                if (path != null) pending[path] = attempt;
+                attempts.Add(attempt);
+            }
+            OpenProject[] back = await Task.WhenAll(attempts).ConfigureAwait(false);
 
             // Not one that the user closed while another was waited for.
             IReadOnlyList<OpenProject> all = All;
-            return back.Where(all.Contains).ToList();
+            return back.Where(all.Contains).Distinct().ToList();
         }
 
         // Each by itself: one that waits for its file, or cannot come back, is no reason for the others to stay away. Null where it has no place now.
-        private async Task<OpenProject> BringBack(string id, RecoveryCopy copy)
+        private async Task<OpenProject> BringBack(string id, RecoveryCopy copy, Task<OpenProject> newer)
         {
+            if (newer != null)
+            {
+                OpenProject restored = await newer.ConfigureAwait(false);
+                if (restored != null) return restored;
+            }
             try
             {
                 IProduct product = Products.FirstOrDefault(p => p.Format != null && p.Format.Product == copy.Product);
@@ -303,7 +320,12 @@ namespace mbi.platform.projects
                 Tell();
                 return project;
             }
-            catch (Exception exception) when (!(exception is OutOfMemoryException))
+            catch (OutOfMemoryException exception)
+            {
+                _log.Error("There wasn't enough memory to restore unsaved work for '" + (copy.Path ?? copy.Name) + "'. Close other apps and restart the program to try again.", exception);
+                return null;
+            }
+            catch (Exception exception)
             {
                 _log.Error("The unsaved work of '" + copy.Name + "' could not be brought back. Its copy stays for the next time.", exception);
                 return null;

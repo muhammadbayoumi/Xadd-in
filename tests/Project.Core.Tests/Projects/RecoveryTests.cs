@@ -546,6 +546,47 @@ namespace Platform.Tests.ProjectList
             Assert.NotNull(Copy);
         }
 
+        [Fact]
+        public async Task A_project_that_runs_out_of_memory_leaves_its_copy_and_the_others_open()
+        {
+            _rig.Projects.New(_product).Do(b => b.InsertRow("types", 0, new Dictionary<string, CellValue> { ["Type"] = CellValue.FromText("M1") }));
+            _rig.CopyTimePasses();
+            _rig.Now = _rig.Now.AddMinutes(1);
+            _project.Set("types", "P1", "Pitch", 160);
+            _rig.CopyTimePasses();
+            _rig = new Rig(_rig, _product);
+            _product.Opening = () => throw new OutOfMemoryException();
+            Assert.Null(Assert.Single(await _rig.Projects.BringBackAsync()).Path);
+            Assert.Contains(Rig.TowerA, Assert.Single(_rig.Logged));
+            Assert.Equal(2, _rig.Copies.Kept.Count);
+        }
+
+        [Fact]
+        public void Only_the_newest_copy_waits_for_a_file_that_fails_to_open()
+        {
+            _project.Set("types", "P1", "Pitch", 160);
+            _rig.CopyTimePasses();
+            RecoveryCopy older = Copy;
+            _rig.Now = _rig.Now.AddMinutes(1);
+            _project.Set("types", "P1", "Pitch", 170);
+            _rig.CopyTimePasses();
+            _rig.Copies.Kept.Add("older", older);
+            _rig = new Rig(_rig, _product);
+            _rig.Files.HeldOpening = new TaskCompletionSource<bool>();
+            _rig.Files.OpeningProblem = FileProblem.DriveGone;
+            Task<ProjectOpened> opening = _rig.Projects.OpenAsync(Rig.TowerA);
+            int before = _product.All.Count;
+            var back = _rig.Projects.BringBackAsync();
+            int waiting = _product.All.Count - before;
+            Assert.False(back.IsCompleted);
+            _rig.Files.HeldOpening.SetResult(true);
+            Assert.Null(opening.Result.Project);
+            _project = Assert.Single(back.Result);
+            Assert.Contains("P1 600 170", Window);
+            Assert.Same(older, _rig.Copies.Kept["older"]);
+            Assert.Equal(1, waiting);
+        }
+
         // The newest one's file is being opened from a network place that does not answer: the others are there all the same, and the window hears of them.
         // One that the user closes before the answer is in is not in it.
         [Theory]
