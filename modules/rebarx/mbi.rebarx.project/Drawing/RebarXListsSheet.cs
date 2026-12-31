@@ -49,8 +49,8 @@ namespace mbi.rebarx.ui.drawing
         internal static RebarXListsSheet Measure(SheetSize size, PileTypeSchedule type, PileSchedule schedule, PileInput input,
             Func<string, double> width, int first, int digits, int number, IReadOnlyList<KeyPlanPile> plan)
         {
-            var own = SheetNotes.Lines(type, schedule.Preferences, Array.Empty<string>(), number, first);
-            var notes = input.ProjectNotes.Count == 0 ? own : SheetNotes.Lines(type, schedule.Preferences, input.ProjectNotes, number, first);
+            var own = SheetNotes.Lines(type, schedule.Preferences, Array.Empty<string>(), number, first, input.NoteChoices.IsOn);
+            var notes = input.ProjectNotes.Count == 0 ? own : SheetNotes.Lines(type, schedule.Preferences, input.ProjectNotes, number, first, input.NoteChoices.IsOn);
             return Fit(size, type, notes, own, input.Revisions, input.References, plan, width, first, digits, number);
         }
 

@@ -144,5 +144,33 @@ namespace UI.Tests
             Assert.StartsWith(RequiredUpdateCopy.LockExplanation, d);
             Assert.Contains("- A note.", d);
         }
+        [Fact]
+        public void A_withdrawn_requirement_no_longer_advertises_a_critical_update()
+        {
+            Assert.Equal(UpdateLabels.Available, RequiredUpdateCopy.OptionalTitle(UpdateStatus.UpdateAvailable));
+            Assert.Equal(UpdateLabels.RestartExcel, RequiredUpdateCopy.OptionalTitle(UpdateStatus.RestartRequired));
+            Assert.Equal(UpdateLabels.UpToDate, RequiredUpdateCopy.OptionalTitle(UpdateStatus.UpToDate));
+        }
+
+        [Theory]
+        [InlineData(UpdateStatus.UpdateAvailable)]
+        [InlineData(UpdateStatus.Idle)]
+        [InlineData(UpdateStatus.Error)]
+        public void A_completed_command_can_be_retried_after_cancel_or_failure(UpdateStatus status)
+        {
+            Assert.False(RequiredUpdateCopy.InstallButton(status, executing: true).Enabled);
+            var button = RequiredUpdateCopy.InstallButton(status, executing: false);
+            Assert.True(button.Enabled);
+            Assert.Equal(RequiredUpdateCopy.ButtonInstall, button.Label);
+        }
+
+        [Theory]
+        [InlineData(UpdateStatus.Installing)]
+        [InlineData(UpdateStatus.Checking)]
+        [InlineData(UpdateStatus.RestartRequired)]
+        [InlineData(UpdateStatus.BackgroundReady)]
+        [InlineData(UpdateStatus.UpToDate)]
+        public void The_pane_cannot_repeat_an_active_or_finished_install(UpdateStatus status)
+            => Assert.False(RequiredUpdateCopy.InstallButton(status, executing: false).Enabled);
     }
 }

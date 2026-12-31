@@ -179,19 +179,30 @@ namespace mbi.platform.projects
                 if (there != null) return Task.FromResult(new ProjectOpened(there, true, FileProblem.None, null));
                 Task<ProjectOpened> onItsWay;
                 if (_opening.TryGetValue(path, out onItsWay)) return onItsWay;
-                _opening.Add(path, opened.Task);
-
                 // A project that was closed as its save ran: what that writes is what is opened.
                 saves = _going.Where(g => FilePaths.AreSame(g.Path, path)).Select(g => (Task)g.Ended.Task).ToArray();
+                _opening.Add(path, opened.Task);
             }
-            _scheduler.Background(async () =>
+            _ = FinishOpening(path, saves, opened);
+            return opened.Task;
+        }
+
+        private async Task FinishOpening(string path, Task[] saves, TaskCompletionSource<ProjectOpened> opened)
+        {
+            ProjectOpened end = null;
+            bool reserved = true;
+            try
             {
-                await Task.WhenAll(saves).ConfigureAwait(false);
-                ProjectOpened end = await Read(path).ConfigureAwait(false);
+                end = await _scheduler.Background(async () =>
+                {
+                    await Task.WhenAll(saves).ConfigureAwait(false);
+                    return await Read(path).ConfigureAwait(false);
+                }).ConfigureAwait(false);
                 bool late;
                 lock (_gate)
                 {
                     _opening.Remove(path);
+                    reserved = false;
                     late = _disposed;
                     if (end.Project != null && !late) _all.Add(end.Project);
                 }
@@ -200,11 +211,26 @@ namespace mbi.platform.projects
                     end.Project.Close();
                     end = Refused(FileProblem.Other, "The window was closed before '" + FilePaths.FileOf(path) + "' was open.");
                 }
-                Tell();
-                opened.SetResult(end);
-                return end;
-            });
-            return opened.Task;
+            }
+            catch (Exception exception)
+            {
+                end = OpeningProblem(path, exception);
+            }
+            finally
+            {
+                // A later opening can already own this path.
+                if (reserved) lock (_gate) _opening.Remove(path);
+                try { Tell(); }
+                finally { opened.SetResult(end); }
+            }
+        }
+
+        private ProjectOpened OpeningProblem(string path, Exception exception)
+        {
+            if (exception is OutOfMemoryException)
+                return Refused(FileProblem.Other, "There wasn't enough memory to open '" + FilePaths.FileOf(path) + "'. Close other apps and try again.");
+            _log.Error("A file could not be opened as a project.", exception);
+            return Refused(FileProblem.Other, "'" + FilePaths.FileOf(path) + "' could not be opened. The reason is in the Log Viewer.");
         }
 
         // only: the one product it may be of, or null for any of this host's.
@@ -231,10 +257,9 @@ namespace mbi.platform.projects
                 project.Check();
                 return new ProjectOpened(project, false, FileProblem.None, null);
             }
-            catch (Exception exception) when (!(exception is OutOfMemoryException))
+            catch (Exception exception)
             {
-                _log.Error("A file could not be opened as a project.", exception);
-                return Refused(FileProblem.Other, "'" + FilePaths.FileOf(path) + "' could not be opened. The reason is in the Log Viewer.");
+                return OpeningProblem(path, exception);
             }
         }
 
@@ -264,11 +289,40 @@ namespace mbi.platform.projects
             {
                 _log.Error("Unsaved work could not be looked for.", exception);
             }
-            OpenProject[] back = await Task.WhenAll(copies.Select(kept => BringBack(kept.Key, kept.Value))).ConfigureAwait(false);
+            // Copies arrive newest first. Only copies of the same file wait for one another.
+            var pending = new Dictionary<string, Task<bool>>(StringComparer.OrdinalIgnoreCase);
+            var attempts = new Task<bool>[copies.Count];
+            var back = new OpenProject[copies.Count];
+            for (int i = 0; i < copies.Count; i++)
+            {
+                string path = copies[i].Value.Path;
+                Task<bool> newer = null;
+                if (path != null) pending.TryGetValue(path, out newer);
+                attempts[i] = TryCopy(i, newer);
+                if (path != null) pending[path] = attempts[i];
+            }
+            await Task.WhenAll(attempts).ConfigureAwait(false);
 
             // Not one that the user closed while another was waited for.
             IReadOnlyList<OpenProject> all = All;
             return back.Where(all.Contains).ToList();
+
+            // True stops older copies of this file. Lack of memory says nothing about the newer copy's contents.
+            async Task<bool> TryCopy(int index, Task<bool> newer)
+            {
+                if (newer != null && await newer.ConfigureAwait(false)) return true;
+                RecoveryCopy copy = copies[index].Value;
+                try
+                {
+                    back[index] = await BringBack(copies[index].Key, copy).ConfigureAwait(false);
+                    return back[index] != null;
+                }
+                catch (OutOfMemoryException exception)
+                {
+                    _log.Error("There wasn't enough memory to restore unsaved work for '" + (copy.Path ?? copy.Name) + "'. Close other apps and restart the program to try again.", exception);
+                    return true;
+                }
+            }
         }
 
         // Each by itself: one that waits for its file, or cannot come back, is no reason for the others to stay away. Null where it has no place now.
@@ -300,7 +354,9 @@ namespace mbi.platform.projects
                     // The user opens its file just now. Where that fails, the work comes back all the same.
                     await Task.WhenAny(onItsWay).ConfigureAwait(false);
                 }
-                Tell();
+                // The project is open even if a view runs out of memory while updating.
+                try { Tell(); }
+                catch (OutOfMemoryException) { }
                 return project;
             }
             catch (Exception exception) when (!(exception is OutOfMemoryException))
