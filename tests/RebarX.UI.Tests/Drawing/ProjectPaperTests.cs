@@ -41,6 +41,23 @@ namespace RebarX.UI.Tests.Drawing
         private static RebarXRead Read(WorkbookSnapshot book) =>
             RebarXRead.Of(RebarXTables.All.ToDictionary(t => t, t => ReadResult.Of(book.Tables[t.TableId])), TextHasher.Instance);
 
+        internal static PileTypeSchedule ChainType(WorkbookSnapshot sample, string kind, int[] ends, bool alternate)
+        {
+            var rows = Enumerable.Range(0, ends.Length - 1);
+            bool Other(int i) => alternate && i % 2 == 1;
+            int Length(int i) => ends[i + 1] - ends[i];
+            return Read(Example.Workbook(sample.Tables[PileTables.Settings],
+                Sheet.Read(RebarXTables.PileTypes, Sheet.Row("P1", 1000, 100, 12000, 1)),
+                Sheet.Read(RebarXTables.LongitudinalZones, kind == "LONGITUDINAL"
+                    ? rows.Select(i => Sheet.Row("P1", i + 1, Length(i), 8, Other(i) ? 20 : 16)).ToArray()
+                    : new[] { Sheet.Row("P1", 1, 12000, 8, 16) }),
+                Sheet.Read(RebarXTables.SpiralZones, rows.Where(i => kind == "SPIRAL")
+                    .Select(i => Sheet.Row("P1", i + 1, Length(i), Other(i) ? 10 : 12, Other(i) ? 150 : 100)).ToArray()),
+                Sheet.Read(RebarXTables.RingZones, rows.Where(i => kind == "RING")
+                    .Select(i => Sheet.Row("P1", i + 1, Length(i), Other(i) ? 16 : 20, 100)).ToArray()),
+                Sheet.Read(RebarXTables.Piles, Sheet.Row("A1", "P1", 1000, 2000, -2, -14.1, null, "PC1")))).Schedule.Types.Single();
+        }
+
         private static void Check(PlatformSheet sheet, SheetSize size, int number, int total)
         {
             Assert.NotNull(sheet);
@@ -93,6 +110,49 @@ namespace RebarX.UI.Tests.Drawing
                     Sheet.Row(m, 1, 3000, 12, 100), Sheet.Row(m, 2, 3000, 12, 150), Sheet.Row(m, 3, 3000, 12, 100) }).ToArray()),
                 Sheet.Read(RebarXTables.RingZones, types.Select(m => Sheet.Row(m, 1, 9000, 20, 2000)).ToArray()),
                 Sheet.Read(RebarXTables.Piles, types.Select((m, i) => Sheet.Row("A" + i, m, 1000 + 4 * i, 2000, -2, -11.1, null, "PC1")).ToArray())));
+        }
+
+        /// <summary>Preview and export receive the same missing intervals.</summary>
+        [Fact]
+        public async Task CrowdedZonesReachProjectWarnings()
+        {
+            var sample = await SheetTextFitTests.Book(11);
+            var read = Read(Example.Workbook(sample.Tables[PileTables.Settings],
+                Sheet.Read(RebarXTables.PileTypes, Sheet.Row("P1", 1000, 100, 12000, 1)),
+                Sheet.Read(RebarXTables.LongitudinalZones, Sheet.Row("P1", 1, 12000, 8, 16)),
+                Sheet.Read(RebarXTables.SpiralZones, Enumerable.Range(1, 60).Select(i => Sheet.Row("P1", i, 200, 12, 100)).ToArray()),
+                Sheet.Read(RebarXTables.RingZones),
+                Sheet.Read(RebarXTables.Piles, Sheet.Row("A1", "P1", 1000, 2000, -2, -14.1, null, "PC1"))));
+            var sheets = RebarXSheets.Of(read, size: SheetSize.A3);
+            Assert.NotNull(sheets.SheetOf("P1", out _));
+            var warnings = mbi.rebarx.ui.results.ProjectWarnings.Of(sheets.Size, read, sheets.Drawings.LeftOut,
+                zoneWarnings: sheets.ZoneWarnings);
+            var finding = Assert.Single(warnings.Types.SelectMany(t => t.Findings), f => f.RuleId.EndsWith(" zones"));
+            Assert.Contains("and 27 more", finding.Title);
+            Assert.DoesNotContain("SPIRAL 1400-", finding.Title);
+            Assert.Contains("SPIRAL 11800-12000 mm", finding.Detail);
+            Assert.Contains("Cage", finding.Detail);
+            Assert.Contains("SPIRAL 200-400 mm (200 mm)", finding.Title);
+        }
+
+        /// <summary>A failed section has its own page and reason, separate from the ends and schedule.</summary>
+        [Fact]
+        public async Task RefusedCutsLeaveTheEndsAndScheduleNumbered()
+        {
+            var sample = await SheetTextFitTests.Book(11);
+            var read = Read(Example.Workbook(sample.Tables[PileTables.Settings],
+                Sheet.Read(RebarXTables.PileTypes, Sheet.Row("P1", 10000, 100, 20000, 1)),
+                Sheet.Read(RebarXTables.LongitudinalZones, Sheet.Row("P1", 1, 20000, 8, 16)),
+                Sheet.Read(RebarXTables.SpiralZones), Sheet.Read(RebarXTables.RingZones),
+                Sheet.Read(RebarXTables.Piles, Sheet.Row("A1", "P1", 1000, 2000, -2, -22.1, null, "PC1"))));
+            var sheets = RebarXSheets.Of(read, size: SheetSize.A3);
+            var fit = sheets.Numbers["P1"];
+            Assert.NotNull(sheets.SheetOf("P1", out _));
+            Assert.NotNull(sheets.SectionsSheetOf("P1", out _, 0));
+            Assert.Null(sheets.SectionsSheetOf("P1", out string reason, 1));
+            Assert.Contains("mm more drawing room", reason);
+            Assert.Equal(reason, sheets.NoSheets()["P1"]);
+            Assert.Equal(fit.First + 3, fit.Schedule);
         }
 
         [Fact]

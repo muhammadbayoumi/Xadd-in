@@ -72,8 +72,15 @@ namespace mbi.rebarx.ui.drawing
 
         internal static int Count(SheetSize size, PileTypeSchedule type)
         {
-            try { return Needed(size, type) ? Pages(size, type).Count + EndPages(size, type) : 0; }
-            catch (InvalidOperationException ex) when (RebarXSheet2.IsNoFit(ex)) { return 1; }
+            int ends = 0;
+            try
+            {
+                if (!Needed(size, type)) return 0;
+                ends = EndPages(size, type);
+                return ends + Pages(size, type).Count;
+            }
+            // Keep a numbered refusal for the preview and the export warning.
+            catch (InvalidOperationException ex) when (RebarXSheet2.IsNoFit(ex)) { return ends + 1; }
         }
 
         private static double MovedAt(SheetSize size, PileTypeSchedule type) => Cache(size, type).Overflow.Value;
@@ -185,6 +192,7 @@ namespace mbi.rebarx.ui.drawing
             var heading = new RebarXSheet2.SheetTitle(index < 0 ? "PILE HEAD AND TOE DETAILS" : Shows(sections), first + 1 + page);
             var viewports = index < 0 ? Narrow(size, type).DetailViews(type, version).ToList() : sections.Viewports(type, version).ToList();
             if (index < 0) viewports = NarrowSections.CentreEnds(size, viewports);
+            RebarXSheet2.HoldInk(size, viewports);
             var paper = RebarXSheet2.Paper(type, heading, titleBlock, notes, parties, revisions, references, keyPlan,
                                           sheets, version, size, projectWidth, viewports.Select(v => v.Scene), leftOut, column);
             viewports.Insert(0, Viewport.PaperSpace(RebarXSheet2.PaperId, paper, size));

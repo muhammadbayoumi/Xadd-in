@@ -19,7 +19,11 @@ namespace mbi.rebarx.ui.drawing
             return new Bounds(b.MinX + 6, b.MinY + 6, b.MaxX - 6, b.MaxY - 6);
         }
 
-        internal static Bounds Ink(Viewport v)
+        internal static Bounds Ink(Viewport v) => Ink(v, printed: false);
+
+        // The unprinted leading above the capitals and the paper ground
+        // reserve space between views but cannot be clipped off a glyph.
+        internal static Bounds Ink(Viewport v, bool printed)
         {
             var font = SheetFont.Read(out _);
             Bounds ink = Bounds.Empty;
@@ -29,9 +33,9 @@ namespace mbi.rebarx.ui.drawing
             {
                 if (part is Label word && font != null)
                 {
-                    var b = FontMeasure.OnPaper(word, v.Transform, font);
+                    var b = FontMeasure.OnPaper(word, v.Transform, font, fromCapitals: printed);
                     const double halo = Label.HaloDip * 25.4 / 96;
-                    ink = ink.Union(word.Halo ? b.Inflate(halo, halo) : b);
+                    ink = ink.Union(!printed && word.Halo ? b.Inflate(halo, halo) : b);
                 }
                 else if (!part.Bounds.IsEmpty)
                 {
@@ -170,7 +174,7 @@ namespace mbi.rebarx.ui.drawing
             return pages;
         }
 
-        internal static IReadOnlyList<SectionsLayout> Plan(SheetSize size, PileTypeSchedule type)
+        internal static IReadOnlyList<SectionsLayout> Plan(SheetSize size, PileTypeSchedule type, double? onlyScale = null)
         {
             var room = Room(size);
             var cuts = PileSections.CutsOf(type);
@@ -192,6 +196,7 @@ namespace mbi.rebarx.ui.drawing
             bool many = cuts.Count > Capacity(fine);
             var scales = SectionUnits.Ratios.Concat(SectionUnits.SmallerRatios);
             if (many) scales = new[] { standard, fine }.Concat(scales.Where(r => r > standard));
+            if (onlyScale.HasValue) scales = new[] { onlyScale.Value };
             foreach (double ratio in scales)
             {
                 if (best != null && cuts.Count > best.Count * Capacity(ratio)) break;
@@ -228,6 +233,7 @@ namespace mbi.rebarx.ui.drawing
                 TryFamily(0);
                 if (best != null && (best.Count <= 1 || (many ? ratio != standard : ratio >= standard))) break;
             }
+            if (best == null && onlyScale.HasValue) return null;
             if (best == null)
             {
                 double last = SectionUnits.SmallerRatios.Last();
@@ -236,8 +242,11 @@ namespace mbi.rebarx.ui.drawing
                     Cut = cuts[i],
                     Extra = Footprints(type, i, last).Min(b => Math.Max(b.Width - room.Width, b.Height - room.Height))
                 }).OrderByDescending(x => x.Extra).First();
-                throw RebarXSheet2.NoFit("Section " + shortfall.Cut.Letter + " and its details at " + SectionUnits.Scale(last)
-                    + " need " + Math.Ceiling(shortfall.Extra) + " mm more drawing room.");
+                var reason = "Section " + shortfall.Cut.Letter + " and its details at " + SectionUnits.Scale(last)
+                    + " need " + Math.Ceiling(shortfall.Extra) + " mm more drawing room";
+                var refusal = RebarXSheet2.NoFit(reason + ".");
+                refusal.Data[nameof(NarrowSections)] = reason;
+                throw refusal;
             }
             return best.Select(grid => Page(room, grid, scale)).ToList();
         }

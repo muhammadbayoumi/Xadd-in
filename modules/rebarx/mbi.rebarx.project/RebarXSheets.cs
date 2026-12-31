@@ -117,6 +117,7 @@ namespace mbi.rebarx.ui
         internal TitleBlock Title { get; }
 
         // Recorded by Compose for this read only, once per mark even after repeated previews.
+        internal Dictionary<string, (string Title, string Detail)> ZoneWarnings { get; } = new Dictionary<string, (string Title, string Detail)>(PileMarks.Comparer);
         internal Dictionary<string, string> ScaleWarnings { get; } = new Dictionary<string, string>(PileMarks.Comparer);
         internal Dictionary<string, string> DetailsWarnings { get; } = new Dictionary<string, string>(PileMarks.Comparer);
         internal Dictionary<int, string> ColumnWarnings { get; } = new Dictionary<int, string>();
@@ -210,11 +211,12 @@ namespace mbi.rebarx.ui
             try
             {
                 Made++;
+                (string Title, string Detail)? zoneWarning = null;
                 Sheet Of(PileTypeSchedule written)
                 {
                     var fit = Fit(written);
                     return RebarXSheet2.Of(Size, written, Title, fit.Notes, Parties, Revisions, fit.References,
-                                           Schedule.KeyPlan(type), Numbers.Total, Version, WarnOfColumn(type, fit.First), ProjectWidth(), fit.First, column => Columns[fit.First] = column);
+                                           Schedule.KeyPlan(type), Numbers.Total, Version, WarnOfColumn(type, fit.First), ProjectWidth(), fit.First, column => Columns[fit.First] = column, warning => zoneWarning = warning);
                 }
                 Sheet sheet;
                 string levels = null;
@@ -230,6 +232,11 @@ namespace mbi.rebarx.ui
                 }
                 if (!RebarXSheet3.Needed(Size, type)) WarnOfDetails(type);
                 string smaller = RebarXSheet2.ScaleWarning(type, sheet, Fit(type).First);
+                if (zoneWarning != null)
+                {
+                    ZoneWarnings[type.Mark] = zoneWarning.Value;
+                    _log?.Warning(Location(type) + ". " + zoneWarning.Value.Detail);
+                }
                 if (levels != null) smaller = smaller == null ? levels : levels + " " + smaller;
                 if (smaller != null)
                 {
@@ -326,7 +333,7 @@ namespace mbi.rebarx.ui
                 Made++;
                 Sheet sheet = RebarXSheet3.Of(Size, type, Title, fit.Notes, Parties, Revisions, fit.References,
                                               Schedule.KeyPlan(type), Numbers.Total, Version, WarnOfColumn(type, fit.Sections + page), ProjectWidth(), fit.First, page, column => Columns[fit.Sections + page] = column);
-                WarnOfDetails(type);
+                if (fit.Sections + page >= RebarXSheet3.FirstSection(Size, type, fit.First)) WarnOfDetails(type);
                 return sheet;
             }
             catch (Exception ex) when (ex is ArgumentException || ex is InvalidOperationException)
@@ -354,6 +361,7 @@ namespace mbi.rebarx.ui
             // A cage shorter than the pile is wide is named, with the unit it was likely typed without (#1839).
             string why = (noFit || proportion) && PileScenes.ShortCage(type) != null ? PileScenes.ShortCage(type)
                 : RebarXSheet2.IsDetailsTooWide(refusal) ? "the ring and spiral details of a " + type.Row.Diameter.ToString("#,0.###", CultureInfo.InvariantCulture) + " mm pile don't fit on the sheet"
+                : noFit && refusal.Data[nameof(NarrowSections)] is string space ? space
                 : noFit ? "its drawings don't fit on the sheet"
                 : proportion ? "its Cage length is too long or too short to draw on the sheet"
                 : "RebarX couldn't draw it";

@@ -13,7 +13,49 @@ namespace mbi.rebarx.ui.drawing
         // can use all the way to that edge of the elevation, in paper mm.
         internal EndNotes(double rightMm) => RightMm = rightMm;
         internal double RightMm { get; }
-        internal bool Narrow;
+        internal bool Narrow, BehindLetters;
+        internal double CentreX = double.PositiveInfinity, MarkDepth = double.PositiveInfinity;
+        internal readonly List<string> Omitted = new List<string>();
+        internal readonly HashSet<SectionCut> Unmarked = new HashSet<SectionCut>();
+        internal int Repeated;
+        private readonly List<string> _ranges = new List<string>();
+        private int _total;
+
+        internal SectionCut[] Spread(IReadOnlyList<SectionCut> cuts, int keep)
+        {
+            _total = cuts.Count;
+            var selected = new HashSet<int>(Enumerable.Range(0, keep)
+                .Select(i => (int)System.Math.Round(i * (cuts.Count - 1.0) / System.Math.Max(1, keep - 1))));
+            for (int i = 0; i < cuts.Count; i++)
+            {
+                if (selected.Contains(i)) continue;
+                string first = cuts[i].Letter;
+                Unmarked.Add(cuts[i]);
+                while (i + 1 < cuts.Count && !selected.Contains(i + 1)) Unmarked.Add(cuts[++i]);
+                _ranges.Add(first == cuts[i].Letter ? first : first + " to " + cuts[i].Letter);
+            }
+            return cuts.Where(c => !Unmarked.Contains(c)).ToArray();
+        }
+
+        internal void Warn(PileTypeSchedule type, int sheet, System.Action<(string Title, string Detail)> report)
+        {
+            if (report == null || Omitted.Count + Unmarked.Count + Repeated == 0) return;
+            string ListOf(List<string> items, bool brief)
+                => brief && items.Count > 3 ? string.Join(", ", items.Take(3)) + " and " + (items.Count - 3) + " more"
+                                            : string.Join(", ", items);
+            string Message(bool brief)
+            {
+                var names = new List<string>();
+                if (Omitted.Count > 0) names.Add(ListOf(Omitted, brief));
+                if (_ranges.Count > 0)
+                    names.Add("section marks " + ListOf(_ranges, brief) + " (" + Unmarked.Count + " of " + _total + ")");
+                if (Repeated > 0) names.Add(Repeated + " repeated tie callouts");
+                return "Sheet " + sheet + " has too little room. RebarX left out " + string.Join(", ", names) + ".";
+            }
+            string levels = Unmarked.Count == 0 ? "" : " Unmarked cuts: " + string.Join(", ", Unmarked.OrderBy(c => c.At)
+                .Select(c => c.Letter + " at " + ElevationScene.Level(type, c.At))) + ".";
+            report((Message(true), Message(false) + levels + " Check the zone lengths in Cage and the sections sheets."));
+        }
 
         internal readonly HashSet<(CageRing Last, string Gap)> Gaps = new HashSet<(CageRing, string)>();
         internal readonly HashSet<SpiralExtraTurns> Turns = new HashSet<SpiralExtraTurns>();

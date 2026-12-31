@@ -15,6 +15,7 @@ namespace mbi.rebarx.ui.drawing
         private readonly double _face, _ratio, _down;
         private readonly bool _compact;
         internal bool FullFigures;
+        internal List<string> Omitted;
         private readonly Func<string, double> _width;
 
         internal ZoneChains(PileTypeSchedule type, double ratio, double down, double toe, double reach)
@@ -64,8 +65,24 @@ namespace mbi.rebarx.ui.drawing
             {
                 var current = new List<(double Top, double Bottom, bool Level)>();
                 double lastLevel = double.NegativeInfinity, upright = double.NegativeInfinity;   // the feet of the last level words and the last upright ones
-                foreach (T zone in zones)
+                var rows = zones.ToArray();
+                double spacing = FullFigures ? Pitch : 3.2;
+                bool crowded = Omitted != null && rows.Length * spacing > foot;
+                // Reserve a pitch per remaining figure from the toe upwards.
+                // The ordinary forward pass only moves when its run would spill.
+                var limits = new double[rows.Length];
+                double limit = foot;
+                for (int i = rows.Length - 1; i >= 0; i--)
                 {
+                    if (limit > soffitAt - 1 && limit - levelRise < soffitAt + 1) limit = soffitAt - 1;
+                    limits[i] = limit;
+                    limit -= spacing;
+                }
+                var descending = new List<Dimension>();
+                for (int index = 0; index < rows.Length; index++)
+                {
+                    T zone = rows[index];
+                    double latest = Omitted == null || crowded ? double.PositiveInfinity : limits[index];
                     double from = zone.From / _down, to = Math.Min(foot, zone.To / _down);
                     if (from >= to) continue;
                     double mid = (from + to) / 2;
@@ -76,7 +93,8 @@ namespace mbi.rebarx.ui.drawing
                     bool Free(double y, double halfLong) => y - halfLong >= from + gap && y + halfLong <= to - gap &&
                         (y + halfLong <= soffitAt - gap || y - halfLong >= soffitAt + gap);
                     // Those on the figures' side of the line stand under the last level figure too.
-                    bool Fits(string s) => Free(mid, _width(s) / 2) && mid - _width(s) / 2 >= lastLevel + gap;
+                    bool Fits(string s) => (index == rows.Length - 1 || mid + _width(s) / 2 + 1 + levelRise <= latest + spacing) &&
+                        Free(mid, _width(s) / 2) && mid - _width(s) / 2 >= lastLevel + gap;
                     // The steel and its length in one line (#2520), centred.
                     string joined = new[] { kind + " " + steel, steel }.Select(s => s + " \u00B7 " + figure)
                         .FirstOrDefault(Fits);
@@ -95,14 +113,26 @@ namespace mbi.rebarx.ui.drawing
                     bool level = !Fits(figure);
                     // Consecutive short zones can put the centres less than one capital apart.
                     double size = level && !FullFigures ? RebarXSheet2.UnderDimensionMm : Height;
+                    // Long diagonal leaders from displaced figures cross the next
+                    // figures. In a full chain keep the label at its own interval.
                     if (level)
                     {
-                        lastLevel = Math.Max(Math.Max(mid, lastLevel + (FullFigures ? Pitch : 3.2)), upright + 1 + levelRise);
+                        double at = Math.Max(Math.Max(mid, lastLevel + spacing), upright + 1 + levelRise);
                         // Under the soffit's line where it would cross the figure.
-                        if (lastLevel > soffitAt - 1 && lastLevel - levelRise < soffitAt + 1) lastLevel = soffitAt + 1 + levelRise;
+                        if (at > soffitAt - 1 && at - levelRise < soffitAt + 1) at = soffitAt + 1 + levelRise;
+                        at = Math.Min(at, latest);
+                        if (Omitted != null && (at > foot || crowded && mid < lastLevel + spacing))
+                        {
+                            notes.Add(new Polyline(pile, new[] { P(x, from), P(x, to) }, false, Leader));
+                            Omitted.Add(kind + " " + Length(zone.From) + "-" + Length(zone.To) + " mm (" + figure + " mm)");
+                            continue;
+                        }
+                        lastLevel = at;
                     }
-                    Point2? text = level ? P(x + 1 + wide * size / Height / 2, lastLevel) : (Point2?)null;
-                    notes.Add(new Dimension(pile, P(x, from), P(x, to), 0, figure, size, SizeUnit.Paper, text, PileRoles.Annotation));
+                    Point2? text = level ? P(x + (crowded || Math.Abs(lastLevel - mid) > 1e-8 ? 1.6 : 1) + wide * size / Height / 2, lastLevel) : (Point2?)null;
+                    var dimension = new Dimension(pile, P(x, from), P(x, to), 0, figure, size, SizeUnit.Paper, text, PileRoles.Annotation);
+                    if (level && lastLevel > mid + spacing) descending.Add(dimension);
+                    else notes.Add(dimension);
                     ink.Add(level ? (x, lastLevel - levelRise, lastLevel) : (x, mid - wide / 2, mid + wide / 2));
 
                     current.Add((ink.Last().Top, ink.Last().Bottom, level));
@@ -133,6 +163,8 @@ namespace mbi.rebarx.ui.drawing
                         break;
                     }
                 }
+                // Paint leaders that run down the column before the figures above them.
+                for (int i = descending.Count - 1; i >= 0; i--) notes.Add(descending[i]);
                 if (current.Count == 0) return;
                 figures = current;
                 x += FullFigures && current.Any(f => f.Level) ? 15 : _compact ? 8.5 : 10.3;

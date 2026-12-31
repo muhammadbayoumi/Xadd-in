@@ -670,7 +670,7 @@ namespace mbi.rebarx.ui.drawing
                 texts.Add(new Label(entity, paper.P(lineX + (view.Short ? 5.6 : 4.9) + i * NoteStep, bodyTop - rise / 2), turns[i],
                                     NoteMm, SizeUnit.Paper, LabelAlignment.BottomCentre, Math.PI / 2, PileRoles.Annotation));
             double above = bodyTop + width / 2;
-            Diameter(bar, paper, entity, middle, above + DiameterRoom(DiameterNotes(bar, ratio)), above, above, dims, texts, view.Short, standalone);
+            Diameter(bar, paper, entity, middle, above + DiameterRoom(DiameterNotes(bar, ratio)), above, above, dims, texts, standalone && view.Short, standalone);
             if (!double.IsNaN(view.PitchStart))
             {
                 double y = bodyTop - view.PitchStart;

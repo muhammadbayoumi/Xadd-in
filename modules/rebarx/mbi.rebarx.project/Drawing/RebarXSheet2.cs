@@ -425,9 +425,10 @@ namespace mbi.rebarx.ui.drawing
         /// <param name="size">The project drawing paper.</param>
         /// <param name="column">Receives the placed boxes for the sheet set.</param>
         /// <param name="leftOut">Receives the names of column boxes that did not fit.</param>
+        /// <param name="zoneWarning">Receives the figures left out of a crowded elevation.</param>
         public static Sheet Of(SheetSize size, PileTypeSchedule type, TitleBlock titleBlock, IReadOnlyList<string> notes, IReadOnlyList<Party> parties,
                                IReadOnlyList<Revision> revisions, IReadOnlyList<Reference> references, IReadOnlyList<KeyPlanPile> keyPlan,
-                               int sheets, string version, Action<IReadOnlyList<string>> leftOut, Func<string, double> projectWidth = null, int first = 1, Action<SheetColumnLayout> column = null)
+                               int sheets, string version, Action<IReadOnlyList<string>> leftOut, Func<string, double> projectWidth = null, int first = 1, Action<SheetColumnLayout> column = null, Action<(string Title, string Detail)> zoneWarning = null)
         {
             if (leftOut == null) throw new ArgumentNullException(nameof(leftOut));
             if (type == null) throw new ArgumentNullException(nameof(type));
@@ -474,7 +475,11 @@ namespace mbi.rebarx.ui.drawing
             bool refit = layout.Refit;
             Viewport[] DrawEnds(out EndNotes notesDrawn)
             {
-                notesDrawn = new EndNotes(layout.Elevation.MaxX - layout.CutOff.X) { Narrow = Layout.NeedsStack(size) };
+                notesDrawn = new EndNotes(layout.Elevation.MaxX - layout.CutOff.X) {
+                    Narrow = Layout.NeedsStack(size),
+                    CentreX = size.Width / 2 - layout.CutOff.X,
+                    MarkDepth = layout.CutOff.Y - Margin - SheetFrame.CentringMarkReachMm - CentringMarks.ClearMm
+                };
                 if (layout.HeadPlan == null) return Array.Empty<Viewport>();
                 layout.HeadPlan.Ordered = layout.ToePlan.Ordered = refit;
                 return layout.DetailViews(type, version, notesDrawn);
@@ -516,12 +521,14 @@ namespace mbi.rebarx.ui.drawing
             // Each section at the column's scale, and its details beside it at the same scale (#1521), as the sections sheet
             // draws them.
             viewports.AddRange(layout.Sections.Viewports(type, version));
+            HoldInk(size, viewports);
             Scene paper = Paper(type, title, titleBlock, notes, parties, revisions, references, keyPlan, sheets, version, size, projectWidth,
                                 viewports.Select(v => v.Scene), leftOut, column);
             if (layout.SeeSections != null)
                 paper = new Scene(paper.LocalOrigin, paper.Layers.Concat(new[] { new Layer(SeeSectionsId, SheetRoles.Text, new Primitive[] { layout.SeeSections }, 0) }).ToList(),
                                   paper.VerticalExaggeration, paper.Version);
             viewports.Insert(0, Viewport.PaperSpace(PaperId, paper, size));
+            shown.Warn(type, first, zoneWarning);
             return RebarXPrint.Sheet(size, viewports);
         }
 
@@ -766,6 +773,26 @@ namespace mbi.rebarx.ui.drawing
                         return "The boxes \"" + boxes[i].Id + "\" " + Show(a) + " and \"" + boxes[j].Id + "\" " + Show(b) + " overlap.";
                 }
             return null;
+        }
+
+        // CAD clips at the viewport, including text and dimension parts which
+        // Holding cannot measure from the model bounds. Only take unused paper.
+        internal static void HoldInk(SheetSize size, List<Viewport> views)
+        {
+            var room = RebarXSheet3.Room(size);
+            for (int i = 0; i < views.Count; i++)
+            {
+                var view = views[i];
+                var ink = NarrowSections.Ink(view, printed: true);
+                if (view.Paper.Inflate(1e-6, 1e-6).Contains(ink)) continue;
+                // Include the half-width of the printed dimension stroke at its end.
+                const double halfPen = 0.25 / 2;
+                var box = view.Paper.Union(ink.Inflate(halfPen, halfPen));
+                if (!room.Contains(box) || views.Any(v => v != view && v.Paper.Intersects(box))) continue;
+                var transform = view.Transform;
+                views[i] = new Viewport(view.Id, view.Scene, Placed(box, transform.Ratio,
+                    transform.VerticalExaggeration, transform.ToPaper(new Point2(0, 0))));
+            }
         }
 
         private static string Show(Bounds b)
@@ -1149,6 +1176,8 @@ namespace mbi.rebarx.ui.drawing
             private Layout Referenced(PileTypeSchedule type, int first)
             {
                 if (Sections.Units.Count > 0) return this;
+                try { RebarXSheet3.Pages(_size, type); }
+                catch (InvalidOperationException ex) when (IsNoFit(ex)) { return this; }
                 var copy = (Layout)MemberwiseClone();
                 var cuts = PileSections.CutsOf(type);
                 int start = RebarXSheet3.FirstSection(_size, type, first);

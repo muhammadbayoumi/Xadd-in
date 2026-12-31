@@ -51,6 +51,8 @@ namespace RebarX.UI.Tests.Drawing
                 int count = 1 + RebarXSheet3.Count(size, type);
                 var cuts = new List<string>();
                 int pairs = 0;
+                var inventory = new List<string>();
+                var expected = Inventory(type).ToList();
                 double? commonScale = null;
                 var placements = new Dictionary<string, string>();
                 for (int page = 1; page <= count; page++)
@@ -74,6 +76,12 @@ namespace RebarX.UI.Tests.Drawing
                     }
                     Assert.False(n == 13 || n == 18, id);
                     var views = sheet.Viewports.Skip(1).ToList();
+                    foreach (var view in views)
+                    {
+                        var drawn = NarrowSections.Ink(view, printed: true);
+                        if (!view.Paper.Inflate(1e-6, 1e-6).Contains(drawn))
+                            failures.Add(id + " " + view.Id + " clips " + drawn + " at " + view.Paper);
+                    }
                     if (page > 1 && sheet.Find(RebarXSheet2.HeadDetailSlot) != null) id = id.Replace("sections", "details");
                     log.WriteLine(row + "drawn,," + string.Join(" ", views.Select(v => FormattableString.Invariant($"{v.Id}={v.Transform.Ratio:R}"))));
                     bool picture = size != SheetSize.A1 && (n == 1 || n == 2 || n == 11 || n == 12 || n == 16);
@@ -116,12 +124,23 @@ namespace RebarX.UI.Tests.Drawing
                             double ratio = cut.Transform.Ratio;
                             commonScale ??= ratio;
                             if (commonScale != ratio) failures.Add(id + " mixed scales");
-                            var details = views.Where(v => v.Id.StartsWith("cage-" + cut.Id.Last() + "-"))
+                            var details = views.Where(v => v.Id.StartsWith(DetailPrefix(cut.Id)))
                                 .OrderBy(v => v.Id).ToArray();
                             Label Caption(Viewport v) => v.Scene.Layers.SelectMany(l => l.Primitives).OfType<Label>()
                                 .Single(l => l.Size == RebarXSheet2.TitleMm);
                             string Kind(Viewport v) => Caption(v).Text.Split(' ')[0];
                             double TitleY(Viewport v) => v.Transform.ToPaper(Caption(v).Anchor).Y;
+                            foreach (var detail in details)
+                            {
+                                var marks = detail.Scene.Layers.SelectMany(l => l.Primitives).OfType<Label>()
+                                    .Where(l => l.Alignment == LabelAlignment.BottomLeft && l.Entity.Key != type.Mark
+                                        && l.Text.Contains("(" + BarLabels.Number(l.Entity.Key) + ")"))
+                                    .Select(l => l.Entity.Key).Distinct().OrderBy(m => m);
+                                inventory.Add(cut.Id.Substring("section-".Length) + " " + Kind(detail) + " " + string.Join(",", marks));
+                            }
+                            string prefix = cut.Id.Substring("section-".Length) + " ";
+                            Assert.Equal(expected.Where(entry => entry.StartsWith(prefix)),
+                                inventory.Where(entry => entry.StartsWith(prefix)));
                             string kinds = string.Join("/", details.Select(Kind));
                             string Position(Viewport v) => (v.Paper.MinX >= cut.Paper.MaxX ? "right" : "under")
                                 + (TitleY(v) < TitleY(cut) - 1e-6 ? " lower" : "");
@@ -211,13 +230,21 @@ namespace RebarX.UI.Tests.Drawing
                 }
                 if (size != SheetSize.A1 && n != 13 && n != 18)
                 {
+                    Assert.Equal(expected, inventory);
+                    if (commonScale > 10.000001)
+                    {
+                        var finer = NarrowSections.Plan(size, type, 10);
+                        Assert.True(finer == null || finer.Count > RebarXSheet3.Pages(size, type).Count,
+                            $"{n} {size.Name} could use 1:10 without adding a page");
+                    }
                     Assert.Equal(1, pairs);
                     Assert.Equal(PileSections.CutsOf(type).Select(RebarXSheet2.SectionId), cuts);
                 }
             }
-            // SHA-256 of the ordered, hex-encoded hashes of every pre-change A1 SVG.
+            // Ordered A1 SVG hashes. Only the clip rectangles of 10 and 12-P3
+            // differ from main, to include the full dimension tick (#1429).
             Assert.Equal(28, originals.Count);
-            Assert.Equal("9FBFFB58BBA0CF1349F06A77B4F89EAAF4551A971EA81376B4CF580E879E7472",
+            Assert.Equal("4F2DE46476D9D150CF60574EE58D4225039B4EFDC736473123E5F2F48C560F07",
                 Digest(Encoding.ASCII.GetBytes(string.Concat(originals.Values))));
             File.WriteAllLines(Path.Combine(folder, "errors.txt"), failures);
             Assert.True(failures.Count == 0, string.Join(Environment.NewLine, failures));
@@ -248,5 +275,201 @@ namespace RebarX.UI.Tests.Drawing
             Assert.Equal(BelowSection(pages[0]), BelowSection(pages[1]));
         }
 
+        private static string DetailPrefix(string sectionId) => "cage-" + sectionId.Substring("section-".Length) + "-";
+
+        private static IEnumerable<string> Inventory(PileTypeSchedule type)
+        {
+            var seen = new HashSet<(int, string, double, double)>();
+            foreach (var cut in PileSections.CutsOf(type))
+            {
+                int cage = DetailItem.CageAt(type, cut.At);
+                if (cut.Spiral != null && seen.Add((cage, "SPIRAL", cut.Spiral.Bar, cut.Spiral.Pitch)))
+                {
+                    var marks = type.SpiralZones.Where(z => z.Bar == cut.Spiral.Bar && z.Pitch == cut.Spiral.Pitch)
+                        .SelectMany(z => PileSections.SpiralBars(type, z))
+                        .Where(p => p.InCap ? cage == 1 && p.Row == cut.Spiral.Row : DetailItem.CageAt(type, p.To) == cage)
+                        .Select(p => p.Mark).Distinct().OrderBy(m => m);
+                    yield return cut.Letter + " SPIRAL " + string.Join(",", marks);
+                }
+                if (cut.Ring != null && seen.Add((cage, "RING", cut.Ring.Bar, 0)))
+                {
+                    var marks = type.Rings.Where(r => r.Placement.InCap ? cage == 1 :
+                            r.Placement.Bar.Bar == cut.Ring.Bar && DetailItem.CageAt(type, r.At) == cage)
+                        .Select(r => r.Mark).Distinct().OrderBy(m => m);
+                    yield return cut.Letter + " RING " + string.Join(",", marks);
+                }
+            }
+        }
+
+        /// <summary>A cut after Z keeps every letter in its viewport prefix.</summary>
+        [Fact]
+        public void DetailPrefixKeepsTheWholeSectionLetter()
+        {
+            Assert.Equal("cage-AA-", DetailPrefix("section-AA"));
+        }
+
+        /// <summary>Exercise a short run at either end, between longer zones or filling the cage.</summary>
+        [Theory]
+        [InlineData("SPIRAL", 24, 500, 0)]
+        [InlineData("SPIRAL", 3, 150, 11550)]
+        [InlineData("SPIRAL", 4, 200, 11200)]
+        [InlineData("SPIRAL", 2, 100, 11800)]
+        [InlineData("SPIRAL", 8, 150, 5000)]
+        [InlineData("SPIRAL", 2, 500, 11000)]
+        [InlineData("SPIRAL", 25, 100, 0)]
+        [InlineData("RING", 10, 100, 5500)]
+        [InlineData("RING", 39, 100, 8100)]
+        [InlineData("LONGITUDINAL", 2, 100, 11800)]
+        [InlineData("RING", 4, 200, 11200)]
+        [InlineData("LONGITUDINAL", 4, 200, 11200)]
+        public async System.Threading.Tasks.Task ZoneSweep(string kind, int count, int length, int start)
+        {
+            var sample = await SheetTextFitTests.Book(11);
+            foreach (bool alternate in new[] { true, false })
+                foreach (var size in new[] { SheetSize.A3, SheetSize.A2, SheetSize.A1 })
+                    CheckChain(sample, kind, count, length, start, alternate, size);
+        }
+
+        private static void CheckChain(mbi.platform.editing.WorkbookSnapshot sample, string kind, int count, int length, int start, bool alternate, SheetSize size)
+        {
+            var ends = Enumerable.Range(0, count + 1).Select(i => start + i * length)
+                .Concat(new[] { 0, 12000 }).Distinct().OrderBy(i => i).ToArray();
+            var rows = Enumerable.Range(0, ends.Length - 1);
+            var type = ProjectPaperTests.ChainType(sample, kind, ends, alternate);
+            string warning = "";
+            var sheet = Elevation(size, type, message => warning = message);
+            var view = sheet.Find(RebarXSheet2.ElevationId);
+            var errors = new List<string>();
+            foreach (var part in sheet.Viewports.Skip(1))
+            {
+                var ink = NarrowSections.Ink(part, printed: true);
+                if (!part.Paper.Inflate(1e-6, 1e-6).Contains(ink)) errors.Add(part.Id + " " + part.Paper + " ink " + ink);
+                SheetWordsTests.Clear(size.Name, part, errors, size);
+                if (!SheetFrame.Inside(size, SheetFrame.DefaultMarginMm).Contains(NarrowSections.Ink(part)))
+                    errors.Add(part.Id + " outside frame");
+            }
+            Assert.True(errors.Count == 0, string.Join(" / ",errors));
+            Assert.True(RebarXSheet3.Room(size).Contains(NarrowSections.Ink(view)), "Outside " + size.Name);
+            var figures = view.Scene.Layers.SelectMany(l => l.Primitives).OfType<Dimension>().ToArray();
+            foreach (int i in rows)
+            {
+                // A sliver above the first turn or ring has no steel and no dimension.
+                string table = kind == "SPIRAL" ? PileTables.Spiral : kind == "RING" ? PileTables.Rings : PileTables.Longitudinal;
+                if (type.Zones.Any(z => z.Table == table && z.From == ends[i] && z.To == ends[i + 1] && z.Marks?.Count == 0)) continue;
+                string number = (ends[i + 1] - ends[i]).ToString();
+                string name = $"{kind} {ends[i]}-{ends[i + 1]} mm ({number} mm)";
+                bool drawn = figures.Any(d => Math.Abs(d.From.Y * 1000 + ends[i]) < .001 &&
+                    Math.Abs(d.To.Y * 1000 + ends[i + 1]) < .001 && (d.Text == number || d.Text.EndsWith(" " + number)));
+                Assert.True(drawn != warning.Contains(name), size.Name + " " + name + " " + warning);
+                Assert.True(drawn || rows.Count() * (size == SheetSize.A1 ? 3.2 : 1.45 * RebarXSheet2.TextMm) > RebarXSheet2.CageHeight(size, type), warning);
+            }
+        }
+
+        /// <summary>Use every place for a mark, retaining both ends and the original section letters.</summary>
+        [Fact]
+        public async System.Threading.Tasks.Task ZoneSweepMarkLimit()
+        {
+            var sample = await SheetTextFitTests.Book(11);
+            var size = SheetSize.A3;
+            bool full = false, over = false;
+            foreach (int count in Enumerable.Range(35, 15).Concat(new[] { 120 }))
+            {
+                var ends = Enumerable.Range(0, count + 1).Select(i => i * 12000 / count).ToArray();
+                var type = ProjectPaperTests.ChainType(sample, "SPIRAL", ends, true);
+                var cuts = PileSections.CutsOf(type);
+                string warning = "";
+                var sheet = Elevation(size, type, message => warning = message);
+                var words = sheet.Find(RebarXSheet2.ElevationId).Scene.Layers.SelectMany(l => l.Primitives)
+                    .OfType<Label>().Select(l => l.Text).ToList();
+                var missing = cuts.Where(c => !words.Contains(c.Letter)).ToList();
+                if (missing.Count == 0) { full = true; continue; }
+                Assert.Contains(cuts.Last().Letter, words);
+                Assert.Contains(cuts.First().Letter, words);
+                if (!over) Assert.Single(missing);
+                over = true;
+                Assert.Contains($"({missing.Count} of {cuts.Count})", warning);
+                foreach (var cut in missing)
+                    Assert.Contains(cut.Letter + " at " + ElevationScene.Level(type, cut.At), warning);
+                Assert.Equal(cuts.Select(c => c.Letter), NarrowSections.Plan(size, type).SelectMany(p => p.Units).Select(u => u.Cut.Letter));
+            }
+            Assert.True(full && over);
+        }
+
+        private static PileTypeSchedule Sample(int diameter, int length, int zones, int pitch = 100, int stock = 12000, int bar = 12)
+            => PileSchedule.Build(new PileProject(
+                new PilePreferences(stock, 60, 48, 48, 100, projection: 40, bottomCover: 75),
+                new[] { new PileTypeRow(0, "P1", diameter, 100, length, 1) },
+                new[] { new LongitudinalZoneRow(0, "P1", 0, length, 8, 16) },
+                Enumerable.Range(0, zones).Select(i => new SpiralZoneRow(i, "P1", i * length / zones,
+                    (i + 1) * length / zones, bar, pitch)).ToArray(),
+                Array.Empty<RingZoneRow>(), Array.Empty<PileRow>())).Types.Single();
+
+        private static mbi.platform.drawing.Sheet Elevation(SheetSize size, PileTypeSchedule type, Action<string> warning = null)
+            => RebarXSheet2.Of(size, type, new TitleBlock("", "", "", "", "", "", "", "RX", null), Array.Empty<string>(),
+                Array.Empty<Party>(), Array.Empty<Revision>(), Array.Empty<Reference>(), null,
+                ProjectSheets.ScheduleOf(size, type), "v", _ => { }, zoneWarning: message => warning?.Invoke(message.Detail));
+
+        /// <summary>A short rise uses main's diameter alignment on a shared details view.</summary>
+        [Fact]
+        public void ShortSpiralKeepsMainDiameterPosition()
+        {
+            var type = Sample(500, 10000, 1, pitch: 25, stock: 6000, bar: 10);
+            var items = RebarXSheet2.Assign(PileSections.CutsOf(type), type)[0];
+            var labels = DetailsScene.Draw(type, items, 10, "v").Layers.SelectMany(l => l.Primitives).OfType<Label>();
+            // Coordinates from main's 1:10 spiral, measured in scene metres.
+            Assert.Equal(0.36144774031149196, labels.Single(l => l.Text == "CENTRELINE DIAMETER").Anchor.X, 12);
+        }
+
+        /// <summary>A refused view has no reference on the elevation.</summary>
+        [Fact]
+        public void RefusedSectionsNeverPointToTheSchedule()
+        {
+            var size = SheetSize.A3;
+            var type = Sample(10000, 20000, 0);
+            var sheet = Elevation(size, type);
+            var words = sheet.Viewports.SelectMany(v => v.Scene.Layers).SelectMany(l => l.Primitives).OfType<Label>();
+            Assert.DoesNotContain(words, l => l.Text.StartsWith("SECTION") && l.Text.Contains("SEE SHEET"));
+            Assert.Equal(2, RebarXSheet3.Count(size, type));
+            Assert.Equal(4, ProjectSheets.ScheduleOf(size, type));
+            var reason = Assert.Throws<InvalidOperationException>(() => RebarXSheet3.Pages(size, type));
+            Assert.Contains("mm more", reason.Message);
+        }
+
+        /// <summary>Every short interval has either a readable figure or a warning.</summary>
+        [Theory]
+        [InlineData(60)]
+        [InlineData(100)]
+        [InlineData(160)]
+        public void ShortZonesKeepReadableFigures(int count)
+        {
+            var size = count == 60 ? SheetSize.A3 : count == 100 ? SheetSize.A2 : SheetSize.A1;
+            var type = Sample(1000, 200 * count, count);
+            string warning = null;
+            var sheet = Elevation(size, type, message => warning = message);
+            Assert.Contains("Sheet 1", warning);
+            var view = sheet.Find(RebarXSheet2.ElevationId);
+            var errors = new List<string>();
+            SheetWordsTests.Clear(size.Name, view, errors, size);
+            Assert.Empty(errors);
+            Assert.True(RebarXSheet3.Room(size).Contains(NarrowSections.Ink(view)));
+            var figures = view.Scene.Layers.SelectMany(l => l.Primitives).OfType<Dimension>().Where(d => d.Text == "200").ToList();
+            Assert.NotEmpty(figures);
+            Assert.Equal(count, figures.Count + warning.Split(new[] { "SPIRAL " }, StringSplitOptions.None).Length - 1);
+            for (int i = 1; i < count; i += 2)
+                Assert.Contains($"SPIRAL {i * 200}-{(i + 1) * 200} mm (200 mm)", warning);
+            Assert.True(figures.Count < count);
+            Assert.All(figures, d => Assert.Equal(size == SheetSize.A1 ? 2.5 : 3.5, d.Size));
+        }
+
+        /// <summary>The finer scale wins only when it needs no extra sheet.</summary>
+        [Fact]
+        public void OnePageAtTwentyBeatsTwoAtTen()
+        {
+            var type = Sample(1500, 20000, 0);
+            Assert.Equal(2, NarrowSections.Plan(SheetSize.A3, type, 10).Count);
+            var page = Assert.Single(NarrowSections.Plan(SheetSize.A3, type));
+            Assert.Equal(2, page.Units.Count);
+            Assert.Equal(20, page.Ratio);
+        }
     }
 }
