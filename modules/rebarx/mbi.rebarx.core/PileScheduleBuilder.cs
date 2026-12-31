@@ -2386,6 +2386,7 @@ namespace mbi.rebarx.core
                 outside.Add(new Move(typed, problem, at, bar, above.To, SizeChangeLap(above, zones[j + 1], _raises[j])));
             }
 
+            // Both sorts are stable. On equal reaches Z-10 cites the first change in zone order (#2191).
             foreach (var (zone, run) in additions)
             {
                 Line line = run.Line;

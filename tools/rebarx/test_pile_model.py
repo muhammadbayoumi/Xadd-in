@@ -146,6 +146,15 @@ class ReturningBarTests(unittest.TestCase):
 
 
 class ShortZoneTests(unittest.TestCase):
+    def test_first_change_wins_a_tie_in_reach(self):
+        from pile_model import reach_and_ring_cases
+        cases = {c["id"]: c["input"] for c in reach_and_ring_cases()}
+        for end, expected in [("above", (-500, 16, 200, 1500)), ("below", (1000, 12, 200, 960))]:
+            with self.subTest(end=end):
+                result = schedule(cases["size-lap-tie-" + end])
+                move, = [i["data"] for i in result["issues"] if i["rule"] == "Z-10"]
+                self.assertEqual(expected, (move["used1"], move["bar1"], move["change1"], move["lap1"]))
+
     def test_only_the_lines_that_stop_have_a_return_lap(self):
         from pile_model import warned_pile
         for height in (1200, 1300, 1400, 1500, 2000, 2300):
@@ -266,6 +275,16 @@ class StockLapTests(unittest.TestCase):
 
 
 class CapTiesTests(unittest.TestCase):
+    def test_first_ring_below_a_size_change(self):
+        from pile_model import reach_and_ring_cases
+        case = next(c for c in reach_and_ring_cases() if c["id"] == "cap-ties-shifted-ring")
+        # #298 shares 4400 - 2 x 2000 between the ends. The first ring at 200 is below
+        # the change at 100. Its zone still starts at the head (#2358).
+        pile = schedule(case["input"])["types"][0]
+        self.assertEqual([75 - 40 * 16], pile["capRings"])
+        rings = [p for p in pile["placements"] if p["role"] == "ring"]
+        self.assertEqual([3, 1], [r["perPile"] for r in rings])
+
     def test_cap_cuts(self):
         from pile_model import warned_pile
         for length, last in [(None, 5650), (500, 8275), (1000, 7200), (1200, 5650), (0, 5650), (-5, 5650)]:

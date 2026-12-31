@@ -1318,6 +1318,7 @@ def runs(zones, s, stock=None, step=1, with_ends=False, level=(), uncut=None, ou
             if outside is not None:
                 outside.clear()
                 reported = set()
+                # Z-10: on equal reaches cite the first change in zone order, regardless of bar size (#2191).
                 for problem, j, i, k, chain in boundaries:
                     start, end = chains[i][k][:2]
                     if problem == "added":
@@ -1326,7 +1327,7 @@ def runs(zones, s, stock=None, step=1, with_ends=False, level=(), uncut=None, ou
                             outside.append((problem, j, start))
                         # A size change's lap longer than the line's steel above the change starts above the line itself (#2470).
                         reaches = [(chains[i][k + n][0], chain[n][2], chain[n][3] - 1) for n in range(1, len(chain))]
-                        far = min(reaches, default=None)
+                        far = min(reaches, key=lambda r: r[0], default=None)
                         if far and far[0] < min(typed, start) - TOL:
                             q = far[2]
                             outside.append(("lapAbove", j, far[0], far[1], zones[q]["to"], size_change_lap(s, lap_of, zones[q], zones[q + 1])))
@@ -1336,7 +1337,7 @@ def runs(zones, s, stock=None, step=1, with_ends=False, level=(), uncut=None, ou
                         if end > typed + TOL:
                             outside.append((problem, j, end))
                         reaches = [(b, d, q) for _, b, d, _, q in chain[:-1]]
-                        far = max(reaches, default=None)
+                        far = max(reaches, key=lambda r: r[0], default=None)
                         if far and far[0] > max(typed, end) + TOL:
                             q = far[2]
                             outside.append(("lapBelow", j, far[0], far[1], zones[q]["to"], size_change_lap(s, lap_of, zones[q], zones[q + 1])))
@@ -2246,10 +2247,14 @@ def cap_ties(s, mark, chains, bars, spirals, rings, stock, step, issues, cage):
             spirals[0]["lap"] = lap
     else:
         issues.append(issue("C-06", "Warning", type=mark, problem="zone", first=FIRST_TRANSVERSE))
-    ring = next((b for b in bars if b["role"] == "ring" and b["from"] <= FIRST_TRANSVERSE), None)
+    # #2358 follows the first working ring. Its cut can start below the top of its
+    # zone when #298 moves the ring past a change of longitudinal size.
+    ring = next((b for b in bars if b["role"] == "ring"), None)
     if not ring:
         return []
     zone = next(z for z in rings if z["row"] == ring["row"])
+    if zone["from"] > FIRST_TRANSVERSE:
+        return []
     spacing, top = zone["spacing"], ring_positions(zone, s, cage)[0]
     levels = [min(0, i * spacing - height) for i in range(1 + math.floor((height + TOL) / spacing))]
     if levels[-1] < -TOL and top - levels[-1] > spacing + TOL:
@@ -4799,12 +4804,37 @@ def rise_collides_cases():
                           projection=None, addedBarsStart="AtZoneTop", barsPastZoneChange="None"))
 
 
+def reach_and_ring_cases():
+    """#2191: ties in the reach of size laps and a cap ring below a change of size."""
+    p = pile_1447([(0, 100, 1, 25), (100, 200, 2, 25), (200, 300, 2, 16), (300, 4000, 2, 12)],
+                  4000, past_size="Smaller", added="AtZoneTop")
+    p["preferences"].update(projection=500, projectionUnit="Millimetres")
+    yield dict(id="size-lap-tie-above", input=p,
+               note="#2191: 200 - 60 x 25 and 300 - 60 x 16 both reach the head and project to -500. Cite H16 at 200.")
+    p = pile_1447([(0, 200, 2, 12), (200, 300, 2, 16), (300, 400, 2, 25), (400, 1000, 1, 25)],
+                  1000, past_size="Smaller")
+    yield dict(id="size-lap-tie-below", input=p,
+               note="#2191: 200 + 60 x 16 and 300 + 60 x 25 both stop at 1000. Cite H12 at 200.")
+
+    p = pile_1447([(0, 100, 1, 16), (100, 4400, 1, 25)], 4400, past_size="Smaller")
+    p["preferences"]["spiralIntoCap"] = True
+    p["ring"][0]["spacing"] = 2000
+    yield dict(id="cap-ties-shifted-ring", note="#2191: the first ring moves below a size change in the same ring zone.", input=p)
+
+    # 0 to 50 makes no ring, so the next zone's first ring is the one the cap follows.
+    p = pile_1447([(0, 4400, 8, 25)], 4400)
+    p["preferences"]["spiralIntoCap"] = True
+    ring = p["ring"][0]
+    p["ring"] = [{**ring, "to": 50}, {**ring, "from": 50, "spacing": 2000}]
+    yield dict(id="cap-ties-second-zone", note="#2191: the first ring zone is empty; the second starts above 75 mm.", input=p)
+
+
 def vectors():
     out = []
     for case in list(cases()) + list(stopping_cases()) + list(bundle_cases()) + list(rounding_cases()) \
             + list(blank_lap_cases()) + list(bundle_lap_cases()) + list(spiral_lap_cases()) + list(size_change_cases()) \
             + list(warned_cases()) + list(raised_cases()) + list(cage_cases()) + list(short_zone_cases()) + list(projection_cases()) + list(added_spacing_cases()) + list(detailing_cases()) + list(cap_cases()) + list(head_lap_cases()) \
-            + list(rise_collides_cases()) + list(smaller_zone_cases()) + list(at_head_cases()) + list(size_lap_cases()) + list(short_ring_zone_cases()) + list(short_toe_cases()) + list(cage_end_ring_cases()) + list(short_size_lap_cases()):
+            + list(rise_collides_cases()) + list(smaller_zone_cases()) + list(at_head_cases()) + list(size_lap_cases()) + list(short_ring_zone_cases()) + list(short_toe_cases()) + list(cage_end_ring_cases()) + list(short_size_lap_cases()) + list(reach_and_ring_cases()):
         given = case["input"]
         if not case["id"].startswith("cages-") and any(bundle_of(z) in (2, 3) for z in given["longitudinal"]):
             given["preferences"]["maxLiftedCageLength"] = 200000.0      # one cage: these are about the stagger (#1222)
