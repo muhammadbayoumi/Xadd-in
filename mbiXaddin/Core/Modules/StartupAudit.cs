@@ -27,17 +27,17 @@ namespace mbiXaddin.Core.Modules
             if (activatedIds == null) throw new ArgumentNullException(nameof(activatedIds));
 
             var expected = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-            if (platformForDialogs) expected.UnionWith(ModuleCatalog.PlatformAssemblies);
+            if (platformForDialogs) expected.UnionWith(ModuleCatalog.DialogAssemblies);
             foreach (string id in activatedIds)
             {
                 if (string.IsNullOrEmpty(id)) continue;
-                expected.UnionWith(ModuleCatalog.PlatformAssemblies);
+                expected.UnionWith(ModuleCatalog.DialogAssemblies);
                 ModuleDescriptor module = ModuleCatalog.Find(id);
                 if (module != null)
                 {
                     expected.UnionWith(module.Assemblies);
                     // A product pressed before FinalizeStartup can request the result workbook.
-                    expected.Add("mbi.project.file");
+                    expected.Add(ModuleCatalog.ProjectFileAssembly);
                 }
 #if DEBUG
                 // New window records a RebarX press before loading the browser and the saved copy.

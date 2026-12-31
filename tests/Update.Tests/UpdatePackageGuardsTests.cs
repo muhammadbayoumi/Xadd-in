@@ -57,15 +57,15 @@ namespace Update.Tests
         [InlineData("skip")]
         [InlineData("NONE")]
         [InlineData("none")]
-        public void Verification_is_skipped_for_absent_or_sentinel_values(string expected)
+        public void Absent_or_sentinel_checksums_never_authorize_an_update(string expected)
         {
-            Assert.True(HashVerification.IsSkipped(expected));
+            Assert.False(HashVerification.IsValid(expected));
         }
 
         [Fact]
-        public void A_real_hash_is_not_skipped()
+        public void A_SHA256_digest_is_valid()
         {
-            Assert.False(HashVerification.IsSkipped("9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08"));
+            Assert.True(HashVerification.IsValid("9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08"));
         }
 
         [Theory]

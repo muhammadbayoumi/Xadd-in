@@ -26,6 +26,7 @@ namespace mbi.rebarx.ui
         {
             RebarXTables.LegalOwnerSpec.Header, // The title block's owner belongs to the new Settings page (#1948).
             RebarXTables.HeaderOf(PileTables.Settings, RebarXTables.WarningChoices), // The Warnings topic edits individual rules (#2633).
+            RebarXTables.HeaderOf(PileTables.Settings, RebarXTables.NoteChoices),
             RebarXTables.HeaderOf(PileTables.Settings, RebarXTables.DrawingNumberPrefix),
             RebarXTables.HeaderOf(PileTables.Settings, RebarXTables.DocumentType),
             RebarXTables.HeaderOf(PileTables.Settings, RebarXTables.DrawingTitle),

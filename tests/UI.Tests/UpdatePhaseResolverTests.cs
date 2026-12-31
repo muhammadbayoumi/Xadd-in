@@ -30,6 +30,13 @@ namespace UI.Tests
         [Fact] public void RestartRequired_maps_to_RestartRequired()
             => Assert.Equal(UpdateButtonPhase.RestartRequired, Resolve(state: UpdateStatus.RestartRequired));
 
+        [Theory]
+        [InlineData(true, true, UpdateButtonPhase.BackgroundReady)]
+        [InlineData(true, false, UpdateButtonPhase.BackgroundReady)]
+        [InlineData(false, true, UpdateButtonPhase.Synchronizing)]
+        public void BackgroundReady_is_visible_once_ready_even_offline(bool ready, bool online, UpdateButtonPhase expected)
+            => Assert.Equal(expected, Resolve(state: UpdateStatus.BackgroundReady, isUpdateReady: ready, isOnline: online));
+
         [Fact] public void Offline_maps_to_Offline()
             => Assert.Equal(UpdateButtonPhase.Offline, Resolve(isOnline: false));
 
