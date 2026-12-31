@@ -1,6 +1,7 @@
 using mbiXaddin.Core;
 using mbiXaddin.Core.Updates;
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.IO.Compression;
 using System.Linq;
@@ -35,7 +36,7 @@ namespace mbiXaddin.Infrastructure.Update
 
     // Both update routes share this verifier and publisher. VSTO owns activation at
     // the next Excel start. Never edit signed XML, the ClickOnce cache or trust records.
-    internal sealed class BackgroundUpdateService
+    internal sealed partial class BackgroundUpdateService
     {
         // SHA-256 of the DER signing certificate in the shipped .vsto (1.0.1.90).
         // A signer rotation requires an interactive release. Never take a pin from JSON.
@@ -221,8 +222,14 @@ namespace mbiXaddin.Infrastructure.Update
                 try { previous = ReadPublication(path, out priorManual); }
                 catch (InvalidDataException) { } // A fresh server response repairs a corrupt cache.
                 if (previous != null && previous.Version != version)
+                {
                     WriteAtomic(path + "." + previous.Version, new[] { previous.Version, previous.Sha256,
                         previous.IsRequired.ToString(), priorManual.ToString() });
+                    // A rollback can cross several releases. This includes a staged build
+                    // hidden by a later mandate, even if another host holds .update.lock.
+                    if (valid && new Version(previous.Version) > new Version(version))
+                        WithdrawNewerPublications(path, version);
+                }
                 WriteAtomic(path, fields);
             }
         }
@@ -287,7 +294,8 @@ namespace mbiXaddin.Infrastructure.Update
                     last = latest?.Version == pending.Version ? latest : ReadPublication(feed + "." + pending.Version, out _);
                 }
                 bool same = published?.Version == pending.Version;
-                bool conflict = (last != null && !HashVerification.Matches(last.Sha256, pending.Sha256))
+                bool conflict = (latest != null && new Version(latest.Version) < new Version(pending.Version))
+                    || (last != null && !HashVerification.Matches(last.Sha256, pending.Sha256))
                     || (pending.Conflict && (!same || !HashVerification.Matches(published.Sha256, pending.Sha256)));
                 // A mandate for a newer release can be withdrawn while the old receipt
                 // remains in place. Do not permanently latch it onto the older version.
@@ -483,7 +491,7 @@ namespace mbiXaddin.Infrastructure.Update
                 }
                 finally
                 {
-                    // This is the only directory the updater may delete.
+                    // Abandon only our own transfer. Retention runs after confirmed activation.
                     try { Directory.Delete(work, true); }
                     catch (IOException) { }
                     catch (UnauthorizedAccessException) { }
@@ -668,10 +676,22 @@ namespace mbiXaddin.Infrastructure.Update
             XElement application = VerifyManifest(appPath, Identity.StorageKey + ".dll", version, out string appPublisher, installedCopy);
             if (!HashVerification.Matches(publisher, appPublisher))
                 throw new CryptographicException("ClickOnce manifests have different signers.");
+            VerifyPayload(payload, application, manifest, installedCopy, token);
+            return publisher;
+        }
+
+        private static HashSet<string> VerifyPayload(string payload, XElement application, string manifest,
+            bool installedCopy, CancellationToken token, bool resumingRetirement = false)
+        {
             var assemblies = application.Elements(V2 + "dependency").Elements(V2 + "dependentAssembly")
                 .Where(a => a.Attribute("codebase") != null);
-            var files = assemblies.Concat(application.Elements(V2 + "file")).ToList();
-            int expectedFiles = files.Count + 1;
+            var files = assemblies.Concat(application.Elements(V2 + "file"))
+                .Select(file => new
+                {
+                    Element = file,
+                    Path = Inside(payload, (string)(file.Attribute("codebase") ?? file.Attribute("name")) + ".deploy")
+                }).ToList();
+            var expected = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { Path.Combine(payload, AppManifest) };
             // The pre-background installer unpacked the entire release ZIP, including
             // a second copy of the signed root manifest in Application Files. Accept
             // exactly that copy on the installed side only. Never follow it as a source.
@@ -681,17 +701,21 @@ namespace mbiXaddin.Infrastructure.Update
                 if ((File.GetAttributes(legacyCopy) & FileAttributes.ReparsePoint) != 0 ||
                     !HashVerification.Matches(FileHash(manifest), FileHash(legacyCopy)))
                     throw new InvalidDataException("Unexpected copy of the installed deployment manifest.");
-                expectedFiles++;
+                expected.Add(legacyCopy);
             }
-            if (expectedFiles != Directory.GetFiles(payload, "*", SearchOption.AllDirectories).Length)
+            foreach (var file in files)
+                if (!expected.Add(file.Path)) throw new InvalidDataException("Duplicate ClickOnce file.");
+            // Only a marked, retired build can be incomplete. Its signed inventory
+            // still has to account for every remaining file and digest.
+            var present = new HashSet<string>(LocalFiles(payload), StringComparer.OrdinalIgnoreCase);
+            if (resumingRetirement ? !present.IsSubsetOf(expected) : !expected.SetEquals(present))
                 throw new InvalidDataException("Unexpected files in the ClickOnce payload.");
             foreach (var file in files)
             {
                 token.ThrowIfCancellationRequested();
-                string relative = (string)(file.Attribute("codebase") ?? file.Attribute("name"));
-                VerifyDigest(file, Inside(payload, relative + ".deploy"));
+                if (present.Contains(file.Path)) VerifyDigest(file.Element, file.Path);
             }
-            return publisher;
+            return expected;
         }
 
         private static string Inside(string root, string relative)
