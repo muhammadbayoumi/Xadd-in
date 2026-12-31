@@ -173,7 +173,7 @@ namespace mbi.rebarx.core
         /// </summary>
         public const string CageShorterThanDiameter = "V-06";
 
-        /// <summary>V-07, Warning: the project name prints past the sheet block's edges. Stops nothing.</summary>
+        /// <summary>V-07, Warning: the project name or another sheet field does not fit its box. Stops nothing.</summary>
         public const string ProjectNameTooLong = "V-07";
 
         /// <summary>
@@ -244,6 +244,9 @@ namespace mbi.rebarx.core
         /// whole spacing (#298). Data: type, spacing, bottom (the last ring to the cage's end) and, where the zone is the cage's only one, top (the head to the first ring).
         /// </summary>
         public const string CageEndRingLeftOut = "Z-13";
+
+        /// <summary>Z-14, Warning on To. The shortest overlap at a change of size, the scheduled lap and the number of short lines.</summary>
+        public const string ShortSizeLap = "Z-14";
 
         /// <summary>
         /// F-01, Error for the cage, a Warning for a ring, whose zone is left out (#1839): the bars do not fit inside the pile (data: part = cage, the largest longitudinal bar inside the

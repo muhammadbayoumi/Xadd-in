@@ -177,6 +177,21 @@ namespace mbi.rebarx.ui.results
                              + " zone is less than one spacing, so its last gap is shorter. No ring is missing.";
                     return true;
                 }
+                case PileRules.ShortSizeLap:
+                {
+                    int count = data.Count("count");
+                    title = "At " + data.Typed("to") + " mm in " + data.Text("type") + ", " + Of(count, "bar line")
+                            + (count == 1 ? " has" : " have") + " a short lap. The shortest lap is " + data.Typed("used")
+                            + " mm instead of " + data.Typed("lap") + " mm.";
+                    string reason = data.Text("reason");
+                    detail = (reason == "head" ? "RebarX gave the lower bars their full projection. The upper zone is too short for the full lap."
+                            : reason == "cutOff" ? "RebarX started the lower bars at cut-off. The upper zone is too short for the full lap."
+                            : reason == "toe" ? "RebarX stopped the bars at the bottom of the cage. The lower zone is too short for the full lap."
+                            : "RebarX kept both changes of bar size. The " + (reason == "upper" ? "upper" : "lower")
+                              + " bars are too short for the full lap.")
+                            + " Check " + FindingWords.Cell(PileTables.Longitudinal, RebarXTables.Length) + ".";
+                    return true;
+                }
                 case PileRules.BarsOutsideZone:
                 {
                     string problem = data.Text("problem");

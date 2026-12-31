@@ -824,6 +824,32 @@ namespace mbi.rebarx.ui.drawing
             internal int Number { get; }
         }
 
+        internal static string PartyBox(PartyRole role) => PartyRoles.First(p => p.Value == role).Key;
+        internal static int RevisionCount => RevisionRows;
+
+        internal static SheetColumnLayout StackColumn(SheetSize size, TitleBlock titleBlock, IReadOnlyList<string> notes,
+            IReadOnlyList<Party> parties, IReadOnlyList<Revision> revisions, IReadOnlyList<Reference> references,
+            IReadOnlyList<KeyPlanPile> keyPlan, int entries)
+        {
+            bool Filled(string id)
+            {
+                switch (id)
+                {
+                    case "title": return true;
+                    case "project": return !string.IsNullOrWhiteSpace(titleBlock.Project);
+                    case "revisions": return revisions.Count > 0;
+                    case "references": return references.Count > 0;
+                    case "notes": return notes.Any(n => !string.IsNullOrWhiteSpace(n));
+                    case "legend": return entries > 0;
+                    case "keyplan": return keyPlan != null && keyPlan.Count > 0;
+                    default: return PartyRoles.TryGetValue(id, out PartyRole role) && parties.Any(p => p.Role == role);
+                }
+            }
+
+            var blocks = Column(size, notes.Count, revisions, references.Count, keyPlan, out _, entries);
+            return new SheetColumn(blocks.Where(b => Filled(b.Id)).Reverse().ToArray()).Stack(BlocksColumn(size));
+        }
+
         /// <summary>
         /// A type's sheet's paper space: the frame, its grid reference and the blocks column, the title block naming the sheet
         /// as <paramref name="heading"/> says. The elevation sheet and the sections sheet (<see cref="RebarXSheet3"/>) share it, so the
@@ -836,23 +862,7 @@ namespace mbi.rebarx.ui.drawing
         {
             if (leftOut == null) throw new ArgumentNullException(nameof(leftOut));
             var legend = SheetLegend.Of(type, views, notes);
-            bool Filled(string id)
-            {
-                switch (id)
-                {
-                    case "title": return true;
-                    case "project": return !string.IsNullOrWhiteSpace(titleBlock.Project);
-                    case "revisions": return revisions.Count > 0;
-                    case "references": return references.Count > 0;
-                    case "notes": return notes.Any(n => !string.IsNullOrWhiteSpace(n));
-                    case "legend": return legend.Count > 0;
-                    case "keyplan": return keyPlan != null && keyPlan.Count > 0;
-                    default: return PartyRoles.TryGetValue(id, out PartyRole role) && parties.Any(p => p.Role == role);
-                }
-            }
-
-            var blocks = Column(size, notes.Count, revisions, references.Count, keyPlan, out _, legend.Count);
-            var layout = new SheetColumn(blocks.Where(b => Filled(b.Id)).Reverse().ToArray()).Stack(BlocksColumn(size));
+            var layout = StackColumn(size, titleBlock, notes, parties, revisions, references, keyPlan, legend.Count);
             column?.Invoke(layout);
             if (layout.LeftOut.Count > 0) leftOut(layout.LeftOut);
             var layers = new List<Layer> { SheetFrame.Build(size, Margin), Frames(layout) };
@@ -955,9 +965,10 @@ namespace mbi.rebarx.ui.drawing
                     string subtitle = (type.PilesKnown() ? PileCount(type.Piles) + " \u00B7 " : "") + "DIAMETER " + Whole(type.Row.Diameter)
                                       + " \u00B7 " + heading.Shows;
                     Revision latest = revisions.LastOrDefault();
-                    return SheetBlockContent.IsoTitleBlock(box, titleBlock.LegalOwner, "REINFORCEMENT SHOP DRAWING",
-                        "PILE TYPE " + type.Mark, subtitle, titleBlock.DrawnBy, titleBlock.CheckedBy, titleBlock.ApprovedBy,
-                        "AS SHOWN", size.Name, "mm / m", heading.Number.ToString(CultureInfo.InvariantCulture) + " OF "
+                    string owner = titleBlock.PrintedOwner(text => SheetFont.Fits(text, projectWidth, 2));
+                    return SheetBlockContent.IsoTitleBlock(box, owner, titleBlock.DocumentType,
+                        SheetFont.Titles(titleBlock, projectWidth)(type.Mark).Text, subtitle, titleBlock.DrawnBy, titleBlock.CheckedBy, titleBlock.ApprovedBy,
+                        titleBlock.Scale, size.Name, "mm / m", heading.Number.ToString(CultureInfo.InvariantCulture) + " OF "
                         + sheets.ToString(CultureInfo.InvariantCulture), titleBlock.DrawingNumber(type.Mark, heading.Number, latest?.Rev),
                         latest?.Rev, latest?.Date, projectWidth);
                 case "project":

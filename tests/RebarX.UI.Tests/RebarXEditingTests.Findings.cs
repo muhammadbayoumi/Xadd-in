@@ -278,6 +278,7 @@ namespace RebarX.UI.Tests
         private sealed class SavingDialogs : IDialogs
         {
             public string Folder;
+            public string ChooseFolder(string title) => null;
             public string SaveFile(string title, string fileName, string filter) => System.IO.Path.Combine(Folder, fileName);
             public void Inform(string title, string message) { }
             public void Warn(string title, string message) { }

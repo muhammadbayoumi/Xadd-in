@@ -118,7 +118,7 @@ namespace mbi.rebarx.ui.results
             foreach (string mark in leftOut.Select(l => l.Mark).Concat(read.Schedule.Types.Select(t => t.Mark)))
                 if (!ofType.ContainsKey(mark)) ofType.Add(mark, new List<Finding>());
             var ofProject = new List<Finding>();
-            foreach ((Finding finding, IReadOnlyList<Issue> issues) in FindingsOf(read))
+            foreach ((Finding finding, IReadOnlyList<Issue> issues) in FindingsOf(read, size))
             {
                 // A type with no zones yet only informs, and has no bars: an export says why (#1886), as it does of one with no
                 // totals (#1915).
@@ -185,7 +185,7 @@ namespace mbi.rebarx.ui.results
                     types.Add(new TypeWarnings(type.Mark, true, state, Ordered(ofType[type.Mark])));
             }
             if (ofProject.Count > 0) types.Add(new TypeWarnings(null, true, null, Ordered(ofProject)));
-            return new ProjectWarnings(types.AsReadOnly(), read.TurnedOff);
+            return new ProjectWarnings(types.AsReadOnly(), read.TurnedOffFor(size));
         }
 
         private static string ColumnAdvice(PileInput input)
@@ -240,13 +240,13 @@ namespace mbi.rebarx.ui.results
 
         // The findings the Issues tab lists: the tables' own, then the core's, where one with the key of a table's takes its
         // place (Validator.Merge).
-        internal static IReadOnlyList<(Finding Finding, IReadOnlyList<Issue> Issues)> FindingsOf(RebarXRead read)
+        internal static IReadOnlyList<(Finding Finding, IReadOnlyList<Issue> Issues)> FindingsOf(RebarXRead read, SheetSize size = null)
         {
             List<(Finding Finding, IReadOnlyList<Issue> Issues)> findings =
                 TableFindings.Of(read.Snapshot, null).Select(f => (f, (IReadOnlyList<Issue>)new Issue[0])).ToList();
             var at = new Dictionary<string, int>(StringComparer.Ordinal);
             for (int i = 0; i < findings.Count; i++) at[findings[i].Finding.Key] = i;
-            foreach ((Finding Finding, IReadOnlyList<Issue> Issues) one in RebarXFindings.Of(read.Input, read.Schedule))
+            foreach ((Finding Finding, IReadOnlyList<Issue> Issues) one in RebarXFindings.Of(read.Input, read.Schedule, () => read.Letters(size ?? RebarXSheets.DefaultSize)))
             {
                 int i;
                 if (at.TryGetValue(one.Finding.Key, out i)) findings[i] = one;
