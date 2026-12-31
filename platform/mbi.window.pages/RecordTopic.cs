@@ -35,11 +35,16 @@ namespace mbi.window.pages
 
         /// <summary>Pairs a row with an optional rule for a blank column cell.</summary>
         public RecordSetting(RecordRow row, Func<Func<string, CellValue>, RecordBlank> blank = null)
+            : this(row, blank, null) { }
+
+        /// <summary>Use a display name without renaming the table column or its edit address.</summary>
+        public RecordSetting(RecordRow row, Func<Func<string, CellValue>, RecordBlank> blank, string name)
         {
             if (row == null) throw new ArgumentNullException(nameof(row));
             if (row.IsFixed && blank != null)
                 throw new ArgumentException("A fixed row cannot take a blank rule.", nameof(blank));
             Row = row;
+            Name = string.IsNullOrWhiteSpace(name) ? Id : name;
             _blank = blank;
         }
 
@@ -48,6 +53,9 @@ namespace mbi.window.pages
 
         /// <summary>The column header or the fixed row's label.</summary>
         public string Id => Row.Header ?? Row.Label;
+
+        /// <summary>The label used by the settings editor and search.</summary>
+        public string Name { get; }
 
         /// <summary>Works out what a blank takes from the record's current values by header.</summary>
         public RecordBlank BlankOf(Func<string, CellValue> values) => _blank?.Invoke(values) ?? RecordBlank.Nothing;
@@ -63,6 +71,11 @@ namespace mbi.window.pages
     {
         /// <summary>Creates a topic of rows, in display order.</summary>
         public RecordTopic(string id, string group, string title, IEnumerable<string> icon, IEnumerable<RecordSetting> settings)
+            : this(id, group, title, icon, settings, null) { }
+
+        /// <summary>Creates a topic with an optional illustrated guide for its four cover and spacing settings.</summary>
+        public RecordTopic(string id, string group, string title, IEnumerable<string> icon, IEnumerable<RecordSetting> settings,
+            RecordCover cover)
             : this(id, group, title, icon)
         {
             var rows = settings?.ToList();
@@ -71,7 +84,10 @@ namespace mbi.window.pages
             var ids = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             foreach (var row in rows)
                 if (!ids.Add(row.Id)) throw new ArgumentException("Setting ids must be unique within a topic.", nameof(settings));
+            if (cover != null && (rows.Count != 4 || rows.Any(s => s.Row.IsFixed || s.Row.UnitHeader != null)))
+                throw new ArgumentException("The cover guide needs four value columns with fixed units.", nameof(settings));
             Settings = rows.AsReadOnly();
+            Cover = cover;
         }
 
         /// <summary>Creates a topic of choices that one cell keeps together.</summary>
@@ -115,5 +131,8 @@ namespace mbi.window.pages
 
         /// <summary>The choices, or null for a topic of rows.</summary>
         public RecordChoices Choices { get; }
+
+        /// <summary>The guide to the side cover, bottom cover, minimum gap and lap rule in that order, if supplied.</summary>
+        public RecordCover Cover { get; }
     }
 }

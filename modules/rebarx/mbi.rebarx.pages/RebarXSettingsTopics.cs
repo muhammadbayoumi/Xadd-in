@@ -13,6 +13,9 @@ namespace mbi.rebarx.pages
     {
         internal static IReadOnlyList<RecordTopic> Of() => Of(null);
 
+        // The workbook and the settings editor share a stable column key.
+        internal static string DisplayName(string header) => header == "Cover" ? "Side cover" : header;
+
         internal static IReadOnlyList<RecordTopic> Of(RebarXRead read)
         {
             const string setup = "Project setup";
@@ -29,9 +32,10 @@ namespace mbi.rebarx.pages
             void Add(string group, string id, string title, string path, params RecordRow[] ordered)
             {
                 var settings = ordered.Where(row => row != null)
-                    .Select(row => new RecordSetting(row, RebarXSettingsBlanks.Of(row.Header))).ToArray();
+                    .Select(row => new RecordSetting(row, RebarXSettingsBlanks.Of(row.Header), DisplayName(row.Header))).ToArray();
                 if (settings.Length > 0)
-                    topics.Add(new RecordTopic(id, group, title, new[] { "path " + path }, settings));
+                    topics.Add(new RecordTopic(id, group, title, new[] { "path " + path }, settings,
+                        id == "cover" ? RebarXCover.For(settings) : null));
             }
 
             Add(setup, "codes", "Codes & standards",
@@ -45,7 +49,7 @@ namespace mbi.rebarx.pages
 
             Add(design, "cover", "Cover & spacing",
                 "M21.5 12a9.5 9.5 0 1 1-19 0 9.5 9.5 0 1 1 19 0 M17.4 12a5.4 5.4 0 1 1-10.8 0 5.4 5.4 0 1 1 10.8 0 M12 2.5v4.1m0 10.8v4.1",
-                Column(Cover), Column(BottomCover), Column(MinClearSpacing), Column(LapClearSpacing));
+                RebarXCover.Columns.Select(Column).ToArray());
             Add(design, "laps", "Laps & bundles",
                 "M3 8h13m-8 8h13M8 4v16M16 4v16",
                 Column(LapLongitudinal), Column(LapSpiral), Column(LapRing), Column(BundleLapStagger), rows[MinimumLapLabel]);

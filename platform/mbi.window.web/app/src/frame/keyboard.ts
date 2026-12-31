@@ -23,6 +23,9 @@ function first(region: Element) {
   const scope = region.matches('.page') ? region.querySelector('.page-room')! : region;
   const stops = [...scope.querySelectorAll<HTMLElement>('button, input, select, textarea, a[href], [tabindex]')];
   const found = stops.find(stop), within = (rows: string) => stops.find(each => each.closest(rows) && stop(each));
+  // A record with a focusable heading opens there so Enter cannot accidentally undo an edit.
+  const intro = found?.closest('.record')?.querySelector<HTMLElement>('header h2[tabindex]');
+  if (intro && visible(intro)) return intro;
   // A table goes before the button in its own heading, so the arrows move in it at once.
   const grid = gridOf(found);
   // So does a record's row: in its heading, Enter pressed twice would undo an edit.

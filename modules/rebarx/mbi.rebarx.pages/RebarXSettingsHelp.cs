@@ -25,7 +25,8 @@ namespace mbi.rebarx.pages
             string unit = column.Unit;
             if (row?.UnitHeader != null && !values(row.UnitHeader).IsBlank)
                 unit = cells.Shown(row.UnitHeader, values(row.UnitHeader));
-            string name = string.IsNullOrEmpty(unit) ? header : header + " (" + unit + ")";
+            string label = RebarXSettingsTopics.DisplayName(header);
+            string name = string.IsNullOrEmpty(unit) ? label : label + " (" + unit + ")";
             if (header == "Warning choices") name = "Warnings";
 
             // A source stands on its own when there is no separate description.
@@ -39,7 +40,9 @@ namespace mbi.rebarx.pages
             if (header == "Maximum lifted cage length") facts.Add(new Fact("Scope", "Maximum length of one lifted cage"));
 
             if (header == "Cover")
-                facts.Add(new Fact("If blank", "Each pile type must provide its own cover."));
+                facts.Add(new Fact("If blank", "Set the side cover for each pile type."));
+            else if (header == "Minimum clear spacing")
+                facts.Add(new Fact("If blank", "A value is required. Clearing the field keeps the last accepted value."));
             else if (header == joint)
                 facts.Add(new Fact("If blank", "Lap is the calculation default. It does not confirm the project detail."));
             else if (RebarXSettingsBlanks.Of(header)?.Invoke(values) is RecordBlank blank)
@@ -59,8 +62,8 @@ namespace mbi.rebarx.pages
             {
                 int count = input?.Project.Types.Count(t => (header == "Cover" ? t.Cover : t.BottomCover).HasValue) ?? 0;
                 string words = "A pile type’s value overrides the project value.";
-                if (count == 1) words += " 1 pile type uses its own " + header + ".";
-                if (count > 1) words += " " + count.ToString(TableNumbers.Whole, CultureInfo.InvariantCulture) + " pile types use their own " + header + ".";
+                if (count == 1) words += " 1 pile type uses its own " + label.ToLowerInvariant() + ".";
+                if (count > 1) words += " " + count.ToString(TableNumbers.Whole, CultureInfo.InvariantCulture) + " pile types use their own " + label.ToLowerInvariant() + ".";
                 facts.Add(new Fact("Pile types", words));
             }
             if (header == "Longitudinal lap" || header == "Spiral lap" || header == "Ring lap")
@@ -82,15 +85,17 @@ namespace mbi.rebarx.pages
                 string labels = string.Join(" · ", options.Where(o => o.Conditional).Select(o => o.Label));
                 sections.Add(new FactSection("Joint details", new[] { new Fact("Conditional details", labels) }));
             }
-            return new FactsBody("About · " + header, sections, look: FactsLook.Words);
+            return new FactsBody("About · " + label, sections, look: FactsLook.Words);
         }
 
         private static string Description(string header)
         {
             switch (header)
             {
-                case "Cover": return "Clear distance from the pile face to the outside of the cage.";
-                case "Bottom cover": return "Clear distance between the cage and the pile toe.";
+                case "Cover": return "Clear distance from the pile face to the outermost reinforcement.";
+                case "Bottom cover": return "Minimum clearance from the bottom of the cage to the pile toe.";
+                case "Minimum clear spacing": return "The smallest clear gap between adjacent longitudinal bars or bundles.";
+                case "Lap clear spacing": return "Count overlapping bars as a pair or check each bar as if evenly spaced.";
                 case "Legal owner": return "Whose name to print on the drawing. Leave blank for the contractor.";
                 case "Drawing number prefix": return "The fixed part before the sheet number and revision.";
                 case "Document type": return "The kind of document printed on every sheet.";

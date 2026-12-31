@@ -121,13 +121,14 @@ namespace RebarX.Pages.Tests
         private static string PaneTabs(List<string> sent) => sent.Last(m => m.StartsWith("{\"t\":\"frame\""))
             .Split(new[] { "\"tabs\":" }, StringSplitOptions.None)[1].Split(']')[0];
 
-        private WindowTalk SettingsWindow(out List<string> messages, out Action<JsonText> say, Queue<Action> pending = null)
+        private WindowTalk SettingsWindow(out List<string> messages, out Action<JsonText> say, Queue<Action> pending = null,
+            NumberFormatInfo separators = null)
         {
             var sent = new List<string>();
             var later = pending ?? new Queue<Action>();
             var font = File.ReadAllBytes(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Fonts), "segoeui.ttf"));
             var talk = new WindowTalk(sent.Add, later.Enqueue, this, 1100, 640, WindowSettings.Install, KeptParts.Install,
-                _ => { }, _ => "theme", _ => { }, "RebarX", "1.0", NumberFormatInfo.InvariantInfo, font);
+                _ => { }, _ => "theme", _ => { }, "RebarX", "1.0", separators ?? NumberFormatInfo.InvariantInfo, font);
             talk.Add(new FrameProject(_project, _pages, Array.Empty<string>()));
             void Say(JsonText message)
             {
@@ -290,7 +291,10 @@ namespace RebarX.Pages.Tests
             var headers = record.Topics.SelectMany(t => t.Settings).Select(s => s.Row.Header);
             Assert.Contains("Legal owner", headers);
             Assert.Contains(record.Topics, t => t.Choices?.Header == "Warning choices");
-            Assert.Equal("About · Cover", Help.Title);
+            Assert.Equal("About · Side cover", Help.Title);
+            var side = record.Topics.Single(t => t.Id == "cover").Settings.First();
+            Assert.Equal("Cover", side.Id);
+            Assert.Equal("Side cover", side.Name);
             using var talk = SettingsWindow(out _, out var say);
             say(SelectSetting("Spiral at a cage joint"));
             Assert.Equal("About · Spiral at a cage joint", Help.Title);

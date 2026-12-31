@@ -98,6 +98,7 @@ namespace mbi.window.web
                     : new[] { choices.Header };
                 var marks = headers.Where(h => h != null && shown.ContainsKey(h)).Select(h => shown[h].Mark).Where(m => m != null);
                 if (marks.Any()) json.Add("fault", marks.Any(m => m.Severity == Severity.Error) ? "error" : "warning");
+                if (topic.Cover != null) json.Add("cover", Cover(topic.Cover));
                 if (choices == null) return json.Add("rows", cells.Lines(topic, value).Select(Row));
 
                 var words = choices.Words;
@@ -111,6 +112,31 @@ namespace mbi.window.web
                 .Add("undo", Edits.CanUndo).Add("redo", Edits.CanRedo).Add("topics", body.Topics.Select(Topic));
             if (body.FaultsTab != null) record.Add("faultsTab", body.FaultsTab);
             return record.ToString();
+        }
+
+        private JsonText Cover(RecordCover cover)
+        {
+            JsonText Stroke(RecordCoverPath path)
+            {
+                var json = new JsonText().Add("d", path.Data).Add("width", path.Width);
+                if (path.Dash != null) json.Add("dash", path.Dash);
+                return json;
+            }
+
+            var side = cover.Side;
+            var bottom = cover.Bottom;
+            return new JsonText()
+                .Add("headings", cover.Headings).Add("definitions", cover.Definitions).Add("hints", cover.Hints)
+                .Add("individual", cover.Individual).Add("scope", cover.Scope).Add("bottomDefault", cover.BottomDefault)
+                .Add("bottom", new JsonText().Add("title", bottom.Title).Add("end", bottom.End)
+                    .Add("face", bottom.Face).Add("outside", bottom.Outside))
+                .Add("side", new JsonText().Add("decimal", input.Numbers.NumberDecimalSeparator)
+                    .Add("diameter", side.Diameter).Add("count", side.Count).Add("longitudinal", side.Longitudinal)
+                    .Add("spiral", side.Spiral).Add("ring", side.Ring).Add("ringInset", side.RingInset)
+                    .Add("mark", side.Mark).Add("title", side.Title).Add("face", side.Face).Add("outer", side.Outer)
+                    .Add("steel", side.Steel).Add("variable", side.Variable).Add("contact", side.Contact)
+                    .Add("outside", side.Outside))
+                .Add("captions", cover.Captions).Add("labels", cover.Labels).Add("toe", cover.Toe.Select(Stroke));
         }
 
         private static JsonText Row(RecordLine line)
