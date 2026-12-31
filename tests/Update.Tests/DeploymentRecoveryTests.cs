@@ -117,13 +117,15 @@ namespace Update.Tests
                 if (background) await update.Transfer;
                 else await update.InstallAsync(offer, Download);
                 Assert.Equal(_nextManifest, File.ReadAllBytes(_manifest));
-                var peer = true;
-                var deployment = new BackgroundUpdateService(Fingerprint(_publisher)) { OtherHostRunning = () => peer };
+                var deployment = new BackgroundUpdateService(Fingerprint(_publisher));
+                using var host = deployment.TrackHost(_root, message => throw new IOException(message));
                 var loaded = new UpdateSession(_state, deployment, _root, version, () => _registration,
                     () => Task.FromResult(_feed), Download, _ => throw new InvalidOperationException(), _ => { });
-                await loaded.CheckAsync();
-                Assert.Equal(n == 91 ? 2 : 3, Directory.GetDirectories(files).Length);
-                peer = false;
+                using (new BackgroundUpdateService().TrackHost(_root, message => throw new IOException(message)))
+                {
+                    await loaded.CheckAsync();
+                    Assert.Equal(n == 91 ? 2 : 3, Directory.GetDirectories(files).Length);
+                }
                 await loaded.CheckOfflineAsync();
                 Assert.Equal(2, Directory.GetDirectories(files).Length);
                 foreach (string keep in new[] { running, version })

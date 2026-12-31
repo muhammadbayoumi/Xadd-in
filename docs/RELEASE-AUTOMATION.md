@@ -919,7 +919,8 @@ use a separate source after publisher confirmation.
 The running version, registered manifest and stored release digest must agree. A valid
 signed previous deployment must also be present. The updater keeps both releases, keeps
 any unconfirmed payload and only removes verified payloads older than the previous one
-within this registration's `Application Files` folder. A second Excel process, an installer
+within this registration's `Application Files` folder. Each running add-in holds a temporary
+file in Updates until it exits. Another add-in session, a missing local marker, an installer
 or an unresolved install marker defers cleanup. A later check can retry. Unknown folders,
 modified payloads, links and extra files are left for inspection. Separate subscriptions
 from publisher changes or manual repairs need their own maintenance after checking which

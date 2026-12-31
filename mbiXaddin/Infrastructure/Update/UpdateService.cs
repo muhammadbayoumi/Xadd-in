@@ -27,16 +27,14 @@ namespace mbiXaddin.Infrastructure.Update
         private readonly IHttpClientService _http;
         private readonly UpdateSession _session;
         private readonly IAddinState _state;
+        private readonly IDisposable _hostLease;
 
         public UpdateService(IHttpClientService http, ILoggerService logger, IAddinState state)
         {
             _http = http;
             _state = state;
-            var deployment = new BackgroundUpdateService
-            {
-                InstallerRunning = InstallerRunning,
-                OtherHostRunning = OtherHostRunning
-            };
+            var deployment = new BackgroundUpdateService { InstallerRunning = InstallerRunning };
+            _hostLease = deployment.TrackHost(Paths.LocalRoot, message => logger.LogWarning(message, nameof(UpdateService)));
             using (var host = Process.GetCurrentProcess())
                 deployment.HostStartedUtc = host.StartTime.ToUniversalTime();
             _session = new UpdateSession(state, deployment, Paths.LocalRoot,
@@ -47,7 +45,11 @@ namespace mbiXaddin.Infrastructure.Update
 
         public Task<UpdateCheckResult> CheckForUpdatesAsync() =>
             _state.Snapshot.IsOnline ? _session.CheckAsync() : _session.CheckOfflineAsync();
-        public Task StopBackgroundAsync() => _session.StopAsync();
+        public async Task StopBackgroundAsync()
+        {
+            try { await _session.StopAsync().ConfigureAwait(false); }
+            finally { _hostLease?.Dispose(); }
+        }
 
         public async Task ExecuteFullInstallAsync(UpdateCheckResult updateInfo, IStatusScope scope, Func<string, bool> confirmPublisher)
         {
@@ -79,16 +81,6 @@ namespace mbiXaddin.Infrastructure.Update
             using (var key = Registry.CurrentUser.OpenSubKey(
                 $@"Software\Microsoft\Office\Excel\Addins\{Identity.StorageKey}"))
                 return key?.GetValue("Manifest")?.ToString();
-        }
-
-        private static bool OtherHostRunning()
-        {
-            using (var host = Process.GetCurrentProcess())
-            {
-                var instances = Process.GetProcessesByName(host.ProcessName);
-                try { return instances.Length != 1 || instances[0].Id != host.Id; }
-                finally { foreach (var instance in instances) instance.Dispose(); }
-            }
         }
 
         private static bool InstallerRunning()

@@ -13,8 +13,36 @@ namespace mbiXaddin.Infrastructure.Update
 {
     internal sealed partial class BackgroundUpdateService
     {
-        internal Func<bool> OtherHostRunning { get; set; } = () => false;
+        private Func<bool> OtherHostRunning = () => false;
         private string _maintained;
+
+        // Each add-in host holds its own marker for its lifetime. Closing the handle
+        // (including process exit) releases it without inspecting any Excel processes.
+        internal IDisposable TrackHost(string localRoot, Action<string> warn)
+        {
+            OtherHostRunning = () => true; // Uncertain ownership must disable pruning.
+            try
+            {
+                var updates = Path.Combine(localRoot, "Updates");
+                Directory.CreateDirectory(updates);
+                RequireDirectory(updates);
+                string marker = Path.Combine(updates, ".host-" + Guid.NewGuid().ToString("N") + ".lock");
+                var lease = new FileStream(marker, FileMode.CreateNew, FileAccess.Write,
+                    FileShare.None, 1, FileOptions.DeleteOnClose);
+                OtherHostRunning = () =>
+                {
+                    RequireDirectory(updates);
+                    var hosts = Directory.GetFiles(updates, ".host-*.lock");
+                    return hosts.Length != 1 || !string.Equals(hosts[0], marker, StringComparison.OrdinalIgnoreCase);
+                };
+                return lease;
+            }
+            catch (Exception ex) when (LocalProblem(ex))
+            {
+                warn(ex.Message);
+                return null;
+            }
+        }
 
         // Called under the publication lock. A withdrawn digest cannot match a receipt.
         // A subsequent explicit publication of that exact version takes precedence.
