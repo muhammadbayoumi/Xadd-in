@@ -167,10 +167,23 @@ jobs:
               Remove-Item $tmp -Force -ErrorAction SilentlyContinue
           }
 
-          # A certificate that signs correctly but is not the one the project pins would produce a
-          # package Windows treats as a different publisher - installs would break rather than update.
+          # MSBuild selects the signing certificate by its Windows thumbprint.
           if ($imported.Thumbprint -ne $expected) {
-              throw "Imported certificate $($imported.Thumbprint) does not match the thumbprint pinned in the csproj ($expected)."
+              throw 'The imported signing certificate does not match ManifestCertificateThumbprint in the csproj.'
+          }
+
+          # The installed client pins SHA-256 of the entire DER certificate. Check the
+          # same store entry MSBuild will use, including on the first manual release after rotation.
+          $source = 'mbiXaddin\Infrastructure\Update\BackgroundUpdateService.cs'
+          $declaration = '^\s*internal\s+const\s+string\s+Publisher\s*=\s*"([0-9A-Fa-f]{64})"\s*;'
+          $pins = @(Select-String -LiteralPath $source -CaseSensitive -Pattern $declaration -ErrorAction Stop)
+          if ($pins.Count -ne 1) {
+              throw 'Expected one SHA-256 certificate pin in BackgroundUpdateService.Publisher.'
+          }
+          $signer = Get-Item -LiteralPath "Cert:\CurrentUser\My\$expected" -ErrorAction Stop
+          $actualPin = $signer.GetCertHashString([System.Security.Cryptography.HashAlgorithmName]::SHA256)
+          if ($actualPin -ne $pins[0].Matches[0].Groups[1].Value) {
+              throw 'Signing certificate differs from BackgroundUpdateService.Publisher. Follow section 10.1 of docs/RELEASE-AUTOMATION.md.'
           }
 
           Write-Host "Imported $($imported.Subject), expires $($imported.NotAfter.ToString('yyyy-MM-dd'))."
@@ -358,18 +371,18 @@ jobs:
           foreach ($target in $targets) {
               $repo, $manifestPath = $target -split '\|', 2
               # Each manifest points at ITS OWN repo's asset, so no endpoint depends on another surviving.
-              # isRequired is ALWAYS false here and stays a deliberate manual edit: it locks the ribbon for
-              # every user until they update, which no commit keyword should be able to do.
+              # Every release starts as a normal user-initiated update. Enable a background update or
+              # a mandatory ribbon lock explicitly in the hub for that release (runbook section 12).
               $manifest = [ordered]@{
-                  version    = $v
-                  url        = "https://github.com/$repo/releases/download/$tag/$zip"
-                  notes      = $notes
-                  sha256     = '${{ steps.pkg.outputs.sha }}'
-                  isRequired = $false
+                  version      = $v
+                  url          = "https://github.com/$repo/releases/download/$tag/$zip"
+                  notes        = $notes
+                  sha256       = '${{ steps.pkg.outputs.sha }}'
+                  isRequired   = $false
+                  isBackground = $false
               }
 
-              # These five names are the UpdateService.ServerManifest contract. A rename deserializes to
-              # nulls and every client fails with "Invalid server version." while the build stays green.
+              # Keep these field names in sync with UpdateService.ServerManifest.
               # -EscapeHandling keeps the JSON ASCII-safe: a cp1252 byte published here once already made
               # version.json invalid UTF-8 in production.
               $json = $manifest | ConvertTo-Json -Depth 3 -EscapeHandling EscapeNonAscii
