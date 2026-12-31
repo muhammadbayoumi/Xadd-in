@@ -6,7 +6,15 @@ Open **Settings → Pile head**. A single elevation follows the selected row. **
 
 ## Projection and embedment
 
-Enter 60 for **Bar projection** and select **mm** beside it. The number stays at 60 when you change the unit. **Clear** followed by **Apply** uses development length (Ld). One **Undo** restores the number and the unit together. A projection of zero ends at cut-off.
+[مراجعة البروز بالعربية وصور مناسبة للموبايل](Bar-projection.ar.md)
+
+The seven visible positions show a circular arrangement of twelve bars in elevation. The dimension runs from pile cut-off to the bar ends. The Ø25 example illustrates the meaning of **d** without setting a project diameter.
+
+Enter 60 for **Bar projection** and apply it. The menu previews **60d** and **60 mm**. Choosing **mm** keeps the number 60 and changes the unit immediately. The number and unit are separate edits. **Esc** closes the menu and leaves the unit unchanged.
+
+**Clear** followed by **Apply** uses development length (Ld). One **Undo** restores the cleared number and unit together. Entering zero ends the bars at cut-off and replaces the dimension with a callout.
+
+[Edit a value](projection/head-edit-projection.png) · [Change the unit](projection/head-mm-projection.png) · [Use development length](projection/head-auto-projection.png) · [Set zero](projection/head-zero-projection.png) · [Set 1000 mm](projection/head-1000-projection.png)
 
 | [Select a unit](shots/head-unit.png) | [Measure embedment](shots/head-embed.png) |
 | --- | --- |
