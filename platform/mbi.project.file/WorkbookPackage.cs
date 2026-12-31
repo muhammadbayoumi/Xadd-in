@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.IO.Compression;
 using System.Linq;
+using System.Text;
 using System.Xml;
 using System.Xml.Linq;
 using mbi.platform.projects;
@@ -121,6 +122,44 @@ namespace mbi.project.file
 
         /// <summary>An attribute with no prefix, or null.</summary>
         internal static string Attribute(XElement element, string name) => element.Attribute(name)?.Value;
+
+        // Preserve unknown versions verbatim. Null means another namespace, empty means unsafe to overwrite.
+        internal string ProductData(string part)
+        {
+            try
+            {
+                if (!_parts.TryGetValue(part, out var found)) return string.Empty;
+                using (var stream = new PartStream(found.Entry.Open(), _streamedLimit, found.Checksum, part))
+                using (var reader = new StreamReader(stream, new UTF8Encoding(false, true)))
+                {
+                    string text = reader.ReadToEnd();
+                    stream.Finish();
+                    return IsProjectData(text) ? text : null;
+                }
+            }
+            catch (Exception e) when (e is FileRefusedException || e is InvalidDataException || e is IOException ||
+                                      e is XmlException || e is DecoderFallbackException)
+            {
+                return string.Empty;
+            }
+        }
+
+        internal static bool CanWrite(string text)
+        {
+            try { return IsProjectData(text); }
+            catch (XmlException) { return false; }
+        }
+
+        private static bool IsProjectData(string text)
+        {
+            using (var xml = XmlReader.Create(new StringReader(text), Settings))
+            {
+                xml.MoveToContent();
+                bool ours = xml.NamespaceURI == ProjectDocument.Namespace;
+                while (xml.Read()) { }
+                return ours;
+            }
+        }
 
         private XmlReader Open(string part, long limit, out PartStream stream)
         {

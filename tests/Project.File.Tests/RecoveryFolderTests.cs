@@ -144,7 +144,7 @@ namespace Project.File.Tests
             if (what == "changed") broken[broken.Length - 9] ^= 1;
             if (what == "hash") broken[20] ^= 1;
             if (what == "no version") broken[8] = 0;
-            if (what == "newer") broken[8] = 2;
+            if (what == "newer") broken[8] = 3;
             System.IO.File.WriteAllBytes(newest, what == "half" ? whole.Take(whole.Length / 2).ToArray() : what == "empty" ? new byte[0] : broken);
             System.IO.File.Copy(newest, newest.Replace("a-00000002", "c-00000001"));
             program.Dispose();

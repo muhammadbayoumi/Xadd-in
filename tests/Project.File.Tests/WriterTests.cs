@@ -41,6 +41,36 @@ namespace Project.File.Tests
             new TableSchema("settings", "DuctX_Settings", new string[0], new[] { new ColumnSpec("Cover", ColumnType.Number, required: false) }, new TableSheetLayout("DuctX Settings", "Settings")),
         });
 
+        [Fact]
+        public void ProjectDataSurvivesFileAndRecoveryWithItsSavedBase()
+        {
+            const string xml = "<data xmlns='urn:mbi:project' version='98'><future/></data>";
+            var tables = new[] { Ducts(Own), Settings };
+            var content = new ProjectFileContent(tables, projectData: xml);
+            byte[] bytes = ProjectFileWriter.Write(Format, content);
+            var read = ProjectFileReader.Read(new MemoryStream(bytes), Format);
+            Assert.Equal(xml, read.ProjectData);
+            var copy = new RecoveryCopy("DuctX", "Test", null, DateTimeOffset.Now, new ProjectFileContent(tables),
+                new DiskVersion("hash", read), new Dictionary<string, IReadOnlyDictionary<string, string>>(), false);
+            var restored = RecoveryForm.Read(RecoveryForm.Write(copy));
+            Assert.Null(restored.Content.ProjectData);
+            Assert.Equal(xml, restored.Version.Content.ProjectData);
+            using var zip = new ZipArchive(new MemoryStream(bytes), ZipArchiveMode.Update);
+            zip.GetEntry("customXml/item1.xml").Delete();
+            using var damaged = new MemoryStream();
+            using (var output = new ZipArchive(damaged, ZipArchiveMode.Create, true))
+                foreach (var entry in zip.Entries)
+                {
+                    using var target = output.CreateEntry(entry.FullName).Open();
+                    using var source = entry.Open();
+                    source.CopyTo(target);
+                }
+            damaged.Position = 0;
+            var broken = ProjectFileReader.Read(damaged, Format);
+            Assert.Equal(FileOutcome.Read, broken.Outcome);
+            Assert.NotNull(ProjectFileWriter.Refusal(Format, new ProjectFileContent(tables, projectData: broken.ProjectData)));
+        }
+
         private static CellValue T(string text) => CellValue.FromText(text);
 
         private static CellValue N(double number) => CellValue.FromNumber(number);

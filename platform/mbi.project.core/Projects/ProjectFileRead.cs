@@ -85,7 +85,7 @@ namespace mbi.platform.projects
         private static readonly IReadOnlyList<TableContent> NoContent = new TableContent[0];
 
         private ProjectFileRead(FileOutcome outcome, string reason, IReadOnlyList<TableContent> tables, IReadOnlyList<string> missing, IReadOnlyList<UnreadCell> unread,
-                                string readOnlyReason, string openQuestions, bool date1904, IReadOnlyList<FormulaCell> formulas = null)
+                                string readOnlyReason, string openQuestions, bool date1904, IReadOnlyList<FormulaCell> formulas = null, string projectData = null)
         {
             Formulas = formulas ?? new FormulaCell[0];
             Outcome = outcome;
@@ -95,6 +95,7 @@ namespace mbi.platform.projects
             Unread = unread;
             ReadOnlyReason = readOnlyReason;
             OpenQuestions = openQuestions;
+            ProjectData = projectData;
             Date1904 = date1904;
         }
 
@@ -102,8 +103,8 @@ namespace mbi.platform.projects
             => new ProjectFileRead(outcome, reason, NoContent, new string[0], new UnreadCell[0], null, null, false);
 
         internal static ProjectFileRead Of(IReadOnlyList<TableContent> tables, IReadOnlyList<string> missing, IReadOnlyList<UnreadCell> unread,
-                                           string readOnlyReason, string openQuestions, bool date1904, IReadOnlyList<FormulaCell> formulas = null)
-            => new ProjectFileRead(FileOutcome.Read, null, tables, missing, unread, readOnlyReason, openQuestions, date1904, formulas);
+                                           string readOnlyReason, string openQuestions, bool date1904, IReadOnlyList<FormulaCell> formulas = null, string projectData = null)
+            => new ProjectFileRead(FileOutcome.Read, null, tables, missing, unread, readOnlyReason, openQuestions, date1904, formulas, projectData);
 
         /// <summary>How it ended.</summary>
         public FileOutcome Outcome { get; }
@@ -131,6 +132,9 @@ namespace mbi.platform.projects
 
         /// <summary>The questions still open about a renamed type, as the file holds them, or null for none.</summary>
         public string OpenQuestions { get; }
+
+        /// <summary>Optional product data carried with the tables.</summary>
+        public string ProjectData { get; }
 
         /// <summary>Whether the file counts its dates from 1904, which a date in it means nothing without.</summary>
         public bool Date1904 { get; }

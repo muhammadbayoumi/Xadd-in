@@ -163,7 +163,7 @@ namespace Platform.Tests.ProjectList
             // Another program saved it: what it holds is not what the project knows.
             if (version != null && Files.TryGetValue(path, out ProjectFileRead now) && !ReferenceEquals(now, version.Content))
                 return new ProjectFileSaved(FileProblem.Changed, "Another program changed it.", null, null, Left);
-            Files[path] = ProjectFileRead.Of(content.Tables, new string[0], new UnreadCell[0], null, content.OpenQuestions, content.Date1904);
+            Files[path] = ProjectFileRead.Of(content.Tables, new string[0], new UnreadCell[0], null, content.OpenQuestions, content.Date1904, projectData: content.ProjectData);
             return new ProjectFileSaved(FileProblem.None, null, new Version(Files[path], ++_versions), null, null);
         }
 

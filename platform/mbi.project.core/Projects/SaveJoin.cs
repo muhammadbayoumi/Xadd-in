@@ -29,22 +29,25 @@ namespace mbi.platform.projects
     /// <summary>A project as one side of a join has it: every table, and its questions as a file holds them.</summary>
     internal sealed class SaveSide
     {
-        internal SaveSide(IReadOnlyList<TableContent> tables, string questions)
+        internal SaveSide(IReadOnlyList<TableContent> tables, string questions, string data = null)
         {
             Tables = tables;
             Questions = questions;
+            Data = data;
         }
 
         /// <summary>What a file held, every table of it.</summary>
-        internal static SaveSide Of(ProjectFileRead file) => new SaveSide(file.Tables, file.OpenQuestions);
+        internal static SaveSide Of(ProjectFileRead file) => new SaveSide(file.Tables, file.OpenQuestions, file.ProjectData);
 
         /// <summary>What a file holds by now. A table that it lacks and had is gone there, though a read gives it as it starts.</summary>
         internal static SaveSide Of(ProjectFileRead file, ProjectFileRead before) =>
-            new SaveSide(file.Tables.Where(t => !file.Missing.Contains(t.TableId) || before.Missing.Contains(t.TableId)).ToList(), file.OpenQuestions);
+            new SaveSide(file.Tables.Where(t => !file.Missing.Contains(t.TableId) || before.Missing.Contains(t.TableId)).ToList(), file.OpenQuestions, file.ProjectData);
 
         internal IReadOnlyList<TableContent> Tables { get; }
 
         internal string Questions { get; }
+
+        internal string Data { get; }
     }
 
     /// <summary>
@@ -79,7 +82,9 @@ namespace mbi.platform.projects
             bool _;
             IReadOnlyList<ProjectQuestion> questions = OpenQuestions.After(now, joined.Notes, was, theirs, QuestionText.Read(before.Questions, was, out _),
                 QuestionText.Read(here.Questions, Of(here.Tables), out _), QuestionText.Read(there.Questions, theirs, out _), names);
-            return new SaveJoin(joined, new SaveSide(joined.Tables, QuestionText.Of(questions, now)));
+            // One indivisible value, with the same precedence as a cell changed on both sides.
+            string data = ProjectDocument.Same(there.Data, before.Data) ? here.Data : there.Data;
+            return new SaveJoin(joined, new SaveSide(joined.Tables, QuestionText.Of(questions, now), data));
         }
 
         /// <summary>This join, with the name each row had here before the one that went first: that one can have given it its old name again.</summary>

@@ -32,7 +32,7 @@ namespace mbi.platform.projects
     /// every other member may be used on any thread.
     /// </para>
     /// </summary>
-    public sealed partial class OpenProject : IProject
+    public sealed partial class OpenProject : IProject, IProjectData
     {
         private readonly ProjectTables _tables;
         private readonly IProductProject _work;
@@ -70,6 +70,39 @@ namespace mbi.platform.projects
 
         // The questions that wait, as a file would hold them.
         private string _questions;
+
+        /// <inheritdoc/>
+        public string ProjectData
+        {
+            get => _data;
+            private set
+            {
+                if (_data == value) return;
+                _dataMark = value == null ? null : Hasher.Sha256Hex(value);
+                _data = value;
+            }
+        }
+
+        private string _data, _dataMark;
+        private int _incomingDataVersion;
+
+        /// <inheritdoc/>
+        public event Action DataChanged;
+
+        /// <inheritdoc/>
+        public EditTicket ReplaceData(string description, string data)
+        {
+            string before = ProjectData;
+            int version = _incomingDataVersion;
+            return Edits.Mark(description, forward =>
+            {
+                // An incoming replacement supersedes every older step on this document.
+                if (version != _incomingDataVersion) return;
+                lock (_gate) ProjectData = forward ? data : before;
+                TellChange();
+                DataChanged?.Invoke();
+            });
+        }
 
         // What joins told since the window last asked.
         private readonly List<Joined> _news = new List<Joined>();
@@ -113,6 +146,7 @@ namespace mbi.platform.projects
             _path = path;
             _date1904 = copy != null ? copy.Content.Date1904 : version != null && version.Content.Date1904;
             FileAsOpened = version?.Content;
+            ProjectData = copy == null ? version?.Content.ProjectData : copy.Content.ProjectData;
 
             _tables = new ProjectTables(Hasher);
             if (copy != null) Complete(version, product.Format);
@@ -126,8 +160,8 @@ namespace mbi.platform.projects
             _open = new OpenQuestions(Product.Format, QuestionText.Read(copy == null ? version?.Content.OpenQuestions : copy.Content.OpenQuestions, tables, out isWhole), Edits.Current);
             if (!isWhole) _log.Warning("A question in a project's file could not be read, so it is not asked.");
             _questions = QuestionText.Of(_open.Waiting(), tables);
-            _kept = copy == null ? new Kept(Copy(), _questions, new WindowNames(Edits.Current)) { Version = version }
-                : new Kept(saved.ToDictionary(t => t.TableId, StringComparer.Ordinal), version?.Content.OpenQuestions, new WindowNames(Edits.Current, NamesOf(copy, saved))) { Version = version };
+            _kept = copy == null ? new Kept(Copy(), _questions, ProjectData, new WindowNames(Edits.Current)) { Version = version }
+                : new Kept(saved.ToDictionary(t => t.TableId, StringComparer.Ordinal), version?.Content.OpenQuestions, version?.Content.ProjectData, new WindowNames(Edits.Current, NamesOf(copy, saved))) { Version = version };
             CountDifferences();
             _kept.IsOther = copy != null && copy.IsFileOther;
             CameBackFrom = copy?.KeptAt;
@@ -145,7 +179,7 @@ namespace mbi.platform.projects
             ProjectFileRead was = version?.Content;
             if (was == null || format.Tables.All(t => was.Tables.Any(w => w.TableId == t.TableId))) return;
             version.ReadAgain(ProjectFileRead.Of(format.Tables.Select(t => was.Tables.FirstOrDefault(w => w.TableId == t.TableId) ?? format.Starting(t)).ToList(),
-                was.Missing.Concat(format.Tables.Select(t => t.TableId).Where(id => was.Tables.All(w => w.TableId != id))).ToList(), was.Unread, was.ReadOnlyReason, was.OpenQuestions, was.Date1904));
+                was.Missing.Concat(format.Tables.Select(t => t.TableId).Where(id => was.Tables.All(w => w.TableId != id))).ToList(), was.Unread, was.ReadOnlyReason, was.OpenQuestions, was.Date1904, projectData: was.ProjectData));
         }
 
         // The names a copy kept. A table it does not know, such as a newer version's, has the names it has.
@@ -177,7 +211,7 @@ namespace mbi.platform.projects
             {
                 if (!Differs) return null;
                 kept = _kept;
-                here = new SaveSide(_now.Values.ToList(), _questions);
+                here = new SaveSide(_now.Values.ToList(), _questions, ProjectData);
                 since = Named.ToDictionary(v => v, v => NamesOf(v));
                 name = _name;
                 path = _path;
@@ -189,15 +223,15 @@ namespace mbi.platform.projects
 
                 // With what came it can be what the file holds.
                 ProjectFileRead file = kept.Version.Content;
-                if (here.Questions == file.OpenQuestions && here.Tables.All(t => t.HoldsWhat(file.Tables.First(f => f.TableId == t.TableId)))) return null;
+                if (here.Data == file.ProjectData && here.Questions == file.OpenQuestions && here.Tables.All(t => t.HoldsWhat(file.Tables.First(f => f.TableId == t.TableId)))) return null;
             }
-            return new RecoveryCopy(Product.Format.Product, name, path, now, new ProjectFileContent(here.Tables, null, here.Questions, _date1904), kept.Version, names, kept.IsOther);
+            return new RecoveryCopy(Product.Format.Product, name, path, now, new ProjectFileContent(here.Tables, null, here.Questions, _date1904, here.Data), kept.Version, names, kept.IsOther);
         }
 
         /// <summary>What a save would write by now, as one text: another one once a cell or a question changed.</summary>
         internal string Mark
         {
-            get { lock (_gate) return Edits.Current.Fingerprint + _questions; }
+            get { lock (_gate) return Edits.Current.Fingerprint + _questions + _dataMark; }
         }
 
         /// <summary>The time now, by the clock its saves and copies go by.</summary>
@@ -244,7 +278,7 @@ namespace mbi.platform.projects
         }
 
         // Under the lock. A question asked, answered or changed is as much of the project as a row.
-        private bool Differs => Versions.Any(kept => kept.IsOther || kept.Different.Count > 0 || kept.Questions != _questions);
+        private bool Differs => Versions.Any(kept => kept.IsOther || kept.Different.Count > 0 || kept.Data != ProjectData || kept.Questions != _questions);
 
         // Under the lock: what its file holds, and what each save on its way will leave in it.
         private IEnumerable<Kept> Versions => _saves.Select(s => s.Kept).Concat(new[] { _kept });
@@ -427,8 +461,8 @@ namespace mbi.platform.projects
             ProjectFileResults results = ResultsAs(FilePaths.NameOf(path), out noResults);
             lock (_gate)
             {
-                var kept = new Kept(Copy(), _questions, new WindowNames(Edits.Current));
-                var content = new ProjectFileContent(kept.Tables.Values.ToList(), results, kept.Questions, _date1904);
+                var kept = new Kept(Copy(), _questions, ProjectData, new WindowNames(Edits.Current));
+                var content = new ProjectFileContent(kept.Tables.Values.ToList(), results, kept.Questions, _date1904, kept.Data);
                 var saving = new Saving(path, over, content, kept, noResults, Named.ToDictionary(v => v, v => NamesOf(v))) { Turn = ++_turn, Tables = Edits.Current.Fingerprint };
                 _saves.Add(saving);
                 return saving;
@@ -582,12 +616,12 @@ namespace mbi.platform.projects
         private ProjectFileContent Calculated(SaveSide side, string path, out string noResults)
         {
             var quiet = new ProjectHost { Files = _files, Hasher = Hasher, Scheduler = _host.Scheduler, Log = _log, Clock = _clock, Debounce = _host.Debounce, Changed = () => { } };
-            var project = new OpenProject(Product, null, path, new Unwritten(ProjectFileRead.Of(side.Tables, new string[0], new UnreadCell[0], null, side.Questions, _date1904)), quiet);
+            var project = new OpenProject(Product, null, path, new Unwritten(ProjectFileRead.Of(side.Tables, new string[0], new UnreadCell[0], null, side.Questions, _date1904, projectData: side.Data)), quiet);
             try
             {
                 string reason = project.Calculate();
                 noResults = project._fresh == null ? reason : null;
-                return new ProjectFileContent(side.Tables, project._fresh, side.Questions, _date1904);
+                return new ProjectFileContent(side.Tables, project._fresh, side.Questions, _date1904, projectData: side.Data);
             }
             finally
             {
@@ -631,7 +665,7 @@ namespace mbi.platform.projects
             }
             var told = new List<Joined>();
             IReadOnlyDictionary<string, IReadOnlyDictionary<string, string>> names;
-            SaveJoin join = Again(kept, new SaveSide(_now.Values.ToList(), _questions), NamesOf, told, out names);
+            SaveJoin join = Again(kept, new SaveSide(_now.Values.ToList(), _questions, ProjectData), NamesOf, told, out names);
             PutIn(new Incoming(join, names, told) { BookNames = _book == null ? null : Through(_book, join.Joined), WroteNames = _wrote == null ? null : Through(_wrote, join.Joined) });
         }
 
@@ -672,6 +706,7 @@ namespace mbi.platform.projects
         // The project's own state after what came is in its tables: from here on it is counted from what the file holds.
         private void Settle()
         {
+            string previousData = ProjectData;
             Incoming incoming = _incoming;
             _incoming = null;
             QuestionTables tables = Now();
@@ -682,17 +717,20 @@ namespace mbi.platform.projects
             {
                 foreach (string tableId in _tables.TableIds) _now[tableId] = _tables.ContentOf(tableId);
                 _questions = questions;
+                ProjectData = incoming.Side.Data;
+                if (previousData != ProjectData) _incomingDataVersion++;
                 if (incoming.Book == null)
                 {
                     ProjectFileRead file = _kept.Version.Content;
-                    _kept = new Kept(file.Tables.ToDictionary(t => t.TableId, StringComparer.Ordinal), file.OpenQuestions, new WindowNames(Edits.Current, incoming.Names)) { Version = _kept.Version };
-                    if (_book != null) _book = new Kept(_book.Tables, _book.Questions, new WindowNames(Edits.Current, incoming.BookNames, _book.Names));
-                    if (_wrote != null) _wrote = new Kept(_wrote.Tables, _wrote.Questions, new WindowNames(Edits.Current, incoming.WroteNames, _wrote.Names));
+                    _kept = new Kept(file.Tables.ToDictionary(t => t.TableId, StringComparer.Ordinal), file.OpenQuestions, file.ProjectData, new WindowNames(Edits.Current, incoming.Names)) { Version = _kept.Version };
+                    if (_book != null) _book = new Kept(_book.Tables, _book.Questions, _book.Data, new WindowNames(Edits.Current, incoming.BookNames, _book.Names));
+                    if (_wrote != null) _wrote = new Kept(_wrote.Tables, _wrote.Questions, _wrote.Data, new WindowNames(Edits.Current, incoming.WroteNames, _wrote.Names));
                     _news.AddRange(incoming.Told);
                 }
                 else BookIs(incoming.Book, incoming.BookNames, incoming.Names, incoming.File);
                 CountDifferences();
             }
+            if (previousData != ProjectData) DataChanged?.Invoke();
         }
 
         // What the window calls each row of a version now, table by table.
@@ -763,10 +801,11 @@ namespace mbi.platform.projects
         /// <summary>What the project held as a version of it was read or written, and the names given since.</summary>
         internal sealed class Kept
         {
-            internal Kept(IReadOnlyDictionary<string, TableContent> tables, string questions, WindowNames names)
+            internal Kept(IReadOnlyDictionary<string, TableContent> tables, string questions, string data, WindowNames names)
             {
                 Tables = tables;
                 Questions = questions;
+                Data = data;
                 Names = names;
             }
 
@@ -774,6 +813,8 @@ namespace mbi.platform.projects
 
             /// <summary>The questions that waited then, as the file holds them, or null.</summary>
             internal string Questions { get; }
+
+            internal string Data { get; }
 
             internal WindowNames Names { get; }
 
@@ -794,7 +835,7 @@ namespace mbi.platform.projects
             /// <summary>The last of these joins as it was written; null where there is none.</summary>
             internal Joined Wrote { get; set; }
 
-            internal SaveSide Side => new SaveSide(Tables.Values.ToList(), Questions);
+            internal SaveSide Side => new SaveSide(Tables.Values.ToList(), Questions, Data);
         }
 
         /// <summary>One join of a save: the version both knew, what the file held then, and what the other program had made of it.</summary>

@@ -237,7 +237,7 @@ namespace mbi.project.file
         // Excel writes other bytes each time, also when nothing was changed. What counts is what they hold. A cell that could not be read is #N/A in the
         // tables, as an error of the user's is: a formula with no saved value is not that.
         private static bool IsSame(ProjectFileRead read, ProjectFileRead known) =>
-            read.Outcome == FileOutcome.Read && read.OpenQuestions == known.OpenQuestions && read.Date1904 == known.Date1904 && read.Tables.Zip(known.Tables, (a, b) => a.HoldsWhat(b)).All(same => same) &&
+            read.Outcome == FileOutcome.Read && read.ProjectData == known.ProjectData && read.OpenQuestions == known.OpenQuestions && read.Date1904 == known.Date1904 && read.Tables.Zip(known.Tables, (a, b) => a.HoldsWhat(b)).All(same => same) &&
             new HashSet<(string, string, int, UnreadReason)>(read.Unread.Select(Place)).SetEquals(known.Unread.Select(Place));
 
         private static (string, string, int, UnreadReason) Place(UnreadCell cell) => (cell.TableId, cell.Header, cell.SheetRow, cell.Reason);
@@ -313,7 +313,7 @@ namespace mbi.project.file
 
         // Whether a file read back is the project it was written from: every value, under the headers the writer gives, and in its row.
         private static bool Holds(ProjectFileRead read, ProjectFileContent content) =>
-            read.Outcome == FileOutcome.Read && read.Missing.Count == 0 && read.Unread.Count == 0 && read.OpenQuestions == content.OpenQuestions && read.Date1904 == content.Date1904 &&
+            read.Outcome == FileOutcome.Read && read.Missing.Count == 0 && read.Unread.Count == 0 && read.ProjectData == content.ProjectData && read.OpenQuestions == content.OpenQuestions && read.Date1904 == content.Date1904 &&
             read.Tables.All(table => IsSame(table, content.Tables.First(t => t.TableId == table.TableId)));
 
         // As written, a header can have a new name, an error the name a file has for it, and a number can be read one bit off by .NET Framework.

@@ -11,7 +11,7 @@ using Excel = Microsoft.Office.Interop.Excel;
 namespace mbiXaddin.PlatformBridge
 {
     /// <summary>An open workbook of Excel, as a project's window works with it (#1956, section 4.3). Excel's thread only.</summary>
-    internal sealed class ExcelOpenBook : IOpenBook
+    internal sealed class ExcelOpenBook : IOpenBook, IBookData
     {
         private const int TextProperty = 4;
         private readonly WorkbookRef _workbook;
@@ -132,6 +132,61 @@ namespace mbiXaddin.PlatformBridge
             catch (Exception e) when (e is ArgumentException || (e as TargetInvocationException)?.InnerException is ArgumentException) { return null; }
             try { return act(property); }
             finally { ComInterop.Release(property); }
+        }
+
+        /// <inheritdoc/>
+        public WriteResult ReadData(out string data)
+        {
+            string read = null;
+            WriteResult result = OnData((all, part) =>
+            {
+                if (part != null) read = (string)Ask(part, "XML", BindingFlags.GetProperty);
+                return WriteResult.Written;
+            });
+            data = read;
+            return result;
+        }
+
+        /// <inheritdoc/>
+        public WriteResult WriteData(string data) => OnData((all, part) =>
+        {
+            if (data == null)
+            {
+                if (part != null) Ask(part, "Delete", BindingFlags.InvokeMethod);
+            }
+            else if (part == null)
+                ComInterop.Release(Ask(all, "Add", BindingFlags.InvokeMethod | BindingFlags.OptionalParamBinding, data, Type.Missing));
+            else if (!(bool)Ask(part, "LoadXML", BindingFlags.InvokeMethod, data))
+                return WriteResult.Fail(WriteOutcome.Failed, "Excel could not update the project data.");
+            return WriteResult.Written;
+        });
+
+        private WriteResult OnData(Func<object, object, WriteResult> action)
+        {
+            object all = null, matches = null, part = null;
+            try
+            {
+                all = Workbook.CustomXMLParts;
+                matches = Ask(all, "SelectByNamespace", BindingFlags.InvokeMethod, ProjectDocument.Namespace);
+                int count = (int)Ask(matches, "Count", BindingFlags.GetProperty);
+                if (count > 1) return WriteResult.Fail(WriteOutcome.Failed, ProjectDocument.Damaged);
+                if (count == 1) part = Ask(matches, "Item", BindingFlags.GetProperty, 1);
+                return action(all, part);
+            }
+            catch (InvalidComObjectException)
+            {
+                return TableWriteMap.Closed;
+            }
+            catch (Exception e) when (((e as TargetInvocationException)?.InnerException ?? e) is COMException)
+            {
+                return TableWriteMap.Error(((COMException)((e as TargetInvocationException)?.InnerException ?? e)).ErrorCode, lockedCell: false);
+            }
+            finally
+            {
+                ComInterop.Release(part);
+                ComInterop.Release(matches);
+                ComInterop.Release(all);
+            }
         }
 
         private WriteResult OnProperties(Action<object> act)
