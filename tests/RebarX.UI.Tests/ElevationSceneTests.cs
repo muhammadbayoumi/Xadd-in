@@ -2743,6 +2743,23 @@ namespace RebarX.UI.Tests
             return Callouts(paper).Select(c => string.Join(" / ", c.Lines.Select(l => l.Text))).ToArray();
         }
 
+        [Fact]
+        public void Only_the_surviving_joint_is_labelled_on_the_elevation()
+        {
+            var type = PileSchedule.Build(new PileProject(
+                new PilePreferences(12000, 100, 60, 60, 100, BarPastSizeChange.Smaller, AddedBarsStart.OneLapAbove,
+                    cover: 75, projection: 40, embedment: 75, maxLiftedCageLength: 2000,
+                    barsPastZoneChange: BarsPastZoneChange.TypedLength, barsPastZoneChangeLength: 3000),
+                new[] { new PileTypeRow(0, "P1", 1200, 75, 12000, 1) },
+                new[] { new LongitudinalZoneRow(0, "P1", 0, 100, 6, 12), new LongitudinalZoneRow(1, "P1", 100, 500, 4, 16),
+                        new LongitudinalZoneRow(2, "P1", 500, 12000, 6, 32) },
+                new[] { new SpiralZoneRow(0, "P1", 0, 12000, 16, 125) },
+                new[] { new RingZoneRow(0, "P1", 0, 12000, 25, 1600) }, Array.Empty<PileRow>(), null)).Types.Single();
+            Assert.Equal(3700, type.Cages.First().To);
+            string joint = Assert.Single(LapCallouts(type), call => call.Contains("CAGE JOINT"));
+            Assert.StartsWith("LAP 3200 mm", joint);
+        }
+
         /// <summary>The texts of a type's lap callouts on paper, in drawing order.</summary>
         private static string[] LapCallouts(PileTypeSchedule type)
         {

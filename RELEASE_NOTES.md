@@ -45,6 +45,7 @@ asks for a release. A release fails when its top heading is not its version. The
 - On RebarX sheet 2, a section letter now stands clear of the line under the pile cap. Before, the line could run through the letter.
 - In RebarX's tables, a paste from Excel keeps every decimal, and one copied value fills all the cells you selected. Ctrl+D copies the first row's values down. A paste that is refused now says why and what to do.
 - On RebarX's sheet 2, a ring callout now gives the spacing the rings are drawn at, and the last gap where it is shorter, such as @2000, LAST 925.
+- With a short Maximum lifted cage length, a lower cage's main bars could reach above the top of the cage before it. RebarX now joins the two cages, with no spiral lap between them. Where full bars start from the bottom, the top cage's length now also counts bars that project higher than the first ones.
 - RebarX names the cage on each spiral and ring detail and prints the scale with every section and detail title. Ring counts show each cage’s share of the pile total. Spirals keep their scheduled diameter, pitch and turns, with a small gap at the lap. Every turn is drawn at the section scale. Matching cages can share a drawing with separate counts when space is tight.
 - RebarX: the sheets have a new title block, with the fields of ISO 7200. It adds the legal owner (the contractor in Parties), the document type, the sheet size, the units, and the revision beside the drawing number.
 - RebarX now checks each pile's cage against ACI 318-25: the number of main bars, their steel and how far down they go, the spiral's size, pitch, lap and end turns, and the cover. Each is a warning that names the clause, says why, and which cell to correct. No bar or drawing changes. Settings names the code, Detailing reference; ACI 318-25 is the one RebarX has so far.
@@ -101,6 +102,7 @@ asks for a release. A release fails when its top heading is not its version. The
 - RebarX runs the larger main bars through a zone of smaller bars that is shorter than a lap, and warns you. Main bars that run on through a short zone of fewer bars are now a warning too, so both are counted and go with the exported drawings.
 - RebarX DWG and DXF exports keep the spiral and ring titles, bar lengths and dimensions that could disappear at a detail's edge.
 - CAD exports now set text spacing and the default table style so AutoCAD can open the drawings without repairing these settings.
+- In the RebarX Settings sheet, you can now type the fixed part of the drawing number, document type, drawing title and scale. RebarX adds the pile type's mark to the title.
 - In RebarX, the elevation and the head and toe details on sheet 2 now draw the spiral's 1.5 extra turns at the top and the bottom of the cage, lying flat, and name them. A new note says that these turns touch each other and are drawn apart for clarity. Each spiral's own detail now says them too, and shows one splice with the length of its lap. With no extra turns in Settings, none are drawn.
 - RebarX uses the free space on sheet 2 to enlarge the pile head detail and draws a break in a deep cap where needed. If a head or toe detail still needs a smaller scale than the elevation, the sheet prints and the warnings page gives both scales.
 - RebarX's Settings now have a Maximum lifted cage length: the longest cage the crane lifts. Leave it blank and RebarX takes the stock length.
@@ -267,6 +269,8 @@ asks for a release. A release fails when its top heading is not its version. The
 - On RebarX sheet 2, the pile toe detail keeps bar depths, ring spacing and the unreinforced length inside the drawing so the last digits print in full.
 - In RebarX's window, the section headings on the Cage page (Longitudinal, Spiral, Rings) now show their names instead of red boxes with an X.
 - In RebarX, Calculate also writes each pile type's bar schedule as an A4 sheet in the workbook, ready to print.
+- RebarX drawing sheets now join the boxes on the right, skip empty boxes and leave the spare space at the top. A warning names any boxes that do not fit.
+- The north arrow on RebarX key plans is thinner, with N above the tip.
 - In RebarX's window, after you press Add (Add pile type, Add zone), what you type goes straight into the new row. Before, the first value was lost, and Enter added a second empty row.
 - On RebarX sheet 2, crowded ring callouts now leave room for the unreinforced shaft note and keep the bottom cover clear of the elevation name.
 - In RebarX's window, the Cage page shows one pile type's zones at a time, and a zone added there takes that type and the next number.

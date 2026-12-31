@@ -115,19 +115,15 @@ namespace mbi.platform.drawing.pdf
         /// <exception cref="ArgumentNullException"><paramref name="sheet"/> or <paramref name="font"/> is null.</exception>
         /// <exception cref="InvalidOperationException">The font's licence forbids a subset, or the sheet holds a shape the writer has no drawing for.</exception>
         public static byte[] Write(Sheet sheet, TrueTypeFont font, BoldFace bold = null)
+            => PdfPages.Write(new[] { PageOf(sheet, font) }, font, bold);
+
+        /// <summary>Describes a sheet for a PDF whose pages share the same font.</summary>
+        public static PdfPage PageOf(Sheet sheet, TrueTypeFont font)
         {
             if (sheet == null) throw new ArgumentNullException(nameof(sheet));
             if (font == null) throw new ArgumentNullException(nameof(font));
-            if (bold?.Font != null)
-            {
-                string text = TextOf(sheet, true);
-                bold = text.Length == 0 ? null : new BoldFace(bold.Font, FontSubset.Of(bold.Font, text));
-            }
-            string regular = bold?.Font == null ? TextOf(sheet) : TextOf(sheet, false);
-            FontSubset subset = FontSubset.Of(font, regular);
-            var file = new PdfFile(font, subset, FontName, bold);
-            file.AddPage(sheet.Size.Width, sheet.Size.Height, Content(sheet, font, subset, bold));
-            return file.ToBytes();
+            return new PdfPage(sheet.Size.Width, sheet.Size.Height, weight => TextOf(sheet, weight),
+                (subset, bold) => Content(sheet, font, subset, bold));
         }
 
         /// <summary>

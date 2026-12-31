@@ -1036,10 +1036,19 @@ def full_length(cages, chains, s, zones, stock):
     lap_of = MainLaps(s, zones)
     bars = [p for chain in chains for a, b, d, _, first in chain for p in stock_pieces(a, b, stock, lap_of.on(d, a, b), first)]
     if CUT["bottom"]:       # turned over: the upper cage's bars end at two levels where their laps differ
+        if cages and bars:  # Include the longest projection when measuring the upper cage's foot.
+            cages = [(min(a for a, _ in bars), cages[0][1])] + cages[1:]
         tops = [top for top, _ in cages] + [math.inf]
         return [(top, max((b for a, b in bars if top - TOL <= a < below - TOL), default=foot)) for (top, foot), below in zip(cages, tops[1:])]
     feet = [float("-inf")] + [foot for _, foot in cages]
-    return [(min((a for a, b in bars if above + TOL < b <= foot + TOL), default=top), foot) for above, (top, foot) in zip(feet, cages)]
+    ordered = []
+    for above, (top, foot) in zip(feet, cages):
+        start = min((a for a, b in bars if above + TOL < b <= foot + TOL), default=top)
+        # A returning bar can reach past whole cages that the first line left separate.
+        while ordered and start < ordered[-1][0]:
+            ordered.pop()
+        ordered.append((start, foot))
+    return ordered
 
 
 def split_at_joints(chain, ends, cages, lap_of, stock, bundled=False):
@@ -1282,87 +1291,99 @@ def runs(zones, s, stock=None, step=1, with_ends=False, level=(), uncut=None, ou
             cages = [(0.0 - b, 0.0 - a) for a, b in reversed(turned)]
         else:
             cages = cages_of(zones, chains[0], s, stock, step, level, fellows=fellows)
-        feet, tops = [foot for _, foot in cages[:-1]], [-top for top, _ in cages[1:]]
-        if feet:
-            if additions:
-                # An added line can extend up to a matching, single-bar lower cage.
-                refs = {(a, b, bar) for start, end, bar, _, first in chains[0]
-                        for a, b in stock_pieces(start, end, stock, lap_of.on(bar, start, end), first)}
-                for i, j in additions:
-                    a, b, bar, place, first = chains[i][j]
-                    lower = next((c for c in reversed(cages[1:]) if c[0] <= a + TOL), None)
-                    if lower is None:
-                        continue
-                    top, foot = lower
-                    if (top <= TOL or not top + TOL < a < foot - TOL or b < foot - TOL or (top, foot, bar) not in refs
-                            or (j and top - chains[i][j - 1][1] < lap_of.ending(bar, top) - TOL)):
-                        continue
-                    chains[i][j] = top, b, bar, place, first
-
-        # The unsplit runs retain the first and last zones. Stock laps are not count changes, nor are size laps inside the line's zones.
-        if outside is not None:
-            outside.clear()
-            for problem, j, i, k, chain in boundaries:
-                start, end = chains[i][k][:2]
-                if problem == "added":
-                    typed = entered[j]["from"]
-                    if start < typed - TOL:
-                        outside.append((problem, j, start))
-                    # A size change's lap longer than the line's steel above the change starts above the line itself (#2470).
-                    reaches = [(chains[i][k + n][0], chain[n][2], chain[n][3] - 1) for n in range(1, len(chain))]
-                    far = min(reaches, default=None)
-                    if far and far[0] < min(typed, start) - TOL:
-                        q = far[2]
-                        outside.append(("lapAbove", j, far[0], far[1], zones[q]["to"], size_change_lap(s, lap_of, zones[q], zones[q + 1])))
-                if problem == "past":
-                    typed = entered[j]["to"]
-                    if end > typed + TOL:
-                        outside.append((problem, j, end))
-                    reaches = [(b, d, q) for _, b, d, _, q in chain[:-1]]
-                    far = max(reaches, default=None)
-                    if far and far[0] > max(typed, end) + TOL:
-                        q = far[2]
-                        outside.append(("lapBelow", j, far[0], far[1], zones[q]["to"], size_change_lap(s, lap_of, zones[q], zones[q + 1])))
-
-        bundled = any(bundle_of(z) > 1 for z in zones)
-        walked = [list(line) for line in chains]
-        for i, line in enumerate(chains):
-            whole = line
+        # Keep the zone runs untouched until the joints agree with the bars. A discarded
+        # trial takes at least one joint out, so even a single cage gets its final pass.
+        original, original_ends = chains, ends
+        for _trial in range(len(cages)):
+            chains = [line[:] for line in original]
+            ends = [line[:] for line in original_ends]
+            feet, tops = [foot for _, foot in cages[:-1]], [-top for top, _ in cages[1:]]
             if feet:
+                if additions:
+                    # An added line can extend up to a matching, single-bar lower cage.
+                    refs = {(a, b, bar) for start, end, bar, _, first in chains[0]
+                            for a, b in stock_pieces(start, end, stock, lap_of.on(bar, start, end), first)}
+                    for i, j in additions:
+                        a, b, bar, place, first = chains[i][j]
+                        lower = next((c for c in reversed(cages[1:]) if c[0] <= a + TOL), None)
+                        if lower is None:
+                            continue
+                        top, foot = lower
+                        if (top <= TOL or not top + TOL < a < foot - TOL or b < foot - TOL or (top, foot, bar) not in refs
+                                or (j and top - chains[i][j - 1][1] < lap_of.ending(bar, top) - TOL)):
+                            continue
+                        chains[i][j] = top, b, bar, place, first
+
+            # The unsplit runs retain the first and last zones. Stock laps are not count changes, nor are size laps inside the line's zones.
+            if outside is not None:
+                outside.clear()
+                for problem, j, i, k, chain in boundaries:
+                    start, end = chains[i][k][:2]
+                    if problem == "added":
+                        typed = entered[j]["from"]
+                        if start < typed - TOL:
+                            outside.append((problem, j, start))
+                        # A size change's lap longer than the line's steel above the change starts above the line itself (#2470).
+                        reaches = [(chains[i][k + n][0], chain[n][2], chain[n][3] - 1) for n in range(1, len(chain))]
+                        far = min(reaches, default=None)
+                        if far and far[0] < min(typed, start) - TOL:
+                            q = far[2]
+                            outside.append(("lapAbove", j, far[0], far[1], zones[q]["to"], size_change_lap(s, lap_of, zones[q], zones[q + 1])))
+                    if problem == "past":
+                        typed = entered[j]["to"]
+                        if end > typed + TOL:
+                            outside.append((problem, j, end))
+                        reaches = [(b, d, q) for _, b, d, _, q in chain[:-1]]
+                        far = max(reaches, default=None)
+                        if far and far[0] > max(typed, end) + TOL:
+                            q = far[2]
+                            outside.append(("lapBelow", j, far[0], far[1], zones[q]["to"], size_change_lap(s, lap_of, zones[q], zones[q + 1])))
+
+            bundled = any(bundle_of(z) > 1 for z in zones)
+            walked = [list(line) for line in chains]
+            for i, line in enumerate(chains):
+                whole = line
+                if feet:
+                    if CUT["bottom"]:
+                        line, ends[i] = split_from_bottom(line, ends[i], turned, lap_of, stock, bundled)
+                    else:
+                        line, ends[i] = split_at_joints(line, ends[i], cages, lap_of, stock, bundled)
+                for j, (a, b, d, place, _) in enumerate(line):
+                    # The run of the zones this one was walked in: a part of it starts at the joint's lap, its bundle's first bar too.
+                    k = max(k for k in range(len(whole)) if whole[k][0] <= a + TOL and whole[k][1] >= b - TOL and whole[k][2] == d)
+                    rank = i // places[spans[i][k][1]]
+                    if not rank or d in level:
+                        continue
+                    if CUT["bottom"]:       # from the foot: the part's own at a joint, else its bundle's first bar's beside it
+                        # The first bar's run in the zone this one ends in, not one lapped past it (the code review of #2078).
+                        beside = [run[1] for run, span in zip(walked[place], spans[place]) if span[1] <= spans[i][k][2] <= span[2]]
+                        anchor = -(b if b < whole[k][1] - TOL else min(beside, default=b))
+                    else:
+                        anchor = a if a > whole[k][0] + TOL else next(r[0] for r in spans[place] if r[1] <= spans[i][k][1] <= r[2])
+                    lap = lap_of.on(d, a, b)
+                    apart = stagger * (lap.longest if callable(lap) else lap)
+                    if CUT["bottom"]:
+                        line[j] = (a, b, d, place, first_piece(-b, -a, anchor, rank, stock, getattr(lap, "turned", lap), apart, step))
+                    else:
+                        line[j] = (a, b, d, place, first_piece(a, b, anchor, rank, stock, lap, apart, step))
+                chains[i] = line
+            for place in range(max(places)):
+                at = [(i, j) for i, line in enumerate(chains) for j, run in enumerate(line) if run[3] == place]
                 if CUT["bottom"]:
-                    line, ends[i] = split_from_bottom(line, ends[i], turned, lap_of, stock, bundled)
+                    at.sort(key=lambda x: (x[0], -x[1]))
+                    cut = bundle_firsts([(i, -chains[i][j][1], -chains[i][j][0], chains[i][j][2], chains[i][j][4]) for i, j in at], stock,
+                                        TurnedLaps(lap_of), stagger, step, joints=tops)
                 else:
-                    line, ends[i] = split_at_joints(line, ends[i], cages, lap_of, stock, bundled)
-            for j, (a, b, d, place, _) in enumerate(line):
-                # The run of the zones this one was walked in: a part of it starts at the joint's lap, its bundle's first bar too.
-                k = max(k for k in range(len(whole)) if whole[k][0] <= a + TOL and whole[k][1] >= b - TOL and whole[k][2] == d)
-                rank = i // places[spans[i][k][1]]
-                if not rank or d in level:
-                    continue
-                if CUT["bottom"]:       # from the foot: the part's own at a joint, else its bundle's first bar's beside it
-                    # The first bar's run in the zone this one ends in, not one lapped past it (the code review of #2078).
-                    beside = [run[1] for run, span in zip(walked[place], spans[place]) if span[1] <= spans[i][k][2] <= span[2]]
-                    anchor = -(b if b < whole[k][1] - TOL else min(beside, default=b))
-                else:
-                    anchor = a if a > whole[k][0] + TOL else next(r[0] for r in spans[place] if r[1] <= spans[i][k][1] <= r[2])
-                lap = lap_of.on(d, a, b)
-                apart = stagger * (lap.longest if callable(lap) else lap)
-                if CUT["bottom"]:
-                    line[j] = (a, b, d, place, first_piece(-b, -a, anchor, rank, stock, getattr(lap, "turned", lap), apart, step))
-                else:
-                    line[j] = (a, b, d, place, first_piece(a, b, anchor, rank, stock, lap, apart, step))
-            chains[i] = line
-        for place in range(max(places)):
-            at = [(i, j) for i, line in enumerate(chains) for j, run in enumerate(line) if run[3] == place]
-            if CUT["bottom"]:
-                at.sort(key=lambda x: (x[0], -x[1]))
-                cut = bundle_firsts([(i, -chains[i][j][1], -chains[i][j][0], chains[i][j][2], chains[i][j][4]) for i, j in at], stock,
-                                    TurnedLaps(lap_of), stagger, step, joints=tops)
-            else:
-                cut = bundle_firsts([(i, *chains[i][j][:3], chains[i][j][4]) for i, j in at], stock, lap_of, stagger, step, joints=feet)
-            for (i, j), first in zip(at, cut):
-                chains[i][j] = (*chains[i][j][:4], first)
-        # Parted at a joint, or its first bar short for the stagger, a run is cut from levels the check above did not see (#2190).
+                    cut = bundle_firsts([(i, *chains[i][j][:3], chains[i][j][4]) for i, j in at], stock, lap_of, stagger, step, joints=feet)
+                for (i, j), first in zip(at, cut):
+                    chains[i][j] = (*chains[i][j][:4], first)
+            measured = full_length(cages, chains, s, zones, stock)
+            if len(measured) == len(cages):
+                cages = measured
+                break
+            remaining = {foot for _, foot in measured}
+            cages = [pair for pair in cages if pair[1] in remaining]
+        # A trial cut at a discarded joint cannot stop the final bars (#2190).
         if lap_of.threes:
             stopped = max((uncut_lap(-b, -a, stock, getattr(lap_of.on(d, a, b), "turned", lap_of.on(d, a, b)), first) if CUT["bottom"]
                            else uncut_lap(a, b, stock, lap_of.on(d, a, b), first) for line in chains for a, b, d, _, first in line), default=0)
@@ -1370,7 +1391,6 @@ def runs(zones, s, stock=None, step=1, with_ends=False, level=(), uncut=None, ou
                 if uncut is not None:
                     uncut.append(stopped)
                 return (None, None, None, []) if with_ends else (None, None)
-        cages = full_length(cages, chains, s, zones, stock)
     groups = []
     for a, b, d, _, first in (run for line in chains for run in line):
         for g in groups:
@@ -4361,12 +4381,36 @@ def cage_cases():
             ("ring-zone-empty", "Rings from the top alone at 2,000, in zones to 6,075, 7,000 and 9,000: the second one's ring is the first "
              "one's, so it has none, Z-05 (#1594).", dict(warned_pile(rings="FromTop"), ring=[
                  {"type": "P1", "from": a, "to": b, "bar": 20.0, "spacing": 2000.0} for a, b in ((0.0, 6075.0), (6075.0, 7000.0), (7000.0, 9000.0))])),
+            ("returning-bar", "Two returning H32 bars reach above the H12 cage. Only the joint at 4,350 remains.",
+             pile_1447(((0, 100, 6, 12), (100, 1150, 4, 16), (1150, 12000, 6, 32)), cage=12000, lifted=2000, lap_long=100, past_size="Smaller")),
             ("lap-rise", "18 m, H25 to 10,400 and H20 below: K-04's raised lap moves the joint, and it gives the cages then.",
              zoned(18000.0, (0.0, 10400.0, 12, 25.0), (10400.0, 18000.0, 12, 20.0))),
             ("gap", "18 m with a stretch no zone covers: the main bars are left out, and the spiral with them.", gap),
             ("gap-one", "The same with 20,000 typed: one cage, so the spiral is made.", dict(gap, preferences=dict(gap["preferences"], maxLiftedCageLength=20000.0)))):
         yield dict(id="cages-" + name, note="#1222: " + note, input=pile)
 
+
+    yield dict(id="cages-bottom-projection", note="The added H32 projects 1,280 above the head, making the upper lift 3,990.",
+               input=pile_1447(((0, 150, 1, 16), (150, 4000, 2, 32)), cage=4000, lifted=1500,
+                               lap_long=80, past_size="Smaller", full="FromBottom"))
+    yield dict(id="cages-bottom-projection-foot", note="The upper H32 reaches from -1,280 to 1,920, past the H25 foot at 50.",
+               input=pile_1447(((0, 50, 1, 25), (50, 150, 1, 16), (150, 4000, 2, 32)), cage=4000,
+                               lifted=1500, lap_long=80, past_size="Smaller", full="FromBottom"))
+
+    paired = pile_1447(((0, 300, 6, 12), (300, 1950, 4, 16), (1950, 32000, 6, 32)),
+                       cage=32000, lifted=3000, lap_long=100, past_size="Smaller",
+                       stopping="TypedLength", stopping_length=4500)
+    for zone in paired["longitudinal"]:
+        zone["bundle"] = 2
+    yield dict(id="cages-stopping-pairs", input=paired,
+               note="The stopping pair stays whole past 1,900. All six H32 bars lap level at each of four joints.")
+
+    for change in (1150, 500):
+        yield dict(id="cages-stopping-" + str(change),
+                   note="The two stopping H12 bars stay whole through the former joint at 1,700.",
+                   input=pile_1447(((0, 100, 6, 12), (100, change, 4, 16), (change, 12000, 6, 32)),
+                                   cage=12000, lifted=2000, lap_long=100, past_size="Smaller",
+                                   stopping="TypedLength", stopping_length=3000))
 
     yield dict(id="spacing-tie-c", note="#2280 C: after the joint fix the narrower stretch has 16 places.",
                input=zoned(21837, (0, 900, 10, 32), (900, 12600, 16, 20), (12600, 13037, 10, 16), (13037, 21837, 12, 20),

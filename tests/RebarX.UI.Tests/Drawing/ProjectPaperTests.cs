@@ -68,15 +68,55 @@ namespace RebarX.UI.Tests.Drawing
             Assert.Null(small.SheetOf("P1", out var why));
             Assert.False(string.IsNullOrWhiteSpace(why));
             Check(large.ScheduleSheetOf("P1", out _), SheetSize.A0, 2, large.Numbers.Total);
-            Assert.Null(small.ScheduleSheetOf("P1", out var reason));
-            Assert.False(string.IsNullOrWhiteSpace(reason));
-            Assert.Equal(0, small.Numbers.Total);
+            var fit = small.Numbers["P1"];
+            Check(small.ScheduleSheetOf("P1", out _), SheetSize.A3, fit.Schedule, fit.Sheets);
+            Check(small.ListsSheetOf("P1", out _), SheetSize.A3, fit.Sheets, fit.Sheets);
             Check(large.ListsSheetOf("P1", out _), SheetSize.A0, 3, 3);
             Assert.Same(elevation, large.SheetOf("P1", out _));
         }
 
         private static string[] Words(PlatformSheet sheet) =>
             sheet.Viewports.SelectMany(v => v.Scene.Layers).SelectMany(l => l.Primitives).OfType<Label>().Select(l => l.Text).ToArray();
+
+        internal static async Task<RebarXRead> TwoTypes()
+        {
+            var sample = await SheetTextFitTests.Book(11);
+            var types = new[] { "P1", "P2" };
+            var roles = new[] { "Owner", "PMO", "Contractor", "Owner's designer", "Contractor's designer", "Owner's consultant" };
+            return Read(Example.Workbook(sample.Tables[PileTables.Settings], sample.Tables[PileTables.Revisions],
+                sample.Tables[PileTables.References], Sheet.Read(RebarXTables.Parties, roles.Select(r => Sheet.Row(r, r)).ToArray()),
+                Sheet.Read(RebarXTables.PileTypes, types.Select(m => Sheet.Row(m, 1200, 100, 9000, 4)).ToArray()),
+                Sheet.Read(RebarXTables.LongitudinalZones, types.SelectMany(m => new[] {
+                    Sheet.Row(m, 1, 4500, 12, 25), Sheet.Row(m, 2, 4500, 6, 25) }).ToArray()),
+                Sheet.Read(RebarXTables.SpiralZones, types.SelectMany(m => new[] {
+                    Sheet.Row(m, 1, 3000, 12, 100), Sheet.Row(m, 2, 3000, 12, 150), Sheet.Row(m, 3, 3000, 12, 100) }).ToArray()),
+                Sheet.Read(RebarXTables.RingZones, types.Select(m => Sheet.Row(m, 1, 9000, 20, 2000)).ToArray()),
+                Sheet.Read(RebarXTables.Piles, types.Select((m, i) => Sheet.Row("A" + i, m, 1000 + 4 * i, 2000, -2, -11.1, null, "PC1")).ToArray())));
+        }
+
+        [Fact]
+        public async Task WarningsCoverEverySectionsPage()
+        {
+            var read = await TwoTypes();
+            string[] Warnings(params int[] previews)
+            {
+                var sheets = RebarXSheets.Of(read, size: SheetSize.A3);
+                Assert.Equal(2, sheets.SectionPages("P2"));
+                foreach (int page in previews) Assert.NotNull(sheets.SectionsSheetOf("P2", out _, page));
+                Assert.Empty(sheets.NoSheets());
+                int first = sheets.Numbers["P2"].Sections;
+                foreach (int number in new[] { first, first + 1 })
+                    Assert.Equal("The boxes need more height than the A3 column has. RebarX left out KEY PLAN (NTS), LEGEND, NOTES, REVISIONS on Sheet "
+                        + number + ".", sheets.ColumnWarnings[number]);
+                Assert.Equal(sheets.Numbers.Total, sheets.Made);
+                return sheets.ColumnWarnings.Values.OrderBy(w => w).ToArray();
+            }
+            var all = Warnings();
+            Assert.Equal(all, Warnings(0));
+            Assert.Equal(all, Warnings(1));
+            Assert.Equal(all, Warnings(0, 1));
+            Assert.Equal(all, Warnings(1, 0));
+        }
 
         [Fact]
         public async Task SectionsArePlannedForEachPaper()
@@ -102,24 +142,31 @@ namespace RebarX.UI.Tests.Drawing
                 {
                     var sheets = RebarXSheets.Of(read, size: size);
                     Assert.NotEmpty(read.Schedule.Types);
-                    Assert.Equal(0, sheets.Numbers.Total);
+                    Assert.True(sheets.Numbers.Total > 0);
                     foreach (var type in read.Schedule.Types)
                     {
                         var mark = type.Mark;
-                        Assert.Null(sheets.SheetOf(mark, out var reason));
-                        Assert.Contains("don't fit on " + size.Name, reason);
-                        Assert.Null(sheets.ScheduleSheetOf(mark, out var scheduleReason));
-                        Assert.Equal(reason, scheduleReason);
-                        Assert.Null(sheets.ScheduleSheetView(mark));
-                        Assert.Equal(0, sheets.SectionPages(mark));
-                        Assert.False(sheets.NeedsListsSheet(mark));
-                        Assert.Equal(reason, sheets.NoSheets()[mark]);
-                        if (n != 11) continue;
-                        for (int i = 0; i < RebarXSheet3.Count(size, type); i++)
+                        var fit = sheets.Numbers[mark];
+                        Assert.NotNull(fit);
+                        void Verify(PlatformSheet sheet, string why)
                         {
-                            Assert.Null(sheets.SectionsSheetOf(mark, out var sectionsReason, i));
-                            Assert.Equal(reason, sectionsReason);
+                            if (sheet == null)
+                            {
+                                Assert.True(why.Contains("drawings") || why.Contains("details") || why.Contains("Cage length"), why);
+                                return;
+                            }
+                            Assert.Null(why);
+                            Assert.Same(size, sheet.Size);
+                            JoinedColumnTests.Check(sheet);
                         }
+                        Verify(sheets.SheetOf(mark, out var reason), reason);
+                        var schedule = sheets.ScheduleSheetOf(mark, out reason);
+                        Assert.NotNull(schedule);
+                        Verify(schedule, reason);
+                        Assert.Equal(RebarXSheet3.Count(size, type), sheets.SectionPages(mark));
+                        for (int i = 0; i < sheets.SectionPages(mark); i++)
+                            Verify(sheets.SectionsSheetOf(mark, out reason, i), reason);
+                        if (sheets.NeedsListsSheet(mark)) Verify(sheets.ListsSheetOf(mark, out reason), reason);
                     }
                 }
             }

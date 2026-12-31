@@ -330,7 +330,7 @@ namespace mbi.rebarx.ui.drawing
         /// </summary>
         /// <param name="type">The pile type's schedule.</param>
         /// <exception cref="ArgumentNullException"><paramref name="type"/> is null.</exception>
-        /// <exception cref="InvalidOperationException">The type does not fit the elevation sheet even without its details, as <see cref="Of(SheetSize, PileTypeSchedule, TitleBlock, IReadOnlyList{string}, int, string)"/> refuses it.</exception>
+        /// <exception cref="InvalidOperationException">The type does not fit the elevation sheet even without its details, as <see cref="Of"/> refuses it.</exception>
         /// <param name="size">The project drawing paper.</param>
         public static string DetailsLeftOut(SheetSize size, PileTypeSchedule type)
         {
@@ -392,77 +392,10 @@ namespace mbi.rebarx.ui.drawing
         /// <param name="type">The pile type's schedule, as the core computed it.</param>
         /// <param name="titleBlock">The title block's values, from Settings (#1184).</param>
         /// <param name="notes">The notes block's lines, one a line; one that starts with a space takes no number (<see cref="SheetNotes.Lines"/>, #1450).</param>
-        /// <param name="sheets">Total project sheets, including the schedule for this type.</param>
-        /// <param name="version">The fingerprint of the inputs, kept as each scene's version.</param>
-        /// <returns>The sheet, its viewports in drawing order.</returns>
-        /// <exception cref="ArgumentNullException"><paramref name="type"/>, <paramref name="titleBlock"/> or <paramref name="notes"/> is null.</exception>
-        /// <exception cref="ArgumentException">
-        /// The type's drawing stops, its elevation's exaggeration on the sheet (<see cref="ElevationExaggeration"/>) is not
-        /// one a scene takes, the version is blank, or the blocks do not fit the column.
-        /// </exception>
-        /// <exception cref="ArgumentOutOfRangeException">
-        /// <paramref name="sheets"/> is less than 2, or less than 3 for a type of more than three cuts.
-        /// </exception>
-        /// <exception cref="InvalidOperationException">
-        /// The type does not fit the sheet: the sections do not fit the middle column, two boxes overlap or one passes the
-        /// frame, or a drawing passes its box. The message names the box. Or a detail's zone has no bar to draw: the message
-        /// names the zone.
-        /// </exception>
-        /// <param name="size">The project drawing paper.</param>
-        public static Sheet Of(SheetSize size, PileTypeSchedule type, TitleBlock titleBlock, IReadOnlyList<string> notes, int sheets, string version)
-            => Of(size, type, titleBlock, notes, Array.Empty<Party>(), Array.Empty<Revision>(), Array.Empty<Reference>(), sheets, version);
-
-        /// <summary>
-        /// Composes the elevation sheet of a pile type: the paper space first (the frame, its grid reference and the blocks column), then
-        /// the elevation, the main bars after it (in the elevation's own world, so each bar stands level with the pile), and
-        /// its sections, one per cut (<see cref="PileSections.Cuts"/>), at 1:10, or at 1:20, else 1:25, where that does not fit the middle
-        /// column, with their details at the same scale where the column has room for them (DetailsLeftOut). A type of more
-        /// than three cuts has none of its sections here: they are on its sections sheet (<see cref="RebarXSheet3"/>), which a
-        /// line on this sheet names.
-        /// </summary>
-        /// <param name="type">The pile type's schedule, as the core computed it.</param>
-        /// <param name="titleBlock">The title block's values, from Settings (#1184).</param>
-        /// <param name="notes">The notes block's lines, one a line; one that starts with a space takes no number (<see cref="SheetNotes.Lines"/>, #1450).</param>
         /// <param name="parties">The parties, one block each by role (#1264), as PileInput.Parties reads them.</param>
         /// <param name="revisions">The revisions, oldest first, as PileInput.Revisions reads them (#1264).</param>
         /// <param name="references">The references, in the sheet's order, as PileInput.References reads them (#1264).</param>
-        /// <param name="sheets">Total project sheets, including the schedule for this type.</param>
-        /// <param name="version">The fingerprint of the inputs, kept as each scene's version.</param>
-        /// <returns>The sheet, its viewports in drawing order.</returns>
-        /// <exception cref="ArgumentNullException"><paramref name="type"/>, <paramref name="titleBlock"/> or <paramref name="notes"/> is null,
-        /// or so is <paramref name="parties"/>, <paramref name="revisions"/> or <paramref name="references"/>.</exception>
-        /// <exception cref="ArgumentException">
-        /// The type's drawing stops, its elevation's exaggeration on the sheet (<see cref="ElevationExaggeration"/>) is not
-        /// one a scene takes, the version is blank, one of the three lists holds a null item, or the blocks do not fit the column.
-        /// </exception>
-        /// <exception cref="ArgumentOutOfRangeException">
-        /// <paramref name="sheets"/> is less than 2, or less than 3 for a type of more than three cuts.
-        /// </exception>
-        /// <exception cref="InvalidOperationException">
-        /// The type does not fit the sheet: the sections do not fit the middle column, two boxes overlap or one passes the
-        /// frame, or a drawing passes its box. The message names the box. Or a detail's zone has no bar to draw: the message
-        /// names the zone.
-        /// </exception>
-        /// <param name="size">The project drawing paper.</param>
-        public static Sheet Of(SheetSize size, PileTypeSchedule type, TitleBlock titleBlock, IReadOnlyList<string> notes, IReadOnlyList<Party> parties,
-                               IReadOnlyList<Revision> revisions, IReadOnlyList<Reference> references, int sheets, string version)
-            => Of(size, type, titleBlock, notes, parties, revisions, references, null, sheets, version);
-
-        /// <summary>
-        /// Composes the elevation sheet of a pile type: the paper space first (the frame, its grid reference and the blocks column), then
-        /// the elevation, the main bars after it (in the elevation's own world, so each bar stands level with the pile), and
-        /// its sections, one per cut (<see cref="PileSections.Cuts"/>), at 1:10, or at 1:20, else 1:25, where that does not fit the middle
-        /// column, with their details at the same scale where the column has room for them (DetailsLeftOut). A type of more
-        /// than three cuts has none of its sections here: they are on its sections sheet (<see cref="RebarXSheet3"/>), which a
-        /// line on this sheet names.
-        /// </summary>
-        /// <param name="type">The pile type's schedule, as the core computed it.</param>
-        /// <param name="titleBlock">The title block's values, from Settings (#1184).</param>
-        /// <param name="notes">The notes block's lines, one a line; one that starts with a space takes no number (<see cref="SheetNotes.Lines"/>, #1450).</param>
-        /// <param name="parties">The parties, one block each by role (#1264), as PileInput.Parties reads them.</param>
-        /// <param name="revisions">The revisions, oldest first, as PileInput.Revisions reads them (#1264).</param>
-        /// <param name="references">The references, in the sheet's order, as PileInput.References reads them (#1264).</param>
-        /// <param name="keyPlan">The piles the key plan shows (PileSchedule.KeyPlan, #736), or null for none: the block is then empty.</param>
+        /// <param name="keyPlan">The piles the key plan shows (PileSchedule.KeyPlan, #736), or null to omit the block.</param>
         /// <param name="sheets">Total project sheets, including the schedule for this type.</param>
         /// <param name="first">Elevation sheet number.</param>
         /// <param name="projectWidth">Width at one em, or null to keep the project on one line.</param>
@@ -472,7 +405,7 @@ namespace mbi.rebarx.ui.drawing
         /// or so is <paramref name="parties"/>, <paramref name="revisions"/> or <paramref name="references"/>.</exception>
         /// <exception cref="ArgumentException">
         /// The type's drawing stops, its elevation's exaggeration on the sheet (<see cref="ElevationExaggeration"/>) is not
-        /// one a scene takes, the version is blank, one of the lists holds a null item, or the blocks do not fit the column.
+        /// one a scene takes, the version is blank, or one of the lists holds a null item.
         /// </exception>
         /// <exception cref="ArgumentOutOfRangeException">
         /// <paramref name="sheets"/> is less than 2, or less than 3 for a type of more than three cuts.
@@ -482,10 +415,13 @@ namespace mbi.rebarx.ui.drawing
         /// frame, or a drawing passes its box. The message names the box.
         /// </exception>
         /// <param name="size">The project drawing paper.</param>
+        /// <param name="column">Receives the placed boxes for the sheet set.</param>
+        /// <param name="leftOut">Receives the names of column boxes that did not fit.</param>
         public static Sheet Of(SheetSize size, PileTypeSchedule type, TitleBlock titleBlock, IReadOnlyList<string> notes, IReadOnlyList<Party> parties,
                                IReadOnlyList<Revision> revisions, IReadOnlyList<Reference> references, IReadOnlyList<KeyPlanPile> keyPlan,
-                               int sheets, string version, Func<string, double> projectWidth = null, int first = 1)
+                               int sheets, string version, Action<IReadOnlyList<string>> leftOut, Func<string, double> projectWidth = null, int first = 1, Action<SheetColumnLayout> column = null)
         {
+            if (leftOut == null) throw new ArgumentNullException(nameof(leftOut));
             if (type == null) throw new ArgumentNullException(nameof(type));
             if (titleBlock == null) throw new ArgumentNullException(nameof(titleBlock));
             if (notes == null) throw new ArgumentNullException(nameof(notes));
@@ -572,7 +508,7 @@ namespace mbi.rebarx.ui.drawing
             // draws them.
             viewports.AddRange(layout.Sections.Viewports(type, version));
             Scene paper = Paper(type, title, titleBlock, notes, parties, revisions, references, keyPlan, sheets, version, size, projectWidth,
-                                viewports.Select(v => v.Scene));
+                                viewports.Select(v => v.Scene), leftOut, column);
             if (layout.SeeSections != null)
                 paper = new Scene(paper.LocalOrigin, paper.Layers.Concat(new[] { new Layer(SeeSectionsId, SheetRoles.Text, new Primitive[] { layout.SeeSections }, 0) }).ToList(),
                                   paper.VerticalExaggeration, paper.Version);
@@ -860,60 +796,99 @@ namespace mbi.rebarx.ui.drawing
         internal static Scene Paper(PileTypeSchedule type, SheetTitle heading, TitleBlock titleBlock, IReadOnlyList<string> notes,
                                     IReadOnlyList<Party> parties, IReadOnlyList<Revision> revisions, IReadOnlyList<Reference> references,
                                     IReadOnlyList<KeyPlanPile> keyPlan, int sheets, string version, SheetSize size, Func<string, double> projectWidth,
-                                    IEnumerable<Scene> views)
+                                    IEnumerable<Scene> views, Action<IReadOnlyList<string>> leftOut, Action<SheetColumnLayout> column)
         {
+            if (leftOut == null) throw new ArgumentNullException(nameof(leftOut));
             var legend = SheetLegend.Of(type, views, notes);
-            var blocks = Column(size, notes.Count, revisions, references.Count, keyPlan, out double over, legend.Count);
-            if (over > 0) throw ListsTooLong(over);
-            IReadOnlyList<(SheetBlock Block, Bounds Box)> boxes = SheetBlocks.Stack(BlocksColumn(size), blocks, SheetBlocks.GapMm);
-
-            var layers = new List<Layer>
+            bool Filled(string id)
             {
-                SheetFrame.Build(size, Margin),
-                SheetFrame.BuildGrid(size, Margin),
-                SheetBlocks.Frames("sheet.blocks", boxes),
-            };
-            foreach ((SheetBlock block, Bounds box) in boxes)
+                switch (id)
+                {
+                    case "title": return true;
+                    case "project": return !string.IsNullOrWhiteSpace(titleBlock.Project);
+                    case "revisions": return revisions.Count > 0;
+                    case "references": return references.Count > 0;
+                    case "notes": return notes.Any(n => !string.IsNullOrWhiteSpace(n));
+                    case "legend": return legend.Count > 0;
+                    case "keyplan": return keyPlan != null && keyPlan.Count > 0;
+                    default: return PartyRoles.TryGetValue(id, out PartyRole role) && parties.Any(p => p.Role == role);
+                }
+            }
+
+            var blocks = Column(size, notes.Count, revisions, references.Count, keyPlan, out _, legend.Count);
+            var layout = new SheetColumn(blocks.Where(b => Filled(b.Id)).Reverse().ToArray()).Stack(BlocksColumn(size));
+            column?.Invoke(layout);
+            if (layout.LeftOut.Count > 0) leftOut(layout.LeftOut);
+            var layers = new List<Layer> { SheetFrame.Build(size, Margin), Frames(layout) };
+            foreach (var (block, box) in layout.Placed.Reverse())
             {
                 IReadOnlyList<Primitive> content = block.Id == "legend" ? SheetBlockContent.Legend(box, legend)
                     : Content(block.Id, box, type, heading, titleBlock, notes, parties, revisions, references, keyPlan, sheets, size, projectWidth);
+                if (block.Id == "references" || block.Id == "revisions")
+                {
+                    // The table's sides and bottom belong to the column. Keep its rule below the heading.
+                    content = content.Select(p => p is Polyline border && border.Closed
+                        ? new Polyline(border.Entity, new[] { border.Points[0], border.Points[1] }, false, border.Stroke)
+                        : p).ToArray();
+                }
                 if (content.Count > 0) layers.Add(new Layer("block." + block.Id, SheetRoles.Text, content, 0));
             }
+            layers.Insert(1, Grid(size, layout.Free, layers));
             return new Scene(new Point2(0, 0), layers, 1, version);
         }
 
-        internal static IReadOnlyList<SheetBlock> Column(SheetSize size, int notes, IReadOnlyList<Revision> revisions, int references,
+        private static Layer Frames(SheetColumnLayout layout)
+        {
+            var stroke = new StrokeStyle(SheetRoles.TableBorder, LineKind.Solid, 0.5, SizeUnit.Paper);
+            var parts = new List<Primitive>();
+            // The sheet frame supplies the other three sides, including the free space above the boxes.
+            var column = layout.Rectangles.Single();
+            parts.Add(new Polyline(default, new[] { new Point2(column.MinX, column.MinY), new Point2(column.MinX, column.MaxY) }, false, stroke));
+            foreach (var line in layout.Lines.Reverse())
+                parts.Add(new Polyline(default, new[] { line.Start, line.End }, false, stroke));
+            foreach (var (block, box) in layout.Placed.Reverse())
+                if (block.Id != "title")
+                    parts.Add(new Label(default, new Point2(box.MinX + SheetBlocks.LabelInsetMm, box.MaxY - 0.5),
+                        block.Name, SheetBlocks.LabelCapMm, SizeUnit.Paper, LabelAlignment.TopLeft, 0, SheetRoles.BlockLabel));
+            return new Layer("sheet.blocks", SheetRoles.TableBorder, parts, 0);
+        }
+
+        // Keep the mark on the centre line. Stop at the frame if extending it would strike text.
+        private static Layer Grid(SheetSize size, Bounds free, List<Layer> layers)
+        {
+            var grid = SheetFrame.BuildGrid(size, Margin);
+            var mark = grid.Primitives.OfType<Polyline>().Single(p => p.Bounds.MaxX == size.Width && p.Bounds.MinY == size.Height / 2);
+            double radius = mark.Stroke.Width / 2;
+            var reach = mark.Bounds.Inflate(radius, radius);
+            if (!free.IsEmpty && reach.MinY > free.MinY) return grid;
+            var paper = new PaperTransform(size.Paper, 1, 1, size.Paper.Centre);
+            var font = SheetFont.Read(out _);
+            if (font != null && !layers.SelectMany(l => l.Primitives).OfType<Label>()
+                .Any(l => reach.Intersects(FontMeasure.OnPaper(l, paper, font)))) return grid;
+            var shorter = new Polyline(default, new[] { mark.Points[0], new Point2(size.Width - Margin, size.Height / 2) }, false, mark.Stroke);
+            return new Layer(grid.Id, SheetRoles.Grid, grid.Primitives.Select(p => p == mark ? shorter : p).ToArray(), 0);
+        }
+
+        // Reserve all original slots and gaps before filtering. This preserves list pagination and the old
+        // plan height. Neither removed boxes nor removed gaps can enlarge the plan.
+        internal static IReadOnlyList<SheetColumnBox> Column(SheetSize size, int notes, IReadOnlyList<Revision> revisions, int references,
                                                        IReadOnlyList<KeyPlanPile> keyPlan, out double over, int entries = SheetLegend.Most)
         {
-            var blocks = new List<SheetBlock>();
+            var blocks = new List<SheetColumnBox>();
+            double least = keyPlan != null && keyPlan.Count > 0 ? KeyPlanLeastMm(keyPlan) : SheetBlocks.LabelBandMm;
             foreach (string id in SheetBlocks.OwnerOrder)
             {
-                // The code block is optional (the owner's item 6, #1106 -7891703007): left out, as no field of it is read yet.
                 if (id == "code") continue;
                 Labels.TryGetValue(id, out string label);
-                blocks.Add(id == "keyplan" ? SheetBlock.Filling(id, label) : new SheetBlock(id, label, Height(id, notes, revisions, references, entries)));
+                double height = id == "keyplan" ? least : Height(id, notes, revisions, references, entries);
+                blocks.Add(new SheetColumnBox(id, label, height));
             }
-            // The key plan takes what the others leave: with piles to show, no less than the room it needs (#1786).
-            double plan = keyPlan != null && keyPlan.Count > 0 ? KeyPlanLeastMm(keyPlan) : SheetBlocks.LabelBandMm;
-            over = blocks.Sum(b => b.Fills ? plan : b.Height) + SheetBlocks.GapMm * (blocks.Count - 1) - BlocksColumn(size).Height;
-            if (over <= 1e-9) over = 0; // SheetBlocks.Stack's tolerance.
+            double spare = BlocksColumn(size).Height - blocks.Sum(b => b.Height) - SheetBlocks.GapMm * (blocks.Count - 1);
+            over = spare < -1e-9 ? -spare : 0;
+            int plan = blocks.FindIndex(b => b.Id == "keyplan");
+            blocks[plan] = new SheetColumnBox("keyplan", Labels["keyplan"], least + Math.Max(0, spare));
             return blocks;
         }
-
-        // The refusal of blocks that need more height than their column has, marked with how much more, in mm, so the window
-        // can name the list to shorten (#1776 item 1). The references and the notes are the only blocks that grow without end.
-        internal static ArgumentException ListsTooLong(double over)
-        {
-            var refusal = new ArgumentException(string.Format(CultureInfo.InvariantCulture,
-                "The blocks need {0:0.##} mm more than their column has: the references and the notes are too long.", over));
-            refusal.Data[ListsOverKey] = over;
-            return refusal;
-        }
-
-        /// <summary>How much more height the blocks need than their column has, in mm, or null for any other refusal.</summary>
-        internal static double? ListsOver(Exception refusal) => refusal?.Data[ListsOverKey] as double?;
-
-        private const string ListsOverKey = "rebarx.lists-over";
 
         // Each block's height from its content (SheetBlockContent's heights, the example's).
         private static double Height(string id, int notes, IReadOnlyList<Revision> revisions, int references, int entries)
@@ -944,9 +919,10 @@ namespace mbi.rebarx.ui.drawing
                     string subtitle = (type.PilesKnown() ? PileCount(type.Piles) + " \u00B7 " : "") + "DIAMETER " + Whole(type.Row.Diameter)
                                       + " \u00B7 " + heading.Shows;
                     Revision latest = revisions.LastOrDefault();
-                    return SheetBlockContent.IsoTitleBlock(box, titleBlock.LegalOwner, "REINFORCEMENT SHOP DRAWING",
-                        "PILE TYPE " + type.Mark, subtitle, titleBlock.DrawnBy, titleBlock.CheckedBy, titleBlock.ApprovedBy,
-                        "AS SHOWN", size.Name, "mm / m", heading.Number.ToString(CultureInfo.InvariantCulture) + " OF "
+                    string owner = titleBlock.PrintedOwner(text => SheetFont.Fits(text, projectWidth, 2));
+                    return SheetBlockContent.IsoTitleBlock(box, owner, titleBlock.DocumentType,
+                        SheetFont.Titles(titleBlock, projectWidth)(type.Mark).Text, subtitle, titleBlock.DrawnBy, titleBlock.CheckedBy, titleBlock.ApprovedBy,
+                        titleBlock.Scale, size.Name, "mm / m", heading.Number.ToString(CultureInfo.InvariantCulture) + " OF "
                         + sheets.ToString(CultureInfo.InvariantCulture), titleBlock.DrawingNumber(type.Mark, heading.Number, latest?.Rev),
                         latest?.Rev, latest?.Date, projectWidth);
                 case "project":
@@ -963,8 +939,7 @@ namespace mbi.rebarx.ui.drawing
                 case "keyplan":
                     return KeyPlan(box, type, keyPlan);
                 default:
-                    // A party block prints the first party of its role, and is its frame alone without one. Its logos come from a
-                    // Logos folder later (#1106): none yet. An id that is no party's prints nothing.
+                    // Print the first party of this role.
                     if (PartyRoles.TryGetValue(id, out PartyRole role) && parties.FirstOrDefault(p => p.Role == role) is Party party)
                         return SheetBlockContent.Party(box, party.Name, party.ArabicName, party.Address, 0, projectWidth);
                     return Array.Empty<Primitive>();
@@ -991,7 +966,10 @@ namespace mbi.rebarx.ui.drawing
         internal static IReadOnlyList<Primitive> KeyPlan(Bounds box, PileTypeSchedule type, IReadOnlyList<KeyPlanPile> keyPlan)
         {
             if (keyPlan == null || keyPlan.Count == 0 || box.Width <= 70 || box.Height <= 30) return Array.Empty<Primitive>();
-            double left = box.MinX + 25, bw = box.Width - 70, top = box.MaxY - 14, bh = box.Height - 30;
+            const double cap = 1.8, arrowHeight = 9;
+            double ax = box.MaxX - 18;
+            double left = box.MinX + 25, right = box.MaxX - 45;
+            double bw = right - left, top = box.MaxY - 14, bh = box.Height - 30;
             double minX = keyPlan.Min(k => k.Pile.Row.X.Value), maxX = keyPlan.Max(k => k.Pile.Row.X.Value);
             double minY = keyPlan.Min(k => k.Pile.Row.Y.Value), maxY = keyPlan.Max(k => k.Pile.Row.Y.Value);
             double xr = maxX - minX, yr = maxY - minY;
@@ -1002,14 +980,22 @@ namespace mbi.rebarx.ui.drawing
             {
                 var at = new Point2(ox + (pile.Pile.Row.X.Value - minX) * s, oy + (pile.Pile.Row.Y.Value - minY) * s);
                 primitives.Add(new Marker(default(EntityRef), at, pile.OwnType ? MarkerKind.Dot : MarkerKind.Ring, 3.2, SizeUnit.Paper, SheetRoles.Text));
-                PlanText(primitives, at.X, at.Y + 2.6, pile.Pile.Row.Mark, 1.8);
+                // Fit the mark after locating the dot. The arrow's head is wider than its N.
+                string mark = pile.Pile.Row.Mark;
+                if (string.IsNullOrWhiteSpace(mark)) continue;
+                double y = at.Y + 2.6;
+                double edge = y + cap >= box.MaxY - 13 - arrowHeight
+                    ? ax - arrowHeight / 4 - SheetBlocks.LabelInsetMm : box.MaxX;
+                double width = SheetFont.PrintedMm(mark) * Label.CapHeightPerEm / TextMm;
+                double em = cap / Label.CapHeightPerEm;
+                if (width * em > edge - box.MinX)
+                    em = NameFit.Of(mark, edge - box.MinX, cap, em, 0, 1, 1, _ => width).Em;
+                double half = width * em / 2;
+                double x = Math.Max(box.MinX + half, Math.Min(at.X, edge - half));
+                PlanText(primitives, x, y, mark, em * Label.CapHeightPerEm);
             }
-            double ax = box.MaxX - 18;
-            primitives.Add(new Polygon(default(EntityRef), new[]
-            {
-                new Point2(ax, box.MaxY - 13), new Point2(ax + 3, box.MaxY - 22), new Point2(ax, box.MaxY - 19.5), new Point2(ax - 3, box.MaxY - 22),
-            }, null, SheetRoles.Text, null));
-            PlanText(primitives, ax, box.MaxY - 26.5, "N", 2.5);
+            // Symbol sizes are in device-independent pixels. Keep the 9 mm head and its tip 13 mm below the top.
+            primitives.Add(new Symbol(default, SymbolKind.NorthArrow, new Point2(ax, box.MaxY - 13 - arrowHeight / 2), arrowHeight * 96 / 25.4));
             int own = keyPlan.Count(k => k.OwnType);
             PlanText(primitives, box.Centre.X, box.MinY + 4, "PILE TYPE " + type.Mark + ": THIS DRAWING (" + PileCount(own) + ")", 1.8);
             return primitives.AsReadOnly();

@@ -780,8 +780,8 @@ namespace RebarX.UI.Tests.Drawing
             {
                 var title = new TitleBlock("", "", "", "", "", "", TitleBlock.DefaultStatus, "", null);
                 mbi.platform.drawing.Sheet sheet = RebarXSheet3.Needed(SheetSize.A1, type)
-                    ? RebarXSheet3.Of(SheetSize.A1, type, title, new[] { "NOTE" }, Array.Empty<Party>(), Array.Empty<Revision>(), Array.Empty<Reference>(), null, 4, "v1")
-                    : RebarXSheet2.Of(SheetSize.A1, type, title, new[] { "NOTE" }, Array.Empty<Party>(), Array.Empty<Revision>(), Array.Empty<Reference>(), null, 3, "v1");
+                    ? RebarXSheet3.Of(SheetSize.A1, type, title, new[] { "NOTE" }, Array.Empty<Party>(), Array.Empty<Revision>(), Array.Empty<Reference>(), null, 4, "v1", new List<string>().AddRange)
+                    : RebarXSheet2.Of(SheetSize.A1, type, title, new[] { "NOTE" }, Array.Empty<Party>(), Array.Empty<Revision>(), Array.Empty<Reference>(), null, 3, "v1", new List<string>().AddRange);
                 string[] lines = sheet.Viewports.Where(v => v.Id.StartsWith("details-", StringComparison.Ordinal))
                     .SelectMany(v => LayerOf(v.Scene, "details.texts").Primitives.Cast<Label>()).Select(l => l.Text).ToArray();
                 foreach (ScheduleBar ring in RingBars(type))

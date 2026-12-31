@@ -100,6 +100,7 @@ namespace RebarX.UI.Tests
         {
             public Func<string, string> Answer;
             public int Calls;
+            public string ChooseFolder(string title) => null;
             public string SaveFile(string title, string fileName, string filter)
             {
                 Calls++;
@@ -233,6 +234,7 @@ namespace RebarX.UI.Tests
         {
             private readonly string _folder = Directory.CreateDirectory(Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"))).FullName;
 
+            public string ChooseFolder(string title) => null;
             public string SaveFile(string title, string fileName, string filter) => Path.Combine(_folder, "Example - " + fileName.Substring(fileName.LastIndexOf("Sheet ", StringComparison.Ordinal)));
             public string[] Titles() => Directory.GetFiles(_folder, "Example - Sheet *.pdf")
                 .Select(path => Path.GetFileNameWithoutExtension(path).Substring("Example - ".Length))

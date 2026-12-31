@@ -40,7 +40,7 @@ namespace RebarX.UI.Tests.Drawing
             var project = Project(number, height, on);
             var type = PileSchedule.Build(project).Types.Single();
             var title = new TitleBlock("[Owner]", "[Project]", "[Client]", "[AB]", "[CD]", "[EF]", TitleBlock.DefaultStatus, "PRJ-RX", null);
-            return RebarXSheet2.Of(SheetSize.A1, type, title, SheetNotes.Lines(type, project.Preferences, Array.Empty<string>()), 3, "v1");
+            return RebarXSheet2.Of(SheetSize.A1, type, title, SheetNotes.Lines(type, project.Preferences, Array.Empty<string>()), [], [], [], null, 3, "v1", new List<string>().AddRange);
         }
 
         private static IEnumerable<T> Items<T>(Viewport view, string layer = null) where T : Primitive

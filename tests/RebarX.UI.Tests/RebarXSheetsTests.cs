@@ -601,7 +601,7 @@ namespace RebarX.UI.Tests
             var own = SheetNotes.Lines(type, sheets.Schedule.Preferences, new string[0], 3);
             var fit = mbi.rebarx.ui.drawing.RebarXListsSheet.Fit(SheetSize.A1, type, SheetNotes.Lines(type, sheets.Schedule.Preferences, sheets.Notes, 3), own,
                                            sheets.Revisions, sheets.References, sheets.Schedule.KeyPlan(type), SheetFont.Width(SheetFont.Read(out _)));
-            int left = mbi.rebarx.ui.drawing.RebarXListsSheet.Of(SheetSize.A1, fit, sheets.Title, sheets.Parties, sheets.Version).UnprintedNotes;
+            int left = mbi.rebarx.ui.drawing.RebarXListsSheet.Of(SheetSize.A1, fit, sheets.Title, sheets.Parties, sheets.Version, new List<string>().AddRange).UnprintedNotes;
             Assert.InRange(left, 1, typed - 1);
             Assert.Contains(left + " project notes are on no sheet", detail);
         }

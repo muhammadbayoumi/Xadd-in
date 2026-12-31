@@ -1239,7 +1239,8 @@ namespace RebarX.UI.Tests
                                         RebarXTables.HeaderOf(PileTables.Settings, PileTables.DetailingReference),
                                         "Spiral into the pile cap", "Spiral height in the pile cap", "Spiral and rings 75 mm from head", "Legal owner",
                                         "Zone lengths",
-                                        "Levels where cut-offs differ", "Cage sections", "Warning choices" },
+                                        "Levels where cut-offs differ", "Cage sections", "Warning choices",
+                                        "Drawing number prefix", "Document type", "Drawing title", "Scale" },
                          headers.Skip(embedment + 1));
             Assert.Equal(39, settings.Problems.Count);
             Assert.True(input.Project.Preferences.TransverseBelowHead);
