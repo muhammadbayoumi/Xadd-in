@@ -266,6 +266,7 @@ namespace RebarX.UI.Tests
         {
             foreach (string name in new[] { "P1 - Sheet 1", "P10 - Sheet 1", "P1 - Sheet 111", "P1 - Notes", "Warnings", "P1 - Bar schedule" })
                 File.WriteAllText(Path.Combine(folder, "Bridge - " + name + ".pdf"), "old");
+            File.WriteAllText(Path.Combine(folder, "Old Bridge - Warnings.pdf"), "another project's");
             var plan = RebarXFolder.Of(Sheets(), folder, "Bridge", "P1", false, default);
             Assert.Equal(new[] { "Bridge - P1 - Bar schedule.pdf", "Bridge - P1 - Sheet 1.pdf", "Bridge - Warnings.pdf" }, plan.Left());
         }
