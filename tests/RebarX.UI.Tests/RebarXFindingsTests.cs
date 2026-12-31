@@ -76,6 +76,113 @@ namespace RebarX.UI.Tests
                 Assert.Contains(TableEntities.Cell(PileTables.Parties, role, "Name"), warning.Subjects);
         }
 
+        private static Finding[] Missing(WorkbookSnapshot book) => RebarXFindings.Of(book, CancellationToken.None)
+            .Findings.Where(f => f.RuleId == "V-08").ToArray();
+
+        private static WorkbookSnapshot Project(string text) => FindingWordsTests.Workbook(
+            FindingWordsTests.Put(PileTables.Settings, 0, RebarXTables.ProjectName, text));
+
+        /// <summary>The same Project on several sheets has one warning with a cell to visit.</summary>
+        [Theory]
+        [InlineData("\U0001D11E", "\u201C\U0001D11E\u201D (U+1D11E)")]
+        [InlineData("\U0001F600", "\u201C\U0001F600\u201D (U+1F600)")]
+        [InlineData("\U0001D11E\U0001D11E", "\u201C\U0001D11E\u201D (U+1D11E)")]
+        [InlineData("\u2066", "U+2066")]
+        public void MissingLetterPointsToProject(string text, string name)
+        {
+            var finding = Assert.Single(Missing(Project("A" + text)));
+            Assert.Equal(Severity.Warning, finding.Severity);
+            Assert.Empty(finding.Blocks);
+            Assert.Equal(new[] { TableEntities.Cell(PileTables.Settings, "", "Project") }, finding.Subjects);
+            Assert.Equal("The sheet's font can't print " + name + " from Project in Settings.", finding.Title);
+            Assert.Equal("It prints as an empty box. Type another character.", finding.Detail);
+        }
+
+        /// <summary>One cell names each character once in input order.</summary>
+        [Fact]
+        public void MissingLettersStayInOrder()
+        {
+            var finding = Assert.Single(Missing(Project("\U0001F600\U0001D11E\U0001F600")));
+            Assert.Contains("\u201C\U0001F600\u201D (U+1F600), \u201C\U0001D11E\u201D (U+1D11E)", finding.Title);
+            Assert.Equal(1, finding.Title.Split(new[] { "U+1F600" }, StringSplitOptions.None).Length - 1);
+        }
+
+        /// <summary>Supported scripts and sheet punctuation need no replacement.</summary>
+        [Fact]
+        public void SheetAlphabetAndSpacingAreQuiet() =>
+            Assert.Empty(Missing(Project("A\u03B1\u00D8\u2265\u00B2\u2013\u2014\u2018\u2019\u201C\u201D\r\n\t\u00A0\u0627\u200D\u0628")));
+
+        /// <summary>A party without a name has no box. An older revision is outside the five printed rows.</summary>
+        [Fact]
+        public void HiddenBoxesAreQuiet()
+        {
+            var revisions = Enumerable.Range(1, 6).Select(i => Sheet.Row(i.ToString(), "", i == 1 ? "\U0001D11E" : "Issued")).ToArray();
+            Assert.Empty(Missing(Example.Workbook(Sheet.Read(RebarXTables.Parties, Sheet.Row("Owner", "", "\U0001D11E")),
+                Sheet.Read(RebarXTables.Revisions, revisions))));
+            Assert.Empty(Missing(WithMark("P\U0001D11E", false, "Title")));
+            Assert.Empty(Missing(FindingWordsTests.Workbook(FindingWordsTests.Put(PileTables.Settings, 0,
+                RebarXTables.DrawingTitle, new string('W', 100) + "\U0001D11E"))));
+        }
+
+        /// <summary>A repeated mark in the zones and title still belongs to its original type cell.</summary>
+        [Fact]
+        public void SameLettersInTwoCells()
+        {
+            const string mark = "P\U0001D11E";
+            var warnings = Missing(WithMark(mark, true, mark));
+            Assert.Equal(2, warnings.Length);
+            Assert.Contains(warnings, f => f.Subjects.Single().Equals(TableEntities.Cell(PileTables.Types, mark, "Type")));
+            Assert.Contains(warnings, f => f.Subjects.Single().Equals(TableEntities.Cell(PileTables.Settings, "", "Drawing title")));
+        }
+
+        /// <summary>Every printed table field links to the row it came from.</summary>
+        [Fact]
+        public void MissingCharactersInSheetRows()
+        {
+            const string x = "\U0001D11E";
+            var book = Example.Workbook(
+                Sheet.Read(RebarXTables.Parties, Sheet.Row("Contractor", x, x, x)),
+                Sheet.Read(RebarXTables.Revisions, Sheet.Row(x, x, x, x, x, x)),
+                Sheet.Read(RebarXTables.References, Sheet.Row(x, x)),
+                Sheet.Read(RebarXTables.Piles, Sheet.Row(x, "P1", 10, 20, -2.5, -20.575)));
+            var cells = Missing(book).Select(f => f.Subjects.Single()).ToList();
+            Assert.Equal(12, cells.Distinct().Count());
+            Assert.Contains(TableEntities.Cell(PileTables.Parties, "Contractor", "Name"), cells);
+            Assert.Contains(TableEntities.Cell(PileTables.Piles, x, "Pile"), cells);
+        }
+
+        /// <summary>P4 has no zones and so no sheet. Its pile's mark is printed nowhere.</summary>
+        [Fact]
+        public void PilesOfATypeWithoutSheetsAreQuiet()
+        {
+            WorkbookSnapshot Book(string type) => Example.Workbook(
+                Sheet.Read(RebarXTables.PileTypes, Sheet.Row("P4", 1200, 75, null, 4), Example.Rows()[PileTables.Types][0]),
+                Sheet.Read(RebarXTables.Piles, Sheet.Row("A\U0001D11E", type, 10, 20, -2.5, -20.575)));
+            Assert.Empty(Missing(Book("P4")));
+            Assert.Single(Missing(Book("P1")));
+        }
+
+        /// <summary>A joiner without a glyph can only be identified by its code.</summary>
+        [Fact]
+        public void InvisibleLetterUsesCode() =>
+            Assert.Equal("U+200D", SheetFontWarnings.Name(0x200D));
+
+        /// <summary>The notes cell may span lines, and each title value has its own subject.</summary>
+        [Fact]
+        public void MissingCharactersInNotesAndTitle()
+        {
+            var columns = new[] { RebarXTables.DrawnBy, RebarXTables.CheckedBy, RebarXTables.ApprovedBy, RebarXTables.Scale,
+                RebarXTables.DrawingTitle, RebarXTables.DocumentType, RebarXTables.DrawingNumberPrefix, RebarXTables.Notes };
+            var cells = RebarXTables.CoreColumns(PileTables.Settings).Select(c => !columns.Contains(c) ? null
+                : c == RebarXTables.Notes ? "One\U0001D11E\nTwo\U0001D11E" : "\U0001D11E").Cast<object>().ToArray();
+            var book = Example.Workbook(Sheet.Read(RebarXTables.Settings, cells));
+            var warnings = Missing(book);
+            Assert.Equal(columns.Length, warnings.Length);
+            foreach (var column in columns)
+                Assert.Contains(warnings, f => f.Subjects.Single().Equals(TableEntities.Cell(PileTables.Settings, "",
+                    RebarXTables.HeaderOf(PileTables.Settings, column))));
+        }
+
         private static WorkbookSnapshot WithMark(string mark, bool drawn, string title)
         {
             var settings = FindingWordsTests.Put(PileTables.Settings, 0, RebarXTables.DrawingTitle, title).Value;

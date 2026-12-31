@@ -68,6 +68,43 @@ namespace RebarX.UI.Tests
             return RebarXRead.Of(RebarXTables.All.ToDictionary(t => t, t => ReadResult.Of(book.Tables[t.TableId])), TextHasher.Instance);
         }
 
+        /// <summary>The export and Issues use the same switch and count the rule once.</summary>
+        [Theory]
+        [InlineData(true)]
+        [InlineData(false)]
+        public void MissingCharactersOnWarningsPage(bool on)
+        {
+            var cells = RebarXTables.Settings.Columns.Select(c => c.Header == "Project" || c.Header == "Drawn by"
+                ? (object)"A\U0001D11E" : c.Header == "Warning choices" && !on ? "V-08 off" : null).ToArray();
+            var read = Read(null, settings: Sheet.Read(RebarXTables.Settings, cells));
+            var page = Page(read);
+            Assert.Equal(on ? 2 : 0, page.Types.SelectMany(t => t.Findings).Count(f => f.RuleId == "V-08"));
+            var pdf = WarningsPdf.Write(page, "", RebarXIssues.Place, SheetFont.Read(out _));
+            Assert.Equal(on ? 2 : 0, Drawing.CadSheetText.FromPdf(pdf).Count(line => line.Contains("U+1D11E")));
+            Assert.Equal(on ? 0 : 1, read.TurnedOff);
+            Assert.Equal(on ? 2 : 0, RebarXFindings.Of(read.Input, read.Schedule).Count(f => f.Finding.RuleId == "V-08"));
+        }
+
+        /// <summary>The same key plan is printed on A1 and omitted on A3.</summary>
+        [Fact]
+        public async System.Threading.Tasks.Task HiddenKeyPlanHasNoMissingLetter()
+        {
+            var sample = await Drawing.ProjectPaperTests.TwoTypes();
+            var piles = Sheet.Read(RebarXTables.Piles, Sheet.Row("P\U0001D11E", "P1", 1000, 2000, -2, -11.1, null, "PC1"),
+                Sheet.Row("A2", "P2", 1004, 2000, -2, -11.1, null, "PC1"));
+            var read = RebarXRead.Of(RebarXTables.All.ToDictionary(t => t,
+                t => ReadResult.Of(t == RebarXTables.Piles ? piles : sample.Snapshot.Tables[t.TableId])), TextHasher.Instance);
+            foreach (var size in new[] { SheetSize.A1, SheetSize.A3 })
+            {
+                var sheets = RebarXSheets.Of(read, size: size);
+                Assert.Empty(sheets.NoSheets());
+                bool visible = sheets.Columns.Values.Any(c => c.Placed.Any(p => p.Box.Id == "keyplan"));
+                Assert.Equal(size == SheetSize.A1, visible);
+                var warnings = ProjectWarnings.Of(size, read, sheets.Drawings.LeftOut);
+                Assert.Equal(visible, warnings.Types.SelectMany(t => t.Findings).Any(f => f.RuleId == "V-08"));
+            }
+        }
+
         private static ProjectWarnings Page(RebarXRead read) => ProjectWarnings.Of(SheetSize.A1, read, Array.Empty<PileLeftOut>());
         private static IReadOnlyList<string> Lines(RebarXRead read) => BbsSummary.Lines(BbsSchedule.Of(read.Input));
         private static IEnumerable<Issue> Issues(RebarXRead read) => RebarXFindings.Of(read.Input, read.Schedule).SelectMany(f => f.Issues);
@@ -262,9 +299,9 @@ namespace RebarX.UI.Tests
             var rules = typeof(PileRules).GetFields().Where(f => f.IsLiteral).Select(f => (string)f.GetRawConstantValue());
             Assert.Equal("V-01 V-02 V-03 V-04 Z-02 Z-05 Z-08 F-01 K-01 K-07 K-08 P-01 P-02 C-01 C-02 C-03 C-06".Split(' '),
                          WarningChoices.AlwaysOn);
-            Assert.Equal(46, WarningChoices.Switchable.Count);
+            Assert.Equal(47, WarningChoices.Switchable.Count);
             Assert.Equal(new[] { "Z-12" }, WarningChoices.OffByDefault);
-            Assert.Equal(rules.OrderBy(r => r), WarningChoices.AlwaysOn.Concat(WarningChoices.Switchable)
+            Assert.Equal(rules.Concat(new[] { "V-08" }).OrderBy(r => r), WarningChoices.AlwaysOn.Concat(WarningChoices.Switchable)
                 .Concat(WarningChoices.OffByDefault).OrderBy(r => r));
         }
 
