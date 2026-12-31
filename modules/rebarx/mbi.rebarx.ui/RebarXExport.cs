@@ -8,6 +8,7 @@ using mbi.cad;
 using mbi.platform;
 using mbi.platform.drawing;
 using mbi.platform.drawing.pdf;
+using mbi.platform.files;
 using mbi.platform.modules;
 using mbi.platform.validation;
 using mbi.rebarx.core;
@@ -27,7 +28,7 @@ namespace mbi.rebarx.ui
     /// <para>
     /// An export asks where to save, then writes the chosen type's sheets there. Cancel writes nothing. A write that fails is
     /// shown by the host's error dialog and leaves no file: all the files are written or none, and an earlier file is never lost
-    /// (<see cref="WriteAll"/>). What was saved is said in the words it returns, never in a dialog: the window that asked shows
+    /// (<see cref="FileSet.Write"/>). What was saved is said in the words it returns, never in a dialog: the window that asked shows
     /// them as it will (<see cref="RebarXDrawingTab.Saved"/>).
     /// </para>
     /// </summary>
@@ -44,7 +45,7 @@ namespace mbi.rebarx.ui
 
         private const string FontName = "Segoe UI";
 
-        // Leave room below Windows' MAX_PATH for the temporary and backup names (Beside).
+        // Leave room below Windows' MAX_PATH for FileSet's working paths.
         private const int MaxPdfPath = 260 - 20;
 
         private readonly IDialogs _dialogs;
@@ -175,6 +176,8 @@ namespace mbi.rebarx.ui
             string path = dialogs.SaveFile(title, FileBaseName(sheets, mark, projectName) + (cad ? ".dwg" : ".pdf"), cad ? CadFilter : PdfFilter);
             // Cancel writes nothing.
             if (string.IsNullOrEmpty(path)) return null;
+            if (cad && string.Equals(Path.GetExtension(path), ".dxf", StringComparison.OrdinalIgnoreCase))
+                path = Path.ChangeExtension(path, ".dwg");
             // The window that asked may be gone by the time the dialog closes: where it says so, nothing is written.
             if (alive != null && !alive()) return null;
 
@@ -202,7 +205,7 @@ namespace mbi.rebarx.ui
                 foreach (KeyValuePair<string, Sheet> one in files)
                 {
                     Sheet drawn = one.Value;
-                    // WriteAll opens these in order. Release each document before starting the next sheet.
+                    // FileSet opens these in order. Release each document before starting the next sheet.
                     Action<Stream> dxf = null;
                     targets.Add(new KeyValuePair<string, Action<Stream>>(one.Key, stream => dxf = SheetCad.WriteDwgWithDxf(stream, drawn)));
                     targets.Add(new KeyValuePair<string, Action<Stream>>(Path.ChangeExtension(one.Key, ".dxf"), stream =>
@@ -256,7 +259,7 @@ namespace mbi.rebarx.ui
             // yet (design-shell §12); this write moves onto it with Calculate's when it comes.
             try
             {
-                WriteAll(targets);
+                FileSet.Write("RebarX", targets, System.Threading.CancellationToken.None);
             }
             catch (Exception ex)
             {
@@ -289,114 +292,6 @@ namespace mbi.rebarx.ui
             };
             timer.Start();
             return timer;
-        }
-
-        // Writes each file to a temporary name in its folder, then moves them all to their names, so a write that fails
-        // leaves the folder as it was (#1315 rule 4): what was written is deleted, and a file a move would replace is first
-        // kept under a backup name in its folder (File.Replace's backup), put back if a later move fails, and deleted only
-        // once every file is in place. So no part of a file is left, and no earlier file is lost: a DXF that cannot be
-        // replaced, as when it is open in a CAD program, leaves the earlier DWG beside it.
-        internal static void WriteAll(IReadOnlyList<KeyValuePair<string, Action<Stream>>> targets)
-        {
-            var temps = new List<string>();
-            // Each target a move began, with the backup of the file it replaced, or null where there was none.
-            var moved = new List<KeyValuePair<string, string>>();
-            try
-            {
-                foreach (KeyValuePair<string, Action<Stream>> target in targets)
-                {
-                    string temp = Beside(target.Key, ".tmp");
-                    using (var stream = new FileStream(temp, FileMode.CreateNew, FileAccess.Write, FileShare.None))
-                    {
-                        temps.Add(temp);
-                        target.Value(stream);
-                    }
-                }
-                for (int i = 0; i < targets.Count; i++)
-                {
-                    string name = targets[i].Key;
-                    if (File.Exists(name))
-                    {
-                        string backup = Beside(name, ".bak");
-                        // Listed before the call: a Replace that fails after it moved the old file to its backup puts it back.
-                        moved.Add(new KeyValuePair<string, string>(name, backup));
-                        try
-                        {
-                            File.Replace(temps[i], name, backup);
-                        }
-                        catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException)
-                        {
-                            // Windows' own words name no file, and the user chose only one of them.
-                            throw new IOException("RebarX could not replace " + Path.GetFileName(name)
-                                                  + ". If it is open in another program, close it there, then export again. Nothing was written.", ex);
-                        }
-                    }
-                    else
-                    {
-                        File.Move(temps[i], name);
-                        moved.Add(new KeyValuePair<string, string>(name, null));
-                    }
-                }
-            }
-            catch
-            {
-                // The last move first: each new file goes, and the file it replaced comes back under its name.
-                for (int i = moved.Count - 1; i >= 0; i--) Restore(moved[i].Key, moved[i].Value);
-                foreach (string temp in temps) TryDelete(temp);
-                throw;
-            }
-            foreach (KeyValuePair<string, string> done in moved)
-                if (done.Value != null) TryDelete(done.Value);
-        }
-
-        // A name in the file's folder that no one chose: "~<file>.<8 hex>" and the extension.
-        private static string Beside(string file, string extension) =>
-            Path.Combine(Path.GetDirectoryName(file), "~" + Path.GetFileName(file) + "." + Guid.NewGuid().ToString("N").Substring(0, 8) + extension);
-
-        // Undoes one move: without a backup the new file is deleted; with one, the backup takes its name again, over the new
-        // file where the move put it there. A backup that cannot be put back stays in the folder under its own name, so the
-        // earlier file is never deleted.
-        private static void Restore(string name, string backup)
-        {
-            if (backup == null)
-            {
-                TryDelete(name);
-                return;
-            }
-            if (!File.Exists(backup)) return;
-            try
-            {
-                if (File.Exists(name)) File.Replace(backup, name, null);
-                else File.Move(backup, name);
-            }
-            catch (IOException)
-            {
-                // The earlier file stays as the backup: the error the export shows is the write's, which comes first.
-                return;
-            }
-            catch (UnauthorizedAccessException)
-            {
-                // As above: the backup is kept, never deleted.
-                return;
-            }
-        }
-
-        // Deletes a file the export made, where it can; one it cannot is left, and the export's own error, if any, is shown.
-        private static bool TryDelete(string file)
-        {
-            try
-            {
-                if (File.Exists(file)) File.Delete(file);
-                return true;
-            }
-            catch (IOException)
-            {
-                return false;
-            }
-            catch (UnauthorizedAccessException)
-            {
-                return false;
-            }
         }
 
         // Replace the elevation suffix with the sibling view, or append the view to a custom name.
