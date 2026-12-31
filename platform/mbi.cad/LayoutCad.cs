@@ -21,6 +21,15 @@ namespace mbi.cad
     /// <summary>Writes a model and paper layouts with a shared DWG frame per size or embedded frames.</summary>
     public static class LayoutCad
     {
+        /// <summary>Save these files beside the main drawing and its frame DWGs, once per distinct image.</summary>
+        public static IReadOnlyDictionary<string, byte[]> ImageFiles(LayoutPlan plan)
+        {
+            if (plan == null) throw new ArgumentNullException(nameof(plan));
+            return SheetCad.ImageFiles(plan.Set.Pages.Select(p => plan.Set.Frames[p.Size.Name])
+                .Concat(plan.Set.Pages.Select(p => p.Paper)).Concat(plan.Places.Select(p => p.Drawing.Scene))
+                .Where(s => s != null).Distinct());
+        }
+
         // The frame's name is also its block's name in the drawing. These a file name allows and a CAD name does not.
         private static readonly char[] BlockNameRefuses = { ',', ';', '=', '`' };
 
@@ -128,6 +137,7 @@ namespace mbi.cad
 
         private static byte[] Serialize(CadDocument document, bool dwg)
         {
+            if (document.ImageDefinitions.Any()) document.UpdateImageReactors();
             using (var buffer = new MemoryStream())
             {
                 if (dwg) DwgWriter.Write(buffer, document, null, null);

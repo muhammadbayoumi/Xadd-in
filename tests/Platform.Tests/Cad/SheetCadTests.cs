@@ -40,6 +40,24 @@ namespace Platform.Tests.Cad
 
         public static IEnumerable<object[]> Formats => new[] { new object[] { "dwg" }, new object[] { "dxf" } };
 
+        [Theory]
+        [MemberData(nameof(Formats))]
+        public void Image_uses_relative_file_and_uniform_pixel_scale(string format)
+        {
+            using var pixels = new System.Drawing.Bitmap(24, 12);
+            using var encoded = new MemoryStream();
+            pixels.Save(encoded, System.Drawing.Imaging.ImageFormat.Jpeg);
+            var sheet = With(2, new SceneImage(new Bounds(-1, -1, 1, 1), new ImageData(encoded.ToArray())));
+            var file = Assert.Single(SheetCad.ImageFiles(sheet));
+            var image = Assert.Single(RoundTrip(format, sheet).Entities.OfType<RasterImage>());
+            Assert.Equal(@".\" + file.Key, image.Definition.FileName);
+            Assert.Equal(encoded.ToArray(), file.Value);
+            Assert.Equal(120, image.InsertPoint.X, 6);
+            Assert.Equal(150, image.InsertPoint.Y, 6);
+            Assert.Equal(40, image.UVector.X * image.Size.X, 6);
+            Assert.Equal(20, image.VVector.Y * image.Size.Y, 6);
+        }
+
         private static Sheet Sample(double exaggeration = 1)
         {
             SheetSize size = SheetSize.A3;

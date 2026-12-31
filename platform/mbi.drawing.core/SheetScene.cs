@@ -22,7 +22,7 @@ namespace mbi.platform.drawing
     /// cut to the viewport's rectangle (<see cref="PaperTransform.VisibleWorld"/>) as the PDF page cuts them. A line, an arc
     /// and a fill's outline take <see cref="PrintPalette.PrintedMm"/>, so a designated stroke sized on paper or at scale keeps its
     /// own width (#1518). A hatch's, a dimension's and a symbol's lines take <see cref="PrintPalette.ThinMm"/>.</item>
-    /// <item>A label, a dimension, a marker and a symbol are kept whole when any of it may show in the viewport, as
+    /// <item>A label, a dimension, a marker, an image and a symbol are kept whole when any of it may show in the viewport, as
     /// <see cref="Culling"/> culls it, and left out when none can. Unlike the PDF page, a scene has no clip: one that
     /// crosses the viewport's edge reaches past it on screen.</item>
     /// <item>Every shape made from a shape of the sheet keeps its <see cref="EntityRef"/>, so selection and "go to row"
@@ -92,6 +92,9 @@ namespace mbi.platform.drawing
         {
             switch (primitive)
             {
+                case SceneImage image:
+                    if (image.Box.Intersects(window)) drawn.Add(new SceneImage(image.Mapped(paper.ToPaper), image.Data));
+                    return;
                 case Polyline line:
                     Lines(line.Entity, line.Points, line.Closed, Printed(line.Stroke, paper, print), paper, window, drawn);
                     return;

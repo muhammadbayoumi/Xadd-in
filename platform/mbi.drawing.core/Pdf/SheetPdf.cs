@@ -7,6 +7,11 @@ using System.Text;
 namespace mbi.platform.drawing.pdf
 {
     // Keep existing IPaperPage implementations source compatible.
+    internal interface IImagePage
+    {
+        void Picture(ImageData data, Bounds bounds);
+    }
+
     internal interface IBoldPage
     {
         void ShowBold(double x, double y, double sizeMm, double angle, double width, string line, string typed, FontSubset subset);
@@ -223,6 +228,10 @@ namespace mbi.platform.drawing.pdf
             {
                 switch (primitive)
                 {
+                    case SceneImage image:
+                        if (font != null && content is IImagePage page && image.Box.Intersects(window))
+                            page.Picture(image.Data, SceneImage.Fit(image.Mapped(paper.ToPaper), image.Data));
+                        return;
                     case Polyline line:
                         Lines(line.Points, line.Closed, line.Stroke, paper, window);
                         return;

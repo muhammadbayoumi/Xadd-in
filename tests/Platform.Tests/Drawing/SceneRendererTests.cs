@@ -17,6 +17,33 @@ namespace Platform.Tests.Drawing
     /// </summary>
     public class SceneRendererTests
     {
+        [Fact]
+        public void Image_is_upright_and_centred()
+        {
+            using var pixels = new Bitmap(40, 20);
+            using (var g = Graphics.FromImage(pixels)) g.FillRectangle(Brushes.Red, 0, 0, 40, 10);
+            using var stream = new System.IO.MemoryStream();
+            pixels.Save(stream, ImageFormat.Png);
+            var image = new SceneImage(new Bounds(-40, -40, 40, 40), new ImageData(stream.ToArray()));
+            using var picture = Draw(Scene(image), View(100, 100, 0, 0, 1));
+            AssertColour(Color.Red, picture.GetPixel(50, 40));
+            AssertColour(Paper, picture.GetPixel(50, 60));
+            AssertColour(Paper, picture.GetPixel(50, 20));
+        }
+
+        [Theory]
+        [InlineData(0)]
+        [InlineData(2)]
+        [InlineData(4)]
+        [InlineData(6)]
+        public void Image_with_sixteen_bit_samples_is_visible(int type)
+        {
+            var data = new ImageData(KindSamples.Png(16, 8, type, 16));
+            var image = new SceneImage(new Bounds(-40, -40, 40, 40), data);
+            using var picture = Draw(Scene(image), View(100, 100, 0, 0, 1));
+            Assert.NotEqual(Paper.ToArgb(), picture.GetPixel(50, 45).ToArgb());
+        }
+
         private static readonly Color Paper = Color.FromArgb(250, 249, 245);
         private static readonly Color Ink = Color.FromArgb(20, 20, 19);
         private static readonly Color Selected = Color.FromArgb(174, 86, 48);

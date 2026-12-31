@@ -60,6 +60,19 @@ namespace mbi.cad
     /// </summary>
     public static class SheetCad
     {
+        /// <summary>Files to save beside this DWG or DXF, keyed by relative filename.</summary>
+        public static IReadOnlyDictionary<string, byte[]> ImageFiles(Sheet sheet)
+        {
+            if (sheet == null) throw new ArgumentNullException(nameof(sheet));
+            return ImageFiles(sheet.Viewports.Select(v => v.Scene));
+        }
+
+        internal static IReadOnlyDictionary<string, byte[]> ImageFiles(IEnumerable<Scene> scenes)
+            => scenes.SelectMany(s => s.Layers).SelectMany(l => l.Primitives).OfType<SceneImage>()
+                .GroupBy(i => FileName(i.Data)).ToDictionary(g => g.Key, g => g.First().Data.Bytes);
+
+        private static string FileName(ImageData data) => "image-" + data.Key + (data.IsJpeg ? ".jpg" : ".png");
+
         /// <summary>The text style name before adding the sheet's prefix.</summary>
         public const string TextStyleName = "Segoe UI";
 
@@ -231,6 +244,7 @@ namespace mbi.cad
             public CadDocument Draw(Sheet sheet)
             {
                 foreach (Viewport viewport in sheet.Viewports) DrawPaper(viewport, document.ModelSpace);
+                if (definitions.Count > 0) document.UpdateImageReactors();
                 return document;
             }
 
@@ -262,6 +276,34 @@ namespace mbi.cad
                 }
             }
 
+            private readonly Dictionary<string, ImageDefinition> definitions = new Dictionary<string, ImageDefinition>();
+
+            private void Picture(ImageData data, Bounds box, Layer layer)
+            {
+                if (!definitions.TryGetValue(data.Key, out ImageDefinition definition))
+                {
+                    definition = new ImageDefinition("image-" + data.Key)
+                    {
+                        FileName = @".\" + FileName(data),
+                        Size = new XY(data.Width, data.Height),
+                        DefaultSize = new XY(1, 1),
+                        IsLoaded = true,
+                    };
+                    definitions.Add(data.Key, definition);
+                }
+                var image = new RasterImage(definition)
+                {
+                    InsertPoint = new XYZ(box.MinX, box.MinY, 0),
+                    Size = definition.Size,
+                    UVector = new XYZ(box.Width / data.Width, 0, 0),
+                    VVector = new XYZ(0, box.Height / data.Height, 0),
+                    Flags = ImageDisplayFlags.ShowImage | ImageDisplayFlags.ShowNotAlignedImage | ImageDisplayFlags.TransparencyIsOn,
+                };
+                image.ClipBoundaryVertices.Add(new XY(-0.5, -0.5));
+                image.ClipBoundaryVertices.Add(new XY(data.Width - 0.5, data.Height - 0.5));
+                Add(image, layer, null, LineKind.Solid);
+            }
+
             private Point2 Position(PaperTransform paper, Point2 point)
                 => place == null ? paper.ToPaper(point) : place.ToModel(point);
 
@@ -290,6 +332,10 @@ namespace mbi.cad
 
                 switch (primitive)
                 {
+                    case SceneImage image:
+                        if (image.Box.Intersects(window))
+                            Picture(image.Data, SceneImage.Fit(image.Mapped(p => Position(paper, p)), image.Data), layer);
+                        return;
                     case Polyline line:
                         Lines(line.Points, line.Closed, line.Stroke, layer, paper, window);
                         return;
