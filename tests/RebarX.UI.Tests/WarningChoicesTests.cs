@@ -262,7 +262,7 @@ namespace RebarX.UI.Tests
             var rules = typeof(PileRules).GetFields().Where(f => f.IsLiteral).Select(f => (string)f.GetRawConstantValue());
             Assert.Equal("V-01 V-02 V-03 V-04 Z-02 Z-05 Z-08 F-01 K-01 K-07 K-08 P-01 P-02 C-01 C-02 C-03 C-06".Split(' '),
                          WarningChoices.AlwaysOn);
-            Assert.Equal(45, WarningChoices.Switchable.Count);
+            Assert.Equal(46, WarningChoices.Switchable.Count);
             Assert.Equal(new[] { "Z-12" }, WarningChoices.OffByDefault);
             Assert.Equal(rules.OrderBy(r => r), WarningChoices.AlwaysOn.Concat(WarningChoices.Switchable)
                 .Concat(WarningChoices.OffByDefault).OrderBy(r => r));

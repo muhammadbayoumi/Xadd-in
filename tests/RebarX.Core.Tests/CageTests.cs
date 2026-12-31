@@ -29,6 +29,117 @@ namespace RebarX.Core.Tests
             return input.WithLongitudinal(zones.Length > 0 ? zones : new double[] { 0, cage, 12, 25 });
         }
 
+        /// <summary>The H16 projects 640 mm. With 860 mm above the change it just overlaps the H25 by 60 x 25.</summary>
+        [Theory]
+        [InlineData(500, 1, 1140)]
+        [InlineData(859, 2, 1499)]
+        [InlineData(859.9999999, 1, 0)]
+        [InlineData(860, 1, 0)]
+        [InlineData(500, 3, 1140)]
+        public void SizeLap_at_the_head(double change, int bundle, int used)
+        {
+            Input input = Pile(12000);
+            input.Preferences = new PilePreferences(12000, 60, 48, 48, 100, BarPastSizeChange.Smaller, projection: 40);
+            input.Longitudinal = new List<LongitudinalZoneRow>
+            {
+                new LongitudinalZoneRow(0, "P1", 0, change, 12, 25, bundle),
+                new LongitudinalZoneRow(1, "P1", change, 12000, 12, 16, bundle)
+            };
+            var findings = input.Build().Issues.Where(i => i.RuleId == "Z-14");
+            if (used == 0) { Assert.Empty(findings); return; }
+            Issue issue = Assert.Single(findings);
+            Assert.Equal(IssueSeverity.Warning, issue.Severity);
+            Expect.Cell(Assert.Single(issue.Cells), PileTables.Longitudinal, 0, PileTables.To);
+            Assert.Equal(("1500", used.ToString(), "head"), (issue.Data["lap"], issue.Data["used"], issue.Data["reason"]));
+        }
+
+        /// <summary>The through H20 starts at -800 and ends at 500. Z-10 covers the other 12 lines added at 200.</summary>
+        [Fact]
+        public void SizeLap_excludes_only_the_lines_Z10_names()
+        {
+            var issues = PileVectorTheories.Schedule("size-lap-past-line-start-head").Issues;
+            var issue = Assert.Single(issues, i => i.RuleId == "Z-14");
+            Assert.Equal(("12", "1300", "1920"), (issue.Data["count"], issue.Data["used"], issue.Data["lap"]));
+        }
+
+        /// <summary>Z-10 already reports the short overlap on the added or stopped lines.</summary>
+        [Theory]
+        [InlineData("size-lap-past-line-start")]
+        [InlineData("size-lap-past-line-stop")]
+        public void SizeLap_already_reported_by_Z10(string id)
+        {
+            var issues = PileVectorTheories.Schedule(id).Issues;
+            Assert.Contains(issues, i => i.RuleId == "Z-10");
+            Assert.DoesNotContain(issues, i => i.RuleId == "Z-14");
+        }
+
+        /// <summary>The H40 lap beside threes is 1.2 x 60 x 40. Each side of the H32 run has only 2,500 mm.</summary>
+        [Fact]
+        public void SizeLap_uses_the_longer_blank_lap_beside_threes()
+        {
+            var issues = PileVectorTheories.Schedule("bundle-joint-tie").Issues.Where(i => i.RuleId == "Z-14").ToList();
+            Assert.Equal(2, issues.Count);
+            Assert.All(issues, issue =>
+            {
+                Assert.Equal(("2500", "2880", "8"), (issue.Data["used"], issue.Data["lap"], issue.Data["count"]));
+                Expect.Cell(Assert.Single(issue.Cells), PileTables.Longitudinal, 3, PileTables.To);
+            });
+        }
+
+        /// <summary>The last 500 mm of cage limit the lap to one third of 60 x 25.</summary>
+        [Fact]
+        public void SizeLap_at_the_toe_marks_the_last_zone()
+        {
+            var issue = Assert.Single(PileVectorTheories.Schedule("cages-smaller-toe").Issues, i => i.RuleId == "Z-14");
+            Assert.Equal(("500", "1500", "toe"), (issue.Data["used"], issue.Data["lap"], issue.Data["reason"]));
+            Expect.Cell(Assert.Single(issue.Cells), PileTables.Longitudinal, 1, PileTables.To);
+        }
+
+        /// <summary>Measure the common steel of each pair of sizes independently of the schedule's lap calculation.</summary>
+        [Theory]
+        [InlineData(FullStockBars.FromTop)]
+        [InlineData(FullStockBars.FromBottom)]
+        public void SizeLap_of_each_continuing_line_is_full_or_reported(FullStockBars direction)
+        {
+            var random = new Random(3177);
+            for (int i = 0; i < 1000; i++)
+            {
+                int length = random.Next(6000, 30001);
+                int first = random.Next(1, 4500), last = random.Next(first + 1, length);
+                int factor = random.Next(40, 101), bundle = i % 3 + 1;
+                Input input = Pile(length);
+                input.Preferences = new PilePreferences(12000, factor, 48, 48, 100,
+                    i % 2 == 0 ? BarPastSizeChange.Smaller : BarPastSizeChange.Larger,
+                    projection: 40, fullStockBars: direction);
+                input.Longitudinal = new List<LongitudinalZoneRow>
+                {
+                    new LongitudinalZoneRow(0, "P1", 0, first, 6, 25, bundle),
+                    new LongitudinalZoneRow(1, "P1", first, last, 6, 16, bundle),
+                    new LongitudinalZoneRow(2, "P1", last, length, 6, 32, bundle)
+                };
+                var schedule = input.Build();
+                var lines = schedule.Types.Single().Lines;
+                Assert.Equal(6, lines.Count);
+                foreach (var line in lines)
+                {
+                    foreach (var stock in line.Laps.Where(l => l.Above.Bar == l.Below.Bar))
+                        Assert.True(stock.Length >= factor * stock.Above.Bar - BarCutting.Tolerance);
+                    // A size lap can span more than one stock bar. Each size occurs in one stretch here.
+                    var runs = line.Bars.GroupBy(b => b.Bar).Select(g => (Bar: g.Key, From: g.Min(b => b.From), To: g.Max(b => b.To))).ToArray();
+                    for (int k = 1; k < runs.Length; k++)
+                    {
+                        var a = runs[k - 1];
+                        var b = runs[k];
+                        double overlap = Math.Min(a.To, b.To) - Math.Max(a.From, b.From);
+                        double lap = factor * Math.Max(a.Bar, b.Bar);
+                        if (overlap < lap - BarCutting.Tolerance)
+                            Assert.Contains(schedule.Issues, x => x.RuleId == "Z-14" && x.Data["lap"] == lap.ToString()
+                                && x.Data["used"] == overlap.ToString());
+                    }
+                }
+            }
+        }
+
         [Theory]
         [InlineData(20, ProjectionUnit.BarDiameters, 40, 800)]
         [InlineData(25, ProjectionUnit.BarDiameters, 40, 1000)]
