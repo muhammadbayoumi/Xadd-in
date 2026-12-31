@@ -1241,17 +1241,28 @@ namespace Update.Tests
             Assert.Equal(0, _launches);
         }
 
-        [Fact]
-        public async Task An_old_version_after_a_fresh_start_can_repair_activation_only_by_manual_approval()
+        [Theory]
+        [InlineData(false)]
+        [InlineData(true)]
+        public async Task An_old_version_after_a_fresh_start_can_repair_activation_only_by_manual_approval(bool republished)
         {
-            Feed(Prepare(), false, true);
+            var hash = Prepare();
+            Feed(hash, false, true);
             var session = Session();
             await session.InstallAsync(await session.CheckAsync(), Download);
             Assert.True((await Session().CheckAsync()).PendingRestart);
             var staged = File.ReadAllBytes(_manifest);
+            var stagedAt = File.GetLastWriteTimeUtc(_manifest + ".pending");
+            if (republished)
+            {
+                Feed(new string('b', 64), false, true);
+                Assert.NotNull((await session.CheckAsync()).ErrorMessage);
+                Feed(hash, false, true);
+                Assert.Equal(stagedAt, File.GetLastWriteTimeUtc(_manifest + ".pending"));
+            }
             var service = new BackgroundUpdateService(Fingerprint(_publisher))
             {
-                HostStartedUtc = File.GetLastWriteTimeUtc(_manifest + ".pending").AddSeconds(1)
+                HostStartedUtc = stagedAt.AddSeconds(1)
             };
             var reopened = new UpdateSession(_state, service, _root, Old, () => _registration,
                 () => Task.FromResult(_feed), Download, path =>
@@ -1292,6 +1303,24 @@ namespace Update.Tests
             Assert.True(_state.Offer.IsRequired);
             Assert.Equal(0, _launches);
             Assert.Equal(1, _downloads);
+        }
+
+        [Theory]
+        [InlineData(true)]
+        [InlineData(false)]
+        public async Task A_legacy_full_zip_install_can_keep_only_a_matching_nested_deployment(bool matching)
+        {
+            string nested = Path.Combine(Path.GetDirectoryName(_oldDll), Manifest);
+            var contents = matching ? _original : Tamper(_original);
+            File.WriteAllBytes(nested, contents);
+            Feed(Prepare(), true);
+            var session = Session();
+            await session.CheckAsync();
+            await session.Transfer;
+            Assert.Equal(matching ? UpdateStatus.BackgroundReady : UpdateStatus.UpdateAvailable, _state.Status);
+            Assert.Equal(matching ? _nextManifest : _original, File.ReadAllBytes(_manifest));
+            Assert.Equal(contents, File.ReadAllBytes(nested));
+            Assert.Equal(0, _launches);
         }
 
         private bool ApprovePublisher(string fingerprint)

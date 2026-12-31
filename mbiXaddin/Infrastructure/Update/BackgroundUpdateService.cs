@@ -299,13 +299,16 @@ namespace mbiXaddin.Infrastructure.Update
                     (latest.Version == pending.Version || UpdatePolicy.Decide(pending.Version, latest.Version, false).Kind
                         == UpdateDecisionKind.UpdateAvailable);
                 bool required = freshPolicy ? latest.IsRequired : (pending.Required || published?.IsRequired == true);
-                if (!conflict && CanRepairActivation(path, pending, published?.Version))
-                    return null;
                 if (conflict != pending.Conflict || required != pending.Required)
                 {
-                    WriteReceipt(path, pending.Version, pending.Sha256, pending.Manual, pending.ManifestHash, required, conflict);
+                    // Updating the policy is not a new deployment. A new host must
+                    // still be able to repair it after a corrected publication.
+                    WriteReceipt(path, pending.Version, pending.Sha256, pending.Manual, pending.ManifestHash, required,
+                        conflict, File.GetLastWriteTimeUtc(path + ".pending"));
                     pending = new PendingUpdate(pending.Version, pending.Sha256, pending.Manual, pending.ManifestHash, required, conflict);
                 }
+                if (!conflict && CanRepairActivation(path, pending, published?.Version))
+                    return null;
                 return pending;
             }
         }
@@ -622,21 +625,22 @@ namespace mbiXaddin.Infrastructure.Update
         }
 
         private static void WriteReceipt(string manifest, string version, string hash, bool manual, string manifestHash,
-            bool required, bool conflict = false)
+            bool required, bool conflict = false, DateTime? stagedUtc = null)
         {
-            WriteAtomic(manifest + ".pending", ReceiptFields(manifest, version, hash, manual, manifestHash, required, conflict));
+            WriteAtomic(manifest + ".pending", ReceiptFields(manifest, version, hash, manual, manifestHash, required, conflict), stagedUtc);
         }
 
         private static string[] ReceiptFields(string manifest, string version, string hash, bool manual, string manifestHash,
             bool required, bool conflict)
             => new[] { version, hash, manifest, manual.ToString(), manifestHash, required.ToString(), conflict.ToString() };
 
-        private static void WriteAtomic(string path, string[] fields)
+        private static void WriteAtomic(string path, string[] fields, DateTime? modifiedUtc = null)
         {
             string temp = path + "." + Guid.NewGuid().ToString("N");
             try
             {
                 File.WriteAllLines(temp, fields);
+                if (modifiedUtc.HasValue) File.SetLastWriteTimeUtc(temp, modifiedUtc.Value);
                 if (!File.Exists(path))
                 {
                     try { File.Move(temp, path); return; }
@@ -671,7 +675,19 @@ namespace mbiXaddin.Infrastructure.Update
             var assemblies = application.Elements(V2 + "dependency").Elements(V2 + "dependentAssembly")
                 .Where(a => a.Attribute("codebase") != null);
             var files = assemblies.Concat(application.Elements(V2 + "file")).ToList();
-            if (files.Count + 1 != Directory.GetFiles(payload, "*", SearchOption.AllDirectories).Length)
+            int expectedFiles = files.Count + 1;
+            // The pre-background installer unpacked the entire release ZIP, including
+            // a second copy of the signed root manifest in Application Files. Accept
+            // exactly that copy on the installed side only. Never follow it as a source.
+            string legacyCopy = Path.Combine(payload, Manifest);
+            if (installedCopy && File.Exists(legacyCopy))
+            {
+                if ((File.GetAttributes(legacyCopy) & FileAttributes.ReparsePoint) != 0 ||
+                    !HashVerification.Matches(FileHash(manifest), FileHash(legacyCopy)))
+                    throw new InvalidDataException("Unexpected copy of the installed deployment manifest.");
+                expectedFiles++;
+            }
+            if (expectedFiles != Directory.GetFiles(payload, "*", SearchOption.AllDirectories).Length)
                 throw new InvalidDataException("Unexpected files in the ClickOnce payload.");
             foreach (var file in files)
             {

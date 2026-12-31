@@ -855,6 +855,9 @@ If a fresh Excel process started after the receipt was written and still loads t
 version, an online check offers manual repair at a new source. An Excel process already
 open when staging finished continues to show restart instructions. A missing or damaged
 installed application manifest or payload also requires a manual recovery.
+Older installers unpacked a second deployment manifest inside the version payload.
+That legacy copy must be identical to the signed registered manifest. It is never
+used to select a source or to replace a missing root manifest.
 If the published digest changes for the same version, the updater remembers the conflict and
 withholds readiness even offline. Restore the matching publication or publish a newer corrected
 release for manual recovery. Changing the flag alone cannot undo a completed switch.
