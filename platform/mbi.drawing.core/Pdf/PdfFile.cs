@@ -75,7 +75,7 @@ namespace mbi.platform.drawing.pdf
                     throw new ArgumentException("The page and file must share the bold subset.", nameof(content));
                 usesBold = true;
             }
-            pages.Add(new Page(size, content.Text, content.FillAlphas));
+            pages.Add(new Page(size, content.Text, content.FillAlphas, content.Images.ToArray()));
         }
 
         /// <summary>
@@ -94,7 +94,15 @@ namespace mbi.platform.drawing.pdf
             // its content. A font's five objects follow, from F = 3 + 2n. Each object's offset is kept for the
             // cross-reference table.
             int fontObject = 3 + 2 * pages.Count;
-            var offsets = new long[2 + 2 * pages.Count + 1 + (subset == null ? 0 : 5) + (usesBold ? 5 : 0)];
+            int next = fontObject + (subset == null ? 0 : 5) + (usesBold ? 5 : 0);
+            var images = pages.SelectMany(p => p.Images).GroupBy(i => i.Key).Select(g => g.First()).ToList();
+            var numbers = new Dictionary<string, int>();
+            foreach (var image in images)
+            {
+                numbers.Add(image.Key, next++);
+                if (image.Alpha != null) next++;
+            }
+            var offsets = new long[next];
             string font = subset == null ? null : "/Font << /F1 " + Reference(fontObject)
                 + (usesBold ? " /F2 " + Reference(fontObject + 5) : "") + " >>";
             using (var file = new MemoryStream())
@@ -113,7 +121,7 @@ namespace mbi.platform.drawing.pdf
                     byte[] zlib = Zlib(page.Content);
 
                     offsets[number] = file.Position;
-                    Write(file, number + " 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 " + page.Size + "] /Resources " + Resources(font, page) + " /Contents "
+                    Write(file, number + " 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 " + page.Size + "] /Resources " + Resources(font, page, numbers) + " /Contents "
                         + Reference(number + 1) + " >>\nendobj\n");
                     offsets[number + 1] = file.Position;
                     Write(file, number + 1 + " 0 obj\n<< /Length " + zlib.Length + " /Filter /FlateDecode >>\nstream\n");
@@ -124,6 +132,13 @@ namespace mbi.platform.drawing.pdf
                     WriteFont(file, offsets, fontObject, this.font, subset, fontName);
                 if (usesBold)
                     WriteFont(file, offsets, fontObject + 5, bold.Font, bold.Subset, fontName + "-Bold");
+
+                foreach (var image in images)
+                {
+                    int number = numbers[image.Key];
+                    WriteImage(file, offsets, number, image, false);
+                    if (image.Alpha != null) WriteImage(file, offsets, number + 1, image, true);
+                }
 
                 // The table: its count line, the one object that is free, then one line per object.
                 long xref = file.Position;
@@ -220,7 +235,7 @@ namespace mbi.platform.drawing.pdf
         private static byte[] Zlib(string content) => Zlib(Latin1.GetBytes(content));
 
         // The bytes as a zlib stream, as above.
-        private static byte[] Zlib(byte[] plain)
+        internal static byte[] Zlib(byte[] plain)
         {
             byte[] deflated;
             using (var packed = new MemoryStream())
@@ -248,6 +263,25 @@ namespace mbi.platform.drawing.pdf
             return zlib;
         }
 
+        private static void WriteImage(Stream file, long[] offsets, int number, ImageData image, bool mask)
+        {
+            byte[] data = mask ? image.Alpha : image.IsJpeg ? image.Encoded : image.Samples;
+            int bits = mask ? image.AlphaBits : image.Bits, colours = mask ? 1 : image.Colours;
+            string space = colours == 1 ? "/DeviceGray" : "/DeviceRGB";
+            if (!mask && image.Palette != null)
+                space = "[/Indexed /DeviceRGB " + (image.Palette.Length / 3 - 1) + " <"
+                    + BitConverter.ToString(image.Palette).Replace("-", "") + ">]";
+            string filter = image.IsJpeg ? "/DCTDecode" : "/FlateDecode /DecodeParms << /Predictor 15 /Columns "
+                + image.Width + " /Colors " + colours + " /BitsPerComponent " + bits + " >>";
+            offsets[number] = file.Position;
+            Write(file, number + " 0 obj\n<< /Type /XObject /Subtype /Image /Width " + image.Width + " /Height " + image.Height
+                + " /ColorSpace " + space + " /BitsPerComponent " + bits + " /Filter " + filter
+                + (!mask && image.Alpha != null ? " /SMask " + Reference(number + 1) : "")
+                + " /Length " + data.Length + " >>\nstream\n");
+            file.Write(data, 0, data.Length);
+            Write(file, "\nendstream\nendobj\n");
+        }
+
         private static void Write(Stream file, string text)
         {
             byte[] bytes = Latin1.GetBytes(text);
@@ -256,10 +290,12 @@ namespace mbi.platform.drawing.pdf
 
         // A page's resources: the file's font, if it has one, and a graphics state for each fill opacity the page uses,
         // /A0 for its first, which sets the opacity of what is filled (/ca).
-        private static string Resources(string font, Page page)
+        private static string Resources(string font, Page page, Dictionary<string, int> numbers)
         {
             var entries = new List<string>();
             if (font != null) entries.Add(font);
+            if (page.Images.Length > 0)
+                entries.Add("/XObject << " + string.Join(" ", page.Images.Select((image, i) => "/Im" + i + " " + Reference(numbers[image.Key]))) + " >>");
             if (page.Alphas.Count > 0)
                 entries.Add("/ExtGState << " + string.Join(" ", page.Alphas.Select((alpha, i) => "/A" + i + " << /ca " + alpha + " >>")) + " >>");
             return entries.Count == 0 ? "<< >>" : "<< " + string.Join(" ", entries) + " >>";
@@ -276,11 +312,14 @@ namespace mbi.platform.drawing.pdf
             public readonly string Content;
             public readonly IReadOnlyList<string> Alphas;
 
-            public Page(string size, string content, IReadOnlyList<string> alphas)
+            public readonly ImageData[] Images;
+
+            public Page(string size, string content, IReadOnlyList<string> alphas, ImageData[] images)
             {
                 Size = size;
                 Content = content;
                 Alphas = alphas;
+                Images = images;
             }
         }
     }

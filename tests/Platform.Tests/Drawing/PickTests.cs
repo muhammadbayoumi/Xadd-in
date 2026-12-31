@@ -51,6 +51,10 @@ namespace Platform.Tests.Drawing
                 double ink;
                 switch (sample)
                 {
+                    case SceneImage image:
+                        // A party logo has no row to pick, even at its centre.
+                        Assert.Null(HitTesting.Pick(scene, view, image.Box.Centre, T, DrawingSamples.Box));
+                        continue;
                     case Polyline line:
                         from = line.Points[0];
                         goesLeft = false;

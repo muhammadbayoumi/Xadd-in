@@ -10,12 +10,28 @@ namespace mbi.platform.drawing.pdf
     /// The drawing operators of one PDF page, in paper millimetres from the page's lower left corner, x right and y up
     /// (#1106). It starts by scaling the page's points to millimetres, so every number written after is in millimetres.
     /// </summary>
-    public sealed class PdfContent : IPaperPage, IBoldPage
+    public sealed class PdfContent : IPaperPage, IBoldPage, IImagePage
     {
         private readonly StringBuilder text = new StringBuilder();
 
         // The Save() calls still open. A Restore() past the last of them throws.
         private int saved;
+
+        internal List<ImageData> Images { get; } = new List<ImageData>();
+
+        void IImagePage.Picture(ImageData data, Bounds bounds)
+        {
+            int index = Images.FindIndex(item => item.Key == data.Key);
+            if (index < 0)
+            {
+                index = Images.Count;
+                Images.Add(data);
+            }
+            Save();
+            Line("cm", Number(bounds.Width), "0", "0", Number(bounds.Height), Number(bounds.MinX), Number(bounds.MinY));
+            Operator("/Im" + index + " Do");
+            Restore();
+        }
 
         // The fill opacities written so far, each once, in the order first written: /A0, /A1 and on.
         private readonly List<string> alphas = new List<string>();
