@@ -22,6 +22,46 @@ namespace mbi.rebarx.ui
     /// <summary>One read's destinations and page order. Planning and file lookups run off the window thread.</summary>
     internal sealed class RebarXFolder
     {
+        internal static string Saved(int count) => "Saved " + mbi.platform.validation.Counts.Of(count, "file") + ".";
+
+        internal static string Failure(string folder, Exception error)
+        {
+            const string general = "RebarX could not export the files. Open Log Viewer for details.";
+            if (string.IsNullOrEmpty(folder)) return general;
+            if (error is IOException)
+            {
+                string message = error.Message;
+                if (message == FontProblem || message == LongPath ||
+                    message.EndsWith(" appeared during export. Nothing changed. Export again.", StringComparison.Ordinal) ||
+                    message.StartsWith("RebarX could not replace ", StringComparison.Ordinal) &&
+                    message.EndsWith(" Nothing was written.", StringComparison.Ordinal)) return message;
+
+                // FileSet can wrap a system message and append recovery paths. Keep the recovery advice.
+                if (error.InnerException != null && message.StartsWith(error.InnerException.Message + Environment.NewLine, StringComparison.Ordinal))
+                {
+                    string recovery = message.Substring(error.InnerException.Message.Length);
+                    if (recovery.Contains(" was not put back. Your earlier copy is here: ") ||
+                        recovery.Contains(" was written and could not be removed."))
+                        return Failure(folder, error.InnerException) + recovery;
+                }
+            }
+            for (var cause = error; cause != null; cause = cause.InnerException)
+            {
+                if (cause is OutOfMemoryException)
+                    return "There is not enough memory to export to " + folder + ". Close other programs and export again.";
+                if (cause is DirectoryNotFoundException || cause is DriveNotFoundException)
+                    return "RebarX cannot find " + folder + ". Choose an existing folder.";
+                if (cause is IOException && ((cause.HResult & 65535) == 112 || (cause.HResult & 65535) == 39))
+                    return "There is not enough disk space to export to " + folder + ". Free up space or choose another drive.";
+            }
+            if (error is IOException || error is UnauthorizedAccessException)
+                return "RebarX cannot write to " + folder + ". Check your permissions or choose another folder.";
+            return general;
+        }
+
+        private const string LongPath = "The folder path is too long. Choose a folder with a shorter path.";
+        private const string FontProblem = "RebarX could not read Segoe UI. Check the font installation and export again.";
+
         internal sealed class Names
         {
             private readonly string _folder;
@@ -57,7 +97,7 @@ namespace mbi.rebarx.ui
                 {
                     string suffix = view + (i == 1 ? "" : " (" + i.ToString(CultureInfo.InvariantCulture) + ")") + extension;
                     int room = RebarXExport.MaxPdfPath - Path.Combine(_folder, suffix).Length;
-                    if (room < 1) throw new PathTooLongException("The folder path is too long. Choose a folder with a shorter path.");
+                    if (room < 1) throw new PathTooLongException(LongPath);
                     string name = Cut(clean, room);
                     if (Regex.IsMatch(name + suffix, @"^(CON|PRN|AUX|NUL|(?:COM|LPT)[1-9\u00B9\u00B2\u00B3]) *(\.|$)",
                         RegexOptions.IgnoreCase | RegexOptions.CultureInvariant))
@@ -87,7 +127,7 @@ namespace mbi.rebarx.ui
         internal byte[] Pdf(Item item, CancellationToken stop)
         {
             var font = SheetFont.Read(out var error);
-            if (font == null) throw new IOException("RebarX could not read Segoe UI. Check the font installation and export again.", error);
+            if (font == null) throw new IOException(FontProblem, error);
             if (item.Format == Kind.Warnings)
                 return WarningsPdf.Write(Warnings, _project, RebarXIssues.Place, font);
             IEnumerable<PdfPage> Compose(Item part)
@@ -228,25 +268,25 @@ namespace mbi.rebarx.ui
         internal string Skipped => string.Join(Environment.NewLine, _skipped);
         private IEnumerable<Target> Destinations => _files.Select(f => new Target(f.Key, null));
 
-        private RebarXFolder(RebarXSheets page, string folder)
+        private RebarXFolder(RebarXRead read, SheetSize size, string folder)
         {
-            Sheets = RebarXSheets.Of(page.Read, size: page.Size);
+            Sheets = RebarXSheets.Of(read, size: size);
             _folder = folder;
         }
 
         internal static RebarXFolder Of(RebarXSheets page, string folder, string projectName, string mark,
-            bool apart, CancellationToken stop, Action<int, int> progress = null)
+            bool apart, CancellationToken stop, Action<int, int> progress = null) =>
+            Of(page.Read.ForExport(), page.Size, folder, projectName, mark, apart, stop, progress);
+
+        internal static RebarXFolder Of(RebarXRead read, SheetSize size, string folder, string projectName, string mark,
+            bool apart, CancellationToken stop, Action<int, int> progress)
         {
             stop.ThrowIfCancellationRequested();
-            var plan = new RebarXFolder(page, folder);
+            var plan = new RebarXFolder(read, size, folder);
             var sheets = plan.Sheets;
             stop.ThrowIfCancellationRequested();
             // The first sheet can number the entire project. A cancelled calculation never enters the read's cache.
-            sheets.Read.NumberSheets(sheets.Size, (size, type, schedule, input, width, first, digits) =>
-            {
-                stop.ThrowIfCancellationRequested();
-                return RebarXListsSheet.ForProject(size, type, schedule, input, width, first, digits);
-            });
+            read.NumberSheets(size, RebarXListsSheet.ForProject, stop);
             var missing = new Dictionary<string, string>(PileMarks.Comparer);
             int done = 0;
             // Warnings describe the entire project, including when just one type is selected.
@@ -358,7 +398,10 @@ namespace mbi.rebarx.ui
         {
             paths = paths ?? Replaced();
             if (paths.Count == 0) return paths;
-            string question = "Replace these files?" + Environment.NewLine + string.Join(Environment.NewLine, paths.Select(Path.GetFileName));
+            string question = paths.Count == 1 ? "Replace " + Path.GetFileName(paths[0]) + "?" :
+                "Replace " + paths.Count + " files?" + Environment.NewLine +
+                string.Join(Environment.NewLine, paths.Take(10).Select(Path.GetFileName));
+            if (paths.Count > 10) question += Environment.NewLine + "and " + (paths.Count - 10) + " more";
             return confirm("Export folder", question, "Replace") ? paths : null;
         }
     }

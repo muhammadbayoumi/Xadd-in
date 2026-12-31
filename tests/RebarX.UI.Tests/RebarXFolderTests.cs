@@ -29,6 +29,165 @@ namespace RebarX.UI.Tests
 
         private readonly Xunit.Abstractions.ITestOutputHelper log;
 
+
+        private sealed class Log : mbi.platform.modules.IModuleLog
+        {
+            internal Exception Cause;
+            internal string Text;
+
+            /// <inheritdoc/>
+            public void Info(string message) => throw new NotSupportedException();
+
+            /// <inheritdoc/>
+            public void Warning(string message) => throw new NotSupportedException();
+
+            /// <inheritdoc/>
+            public void Error(string message, Exception exception) { Text = message; Cause = exception; }
+        }
+
+        /// <summary>The user gets an action and the log gets the original exception.</summary>
+        [Fact]
+        public async Task UnexpectedFailure()
+        {
+            var dialogs = new RebarXExportTests.Dialogs { Folder = folder };
+            var error = new IndexOutOfRangeException("~private.tmp");
+            var logger = new Log();
+            var export = new RebarXExport(dialogs, logger, () => throw error,
+                workbook: new mbi.project.file.ResultWorkbook(), hasher: new Hash());
+            Assert.Null(await export.Folder(Sheets(), null, "Bridge", false, null, default));
+            Assert.Same(error, logger.Cause);
+            Assert.Contains(nameof(IndexOutOfRangeException), logger.Text);
+            Assert.Equal("RebarX could not export the files. Open Log Viewer for details.", Assert.Single(dialogs.Errors).Item2);
+        }
+
+        /// <summary>Cancellation during the fit pass must leave the cache empty for the next caller.</summary>
+        [Fact]
+        public void CancelNumbers()
+        {
+            using var stop = new CancellationTokenSource();
+            var page = Sheets(RebarXSheetsTests.Copies(2));
+            int calls = 0;
+            Assert.Throws<OperationCanceledException>(() => page.Read.NumberSheets(page.Size, (size, type, schedule, input, width, first, digits) =>
+            {
+                calls++;
+                stop.Cancel();
+                return RebarXListsSheet.ForProject(size, type, schedule, input, width, first, digits);
+            }, stop.Token));
+            Assert.Equal(1, calls);
+            Assert.Equal(4, page.Numbers.Total);
+        }
+
+        /// <summary>The count includes only the files written.</summary>
+        [Fact]
+        public void SavedCount()
+        {
+            Assert.Equal("Saved 1 file.", RebarXFolder.Saved(1));
+            Assert.Equal("Saved 123 files.", RebarXFolder.Saved(123));
+        }
+
+        /// <summary>System messages, including staging names, stay out of the dialog.</summary>
+        [Fact]
+        public void StagingFailure()
+        {
+            const string temp = "Access denied to ~private.tmp";
+            string Message(Exception error) => RebarXFolder.Failure(folder, error);
+            string denied = $"RebarX cannot write to {folder}. Check your permissions or choose another folder.";
+            Assert.Equal(denied, Message(new UnauthorizedAccessException(temp)));
+            Assert.Equal(denied, Message(new IOException(temp)));
+            Assert.Equal($"RebarX cannot find {folder}. Choose an existing folder.", Message(new DirectoryNotFoundException(temp)));
+            Assert.Equal($"There is not enough disk space to export to {folder}. Free up space or choose another drive.",
+                Message(new IOException(temp, new IOException(temp, unchecked((int)0x80070070)))));
+            Assert.Equal($"There is not enough memory to export to {folder}. Close other programs and export again.",
+                Message(new OutOfMemoryException(temp)));
+            foreach (var ex in new Exception[] { new NullReferenceException(temp), new IndexOutOfRangeException(temp) })
+                Assert.Equal("RebarX could not export the files. Open Log Viewer for details.", Message(ex));
+        }
+
+        /// <summary>Preserve messages that already describe the problem and recovery.</summary>
+        [Fact]
+        public void KnownMessages()
+        {
+            foreach (string text in new[]
+            {
+                "RebarX could not replace Bridge.pdf. If it is open in another program, close it there, then export again. Nothing was written.",
+                "Bridge.pdf appeared during export. Nothing changed. Export again.",
+                "RebarX could not read Segoe UI. Check the font installation and export again."
+            }) Assert.Equal(text, RebarXFolder.Failure(folder, new IOException(text)));
+            const string path = "The folder path is too long. Choose a folder with a shorter path.";
+            Assert.Equal(path, RebarXFolder.Failure(folder, new PathTooLongException(path)));
+        }
+
+        /// <summary>Race the first cache fills on a fresh read, then compare the warnings with the page.</summary>
+        [Fact]
+        public async Task SharedRead()
+        {
+            int failures = 0;
+            Exception first = null;
+            for (int turn = 0; turn < 50; turn++)
+            {
+                var page = Sheets(Sheet.Read(RebarXTables.PileTypes, Sheet.Row("P1", 1200, 75, 18000, null)));
+                var read = page.Read;
+                var table = read.Snapshot.Tables[PileTables.Types];
+                var row = table.Rows[0];
+                using var barrier = new Barrier(2);
+                string Check(bool export)
+                {
+                    barrier.SignalAndWait();
+                    Assert.Contains(row, read.RowsOf(table, row.Key));
+                    Assert.True(read.TryRead(RebarXTables.PileTypes, row.SheetRow, h => row[h], out _, out _));
+                    if (export) RebarXExport.Warnings(RebarXSheets.Of(read), null);
+                    read.Findings("P1", out int errors, out int warnings, out bool noZones);
+                    return (errors, warnings, noZones, read.IsWritten(read.Schedule.Types[0]), read.Letters(page.Size).Count).ToString();
+                }
+                var worker = Task.Run(() => Check(true));
+                try
+                {
+                    string result = null;
+                    try { result = Check(false); }
+                    finally { var background = await worker; if (result != null) Assert.Equal(background, result); }
+                }
+                catch (Exception ex) { failures++; first ??= ex; }
+            }
+            Assert.True(failures == 0, $"{failures} races in 50 turns. {first}");
+        }
+
+        /// <summary>Editing the new row during planning must not change exported findings.</summary>
+        [Fact]
+        public void FrozenTyped()
+        {
+            var rows = Example.Rows()[PileTables.Piles].Append(Sheet.Row("New")).ToArray();
+            var page = Sheets(Sheet.Read(RebarXTables.Piles, rows));
+            var read = page.Read;
+            var typed = new mbi.rebarx.ui.results.TypedRow(PileTables.Piles, read.Snapshot.Tables[PileTables.Piles].Rows.Last().SheetRow);
+            read.Typed = typed;
+            var expected = RebarXFolder.Of(page, folder, "Bridge", null, false, default);
+            var actual = RebarXFolder.Of(page, folder, "Bridge", null, false, default, (_, _) => read.Typed = null);
+            Assert.Equal(expected.Warnings.Count, actual.Warnings.Count);
+            Assert.Same(typed, actual.Sheets.Read.Typed);
+            Assert.NotEqual(actual.Warnings.Count, RebarXFolder.Of(page, folder, "Bridge", null, false, default).Warnings.Count);
+        }
+
+        /// <summary>Bound the question without shortening the list of approved paths.</summary>
+        [Theory]
+        [InlineData(1)]
+        [InlineData(10)]
+        [InlineData(11)]
+        [InlineData(123)]
+        public void ShortQuestion(int count)
+        {
+            var plan = RebarXFolder.Of(Sheets(), folder, "Bridge", null, false, default);
+            var paths = Enumerable.Range(1, count).Select(i => Path.Combine(folder, i + ".pdf")).ToArray();
+            Assert.Equal(paths, plan.Approved((title, question, action) =>
+            {
+                var lines = question.Split(new[] { Environment.NewLine }, StringSplitOptions.None);
+                Assert.Equal(count == 1 ? "Replace 1.pdf?" : "Replace " + count + " files?", lines[0]);
+                if (count > 1) Assert.Equal(paths.Take(10).Select(Path.GetFileName), lines.Skip(1).Take(10));
+                if (count > 10) Assert.Equal("and " + (count - 10) + " more", lines.Last());
+                Assert.Equal(count == 1 ? 1 : Math.Min(12, count + 1), lines.Length);
+                return true;
+            }, paths));
+        }
+
         /// <summary>Cancellation between the PDF passes must stop drawing.</summary>
         [Fact]
         public void StopDuringPdf()

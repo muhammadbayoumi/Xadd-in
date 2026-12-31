@@ -145,35 +145,37 @@ namespace mbi.rebarx.ui
                 _dialogs.Error(title, "RebarX cannot make the Excel file because the workbook service is unavailable. Reopen the project and export again.");
                 return null;
             }
-            var ui = System.Threading.SynchronizationContext.Current;
-            var scheduler = _background?.Invoke();
-            if (ui == null || scheduler == null)
-            {
-                _dialogs.Error(title, "Background export is unavailable. Reopen the project and export again.");
-                return null;
-            }
-            string folder = _dialogs.ChooseFolder(title);
-            if (string.IsNullOrEmpty(folder) || stop.IsCancellationRequested) return null;
-
-            async Task<IReadOnlyList<string>> Ask(RebarXFolder plan)
-            {
-                var paths = plan.Replaced();
-                if (paths.Count == 0) return paths;
-                var answer = new TaskCompletionSource<IReadOnlyList<string>>(TaskCreationOptions.RunContinuationsAsynchronously);
-                using (stop.Register(() => answer.TrySetCanceled()))
-                {
-                    ui.Post(_ =>
-                    {
-                        if (stop.IsCancellationRequested) return;
-                        try { answer.TrySetResult(plan.Approved(_dialogs.Confirm, paths)); }
-                        catch (Exception ex) { answer.TrySetException(ex); }
-                    }, null);
-                    return await answer.Task.ConfigureAwait(false);
-                }
-            }
-
+            string folder = null;
             try
             {
+                var ui = System.Threading.SynchronizationContext.Current;
+                var scheduler = _background?.Invoke();
+                if (ui == null || scheduler == null)
+                {
+                    _dialogs.Error(title, "Background export is unavailable. Reopen the project and export again.");
+                    return null;
+                }
+                var read = sheets.Read.ForExport();
+                var size = sheets.Size;
+                folder = _dialogs.ChooseFolder(title);
+                if (string.IsNullOrEmpty(folder) || stop.IsCancellationRequested) return null;
+
+                async Task<IReadOnlyList<string>> Ask(RebarXFolder plan)
+                {
+                    var paths = plan.Replaced();
+                    if (paths.Count == 0) return paths;
+                    var answer = new TaskCompletionSource<IReadOnlyList<string>>(TaskCreationOptions.RunContinuationsAsynchronously);
+                    using (stop.Register(() => answer.TrySetCanceled()))
+                    {
+                        ui.Post(_ =>
+                        {
+                            if (stop.IsCancellationRequested) return;
+                            try { answer.TrySetResult(plan.Approved(_dialogs.Confirm, paths)); }
+                            catch (Exception ex) { answer.TrySetException(ex); }
+                        }, null);
+                        return await answer.Task.ConfigureAwait(false);
+                    }
+                }
                 return await scheduler.Background<string>(async () =>
                 {
                     void Report(int done, int total)
@@ -183,20 +185,20 @@ namespace mbi.rebarx.ui
                             if (!stop.IsCancellationRequested) progress(done + " of " + total);
                         }, null);
                     }
-                    var plan = RebarXFolder.Of(sheets, folder, projectName, mark, apart, stop, Report);
+                    var plan = RebarXFolder.Of(read, size, folder, projectName, mark, apart, stop, Report);
                     if (plan.Files.Count == 0) return plan.Skipped;
                     string earlier = plan.EarlierFiles();
                     var targets = plan.Targets(_workbook, _hasher, stop, Report);
                     if (!await RebarXFolder.Write(targets, () => Ask(plan), stop).ConfigureAwait(false)) return null;
-                    return string.Join(Environment.NewLine, new[] { "Saved " + plan.Files.Count + " files.", plan.Skipped, earlier }
+                    return string.Join(Environment.NewLine, new[] { RebarXFolder.Saved(plan.Files.Count), plan.Skipped, earlier }
                         .Where(line => line.Length > 0));
                 });
             }
             catch (OperationCanceledException) when (stop.IsCancellationRequested) { return null; }
             catch (Exception ex)
             {
-                _log?.Warning("RebarX could not export the folder (" + ex.GetType().Name + ").");
-                if (!stop.IsCancellationRequested) _dialogs.Error(title, ex.Message);
+                _log?.Error("RebarX could not export the folder (" + ex.GetType().Name + ").", ex);
+                if (!stop.IsCancellationRequested) _dialogs.Error(title, RebarXFolder.Failure(folder, ex));
                 return null;
             }
         }
