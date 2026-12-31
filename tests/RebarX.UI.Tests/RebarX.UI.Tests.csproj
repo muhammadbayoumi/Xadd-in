@@ -26,6 +26,7 @@
 
   <ItemGroup>
     <!-- The window content's page bodies are controls (R4, #310). -->
+    <Reference Include="System.IO.Compression" />
     <Reference Include="System.Windows.Forms" />
   </ItemGroup>
 

@@ -84,6 +84,9 @@ namespace RebarX.Pages.Tests
 
         private sealed class ExportProbe : mbi.rebarx.pages.ISheetExport
         {
+            /// <summary>The page has no folder action yet.</summary>
+            public Task<string> Folder(mbi.rebarx.ui.RebarXSheets sheets, string mark, string projectName, bool apart,
+                Action<string> progress, System.Threading.CancellationToken stop) => throw new NotSupportedException();
             public Action Expire;
             /// <summary>What happens while the dialog is open, and what was saved; null for a cancel.</summary>
             public Func<string> Dialog = () => "Saved example.pdf.";

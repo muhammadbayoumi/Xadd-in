@@ -60,6 +60,10 @@ namespace mbi.rebarx.pages
         /// <param name="milliseconds">How long before the action runs.</param>
         /// <param name="action">What runs once.</param>
         IDisposable After(int milliseconds, Action action);
+
+        /// <summary>Exports the read, all types for a null mark. Cancel when the project or window closes.</summary>
+        System.Threading.Tasks.Task<string> Folder(RebarXSheets sheets, string mark, string projectName, bool apart,
+            Action<string> progress, System.Threading.CancellationToken stop);
     }
 
     /// <summary>
