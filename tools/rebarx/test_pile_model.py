@@ -5,6 +5,34 @@ import unittest
 from pile_model import MainLaps, lap_spacing, place_layouts, preferences, schedule, threes_pairs_singles
 
 
+class ReturningBarTests(unittest.TestCase):
+    def test_stagger_inside_a_longer_lift_of_the_same_pairs(self):
+        from pile_model import cage_cases
+        pile = next(c["input"] for c in cage_cases() if c["id"] == "cages-stopping-pairs")
+        pile["preferences"]["maxLiftedCageLength"] = 20000
+        laps = schedule(pile)["types"][0]["laps"]
+        # Inside each cage the three second bars lap at least 1.3 x 3,200 before the first bars.
+        starts = [lap["from"] for lap in laps if lap["bar"] == 32 and lap["lines"] == 3]
+        self.assertEqual([6575, 10750, 20000, 24175], starts)
+        for a, b in zip(starts[::2], starts[1::2]):
+            self.assertGreaterEqual(b - a, 1.3 * 3200)
+
+    def test_removed_joint_leaves_no_stock_cut(self):
+        from pile_model import pile_1447
+        for end, kg in ((1150, 1222.625), (500, 1233.397)):
+            with self.subTest(end=end):
+                pile = pile_1447(((0, 100, 6, 12), (100, end, 4, 16), (end, 12000, 6, 32)),
+                                 cage=12000, lifted=2000, lap_long=100, past_size="Smaller",
+                                 stopping="TypedLength", stopping_length=3000)
+                result = schedule(pile)
+                t = result["types"][0]
+                cages = [i["data"] for i in result["issues"] if i["rule"] == "K-12"]
+                self.assertEqual([(-1280, end + 3200), (end, 12000)], [(c["from"], c["to"]) for c in cages])
+                self.assertEqual([(2200, 4), (3600, 2)], sorted((b["length"], b["perPile"]) for b in t["bars"] if b["bar"] == 12))
+                self.assertEqual([(-480, 3100), (100, 1700), (end, end + 3200)], [(l["from"], l["to"]) for l in t["laps"]])
+                self.assertAlmostEqual(kg, result["kgTotal"], places=3)
+
+
 class ShortZoneTests(unittest.TestCase):
     def test_only_the_lines_that_stop_have_a_return_lap(self):
         from pile_model import warned_pile

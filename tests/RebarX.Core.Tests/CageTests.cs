@@ -56,6 +56,37 @@ namespace RebarX.Core.Tests
             Assert.Equal(2, pile.Build().Types.Single().Cages.Count);
         }
 
+        [Theory]
+        [InlineData("cages-stopping-1150", 1150, 1222.625)]
+        [InlineData("cages-stopping-500", 500, 1233.397)]
+        public void Stopping_bars_stay_whole_at_a_removed_joint(string id, double change, double kg)
+        {
+            PileTypeSchedule type = PileVectorTheories.Schedule(id).Types.Single();
+            double foot = change + 3200;
+            Assert.Equal(new[] { (2200, 4), (3600, 2) }, type.Bars.Where(b => b.Bar == 12)
+                .OrderBy(b => b.Length).Select(b => (b.Length, b.PerPile)));
+            Assert.Equal(2, type.Lines.SelectMany(l => l.Bars).Count(b => b.Bar == 12 && b.From == -480 && b.To == 3100));
+            Assert.Equal(new[] { (-1280.0, foot), (change, 12000.0) }, type.Cages.Select(c => (c.From, c.To)));
+            Assert.Equal(new[] { (-480.0, 3100.0), (100.0, 1700.0), (change, foot) },
+                type.Lines.SelectMany(line => line.Laps).OrderBy(l => l.From).Select(l => (l.From, l.To)).Distinct());
+            Assert.Equal(kg, type.KgPerPile, 3);
+        }
+
+        [Fact]
+        public void A_stopping_pair_stays_whole_and_the_long_bars_lap_level_only_at_surviving_joints()
+        {
+            PileSchedule schedule = PileVectorTheories.Schedule("cages-stopping-pairs");
+            PileTypeSchedule type = schedule.Types.Single();
+            Assert.Equal(2, type.Lines.SelectMany(l => l.Bars).Count(b => b.Bar == 12 && b.From == -480 && b.To == 4800));
+            double[] feet = { 5150, 13950, 22750, 31550 };
+            Assert.Equal(feet, type.Cages.Take(type.Cages.Count - 1).Select(c => c.To));
+            Assert.All(type.Lines, line => Assert.Equal(feet.Select(f => (f - 3200, f)),
+                line.Laps.Where(l => l.Bar == 32).Select(l => (l.From, l.To))));
+            // The shortfall at the change of size is still reported. There is no stock lap inside a cage.
+            Issue shortfall = Expect.Single(schedule, PileRules.BundleStaggerShort);
+            Assert.Equal(("780", "6864"), (shortfall.Data["actual"], shortfall.Data["required"]));
+        }
+
         private static string[] Rows(PileSchedule schedule, BarRole role) =>
             Expect.Placed(schedule.Types[0], role).Select(b => b.PerPile + "x" + b.Bar.Length).ToArray();
 

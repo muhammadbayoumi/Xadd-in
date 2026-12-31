@@ -2179,6 +2179,23 @@ namespace mbi.rebarx.core
                                              Dictionary<PileZoneRow, double> projections,
                                              List<Move> outside)
         {
+            // Start again from the zones whenever a returning bar has swallowed a joint. Each retry
+            // loses at least one joint and cannot add any, so there are at most as many cuts as cages.
+            List<Piece> surviving = null;
+            while (true)
+            {
+                Arrangement cut = CutLongitudinalRuns(type, zones, through, projections, outside, surviving, out List<Piece> retry);
+                if (retry == null) return cut;
+                surviving = retry;
+                outside.Clear();
+            }
+        }
+
+        private Arrangement CutLongitudinalRuns(TypeState type, List<PileZoneRow> zones, HashSet<(int Zone, int Line)> through,
+                                                Dictionary<PileZoneRow, double> projections, List<Move> outside,
+                                                List<Piece> surviving, out List<Piece> retry)
+        {
+            retry = null;
             // The last typed zone sets the limit for a size lap and for bars extended past a change (#1839).
             double bottom = zones[zones.Count - 1].To;
             var ended = new List<PlacedRun>();      // every run, in the order they end
@@ -2269,7 +2286,7 @@ namespace mbi.rebarx.core
             }
             List<Piece> first = lines[0].Runs.Select(Turn).ToList();
             if (FromBottom) first.Reverse();
-            List<Piece> cages = InCutLevels(() => Cages(Fellows(every), first));       // in the levels and the order of the cut, till they are given
+            List<Piece> cages = surviving ?? InCutLevels(() => Cages(Fellows(every), first));       // in the levels and the order of the cut, till they are given
             if (additions.Count > 0 && cages.Count > 1 && _preferences.AddedBarsStart == AddedBarsStart.AtLowerCageStart)
                 AlignAddedBars(additions.Select(a => a.Run).ToList(), TopDown(cages), lines[0]);
             Outside(zones, additions, stops, outside);
@@ -2277,13 +2294,20 @@ namespace mbi.rebarx.core
             if (FromBottom) AnchorAtFeet(every);
             List<PlacedRun> split = InCutLevels(() => SplitAtJoints(ended, every, cages, zones, type.Laid.Any(z => BarsPerBundle((LongitudinalZoneRow)z) > 1)));
             List<Group> groups = GroupRuns(split, feet);
-            // Parted at a joint, or its first bar cut short for the stagger, a run is cut from levels the check above did not see (#2190).
-            if (_threes.Count > 0)
+            List<Piece> full = InCutLevels(() => FullLength(cages, every));
+            if (full.Count < cages.Count)
+            {
+                // Keep the original lap tops for splitting. FullLength includes the other lines' extensions.
+                var feetLeft = new HashSet<double>(full.Select(c => c.To));
+                retry = cages.Where(c => feetLeft.Contains(c.To)).ToList();
+            }
+            // Only a surviving joint or stagger can make the final cut impossible (#2190).
+            if (retry == null && _threes.Count > 0)
             {
                 double uncut = every.SelectMany(line => line.Runs.Select((run, r) => UncutLap(run, line.Groups[r].First))).DefaultIfEmpty(0).Max();
                 if (uncut > 0) return Uncuttable(type, uncut);
             }
-            return new Arrangement(groups, every, InCutLevels(() => TopDown(FullLength(cages, every))));
+            return new Arrangement(groups, every, TopDown(full));
         }
 
         /// <summary>K-01 for main bars no stock bar can be cut for, by the lap that stops them, in place of the zones' own; the bars are left out.</summary>
