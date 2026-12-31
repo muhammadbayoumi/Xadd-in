@@ -62,6 +62,25 @@ namespace RebarX.Core.Tests
             Assert.Equal(("12", "1300", "1920"), (issue.Data["count"], issue.Data["used"], issue.Data["lap"]));
         }
 
+        /// <summary>
+        /// The H20 below 1,100 reaches up to its projection, 40 x 20 = 800 mm above cut-off. The 12 through lines' H40 starts at 500
+        /// and overlaps it by 1,100 - 500 = 600. The 4 lines added there start a lap higher, so theirs is 1,100 + 800 = 1,900.
+        /// </summary>
+        [Fact]
+        public void SizeLap_reports_the_shortest_of_different_overlaps()
+        {
+            Input input = Pile(2200);
+            input.Preferences = new PilePreferences(12000, 60, 48, 48, 100, BarPastSizeChange.Smaller, AddedBarsStart.OneLapAbove, projection: 40);
+            input.Longitudinal = new List<LongitudinalZoneRow>
+            {
+                new LongitudinalZoneRow(0, "P1", 0, 500, 12, 20),
+                new LongitudinalZoneRow(1, "P1", 500, 1100, 16, 40),
+                new LongitudinalZoneRow(2, "P1", 1100, 2200, 16, 20)
+            };
+            var issue = Assert.Single(input.Build().Issues, i => i.RuleId == "Z-14" && i.Data["to"] == "1100");
+            Assert.Equal(("16", "600", "2400"), (issue.Data["count"], issue.Data["used"], issue.Data["lap"]));
+        }
+
         /// <summary>Z-10 already reports the short overlap on the added or stopped lines.</summary>
         [Theory]
         [InlineData("size-lap-past-line-start")]
