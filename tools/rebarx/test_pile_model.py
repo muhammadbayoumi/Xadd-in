@@ -68,10 +68,10 @@ class ReturningBarTests(unittest.TestCase):
             c = b + rng.randrange(50, 3000, 50)
             pile = pile_1447(((0, a, 6, 25), (a, b, 4 if i % 4 < 2 else 6, 16), (b, c, 8, 32), (c, 12000, 8, 12)),
                              cage=12000, lifted=rng.randrange(500, 6500, 500), lap_long=rng.randrange(60, 110, 10),
-                             past_size="Smaller", stopping=("None", "OneLap", "TypedLength")[i % 3], stopping_length=3000)
+                             past_size="Smaller", stopping=("None", "OneLap", "TypedLength")[i // 3 % 3], stopping_length=3000)
             zones, settings = pile["longitudinal"], pile["preferences"]
             for row, zone in enumerate(zones):
-                zone.update(row=row, bundle=1 + i % 2)
+                zone.update(row=row, bundle=1 + i % 3)
             zones = continued_zones(zones, settings)
             _, lines, ends, cages = runs(zones, settings, 12000, 25, with_ends=True)
             lap = MainLaps(settings, zones)
@@ -95,7 +95,7 @@ class ReturningBarTests(unittest.TestCase):
                     if end - start >= lap(max(u[2], v[2])):
                         self.assertTrue(any(l["from"] <= start and l["to"] >= end for l in recorded), (i, u, v))
                 for (head, foot), (top, toe) in zip(cages, cages[1:]):
-                    if bars[0][0] >= top or bars[-1][1] <= foot:
+                    if min(b[0] for b in bars) >= top or max(b[1] for b in bars) <= foot:
                         continue
                     checked.add((top, foot))
                     # The H16 and H12 can lap directly across a short intervening H32 zone.

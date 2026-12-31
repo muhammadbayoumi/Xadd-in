@@ -153,11 +153,11 @@ namespace RebarX.Core.Tests
             for (int i = 0; i < 3000; i++)
             {
                 int a = random.Next(1, 10) * 50, b = a + random.Next(1, 15) * 50, c = b + random.Next(1, 60) * 50;
-                int bundle = i % 2 + 1, lap = random.Next(6, 11) * 10, limit = random.Next(1, 13) * 500;
+                int bundle = i % 3 + 1, lap = random.Next(6, 11) * 10, limit = random.Next(1, 13) * 500;
                 Input input = Pile(12000);
                 input.Preferences = new PilePreferences(12000, lap, 60, 60, 100, BarPastSizeChange.Smaller,
                     AddedBarsStart.OneLapAbove, projection: 40, bottomCover: 75, maxLiftedCageLength: limit,
-                    barsPastZoneChange: (BarsPastZoneChange)(i % 3), barsPastZoneChangeLength: 3000, fullStockBars: direction);
+                    barsPastZoneChange: (BarsPastZoneChange)(i / 3 % 3), barsPastZoneChangeLength: 3000, fullStockBars: direction);
                 input.Longitudinal = new List<LongitudinalZoneRow>
                 {
                     new LongitudinalZoneRow(0, "P1", 0, a, 6, 25, bundle),
@@ -192,7 +192,7 @@ namespace RebarX.Core.Tests
                     for (int j = 1; j < type.Cages.Count; j++)
                     {
                         double top = type.Cages[j].From, foot = type.Cages[j - 1].To;
-                        if (line.Bars.First().From >= top || line.Bars.Last().To <= foot) continue;
+                        if (line.Bars.Min(bar => bar.From) >= top || line.Bars.Max(bar => bar.To) <= foot) continue;
                         checkedHere.Add(j);
                         // A short H32 between H16 and H12 need not carry the joint. The H16 and H12
                         // can lap directly, even though they are not neighbours on the line.
