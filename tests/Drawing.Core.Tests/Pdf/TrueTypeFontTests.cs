@@ -12,6 +12,14 @@ namespace Platform.Tests.Drawing.Pdf
     /// </summary>
     public class TrueTypeFontTests
     {
+        /// <summary>A font with only A cannot print the joiner. Layout whitespace is exempt.</summary>
+        [Fact]
+        public void MissingCharactersFollowTheFontAndTheFirstOccurrence()
+        {
+            var font = new TrueTypeFont(SmallFontWith(("cmap", Cmap((3, 1, Format4(65, 65, 1))))));
+            Assert.Equal(new[] { 0x200D, 0x1F600, 66 }, font.MissingCharacters("A\r\n\t\u00A0\u200D\U0001F600B\u200D"));
+        }
+
         // The machine's Segoe UI (Windows 11's is 960,076 bytes on 2026-12-20), read from the fonts folder and nowhere else: no test
         // writes or installs a font (#1084).
         private static byte[] SegoeUiBytes()

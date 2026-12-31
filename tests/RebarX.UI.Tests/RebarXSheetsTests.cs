@@ -91,6 +91,73 @@ namespace RebarX.UI.Tests
                 Repeat(RebarXTables.SpiralZones, PileTables.Spiral), Repeat(RebarXTables.RingZones, PileTables.Rings) };
         }
 
+        private static TableSnapshot[] LetterProject(string project)
+        {
+            var marks = Enumerable.Range(1, 30).Select(i => "P" + i).ToArray();
+            var settings = FindingWordsTests.Put(PileTables.Settings, 0, RebarXTables.ProjectName, project).Value;
+            return new[] {
+                Sheet.Read(RebarXTables.Settings, settings),
+                Types(marks.Select(m => Sheet.Row(m, 1000, 75, 24000, 1)).ToArray()),
+                Sheet.Read(RebarXTables.LongitudinalZones, marks.Select(m => Sheet.Row(m, 1, 24000, 12, 25)).ToArray()),
+                Sheet.Read(RebarXTables.SpiralZones, marks.Select(m => Sheet.Row(m, 1, 24000, 12, 150)).ToArray()),
+                Sheet.Read(RebarXTables.RingZones, marks.Select(m => Sheet.Row(m, 1, 24000, 20, 2000)).ToArray()) };
+        }
+
+        /// <summary>A check cannot have made a sheet if it never even asked for the drawing layouts.</summary>
+        [Fact]
+        public void ThirtyTypesCheckLettersWithoutDrawing()
+        {
+            var read = Read(null, LetterProject("A\U0001D11E"));
+            Assert.Single(read.Letters(SheetSize.A1));
+            Assert.Throws<OperationCanceledException>(() => RebarXFindings.Of(read.Input, read.Schedule,
+                cancellation: new System.Threading.CancellationToken(true)));
+            // The first request for drawing numbers runs the fit callback. A previous composition would reuse its cache.
+            int calls = 0;
+            read.NumberSheets(SheetSize.A1, (size, type, schedule, input, width, first, digits) =>
+            {
+                calls++;
+                return RebarXListsSheet.ForProject(size, type, schedule, input, width, first, digits);
+            });
+            Assert.Equal(30, calls);
+        }
+
+        /// <summary>Compare the warning with actual sheet text, including sheets that survive a refused elevation.</summary>
+        [Theory]
+        [InlineData(1, "A1")]
+        [InlineData(1, "A2")]
+        [InlineData(1, "A3")]
+        [InlineData(11, "A3")]
+        public async System.Threading.Tasks.Task LetterWarningsMatchSheetText(int number, string paper)
+        {
+            var size = paper == "A1" ? SheetSize.A1 : paper == "A2" ? SheetSize.A2 : SheetSize.A3;
+            var book = await Drawing.SheetTextFitTests.Book(number);
+            var row = book.Tables[PileTables.Settings].Rows.Single();
+            const string letter = "\U0001D11E";
+            foreach (var column in new[] { RebarXTables.ProjectName, RebarXTables.Notes, RebarXTables.DrawingTitle })
+            {
+                var header = RebarXTables.HeaderOf(PileTables.Settings, column);
+                object Value(string name)
+                {
+                    if (name == header) return letter;
+                    var cell = row[name];
+                    if (cell.Kind == CellKind.Number) return cell.Number;
+                    if (cell.Kind == CellKind.Boolean) return cell.Boolean;
+                    return cell.Text;
+                }
+                var settings = Sheet.Read(RebarXTables.Settings, RebarXTables.Settings.Columns.Select(c => Value(c.Header)).ToArray());
+                var read = Read(null, book.Tables.Values.Where(v => v.TableId != PileTables.Settings).Append(settings).ToArray());
+                var sheets = RebarXSheets.Of(read, size: size);
+                var pages = new List<PlatformSheet> { sheets.SheetOf("P1", out _), sheets.ScheduleSheetOf("P1", out _),
+                    sheets.ListsSheetOf("P1", out _) };
+                for (int page = 0; page < sheets.SectionPages("P1"); page++)
+                    pages.Add(sheets.SectionsSheetOf("P1", out _, page));
+                bool printed = pages.Any(page => page != null && Words(page).Contains(letter));
+                Assert.True(printed);
+                Assert.Equal(new[] { mbi.platform.TableEntities.Cell(PileTables.Settings, "", header) },
+                    Assert.Single(read.Letters(size)).Subjects);
+            }
+        }
+
         private static string Words(PlatformSheet page) => string.Join(" ", page.Viewports.SelectMany(v => v.Scene.Layers)
             .SelectMany(l => l.Primitives).OfType<mbi.platform.drawing.Label>().Select(l => l.Text));
 

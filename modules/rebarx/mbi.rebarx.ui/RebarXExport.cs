@@ -28,7 +28,7 @@ namespace mbi.rebarx.ui
     /// <para>
     /// An export asks where to save, then writes the chosen type's sheets there. Cancel writes nothing. A write that fails is
     /// shown by the host's error dialog and leaves no file: all the files are written or none, and an earlier file is never lost
-    /// (<see cref="FileSet.Write"/>). What was saved is said in the words it returns, never in a dialog: the window that asked shows
+    /// (<see cref="FileSet"/>). What was saved is said in the words it returns, never in a dialog: the window that asked shows
     /// them as it will (<see cref="RebarXDrawingTab.Saved"/>).
     /// </para>
     /// </summary>
@@ -46,7 +46,7 @@ namespace mbi.rebarx.ui
         private const string FontName = "Segoe UI";
 
         // Leave room below Windows' MAX_PATH for FileSet's working paths.
-        private const int MaxPdfPath = 260 - 20;
+        internal const int MaxPdfPath = 260 - 20;
 
         private readonly IDialogs _dialogs;
         private readonly IModuleLog _log;
@@ -137,7 +137,9 @@ namespace mbi.rebarx.ui
         /// Why the export is off for the type: the reason of the first of its sheets that does not compose, as it writes them
         /// together or not at all. Null, the window's own words, where the reads are not usable.
         /// </summary>
-        public string WhyNot(RebarXSheets sheets, string mark)
+        public string WhyNot(RebarXSheets sheets, string mark) => Refusal(sheets, mark);
+
+        internal static string Refusal(RebarXSheets sheets, string mark)
         {
             if (sheets == null) return null;
             if (mark == null) return NothingDrawnText;
@@ -148,6 +150,10 @@ namespace mbi.rebarx.ui
             if (sheets.ScheduleSheetOf(mark, out noSheet) == null) return noSheet;
             return sheets.NeedsListsSheet(mark) && sheets.ListsSheetOf(mark, out noSheet) == null ? noSheet : null;
         }
+
+        internal static ProjectWarnings Warnings(RebarXSheets sheets, IReadOnlyDictionary<string, string> missing) =>
+            ProjectWarnings.Of(sheets.Size, sheets.Read, sheets.Drawings.LeftOut, missing,
+                               sheets.ScaleWarnings, sheets.DetailsWarnings, sheets.ListWarnings, sheets.ColumnWarnings);
 
         /// <summary>
         /// An export: asks where to save, then writes the chosen type's sheet there, and beside it the project's warnings page
@@ -168,8 +174,7 @@ namespace mbi.rebarx.ui
             string listsView = sheets.ListsSheetView(mark);
             Sheet lists = listsView == null ? null : sheets.ListsSheetOf(mark, out _);
             if (listsView != null && lists == null) return null;
-            ProjectWarnings warnings = ProjectWarnings.Of(sheets.Size, sheets.Read, sheets.Drawings.LeftOut, sheets.NoSheets(),
-                                                           sheets.ScaleWarnings, sheets.DetailsWarnings, sheets.ListWarnings, sheets.ColumnWarnings);
+            ProjectWarnings warnings = Warnings(sheets, sheets.NoSheets());
             // Without the host's dialogs there is no one to ask where, so nothing is written.
             IDialogs dialogs = _dialogs;
             if (dialogs == null) return null;
@@ -324,7 +329,7 @@ namespace mbi.rebarx.ui
         }
 
         // The project's name typed in Settings, or else the one the window gives for what it opened; null for neither.
-        private static string ProjectName(RebarXSheets sheets, string projectName)
+        internal static string ProjectName(RebarXSheets sheets, string projectName)
         {
             string name = sheets?.Name;
             if (string.IsNullOrWhiteSpace(name))
@@ -332,7 +337,7 @@ namespace mbi.rebarx.ui
             return string.IsNullOrWhiteSpace(name) ? null : name.Trim();
         }
 
-        private static string FileName(string name)
+        internal static string FileName(string name)
         {
             char[] invalid = Path.GetInvalidFileNameChars();
             return new string(name.Select(c => invalid.Contains(c) ? '_' : c).ToArray());

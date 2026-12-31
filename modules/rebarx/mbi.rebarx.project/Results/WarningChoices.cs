@@ -10,6 +10,9 @@ namespace mbi.rebarx.ui.results
     /// <summary>Project choices for reporting issues, kept apart from the inputs to calculation.</summary>
     internal sealed class WarningChoices
     {
+        // Checked against the sheet font in the project layer, outside the calculation rules.
+        internal const string MissingLetters = "V-08";
+
         // These rules can report an omission or a value replaced by a default.
         internal static IReadOnlyList<string> AlwaysOn { get; } = Array.AsReadOnly(new[]
         {
@@ -28,7 +31,7 @@ namespace mbi.rebarx.ui.results
             BundleStaggerShort, BundleLapsLevel, SpiralLapPastJoint, RingLapRounded, LapNotRaised, ClearSpacing,
             DetailingBarCount, DetailingLeastSteel, DetailingTopLength, DetailingTieSize, DetailingEndTurns,
             DetailingTieLap, DetailingCover, DetailingPitch, TypeWithoutPiles, PileCountDiffers, LevelsDoNotHoldCage,
-            TypedCountDiffers, PileLengthsDiffer, CountedAsTyped, MissingPileLevels, CapThicknessesDiffer, BarsPassCap,
+            TypedCountDiffers, PileLengthsDiffer, CountedAsTyped, MissingPileLevels, CapThicknessesDiffer, BarsPassCap, MissingLetters,
         });
 
         internal static IReadOnlyList<string> OffByDefault { get; } = Array.AsReadOnly(new[] { LastRingGapDiffers });

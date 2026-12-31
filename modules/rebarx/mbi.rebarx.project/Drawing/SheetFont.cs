@@ -42,6 +42,12 @@ namespace mbi.rebarx.ui.drawing
             }
         }
 
+        internal static bool HasMissing(IEnumerable<string> texts)
+        {
+            var font = Read(out _);
+            return font != null && texts.Any(text => font.MissingCharacters(text).Length != 0);
+        }
+
         // The ISO block stops shrinking at the label height. The drawing number alone can shrink further.
         internal static bool Fits(string text, Func<string, double> width, int columns = 1)
             => width == null || width(text) * (SheetBlocks.LabelCapMm / Label.CapHeightPerEm)
