@@ -77,6 +77,7 @@ namespace mbi.rebarx.pages
             yield return Rule(BundleChange, "Cage", "Bundle change", "Bundles do not line up at a zone boundary, or their bars change size there.");
             yield return Rule(BarsContinue, "Cage", "Bars through a short zone", "Continuing bars change the count or size in a short zone.");
             yield return Rule(BarsOutsideZone, "Cage", "Bars outside their zone", "Bars start above or stop below the specified zone.");
+            yield return Rule(ShortSizeLap, "Cage", "Short lap at a size change", "The bars overlap by less than the lap for the larger bar.");
             yield return Rule(CageSplitByStock, "Cage", "Cage split at stock length", "The cage is split at the stock length because the project has no usable lift limit.", "Info");
             yield return Rule(CageOverLimit, "Cage", "Cage over the lift limit", "A finished cage exceeds the maximum lifted length.");
 
