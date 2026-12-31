@@ -810,6 +810,10 @@ confirmation again. An optional offer releases the required-update lock on the r
 Both routes verify the ZIP digest, publisher, root deployment manifest, application manifest,
 version and payload before publishing. Retry an interrupted download from the pane. If the
 incoming package fails verification, publish a corrected signed release with its matching digest.
+When the downloaded bytes match the published digest but the package is malformed or its
+signature is invalid, the same version and digest stay rejected across Excel sessions. A
+network interruption, different downloaded bytes or an incorrect clock does not permanently
+reject the published package.
 
 The add-in also checks the registered source. Missing registration, a missing or damaged
 local manifest or payload, and an interrupted deployment can require manual recovery.
@@ -835,12 +839,22 @@ incoming certificate fails verification. Never approve a signer by editing `vers
 **Update Ready** means the release is staged. **Restart Excel** shows instructions. The user
 saves workbooks and closes Excel normally. ClickOnce checks the local manifest on the next load.
 The updater keeps the last publication policy in the Updates folder independently of the registered source.
-Offline checks can use it to keep a restriction in force. It cannot authorize installation.
-For a new source, an installation marker records the candidate before VSTOInstaller starts.
+Offline startup reads it before enabling cached data. It cannot authorize installation.
+Before switching the registered manifest, the updater checks for a changed publication
+under the same lock that records the feed. A decision about an inaccessible source survives
+a later feed change. Withdrawing a newer requirement also releases the earlier receipt's lock.
+For a new source, the updater records the candidate both in Updates and beside the new
+manifest before VSTOInstaller starts, so a missing registration cannot start a second install.
 If the result is unknown, finish the installer and reopen Excel to confirm activation. The updater
 records a successful exit and matching registration even if Excel has started closing.
+If activation is still unconfirmed, a newer corrected release can be installed manually
+after the tracked installer exits. It requires fresh confirmation and a new source.
 A pending receipt beside the manifest records the source, release, package and manifest hashes.
 Checks reverify the signed files against the registered location before showing readiness again.
+If a fresh Excel process started after the receipt was written and still loads the older
+version, an online check offers manual repair at a new source. An Excel process already
+open when staging finished continues to show restart instructions. A missing or damaged
+installed application manifest or payload also requires a manual recovery.
 If the published digest changes for the same version, the updater remembers the conflict and
 withholds readiness even offline. Restore the matching publication or publish a newer corrected
 release for manual recovery. Changing the flag alone cannot undo a completed switch.

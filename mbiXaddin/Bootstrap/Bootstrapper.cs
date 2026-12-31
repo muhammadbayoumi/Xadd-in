@@ -607,11 +607,13 @@ namespace mbiXaddin.Bootstrap
                 }
                 else
                 {
-                    // The registry was already primed from the local cache in Stage 0,
-                    // so the add-in is fully functional on cached data until the network returns.
+                    // The local publication can still require an update. Restore its gate
+                    // before FinalizeStartup enables cached data and routes the prompt.
                     _logger?.LogWarning(
                         "System is Offline. Running on locally cached data until the network returns.",
                         SourceName);
+                    if (_updateService != null)
+                        await _updateService.CheckForUpdatesAsync().ConfigureAwait(false);
                 }
 
                 watch.Stop();

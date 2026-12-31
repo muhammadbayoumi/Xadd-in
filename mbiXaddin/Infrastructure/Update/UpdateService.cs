@@ -32,13 +32,17 @@ namespace mbiXaddin.Infrastructure.Update
         {
             _http = http;
             _state = state;
-            _session = new UpdateSession(state, new BackgroundUpdateService(), Paths.LocalRoot,
+            var deployment = new BackgroundUpdateService { InstallerRunning = InstallerRunning };
+            using (var host = Process.GetCurrentProcess())
+                deployment.HostStartedUtc = host.StartTime.ToUniversalTime();
+            _session = new UpdateSession(state, deployment, Paths.LocalRoot,
                 Identity.Version, ReadRegisteredManifest, FetchManifestAsync,
                 (url, path, token) => DownloadAsync(url, path, null, token), InstallAsync,
                 message => logger.LogWarning(message, nameof(UpdateService)));
         }
 
-        public Task<UpdateCheckResult> CheckForUpdatesAsync() => _session.CheckAsync();
+        public Task<UpdateCheckResult> CheckForUpdatesAsync() =>
+            _state.Snapshot.IsOnline ? _session.CheckAsync() : _session.CheckOfflineAsync();
         public Task StopBackgroundAsync() => _session.StopAsync();
 
         public async Task ExecuteFullInstallAsync(UpdateCheckResult updateInfo, IStatusScope scope, Func<string, bool> confirmPublisher)
@@ -73,22 +77,54 @@ namespace mbiXaddin.Infrastructure.Update
                 return key?.GetValue("Manifest")?.ToString();
         }
 
+        private static bool InstallerRunning()
+        {
+            string file = Path.Combine(Paths.LocalRoot, "Updates", ".installer.pid");
+            if (!File.Exists(file)) return false;
+            if (!int.TryParse(File.ReadAllText(file), out int pid) || pid <= 0) return true;
+            try
+            {
+                using (var process = Process.GetProcessById(pid))
+                    return !process.HasExited && string.Equals(process.ProcessName, "VSTOInstaller", StringComparison.OrdinalIgnoreCase);
+            }
+            catch (ArgumentException) { return false; } // PID no longer exists.
+            catch (InvalidOperationException) { return false; } // Exited while inspecting it.
+        }
+
         private static Task<int> InstallAsync(string manifest)
         {
             // StageAsync runs on a worker. Keep the interprocess lock until the interactive
             // installer actually exits, even if Excel starts shutting down during a prompt.
             string installer = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonProgramFiles),
                 @"Microsoft Shared\VSTO\10.0\VSTOInstaller.exe");
-            if (!File.Exists(installer))
-                throw new FileNotFoundException("The Office add-in installer is missing. Repair the VSTO runtime.");
-
-            using (var process = Process.Start(new ProcessStartInfo(installer, $"/Install \"{manifest}\"")
-                { UseShellExecute = false }))
+            Process process;
+            try
             {
+                if (!File.Exists(installer))
+                    throw new FileNotFoundException("The Office add-in installer is missing. Repair the VSTO runtime.");
+                process = Process.Start(new ProcessStartInfo(installer, $"/Install \"{manifest}\"")
+                    { UseShellExecute = false });
                 if (process == null) throw new InvalidOperationException("Could not start the Office add-in installer.");
-                process.WaitForExit();
-                return Task.FromResult(process.ExitCode);
             }
+            catch (Exception error)
+            {
+                throw new BackgroundUpdateService.InstallerNotStartedException(error);
+            }
+            // Only track our own child. The pending sentinel covers a host lost between
+            // launch and recording its PID. Keep waiting even if the PID write fails.
+            try { BackgroundUpdateService.RecordInstaller(Paths.LocalRoot, process.Id); }
+            catch (IOException) { }
+            catch (UnauthorizedAccessException) { }
+            // Return after launch so a competing Excel can persist a new policy while
+            // the trust dialog is open. The deployment lock remains held through exit.
+            return Task.Run(() =>
+            {
+                using (process)
+                {
+                    process.WaitForExit();
+                    return process.ExitCode;
+                }
+            });
         }
     }
 

@@ -65,14 +65,17 @@ namespace mbiXaddin.Infrastructure.Update
             _warn = warn;
         }
 
-        internal Task<UpdateCheckResult> CheckAsync()
+        internal Task<UpdateCheckResult> CheckAsync() => StartCheck(offlineOnly: false);
+        internal Task<UpdateCheckResult> CheckOfflineAsync() => StartCheck(offlineOnly: true);
+
+        private Task<UpdateCheckResult> StartCheck(bool offlineOnly)
         {
             lock (_gate)
             {
                 if (_checking != null && !_checking.IsCompleted) return _checking;
                 if (!_transfer.IsCompleted)
                     return Task.FromResult(new UpdateCheckResult { BackgroundStarted = true });
-                return _checking = CheckCoreAsync();
+                return _checking = CheckCoreAsync(offlineOnly);
             }
         }
 
@@ -84,7 +87,7 @@ namespace mbiXaddin.Infrastructure.Update
             return Transfer;
         }
 
-        private async Task<UpdateCheckResult> CheckCoreAsync()
+        private async Task<UpdateCheckResult> CheckCoreAsync(bool offlineOnly)
         {
             UpdateAvailability mandatory = null;
             try
@@ -93,7 +96,8 @@ namespace mbiXaddin.Infrastructure.Update
                 string failure = null;
                 try
                 {
-                    info = JsonConvert.DeserializeObject<ServerManifest>(await _fetch().ConfigureAwait(false));
+                    if (!offlineOnly)
+                        info = JsonConvert.DeserializeObject<ServerManifest>(await _fetch().ConfigureAwait(false));
                 }
                 catch (Exception ex) { failure = ex.Message; }
 
@@ -148,6 +152,8 @@ namespace mbiXaddin.Infrastructure.Update
                             mandatory ?? (pending.Required ? prepared : null));
                 }
 
+                if (offlineOnly)
+                    return mandatory == null ? new UpdateCheckResult() : Fail("Reconnect to check the required update.", mandatory);
                 if (info == null) return Fail(failure ?? "Invalid version information.", mandatory);
                 if (decision.Kind == UpdateDecisionKind.Invalid) return Fail(decision.Reason, mandatory);
                 if (decision.Kind == UpdateDecisionKind.UpToDate)
@@ -192,7 +198,8 @@ namespace mbiXaddin.Infrastructure.Update
 
         private bool CanInstall(UpdateCheckResult update) =>
             BackgroundUpdatePolicy.IsValidPackage(update.NewVersion, update.DownloadUrl, update.Sha256)
-            && !_rejected.Contains(PackageKey(update));
+            && !_rejected.Contains(PackageKey(update))
+            && !BackgroundUpdateService.IsRejected(_localRoot, update.NewVersion, update.Sha256);
 
         private UpdateCheckResult Fail(string message, UpdateAvailability mandatory = null)
         {
@@ -254,6 +261,10 @@ namespace mbiXaddin.Infrastructure.Update
             catch (Exception ex)
             {
                 _warn(ex.Message);
+                if (ex is BackgroundUpdateService.PublicationChangedException changed &&
+                    UpdatePolicy.Decide(_runningVersion, changed.Current.Version, changed.Current.IsRequired).Kind
+                        == UpdateDecisionKind.UpdateAvailable)
+                    _state.SetUpdateResult(changed.Current, UpdateStatus.Error);
                 // A busy deployment or changed registration is not permission to install.
                 if (!manual && ex is HttpRequestException)
                 {

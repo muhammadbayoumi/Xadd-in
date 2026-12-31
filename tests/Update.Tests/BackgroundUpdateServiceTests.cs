@@ -39,8 +39,17 @@ namespace Update.Tests
             _destination = Path.Combine(_folder, "Application Files", Payload);
             Directory.CreateDirectory(Path.GetDirectoryName(_oldDll));
             File.WriteAllText(_oldDll, "old payload");
-            _original = Sign(_publisher, Manifest, Old, "");
+            _original = InstalledManifest(_publisher);
             File.WriteAllBytes(_manifest, _original);
+        }
+
+        private byte[] InstalledManifest(X509Certificate2 signer)
+        {
+            var app = Sign(signer, "mbiXaddin.dll", Old,
+                $"<dependency><dependentAssembly codebase='mbiXaddin.dll'>{Digest(File.ReadAllBytes(_oldDll))}</dependentAssembly></dependency>");
+            File.WriteAllBytes(Path.Combine(Path.GetDirectoryName(_oldDll), App), app);
+            return Sign(signer, Manifest, Old,
+                $@"<dependency><dependentAssembly codebase='Application Files\mbiXaddin_1_0_1_90\{App}'>{Digest(app)}</dependentAssembly></dependency>");
         }
 
         [Fact]
@@ -161,7 +170,7 @@ namespace Update.Tests
             Assert.True(before.SignerChanged);
             AssertUnchanged();
 
-            var registered = Sign(renewed, Manifest, Old, "");
+            var registered = InstalledManifest(renewed);
             File.WriteAllBytes(_manifest, registered);
             var stalePin = await Stage(signer: renewed);
             Assert.True(stalePin.RequiresManualInstall);
@@ -200,7 +209,7 @@ namespace Update.Tests
         {
             using var key = RSA.Create(2048);
             using var expired = Issue(key, -30, -1);
-            var original = Sign(expired, Manifest, Old, "");
+            var original = InstalledManifest(expired);
             File.WriteAllBytes(_manifest, original);
             var result = await Stage(pinned: expired, signer: _publisher);
             Assert.True(result.RequiresManualInstall);
@@ -506,12 +515,14 @@ namespace Update.Tests
             Assert.Equal(0, _launches);
             Assert.Equal(_original, File.ReadAllBytes(_manifest));
 
-            // Even a fresh manual session with no knowledge of the failure must verify the package.
+            // A transfer with different bytes may be retried. A verified digest for
+            // invalid content stays rejected even if the feed changes to manual.
             var manual = Session();
             var offer = await manual.CheckAsync();
+            Assert.Equal(fault == Fault.ZipHash, offer.IsUpdateAvailable);
             var failure = await Record.ExceptionAsync(() => manual.InstallAsync(offer, Download));
             Assert.True(failure is CryptographicException or InvalidDataException);
-            Assert.Equal(2, _downloads);
+            Assert.Equal(fault == Fault.ZipHash ? 2 : 1, _downloads);
             Assert.Equal(0, _launches);
             Assert.Equal(_original, File.ReadAllBytes(_manifest));
             Feed(Prepare(), false);
@@ -1041,6 +1052,246 @@ namespace Update.Tests
             Assert.Equal(1, _launches);
             Assert.Null((await Session(Next).CheckAsync()).ErrorMessage);
             Assert.Equal(UpdateStatus.UpToDate, _state.Status);
+        }
+
+        [Fact]
+        public async Task Offline_start_restores_a_mandatory_publication_without_fetching_or_downloading()
+        {
+            Feed(Prepare(), false, true);
+            Assert.True((await Session().CheckAsync()).IsRequired);
+            var state = new State();
+            int requests = 0;
+            var session = new UpdateSession(state, new BackgroundUpdateService(), _root, Old,
+                () => null, () => { requests++; return Task.FromResult(_feed); }, Download, null, _ => { });
+            var offline = await session.CheckOfflineAsync();
+            Assert.Equal(0, requests);
+            Assert.Equal(0, _downloads);
+            Assert.True(offline.IsRequired);
+            Assert.False(offline.IsUpdateAvailable);
+            Assert.True(state.Offer.IsRequired);
+            Assert.Equal(UpdateStatus.Error, state.Status);
+        }
+
+        [Theory]
+        [InlineData("digest")]
+        [InlineData("mandatory")]
+        [InlineData("manual")]
+        public async Task A_peer_can_revoke_background_publication_during_download(string change)
+        {
+            var hash = Prepare();
+            Feed(hash, true);
+            var first = new UpdateSession(_state, new BackgroundUpdateService(Fingerprint(_publisher)),
+                _root, Old, () => _registration, () => Task.FromResult(_feed), async (url, path, token) =>
+                {
+                    await Download(url, path, token);
+                    Feed(change == "digest" ? new string('b', 64) : hash, change != "manual", change != "manual");
+                    var peer = await Session(state: new State()).CheckAsync();
+                    Assert.NotNull(peer.ErrorMessage);
+                }, null, _ => { });
+            Assert.True((await first.CheckAsync()).BackgroundStarted);
+            await first.Transfer;
+            Assert.Equal(UpdateStatus.Error, _state.Status);
+            Assert.Equal(change != "manual", _state.Offer.IsRequired);
+            Assert.False(File.Exists(_manifest + ".pending"));
+            Assert.Equal(_original, File.ReadAllBytes(_manifest));
+            Assert.False(Directory.Exists(_destination));
+        }
+
+        [Theory]
+        [InlineData("registration")]
+        [InlineData("payload")]
+        [InlineData("lock")]
+        public async Task A_later_correction_cannot_revive_an_inaccessible_conflicting_receipt(string fault)
+        {
+            Feed(Prepare(), true);
+            var first = Session();
+            await first.CheckAsync();
+            await first.Transfer;
+            var registration = _registration;
+            string dll = Path.Combine(_destination, Dll);
+            if (fault == "registration") _registration = null;
+            if (fault == "payload") File.Delete(dll);
+            Feed(new string('b', 64), false, true);
+            using (fault == "lock" ? new FileStream(Path.Combine(_root, "Updates", ".update.lock"),
+                FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None) : null)
+                Assert.True((await Session().CheckAsync()).IsRequired);
+            _registration = registration;
+            if (fault == "payload") File.WriteAllBytes(dll, _binary);
+
+            const string correction = "1.0.1.92";
+            Feed(Package(version: correction), false, true, correction);
+            var repair = Session();
+            var update = await repair.CheckAsync();
+            Assert.True(update.IsUpdateAvailable);
+            Assert.False(update.PendingRestart);
+            Assert.Equal(correction, update.NewVersion);
+            await repair.InstallAsync(update, Download, _ => false);
+            Assert.Equal(0, _launches);
+            Assert.Equal(registration, _registration);
+        }
+
+        [Fact]
+        public async Task Withdrawing_a_newer_mandate_also_unlocks_the_earlier_prepared_update_offline()
+        {
+            Feed(Prepare(), true);
+            var first = Session();
+            await first.CheckAsync();
+            await first.Transfer;
+            const string later = "1.0.1.92";
+            var hash = Package(version: later);
+            Feed(hash, false, true, later);
+            Assert.True((await first.CheckAsync()).IsRequired);
+            Feed(hash, true, false, later);
+            var withdrawn = await first.CheckAsync();
+            Assert.True(withdrawn.PendingRestart);
+            Assert.False(withdrawn.IsRequired);
+            Assert.False(_state.Offer.IsRequired);
+            var cold = await Session().CheckOfflineAsync();
+            Assert.True(cold.PendingRestart);
+            Assert.False(cold.IsRequired);
+            Assert.Equal(1, _downloads);
+        }
+
+        [Theory]
+        [InlineData(false)]
+        [InlineData(true)]
+        public async Task Host_loss_prevents_a_duplicate_and_recovery_waits_for_exit_and_consent(bool registered)
+        {
+            Feed(Prepare(), false, true);
+            _registration = null;
+            _installer = path =>
+            {
+                if (registered) _registration = new Uri(path).AbsoluteUri;
+                throw new IOException("Host lost");
+            };
+            var first = Session();
+            var offer = await first.CheckAsync();
+            await Assert.ThrowsAsync<IOException>(() => first.InstallAsync(offer, Download, ApprovePublisher));
+            var retry = await Session().CheckAsync();
+            Assert.False(retry.IsUpdateAvailable);
+            Assert.False(retry.PendingRestart);
+            Assert.NotNull(retry.ErrorMessage);
+            await Assert.ThrowsAsync<IOException>(() => Session().InstallAsync(offer, Download, ApprovePublisher));
+
+            const string correction = "1.0.1.92";
+            Feed(Package(version: correction), false, true, correction);
+            var service = new BackgroundUpdateService(Fingerprint(_publisher)) { InstallerRunning = () => true };
+            var busy = new UpdateSession(_state, service, _root, Old, () => _registration,
+                () => Task.FromResult(_feed), Download, null, _ => { });
+            Assert.False((await busy.CheckAsync()).IsUpdateAvailable);
+            var recovery = Session();
+            var next = await recovery.CheckAsync();
+            Assert.True(next.IsUpdateAvailable);
+            Assert.Equal(correction, next.NewVersion);
+            await recovery.InstallAsync(next, Download, _ => false);
+            Assert.Equal(1, _launches);
+            _installer = path => { _registration = new Uri(path).AbsoluteUri; return Task.FromResult(0); };
+            await recovery.InstallAsync(await recovery.CheckAsync(), Download, ApprovePublisher);
+            Assert.Equal(2, _launches);
+            Assert.True((await Session().CheckAsync()).PendingRestart);
+        }
+
+        [Fact]
+        public async Task Withdrawing_the_offer_during_consent_invalidates_the_old_click()
+        {
+            var hash = Prepare();
+            Feed(hash, false);
+            var check = Session();
+            var stale = await check.CheckAsync();
+            Feed(hash, false, false, Old);
+            Assert.False((await Session().CheckAsync()).IsUpdateAvailable);
+            Assert.Equal(UpdateStatus.UpToDate, _state.Status);
+            await Assert.ThrowsAsync<BackgroundUpdateService.PublicationChangedException>(
+                () => check.InstallAsync(stale, Download));
+            Assert.Equal(0, _downloads);
+            Assert.Equal(0, _launches);
+            Assert.Equal(_original, File.ReadAllBytes(_manifest));
+        }
+
+        [Fact]
+        public async Task Failure_to_launch_the_installer_does_not_leave_a_false_in_progress_marker()
+        {
+            Feed(Prepare(), false, true);
+            _registration = null;
+            _installer = _ => throw new BackgroundUpdateService.InstallerNotStartedException(new FileNotFoundException());
+            var first = Session();
+            var offer = await first.CheckAsync();
+            await Assert.ThrowsAsync<BackgroundUpdateService.InstallerNotStartedException>(
+                () => first.InstallAsync(offer, Download, ApprovePublisher));
+            Assert.False(File.Exists(Path.Combine(_root, "Updates", ".installing")));
+            Assert.True((await Session().CheckAsync()).IsUpdateAvailable);
+        }
+
+        [Theory]
+        [InlineData(App)]
+        [InlineData(Dll)]
+        public async Task Partial_installed_payload_loss_requires_a_fresh_manual_source(string missing)
+        {
+            File.Delete(Path.Combine(Path.GetDirectoryName(_oldDll), missing));
+            Feed(Prepare(), true);
+            var session = Session();
+            Assert.True((await session.CheckAsync()).BackgroundStarted);
+            await session.Transfer;
+            Assert.Equal(UpdateStatus.UpdateAvailable, _state.Status);
+            Assert.Equal(_original, File.ReadAllBytes(_manifest));
+            Assert.False(File.Exists(_manifest + ".pending"));
+            var offer = await session.CheckAsync();
+            Assert.Equal(Fingerprint(_publisher), offer.ManualPublisher, ignoreCase: true);
+            await session.InstallAsync(offer, Download, _ => false);
+            Assert.Equal(0, _launches);
+        }
+
+        [Fact]
+        public async Task An_old_version_after_a_fresh_start_can_repair_activation_only_by_manual_approval()
+        {
+            Feed(Prepare(), false, true);
+            var session = Session();
+            await session.InstallAsync(await session.CheckAsync(), Download);
+            Assert.True((await Session().CheckAsync()).PendingRestart);
+            var staged = File.ReadAllBytes(_manifest);
+            var service = new BackgroundUpdateService(Fingerprint(_publisher))
+            {
+                HostStartedUtc = File.GetLastWriteTimeUtc(_manifest + ".pending").AddSeconds(1)
+            };
+            var reopened = new UpdateSession(_state, service, _root, Old, () => _registration,
+                () => Task.FromResult(_feed), Download, path =>
+                {
+                    _launches++;
+                    _registration = new Uri(path).AbsoluteUri;
+                    return Task.FromResult(0);
+                }, _ => { });
+            var repair = await reopened.CheckAsync();
+            Assert.False(repair.PendingRestart);
+            Assert.True(repair.IsUpdateAvailable);
+            Assert.True(repair.IsRequired);
+            await reopened.InstallAsync(repair, Download, _ => false);
+            Assert.Equal(0, _launches);
+            await reopened.InstallAsync(await reopened.CheckAsync(), Download, ApprovePublisher);
+            Assert.Equal(1, _launches);
+            Assert.NotEqual(new Uri(_manifest).AbsoluteUri, _registration);
+            Assert.Equal(staged, File.ReadAllBytes(_manifest));
+            Assert.Equal(_original, File.ReadAllBytes(_manifest + ".previous"));
+            Assert.True((await Session().CheckAsync()).PendingRestart);
+            Assert.False((await Session(Next).CheckAsync()).IsUpdateAvailable);
+        }
+
+        [Fact]
+        public async Task New_digest_during_publisher_confirmation_revokes_the_previous_approval()
+        {
+            Feed(Prepare(), false);
+            _registration = null;
+            var session = Session();
+            var offer = await session.CheckAsync();
+            await Assert.ThrowsAsync<BackgroundUpdateService.PublicationChangedException>(() =>
+                session.InstallAsync(offer, Download, publisher =>
+                {
+                    BackgroundUpdateService.RecordPublication(_root,
+                        new UpdateAvailability(Next, offer.DownloadUrl, null, new string('b', 64), true), true);
+                    return ApprovePublisher(publisher);
+                }));
+            Assert.True(_state.Offer.IsRequired);
+            Assert.Equal(0, _launches);
+            Assert.Equal(1, _downloads);
         }
 
         private bool ApprovePublisher(string fingerprint)

@@ -221,14 +221,16 @@ namespace mbiXaddin.UI.Commands
                             // The correct approach: invoke the dialog once and store the result
                             DialogResult userChoice = DialogHelper.ShowMessage(body, title, icon, buttons);
 
+                            // The modal dialog pumps messages. A reconnect check can replace
+                            // or withdraw the offer before the user's answer is delivered.
+                            var current = _state.Snapshot;
+                            if (current.UpdateState != UpdateStatus.UpdateAvailable ||
+                                !result.Availability.MatchesInstallRequest(new UpdateAvailability(current.NewVersion,
+                                    current.DownloadUrl, current.UpdateNotes, current.UpdateSha256, current.IsUpdateRequired)))
+                                return;
                             if (userChoice == DialogResult.Yes || userChoice == DialogResult.OK)
                             {
                                 await RunInstallationSequence(result);
-                            }
-                            else
-                            {
-                                // If the user declines the update, we return the button to the Idle or Available state
-                                _state.SetUpdateStatus(UpdateStatus.UpdateAvailable);
                             }
                         }
                     }
