@@ -124,14 +124,6 @@ namespace mbi.rebarx.core
             CheckGrades();
             if (!_project.ProjectNameFits)
                 Add(PileRules.ProjectNameTooLong, IssueSeverity.Warning, Cells(Cell(PileTables.Settings, 0, PileTables.ProjectName)), null, null);
-            foreach (var group in _project.TitleOverflows.GroupBy(o => (o.Cell.Table, o.Cell.Column)))
-            {
-                var data = new List<KeyValuePair<string, string>>();
-                string printed = string.Join(", ", group.Select(o => o.Printed).Where(text => text != null));
-                if (printed.Length > 0) data.Add(IssueText.Pair("printed", printed));
-                if (group.Any(o => o.Printed == null)) data.Add(IssueText.Pair("outside", "true"));
-                Add(PileRules.ProjectNameTooLong, IssueSeverity.Warning, group.Select(o => o.Cell).Distinct(), null, data);
-            }
             _step = _preferences.CutLengthStep;
             _dimension = _preferences.DimensionStep;
             CheckedInputs inputs = CheckInputs();
@@ -142,6 +134,14 @@ namespace mbi.rebarx.core
             var schedules = new List<PileTypeSchedule>();
             foreach (TypeState type in types)
                 schedules.Add(Schedule(type));
+            foreach (var group in _project.TitleOverflows(schedules).GroupBy(o => (o.Cell.Table, o.Cell.Column)))
+            {
+                var data = new List<KeyValuePair<string, string>>();
+                string printed = string.Join(", ", group.Select(o => o.Printed).Where(text => text != null));
+                if (printed.Length > 0) data.Add(IssueText.Pair("printed", printed));
+                if (group.Any(o => o.Printed == null)) data.Add(IssueText.Pair("outside", "true"));
+                Add(PileRules.ProjectNameTooLong, IssueSeverity.Warning, group.Select(o => o.Cell).Distinct(), null, data);
+            }
             if (_suggest) types.ForEach(CheckDetailing);
             return new PileSchedule(_preferences, schedules, piles, _issues, keyPlanOk ? _preferences.KeyPlanPiles : (KeyPlanPiles?)null,
                                     inputs);

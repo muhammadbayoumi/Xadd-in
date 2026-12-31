@@ -375,8 +375,8 @@ namespace mbi.rebarx.ui
                 Option<CageSections>(PileTables.CageSections, warnOnInvalidChoice: true),
                 OptionalText(WarningChoices),
                 OptionalText(DrawingNumberPrefix, keepsTyped: true),
-                OptionalText(DocumentType),
-                OptionalText(DrawingTitle),
+                OptionalText(DocumentType, keepsTyped: true),
+                OptionalText(DrawingTitle, keepsTyped: true),
                 OptionalText(Scale, keepsTyped: true),
             });
 

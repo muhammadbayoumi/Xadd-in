@@ -103,6 +103,33 @@ namespace RebarX.UI.Tests.Drawing
         }
 
         [Fact]
+        public void SpacesInPrintedReferences()
+        {
+            var sheets = Case("12-three-types", "ABC  ST", "0012", "0012", new string('W', 50));
+            var schedule = sheets.ScheduleSheetOf("P1", out _);
+            var font = SheetFont.Read(out _);
+            var drawing = CadSheetText.FromPdf(SheetPdf.Write(schedule, font));
+            Assert.Contains("0012", drawing);
+            Assert.Contains("0012 P1", drawing);
+            Assert.Contains("ABC  ST-02-A", drawing);
+            const string reference = "ABC  ST-02 01 A";
+            Assert.Contains(drawing, line => line.Contains(reference));
+            var a4 = BarSchedulePdf.Write(sheets.Size, sheets.Schedule.Types.First(), sheets.Schedule.Preferences,
+                sheets.Title, sheets.Revisions, font, number: 2);
+            Assert.Contains(reference, CadSheetText.FromPdf(a4));
+        }
+
+        [Fact]
+        public void SpacesInWarningReference()
+        {
+            var sheets = Case("12-three-types", "ABC  ST", "0012", "0012", new string('W', 50));
+            var font = SheetFont.Read(out _);
+            var warnings = ProjectWarnings.Of(sheets.Size, sheets.Read, Array.Empty<PileLeftOut>());
+            var pdf = WarningsPdf.Write(warnings, "", _ => "ABC  ST-02-A", font);
+            Assert.Contains(CadSheetText.FromPdf(pdf), line => line.Contains("ABC  ST-02-A"));
+        }
+
+        [Fact]
         public void ProjectTitleBlock()
         {
             void Picture(string name, PlatformSheet sheet)
@@ -125,6 +152,7 @@ namespace RebarX.UI.Tests.Drawing
             Assert.Contains("PILE TYPE P1", Title(before));
             Assert.Contains("01-A", Title(before));
             var sheets = Case(file, " ABC-ST- ", "SHOP DRAWING", " TENSION PILES ", "1:50");
+            int number = 0;
             Picture("after", sheets.SheetOf("P1", out _));
             foreach (var mark in new[] { "P1", "P2" })
             {
@@ -136,7 +164,7 @@ namespace RebarX.UI.Tests.Drawing
                     Assert.Contains("TENSION PILES " + mark, words);
                     Assert.Contains("SHOP DRAWING", words);
                     Assert.Contains("1:50", words);
-                    Assert.Contains(words, w => w.StartsWith("ABC-ST-0") && w.EndsWith("-A"));
+                    Assert.Contains("ABC-ST-0" + ++number + "-A", words);
                 }
             }
             var longTitle = Case(file, new string('W', 60), "SHOP DRAWING", new string('W', 200), "1:50").SheetOf("P1", out _);

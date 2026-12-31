@@ -1671,7 +1671,8 @@ namespace mbi.rebarx.core
         public PileProject(PilePreferences preferences, IEnumerable<PileTypeRow> types,
                            IEnumerable<LongitudinalZoneRow> longitudinal, IEnumerable<SpiralZoneRow> spiral,
                            IEnumerable<RingZoneRow> rings, IEnumerable<PileRow> piles, IEnumerable<PileCapRow> caps = null,
-                           bool projectNameFits = true, IEnumerable<(SourceRef Cell, string Printed)> titleOverflows = null)
+                           bool projectNameFits = true,
+                           Func<IEnumerable<PileTypeSchedule>, IEnumerable<(SourceRef Cell, string Printed)>> titleOverflows = null)
         {
             if (preferences == null) throw new ArgumentNullException(nameof(preferences));
             Preferences = preferences;
@@ -1682,10 +1683,10 @@ namespace mbi.rebarx.core
             Piles = Copy(piles);
             Caps = Copy(caps);
             ProjectNameFits = projectNameFits;
-            TitleOverflows = titleOverflows?.ToArray() ?? Array.Empty<(SourceRef, string)>();
+            TitleOverflows = titleOverflows ?? (_ => Array.Empty<(SourceRef, string)>());
         }
 
-        internal IReadOnlyList<(SourceRef Cell, string Printed)> TitleOverflows { get; }
+        internal Func<IEnumerable<PileTypeSchedule>, IEnumerable<(SourceRef Cell, string Printed)>> TitleOverflows { get; }
 
         /// <summary>Whether the name fits its sheet block. True when the interface cannot measure it.</summary>
         public bool ProjectNameFits { get; }

@@ -919,7 +919,7 @@ namespace mbi.rebarx.ui.drawing
                     Revision latest = revisions.LastOrDefault();
                     string owner = titleBlock.PrintedOwner(text => SheetFont.Fits(text, projectWidth, 2));
                     return SheetBlockContent.IsoTitleBlock(box, owner, titleBlock.DocumentType,
-                        titleBlock.DrawingTitle(type.Mark, text => SheetFont.Fits(text, projectWidth)), subtitle, titleBlock.DrawnBy, titleBlock.CheckedBy, titleBlock.ApprovedBy,
+                        SheetFont.Titles(titleBlock, projectWidth)(type.Mark).Text, subtitle, titleBlock.DrawnBy, titleBlock.CheckedBy, titleBlock.ApprovedBy,
                         titleBlock.Scale, size.Name, "mm / m", heading.Number.ToString(CultureInfo.InvariantCulture) + " OF "
                         + sheets.ToString(CultureInfo.InvariantCulture), titleBlock.DrawingNumber(type.Mark, heading.Number, latest?.Rev),
                         latest?.Rev, latest?.Date, projectWidth);

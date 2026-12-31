@@ -64,7 +64,7 @@ namespace mbi.rebarx.core
             CheckedBy = Trim(checkedBy);
             ApprovedBy = Trim(approvedBy);
             Status = Trim(status);
-            DrawingNumberPrefix = Trim(drawingNumberPrefix).TrimEnd('-').TrimEnd();
+            DrawingNumberPrefix = Trim(drawingNumberPrefix).TrimEnd('-', ' ');
             DocumentType = string.IsNullOrWhiteSpace(documentType) ? DefaultDocumentType : documentType.Trim();
             UsesDefaultTitle = string.IsNullOrWhiteSpace(drawingTitle);
             _drawingTitle = UsesDefaultTitle ? DefaultDrawingTitle : drawingTitle.Trim();
@@ -110,27 +110,50 @@ namespace mbi.rebarx.core
         /// <summary>The scale printed on every sheet.</summary>
         public string Scale { get; }
 
-        /// <summary>The project's title followed by the mark. If space runs out, shorten only the project's words.</summary>
-        public string DrawingTitle(string mark, Func<string, bool> fits = null)
-            => Fit(_drawingTitle, " " + mark, fits);
+        /// <summary>The full project title followed by the pile type mark.</summary>
+        public string DrawingTitle(string mark) => _drawingTitle + " " + mark;
+
+        /// <summary>Measure the title once up to the box width, then reserve space for each complete mark.</summary>
+        public Func<string, (string Text, bool Shortened)> FitTitles(Func<string, double> width, double room)
+        {
+            if (UsesDefaultTitle || width == null) return mark => (DrawingTitle(mark), false);
+            var advances = new List<double> { 0 };
+            for (int i = 0; i < _drawingTitle.Length; i++)
+            {
+                int length = char.IsSurrogatePair(_drawingTitle, i) ? 2 : 1;
+                double next = advances[advances.Count - 1] + width(_drawingTitle.Substring(i, length));
+                if (next > room) break;
+                if (length == 2) { advances.Add(next); i++; }
+                advances.Add(next);
+            }
+            double dots = width("…");
+            return mark =>
+            {
+                double left = room - width(" " + mark);
+                if (advances.Count > _drawingTitle.Length && advances[_drawingTitle.Length] <= left)
+                    return (DrawingTitle(mark), false);
+                if (left < dots) return (mark, true);
+                int end = advances.BinarySearch(left - dots);
+                if (end < 0) end = ~end - 1;
+                if (end > 0 && char.IsHighSurrogate(_drawingTitle[end - 1])) end--;
+                return (_drawingTitle.Substring(0, end).TrimEnd() + "… " + mark, true);
+            };
+        }
 
         /// <summary>The legal owner's name as printed in the title block.</summary>
-        public string PrintedOwner(Func<string, bool> fits) => Fit(LegalOwner, "", fits);
-
-        private static string Fit(string words, string suffix, Func<string, bool> fits)
+        public string PrintedOwner(Func<string, bool> fits)
         {
-            string title = words + suffix;
-            if (fits == null || fits(title)) return title;
+            string words = LegalOwner;
+            if (fits == null || fits(words)) return words;
             int low = 0, high = words.Length;
             while (high - low > 1)
             {
                 int mid = (low + high) / 2;
-                if (fits(words.Substring(0, mid) + "…" + suffix)) low = mid;
+                if (fits(words.Substring(0, mid) + "…")) low = mid;
                 else high = mid;
             }
             if (low > 0 && char.IsHighSurrogate(words[low - 1])) low--;
-            string start = words.Substring(0, low);
-            return (suffix.Length == 0 ? start : start.TrimEnd()) + "…" + suffix;
+            return words.Substring(0, low) + "…";
         }
 
         /// <summary>The fixed part, project sheet number and the sheet's newest revision, omitting blank parts.</summary>

@@ -27,6 +27,29 @@ namespace RebarX.Core.Tests
         }
 
         [Fact]
+        public void MeasureOnlyThePrefixThatCanFitOnceForAllMarks()
+        {
+            var block = new TitleBlock("", "", "", "", "", "", "", "", null, drawingTitle: new string('W', 30000));
+            int measured = 0;
+            var fit = block.FitTitles(text =>
+            {
+                if (text.Contains("W")) measured += text.Length;
+                return text.Length;
+            }, 60);
+            for (int i = 1; i <= 100; i++) Assert.EndsWith("… P" + i, fit("P" + i).Text);
+            Assert.Equal(61, measured);
+        }
+
+        [Fact]
+        public void DefaultTitleKeepsEvenAnOversizeMark()
+        {
+            var mark = new string('W', 100);
+            var typed = new TitleBlock("", "", "", "", "", "", "", "", null, drawingTitle: "PILES");
+            Assert.Equal(mark, typed.FitTitles(s => s.Length, 10)(mark).Text);
+            Assert.Equal("PILE TYPE " + mark, Block("").FitTitles(s => s.Length, 10)(mark).Text);
+        }
+
+        [Fact]
         public void Each_value_is_kept_trimmed()
         {
             var block = new TitleBlock("  Firm  ", " Tower A ", "  Owner Co ", " A. Artist  ", "  B. Checker ",
@@ -92,6 +115,7 @@ namespace RebarX.Core.Tests
             Assert.Equal("ABC-ST-01", title.DrawingNumber("P1", 1, " "));
             Assert.Equal("01-A", Block("").DrawingNumber("P1", 1, "A"));
             Assert.Equal("ABC-ST-01-A", Block(" ABC-ST- ").DrawingNumber("P1", 1, "A"));
+            Assert.Equal("ABC-01-A", Block("ABC- -").DrawingNumber("P1", 1, "A"));
             Assert.Equal("ABC-ST-P2", Block("ABC-ST-").ScheduleNumber("P2", null));
         }
 

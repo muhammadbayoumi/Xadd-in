@@ -203,7 +203,7 @@ namespace RebarX.UI.Tests
         {
             Assert.Equal(new[]
                          {
-                             "Settings Drawing number prefix", "Settings Scale",
+                             "Settings Drawing number prefix", "Settings Document type", "Settings Drawing title", "Settings Scale",
                              "PileTypes Type", "LongitudinalZones Type", "SpiralZones Type", "RingZones Type", "Piles Pile", "Piles Type",
                              "Piles Cap", "PileCaps Cap", "Parties Name", "Revisions Rev", "Revisions Description", "References Type",
                              "References Document no.",
