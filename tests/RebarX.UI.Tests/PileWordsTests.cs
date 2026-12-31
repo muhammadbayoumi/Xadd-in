@@ -238,7 +238,27 @@ namespace RebarX.UI.Tests
                          SpiralWords(PileRules.EmptySpiralZone, 0, 19950, 150, 19950, 19970, 150, 19970, 20000, 150));
         }
 
-        // The words of the one finding of the rule on a 20 m cage that stands on its toe, its spiral zones given as from, to and pitch.
+        private static PileProject ShortLap(int change)
+            => new PileProject(new PilePreferences(12000, 60, 48, 48, 100,
+                    change <= 500 ? BarPastSizeChange.Smaller : BarPastSizeChange.Larger, projection: change == 400 ? 0 : 40),
+                new[] { new PileTypeRow(0, "P1", 1200, 100, 12000, 1) },
+                new[] { new LongitudinalZoneRow(0, "P1", 0, change, 12, 25), new LongitudinalZoneRow(1, "P1", change, 12000, 12, 16) },
+                new[] { new SpiralZoneRow(0, "P1", 0, 12000, 12, 150) },
+                new[] { new RingZoneRow(0, "P1", 0, 12000, 16, 2000) }, new PileRow[0]);
+
+        /// <summary>Explain both limits on the overlap and point to the zone length.</summary>
+        [Theory]
+        [InlineData(500, "500", "1,140", "RebarX gave the lower bars their full projection. The upper zone is too short for the full lap.")]
+        [InlineData(400, "400", "400", "RebarX started the lower bars at cut-off. The upper zone is too short for the full lap.")]
+        [InlineData(11500, "11,500", "500", "RebarX stopped the bars at the bottom of the cage. The lower zone is too short for the full lap.")]
+        public void Short_size_lap_words(int change, string at, string used, string why)
+        {
+            var issue = Assert.Single(PileSchedule.Build(ShortLap(change)).Issues, i => i.RuleId == "Z-14");
+            Assert.True(IssueWords.TryWord(issue, BarShapeReference.Bs8666Of2020, out string title, out string detail));
+            Assert.Equal($"At {at} mm in P1, 12 bar lines have a short lap. The shortest lap is {used} mm instead of 1,500 mm.", title);
+            Assert.Equal(why + " Check Length in Longitudinal zones.", detail);
+        }
+
         private static PileProject ChangedSteel(RingDistribution distribution = RingDistribution.FromTopWithBottomRing)
             => new PileProject(new PilePreferences(12000, 60, 48, 33, 100, addedBarsStart: AddedBarsStart.OneLapAbove,
                                    ringDistribution: distribution, bottomCover: 75, roundAsCode: true),
@@ -846,6 +866,7 @@ namespace RebarX.UI.Tests
             [PileRules.RingGapsDiffer] = () => ChangedSteel(RingDistribution.EvenWithBothEnds),
             [PileRules.RingLapRounded] = () => ChangedSteel(),
             [PileRules.BarsOutsideZone] = () => ChangedSteel(),
+            [PileRules.ShortSizeLap] = () => ShortLap(500),
             [PileRules.LapNotRaised] = () => Raised(2000),
             [PileRules.EmptySpiralZone] = () => SpiralChange(60),
             [PileRules.TransverseAboveToe] = () => OnToe(50),

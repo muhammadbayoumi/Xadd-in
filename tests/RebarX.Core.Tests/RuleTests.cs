@@ -929,26 +929,26 @@ namespace RebarX.Core.Tests
 
         public static IEnumerable<object[]> Ends()
         {
-            // name, the bar past a size change, the run past a zone change, zones (from, to, count, bar), the lines, the rings (per pile, to)
-            yield return new object[] { "added at the top", BarPastSizeChange.Larger, BarsPastZoneChange.None,
+            // name, expected rule, the bar past a size change, the run past a zone change, zones (from, to, count, bar), the lines, the rings (per pile, to)
+            yield return new object[] { "added at the top", PileRules.BarsOutsideZone, BarPastSizeChange.Larger, BarsPastZoneChange.None,
                 new[] { 0.0, 500, 10, 20, 500, 12000, 16, 20 },
                 new[] { (20.0, 12000, 16, 0.0, 12000.0) }, new[] { (6, 12000.0) } };
-            yield return new object[] { "larger bars at the bottom", BarPastSizeChange.Larger, BarsPastZoneChange.None,
+            yield return new object[] { "larger bars at the bottom", PileRules.ShortSizeLap, BarPastSizeChange.Larger, BarsPastZoneChange.None,
                 new[] { 0.0, 11500, 16, 25, 11500, 12000, 16, 20 },
                 new[] { (25.0, 12000, 16, 0.0, 12000.0), (20.0, 500, 16, 11500.0, 12000.0) }, new[] { (6, 12000.0) } };
-            yield return new object[] { "smaller bars at the top", BarPastSizeChange.Smaller, BarsPastZoneChange.None,
+            yield return new object[] { "smaller bars at the top", PileRules.ShortSizeLap, BarPastSizeChange.Smaller, BarsPastZoneChange.None,
                 new[] { 0.0, 500, 16, 25, 500, 12000, 16, 20 },
                 new[] { (20.0, 12000, 16, 0.0, 12000.0), (25.0, 500, 16, 0.0, 500.0) }, new[] { (1, 500.0), (5, 12000.0) } };
             // The 10 T32 bars lap 40 x 32 = 1280 down to 1780; the 8 T25 bars added for 500 to 780 start at the top and run
             // their lap, 1000, to 1780 too (BarsPastZoneChange OneLap): two runs alike but for their bar, kept apart, the
             // larger first.
-            yield return new object[] { "added at the top beside larger bars that run alike", BarPastSizeChange.Larger,
+            yield return new object[] { "added at the top beside larger bars that run alike", PileRules.BarsOutsideZone, BarPastSizeChange.Larger,
                 BarsPastZoneChange.OneLap,
                 new[] { 0.0, 500, 10, 32, 500, 780, 18, 25, 780, 12000, 10, 25 },
                 new[] { (32.0, 1780, 10, 0.0, 1780.0), (25.0, 1780, 8, 0.0, 1780.0), (25.0, 11500, 10, 500.0, 12000.0) },
                 new[] { (1, 1780.0), (5, 12000.0) } };
             // The same cage under the default: the 8 T25 bars end at 780, their zone's end (#1494).
-            yield return new object[] { "added at the top, ending at their zone", BarPastSizeChange.Larger,
+            yield return new object[] { "added at the top, ending at their zone", PileRules.BarsOutsideZone, BarPastSizeChange.Larger,
                 BarsPastZoneChange.None,
                 new[] { 0.0, 500, 10, 32, 500, 780, 18, 25, 780, 12000, 10, 25 },
                 new[] { (32.0, 1780, 10, 0.0, 1780.0), (25.0, 780, 8, 0.0, 780.0), (25.0, 11500, 10, 500.0, 12000.0) },
@@ -957,7 +957,7 @@ namespace RebarX.Core.Tests
 
         [Theory]
         [MemberData(nameof(Ends))]
-        public void No_bar_starts_above_the_top_or_runs_past_the_bottom(string name, BarPastSizeChange pastSize,
+        public void No_bar_starts_above_the_top_or_runs_past_the_bottom(string name, string expected, BarPastSizeChange pastSize,
             BarsPastZoneChange past, double[] zones, (double, int, int, double, double)[] lines, (int, double)[] rings)
         {
             // No minimum: from 500 to 1780 the OneLap case's 10 lapped pairs beside 8 T25 bars leave 81.6 mm clear (S-01).
@@ -968,8 +968,8 @@ namespace RebarX.Core.Tests
 
             PileSchedule schedule = input.Build();
 
-            Assert.True(schedule.Issues.All(i => i.RuleId == PileRules.BarsOutsideZone),
-                        name + ": " + Expect.Describe(schedule));
+            Assert.True(schedule.Issues.All(i => i.RuleId == expected), name + ": " + Expect.Describe(schedule));
+            Assert.NotEmpty(schedule.Issues);
             Assert.Equal(lines, Lines(schedule));
             Assert.Equal(rings, Rings(schedule).Select(r => (r.Item1, r.Item3)));
         }
@@ -1228,7 +1228,9 @@ namespace RebarX.Core.Tests
             PileSchedule schedule = input.Build();
 
             Assert.Empty(Expect.Single(schedule, PileRules.LapTooLong).Blocks);
-            Expect.Only(schedule, PileRules.LapTooLong);
+            Expect.Only(schedule, PileRules.LapTooLong, PileRules.ShortSizeLap);
+            Issue shortened = Expect.Single(schedule, PileRules.ShortSizeLap);
+            Assert.Equal(("6000", "6400"), (shortened.Data["used"], shortened.Data["lap"]));
             Assert.Equal(new[] { (32.0, 12000, 16, 0.0, 12000.0), (20.0, 6000, 16, 6000.0, 12000.0) }, Lines(schedule));
             Assert.Equal(new[] { (6, 0.0, 12000.0, RingLength(32)) }, Rings(schedule));
         }
@@ -2226,7 +2228,10 @@ namespace RebarX.Core.Tests
             Issue lap = Expect.Single(schedule, PileRules.ClearSpacing);
             Assert.Equal(from, Number(lap, "from"));
             Assert.Equal(to, Number(lap, "to"));
-            Expect.Only(schedule, PileRules.ClearSpacing);
+            Expect.Only(schedule, PileRules.ClearSpacing, PileRules.ShortSizeLap);
+            Issue shortened = Expect.Single(schedule, PileRules.ShortSizeLap);
+            Assert.Equal(("500", "1000", from == 0 ? "cutOff" : "toe"),
+                         (shortened.Data["used"], shortened.Data["lap"], shortened.Data["reason"]));
         }
 
         [Fact]
