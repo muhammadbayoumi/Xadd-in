@@ -30,6 +30,8 @@ namespace mbi.gallery
     {
         internal static IPagedProduct RebarX(IModuleLog log) => new RebarXPaged(log, SheetFontFile.Read, new RebarXExport(new ExportDialogs(), log, () => Scheduler(log)));
 
+        internal static IResultWorkbook CreateResultWorkbook() => new ResultWorkbook();
+
         private sealed class ExportDialogs : IDialogs
         {
             /// <inheritdoc/>

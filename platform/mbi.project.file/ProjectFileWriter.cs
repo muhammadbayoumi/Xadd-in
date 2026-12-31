@@ -153,7 +153,7 @@ namespace mbi.project.file
         // The result sheets, by the plan Excel's side carries out in an open workbook, so that the two are one sheet: its rows, its formats, and a
         // stamp whose fingerprint says that nobody changed the sheet since.
         // Null, or why they cannot stand there, and then none of them is added.
-        private static string AddResults(List<SheetToWrite> sheets, ProjectFileResults results)
+        internal static string AddResults(List<SheetToWrite> sheets, ProjectFileResults results)
         {
             int inputs = sheets.Count;
             ResultStamp stamp = results.Sheets.Stamp;
