@@ -423,10 +423,11 @@ namespace mbi.rebarx.ui.drawing
         /// frame, or a drawing passes its box. The message names the box.
         /// </exception>
         /// <param name="size">The project drawing paper.</param>
+        /// <param name="column">Receives the placed boxes for the sheet set.</param>
         /// <param name="leftOut">Receives the names of column boxes that did not fit.</param>
         public static Sheet Of(SheetSize size, PileTypeSchedule type, TitleBlock titleBlock, IReadOnlyList<string> notes, IReadOnlyList<Party> parties,
                                IReadOnlyList<Revision> revisions, IReadOnlyList<Reference> references, IReadOnlyList<KeyPlanPile> keyPlan,
-                               int sheets, string version, Action<IReadOnlyList<string>> leftOut, Func<string, double> projectWidth = null, int first = 1)
+                               int sheets, string version, Action<IReadOnlyList<string>> leftOut, Func<string, double> projectWidth = null, int first = 1, Action<SheetColumnLayout> column = null)
         {
             if (leftOut == null) throw new ArgumentNullException(nameof(leftOut));
             if (type == null) throw new ArgumentNullException(nameof(type));
@@ -516,7 +517,7 @@ namespace mbi.rebarx.ui.drawing
             // draws them.
             viewports.AddRange(layout.Sections.Viewports(type, version));
             Scene paper = Paper(type, title, titleBlock, notes, parties, revisions, references, keyPlan, sheets, version, size, projectWidth,
-                                viewports.Select(v => v.Scene), leftOut);
+                                viewports.Select(v => v.Scene), leftOut, column);
             if (layout.SeeSections != null)
                 paper = new Scene(paper.LocalOrigin, paper.Layers.Concat(new[] { new Layer(SeeSectionsId, SheetRoles.Text, new Primitive[] { layout.SeeSections }, 0) }).ToList(),
                                   paper.VerticalExaggeration, paper.Version);
@@ -804,7 +805,7 @@ namespace mbi.rebarx.ui.drawing
         internal static Scene Paper(PileTypeSchedule type, SheetTitle heading, TitleBlock titleBlock, IReadOnlyList<string> notes,
                                     IReadOnlyList<Party> parties, IReadOnlyList<Revision> revisions, IReadOnlyList<Reference> references,
                                     IReadOnlyList<KeyPlanPile> keyPlan, int sheets, string version, SheetSize size, Func<string, double> projectWidth,
-                                    IEnumerable<Scene> views, Action<IReadOnlyList<string>> leftOut)
+                                    IEnumerable<Scene> views, Action<IReadOnlyList<string>> leftOut, Action<SheetColumnLayout> column)
         {
             if (leftOut == null) throw new ArgumentNullException(nameof(leftOut));
             var legend = SheetLegend.Of(type, views, notes);
@@ -825,6 +826,7 @@ namespace mbi.rebarx.ui.drawing
 
             var blocks = Column(size, notes.Count, revisions, references.Count, keyPlan, out _, legend.Count);
             var layout = new SheetColumn(blocks.Where(b => Filled(b.Id)).Reverse().ToArray()).Stack(BlocksColumn(size));
+            column?.Invoke(layout);
             if (layout.LeftOut.Count > 0) leftOut(layout.LeftOut);
             var layers = new List<Layer> { SheetFrame.Build(size, Margin), Frames(layout) };
             foreach (var (block, box) in layout.Placed.Reverse())
