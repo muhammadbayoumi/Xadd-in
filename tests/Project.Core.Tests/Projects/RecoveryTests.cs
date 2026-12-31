@@ -561,6 +561,53 @@ namespace Platform.Tests.ProjectList
             Assert.Equal(2, _rig.Copies.Kept.Count);
         }
 
+        [Theory]
+        [InlineData(true)]
+        [InlineData(false)]
+        public async Task Only_a_memory_failure_blocks_older_copies_of_the_same_file(bool memory)
+        {
+            _project.Set("types", "P1", "Pitch", 160);
+            _rig.CopyTimePasses();
+            RecoveryCopy older = Copy;
+            _rig.Now = _rig.Now.AddMinutes(1);
+            _project.Set("types", "P1", "Pitch", 170);
+            _rig.CopyTimePasses();
+            _rig.Copies.Kept.Add("older", older);
+            _rig.Copies.Kept.Add("oldest", older);
+            _rig = new Rig(_rig, _product);
+            _product.Opening = () =>
+            {
+                if (memory) throw new OutOfMemoryException();
+                throw new InvalidOperationException();
+            };
+            var back = await _rig.Projects.BringBackAsync();
+            Assert.Equal(memory ? 0 : 1, back.Count);
+            Assert.Equal(3, _rig.Copies.Kept.Count);
+            Assert.Contains(memory ? Rig.TowerA : older.Name, Assert.Single(_rig.Logged));
+        }
+
+        [Fact]
+        public async Task An_opening_that_runs_out_of_memory_releases_the_waiting_copy()
+        {
+            _project.Set("types", "P1", "Pitch", 160);
+            _rig.CopyTimePasses();
+            _rig = new Rig(_rig, _product);
+            _rig.Files.HeldOpening = new TaskCompletionSource<bool>();
+            _rig.Files.Throws = new OutOfMemoryException();
+            var opening = _rig.Projects.OpenAsync(Rig.TowerA);
+            Assert.Same(opening, _rig.Projects.OpenAsync(Rig.TowerA));
+            var back = _rig.Projects.BringBackAsync();
+            Assert.False(back.IsCompleted);
+            _rig.Files.HeldOpening.SetResult(true);
+            Assert.True(opening.Wait(5000));
+            Assert.Equal(FileProblem.Other, (await opening).Problem);
+            Assert.Contains("enough memory", (await opening).Reason);
+            Assert.True(back.Wait(5000));
+            _rig.Projects.Close(Assert.Single(await back));
+            _rig.Files.Throws = null;
+            Assert.NotNull((await _rig.Projects.OpenAsync(Rig.TowerA)).Project);
+        }
+
         [Fact]
         public void Only_the_newest_copy_waits_for_a_file_that_fails_to_open()
         {

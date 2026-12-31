@@ -32,6 +32,7 @@ namespace mbi.project.file
         private readonly IModuleLog _log;
         private readonly IProjectDisk _disk;
         private readonly Func<string, byte[]> _read;
+        private readonly Func<string, string[]> _listCopies;
 
         // Held for the few calls that make, take over or let go of a folder.
         private readonly object _gate = new object();
@@ -49,8 +50,9 @@ namespace mbi.project.file
         public RecoveryFolder(string folder, IModuleLog log) : this(folder, log, WindowsDisk.Instance) { }
 
         // Tests can interrupt a read, write or deletion.
-        internal RecoveryFolder(string folder, IModuleLog log, IProjectDisk disk, Func<string, byte[]> read = null)
+        internal RecoveryFolder(string folder, IModuleLog log, IProjectDisk disk, Func<string, byte[]> read = null, Func<string, string[]> listCopies = null)
         {
+            _listCopies = listCopies ?? (other => Directory.GetFiles(other, "*" + Ending));
             _read = read ?? File.ReadAllBytes;
             _disk = disk;
             if (string.IsNullOrWhiteSpace(folder) || !Path.IsPathRooted(folder)) throw new ArgumentException("A folder with its whole path.", nameof(folder));
@@ -127,13 +129,16 @@ namespace mbi.project.file
             }
         }
 
+        private volatile IReadOnlyList<string> _warnings = Array.Empty<string>();
+
         /// <summary>Warnings from the last completed search for unsaved work.</summary>
-        public IReadOnlyList<string> RecoveryWarnings { get; private set; } = Array.Empty<string>();
+        public IReadOnlyList<string> RecoveryWarnings => _warnings;
 
         /// <inheritdoc/>
         public async Task<IReadOnlyList<KeyValuePair<string, RecoveryCopy>>> TakeOverAsync()
         {
             var found = new List<KeyValuePair<string, RecoveryCopy>>();
+            var memory = new Dictionary<string, string>(StringComparer.Ordinal);
             for (int i = 0; ; i++)
             {
                 var stay = new List<string>();
@@ -143,9 +148,21 @@ namespace mbi.project.file
                     lock (_gate)
                     {
                         if (_hasEnded || !Directory.Exists(_folder)) return null;
-                        foreach (string other in Directory.GetDirectories(_folder).Where(f => !string.Equals(f, _mine, StringComparison.OrdinalIgnoreCase)))
+                        string[] folders;
+                        try { folders = Directory.GetDirectories(_folder); }
+                        catch (OutOfMemoryException)
                         {
-                            try { isHeld |= TakeOver(other, found, stay); }
+                            memory[_folder] = MemoryWarning(_folder);
+                            return null;
+                        }
+                        foreach (string other in folders)
+                        {
+                            if (string.Equals(other, _mine, StringComparison.OrdinalIgnoreCase) || memory.ContainsKey(other)) continue;
+                            try { isHeld |= TakeOver(other, found, stay, memory); }
+                            catch (OutOfMemoryException)
+                            {
+                                memory[other] = MemoryWarning(other);
+                            }
                             catch (Exception exception) when (DiskErrors.IsOfTheDisk(exception))
                             {
                                 isHeld = true;
@@ -162,14 +179,18 @@ namespace mbi.project.file
                     continue;
                 }
                 if (reason != null) stay.Add("The copies of unsaved work could not all be looked for. " + reason);
-                RecoveryWarnings = stay.AsReadOnly();
+                stay.AddRange(memory.Values);
                 foreach (string said in stay) _log.Warning(said);
-                return found.OrderByDescending(c => c.Value.KeptAt).ToList();
+                _warnings = stay.AsReadOnly();
+                return found;
             }
         }
 
+        private static string MemoryWarning(string folder) =>
+            "There wasn't enough memory to check for unsaved work in '" + folder + "'. Close other apps and restart the program to try again.";
+
         // Under the lock. While this program holds the other folder's file, no third one takes the same copies. Whether a file is held just now.
-        private bool TakeOver(string other, List<KeyValuePair<string, RecoveryCopy>> found, List<string> stay)
+        private bool TakeOver(string other, List<KeyValuePair<string, RecoveryCopy>> found, List<string> stay, Dictionary<string, string> memory)
         {
             FileStream held;
             try
@@ -184,15 +205,17 @@ namespace mbi.project.file
             bool isHeld = false;
             using (held)
             {
-                foreach (var group in Directory.GetFiles(other, "*" + Ending).GroupBy(IdOf).Where(g => g.Key.Length > 0))
+                foreach (var group in _listCopies(other).GroupBy(IdOf).Where(g => g.Key.Length > 0))
                 {
                     string id = group.Key, path = group.First();
                     RecoveryCopy copy = null;
                     string cannot = null;
+                    bool outOfMemory = false;
                     string reason = Try(() =>
                     {
                         bool isGone = false;
                         List<string> files = group.OrderByDescending(NumberOf).ToList();
+                        if (files.Any(memory.ContainsKey)) return null;
                         int at = files.FindIndex(file =>
                         {
                             path = file;
@@ -206,13 +229,18 @@ namespace mbi.project.file
                             catch (OutOfMemoryException)
                             {
                                 // An older copy must never replace one that might be whole.
+                                outOfMemory = true;
                                 cannot = "There wasn't enough memory to read it.";
                             }
                             return isGone || copy != null || cannot != null;
                         });
                         if (isGone)
                         {
-                            foreach (string file in files.AsEnumerable().Reverse()) File.Delete(file);
+                            foreach (string file in files.AsEnumerable().Reverse())
+                            {
+                                path = file;
+                                File.Delete(file);
+                            }
                             return null;
                         }
                         if (copy == null)
@@ -222,18 +250,31 @@ namespace mbi.project.file
                         }
 
                         // The older ones first: one that cannot go now would come back by itself another time, with an old state.
-                        foreach (string file in files.Skip(at + 1).Reverse()) File.Delete(file);
+                        foreach (string file in files.Skip(at + 1).Reverse())
+                        {
+                            path = file;
+                            File.Delete(file);
+                        }
+                        path = files[at];
                         Hold();
-                        File.Move(files[at], Path.Combine(_mine, Path.GetFileName(files[at])));
+
+                        // Reserve the slot before moving the file. Keep equal dates in discovery order.
+                        var pair = new KeyValuePair<string, RecoveryCopy>(id, copy);
+                        int slot = found.Count;
+                        while (slot > 0 && found[slot - 1].Value.KeptAt < copy.KeptAt) slot--;
+                        if (found.Count == found.Capacity) found.Capacity = Math.Max(4, found.Count * 2);
+                        File.Move(path, Path.Combine(_mine, Path.GetFileName(path)));
+                        found.Insert(slot, pair);
                         foreach (string part in files.Take(at)) Let(part);
-                        found.Add(new KeyValuePair<string, RecoveryCopy>(id, copy));
                         return null;
                     });
                     isHeld |= reason != null;
                     if ((reason ?? cannot) != null)
                     {
                         string project = copy == null ? "" : " for '" + (copy.Path ?? copy.Name) + "'";
-                        stay.Add("Couldn't restore unsaved work" + project + " from '" + path + "'. " + (reason ?? cannot) + " The copy stays where it is. Restart the program to try again.");
+                        string warning = "Couldn't restore unsaved work" + project + " from '" + path + "'. " + (reason ?? cannot) + " The copy stays where it is. Restart the program to try again.";
+                        if (outOfMemory) memory[path] = warning;
+                        else stay.Add(warning);
                     }
                 }
             }

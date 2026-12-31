@@ -198,6 +198,7 @@ namespace Project.File.Tests
             {
                 // Both are where they were, and the next program has the newest.
                 Assert.Contains("stays where it is", Assert.Single(_logged));
+                Assert.Contains("from '" + (held == 1 ? first : newest) + "'", _logged.Single());
                 Assert.Equal(2, Files().Length);
                 taking = Program().TakeOverAsync();
             }
@@ -309,6 +310,31 @@ namespace Project.File.Tests
         }
 
         [Fact]
+        public async Task A_folder_that_runs_out_of_memory_keeps_the_first_and_last_results()
+        {
+            foreach (string id in new[] { "a", "b", "c" })
+            {
+                using var program = Program();
+                await Kept(program, id, Copy(id));
+            }
+            var listed = new List<string>();
+            string[] ListCopies(string folder)
+            {
+                string[] files = Directory.GetFiles(folder, "*.copy");
+                listed.Add(files.Single());
+                if (listed.Count == 2) throw new OutOfMemoryException();
+                return files;
+            }
+            using var next = new RecoveryFolder(_folder, this, WindowsDisk.Instance, listCopies: ListCopies);
+            var found = await next.TakeOverAsync();
+            Assert.Equal(3, listed.Count);
+            Assert.Equal(new[] { listed[0], listed[2] }.Select(f => Path.GetFileName(f).Substring(0, 1)).OrderBy(id => id),
+                found.Select(c => MarkOf(c.Value)).OrderBy(id => id));
+            Assert.Contains(Path.GetDirectoryName(listed[1]), Assert.Single(next.RecoveryWarnings));
+            Assert.True(System.IO.File.Exists(listed[1]));
+        }
+
+        [Fact]
         public async Task Another_projects_retry_holds_the_lock_until_the_old_copy_is_gone()
         {
             var disk = new FullDisk();
@@ -319,13 +345,13 @@ namespace Project.File.Tests
 
             using var deleting = new ManualResetEventSlim();
             using var proceed = new ManualResetEventSlim();
-            disk.Deleting = () => { deleting.Set(); proceed.Wait(); };
+            disk.Deleting = () => { deleting.Set(); Assert.True(proceed.Wait(5000)); };
             var retry = Task.Run(async () =>
             {
                 try { await Kept(program, "b", Copy("P2")); }
                 finally { deleting.Set(); }
             });
-            deleting.Wait();
+            Assert.True(deleting.Wait(5000));
             bool entered;
             try
             {
@@ -334,6 +360,7 @@ namespace Project.File.Tests
                 if (entered) Monitor.Exit(gate);
             }
             finally { proceed.Set(); }
+            Assert.Same(retry, await Task.WhenAny(retry, Task.Delay(5000)));
             await retry;
             Assert.False(entered);
             await Kept(program, "a", Copy("P3"));
