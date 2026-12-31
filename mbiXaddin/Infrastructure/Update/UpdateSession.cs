@@ -119,6 +119,7 @@ namespace mbiXaddin.Infrastructure.Update
                 bool manualPolicy = !(info?.IsBackground is true);
                 UpdateAvailability offline = null;
                 bool withdrawn = false;
+                string recoveryError = null;
                 var pending = await Task.Run(() =>
                 {
                     if (decision.Kind == UpdateDecisionKind.Invalid)
@@ -128,7 +129,11 @@ namespace mbiXaddin.Infrastructure.Update
                         {
                             var cached = UpdatePolicy.Decide(_runningVersion, offline.Version, offline.IsRequired);
                             withdrawn = cached.Kind == UpdateDecisionKind.UpToDate;
-                            if (withdrawn) return null;
+                            if (withdrawn)
+                            {
+                                recoveryError = _deployment.Reconcile(_localRoot, _registration, _runningVersion, offline, token, _warn);
+                                return null;
+                            }
                             if (cached.IsRequired) mandatory = offline;
                         }
                     }
@@ -138,13 +143,21 @@ namespace mbiXaddin.Infrastructure.Update
                         _unverifiedPublication = null;
                         // A rollback to the running release withdraws the offer. A pending
                         // receipt or busy installer cannot reinstate it, even on a later boot.
-                        // Preserve the source in case the same release is published again.
-                        if (decision.Kind == UpdateDecisionKind.UpToDate) return null;
+                        if (decision.Kind == UpdateDecisionKind.UpToDate)
+                        {
+                            recoveryError = _deployment.Reconcile(_localRoot, _registration, _runningVersion, publication, token, _warn);
+                            return null;
+                        }
                     }
                     return _deployment.ReadPending(_localRoot, _registration, _runningVersion, published, token);
                 }, token).ConfigureAwait(false);
                 token.ThrowIfCancellationRequested();
                 _unverifiedPublication = null;
+                if (recoveryError != null)
+                {
+                    _state.SetUpdateStatus(UpdateStatus.RequirementWithdrawn);
+                    return Fail(recoveryError);
+                }
                 if (withdrawn || (pending == null && offline?.IsRequired == false && HashVerification.IsValid(offline.Sha256)))
                 {
                     // A peer completed the check. A failed live request alone never

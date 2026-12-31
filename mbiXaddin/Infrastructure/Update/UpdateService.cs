@@ -32,7 +32,11 @@ namespace mbiXaddin.Infrastructure.Update
         {
             _http = http;
             _state = state;
-            var deployment = new BackgroundUpdateService { InstallerRunning = InstallerRunning };
+            var deployment = new BackgroundUpdateService
+            {
+                InstallerRunning = InstallerRunning,
+                OtherHostRunning = OtherHostRunning
+            };
             using (var host = Process.GetCurrentProcess())
                 deployment.HostStartedUtc = host.StartTime.ToUniversalTime();
             _session = new UpdateSession(state, deployment, Paths.LocalRoot,
@@ -75,6 +79,16 @@ namespace mbiXaddin.Infrastructure.Update
             using (var key = Registry.CurrentUser.OpenSubKey(
                 $@"Software\Microsoft\Office\Excel\Addins\{Identity.StorageKey}"))
                 return key?.GetValue("Manifest")?.ToString();
+        }
+
+        private static bool OtherHostRunning()
+        {
+            using (var host = Process.GetCurrentProcess())
+            {
+                var instances = Process.GetProcessesByName(host.ProcessName);
+                try { return instances.Length != 1 || instances[0].Id != host.Id; }
+                finally { foreach (var instance in instances) instance.Dispose(); }
+            }
         }
 
         private static bool InstallerRunning()

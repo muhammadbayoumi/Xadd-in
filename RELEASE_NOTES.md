@@ -16,6 +16,7 @@ asks for a release. A release fails when its top heading is not its version. The
 
 ## Unreleased
 
+- If an update is withdrawn before you restart Excel, the add-in checks whether it can safely restore the running version. After a successful update, it keeps the previous version and clears older verified files when Excel is running in just one process.
 - After a failed check, you can review a different update before installing it. If an update becomes optional, you can use the ribbon again.
 - Updates now leave your workbooks and other Excel sessions open. Save your work and reopen Excel when you are ready. If a required update is interrupted, you can retry it from the same pane.
 - If a background update uses a new signing certificate or the add-in cannot verify the current installation, you can review the certificate and update manually.

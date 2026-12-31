@@ -786,6 +786,13 @@ for each release so users can choose when to update from the ribbon.
 
 ### Enable background updates for one release
 
+The Package step runs `tools/verify-release-root.ps1` on the publish directory,
+on the staged copy and on the completed ZIP before calculating its digest.
+Each directory must have one non-empty, regular `mbiXaddin.vsto` at the root.
+The ZIP must contain exactly one `<version>/mbiXaddin.vsto`. A second copy under
+`Application Files/mbiXaddin_<version_with_underscores>/` cannot satisfy this check.
+If this fails, rebuild the publish output. Never promote or rename a nested copy.
+
 1. After publishing, check the version and ZIP link in
    [`mbiX-hub/Xadd-in/json/version.json`](https://github.com/muhammadbayoumi/mbiX-hub/blob/main/Xadd-in/json/version.json).
    Every update requires the four-part version, matching hub release URL and 64-digit hexadecimal
@@ -832,9 +839,11 @@ incoming certificate fails verification. Never approve a signer by editing `vers
   The updater waits for its exit code and verifies the registered URL and the files again.
   On cancellation, trust refusal or an unexpected URL, investigate the error and retry from the
   pane. An existing subscription at another URL may require separate maintenance.
-- No update uninstalls the current add-in, clears ClickOnce or deletes other session folders.
-  Keep the registered source, the previous version and any pending payload. Old session folders
-  can consume disk space. Confirm the loaded version in a fresh Excel process before any maintenance.
+- A first installation from Downloads or another folder chosen in the website instructions
+  needs a transition through the add-in's **Update** button. Review the publisher and finish
+  the interactive installation. Confirm the new version and the managed source in a fresh
+  Excel process before expecting unattended staging. Keep the original folder through this step.
+- No update uninstalls the add-in, clears ClickOnce or deletes other subscription folders.
 
 **Update Ready** means the release is staged. **Restart Excel** shows instructions. The user
 saves workbooks and closes Excel normally. ClickOnce checks the local manifest on the next load.
@@ -844,7 +853,7 @@ Before switching the registered manifest, the updater checks for a changed publi
 under the same lock that records the feed. A decision about an inaccessible source survives
 a later feed change. Withdrawing a newer requirement also releases the earlier receipt's lock.
 If the feed reverts to the running version, the old receipt no longer requests a restart
-or blocks the ribbon, including on offline startup. This keeps both sets of files in place.
+or blocks the ribbon, including on offline startup. See the recovery steps below.
 An already open Excel process also releases its ribbon when it reads the withdrawal saved
 by another process. It still reports an offline or unverified check until it reaches the feed.
 For a new source, the updater records the candidate both in Updates and beside the new
@@ -865,6 +874,56 @@ used to select a source or to replace a missing root manifest.
 If the published digest changes for the same version, the updater remembers the conflict and
 withholds readiness even offline. Restore the matching publication or publish a newer corrected
 release for manual recovery. Changing the flag alone cannot undo a completed switch.
+
+#### Withdraw a release before activation
+
+Restore the complete known-good feed for the running release, including its original URL
+and digest. Turning off background staging only affects future transfers. Clients need to
+observe the withdrawal. A client that has already loaded the withdrawn build needs a
+higher corrected release. Do not reuse the withdrawn version for different bytes.
+
+The updater invalidates the archived offers above the restored version under the publication
+lock. This decision survives an inaccessible registration, another process holding the update
+lock and a later mandatory correction. On a check against the running version, it verifies
+the pending receipt and the signed previous deployment, including the version, pinned
+publisher and payload. It rechecks the registration and publication before atomically
+restoring the running manifest. It preserves both payloads. An already confirmed activation
+cannot be reversed by an older process. A newly published offer is evaluated again.
+
+If the source cannot be confirmed, let any installer finish and check again before restarting.
+Do not accept a restart prompt from an older instance until it has checked the new policy.
+If another process still holds the lock, the next check can retry using the saved withdrawal.
+A missing or unverified backup requires a verified installation. A newer correction can
+use a separate source after publisher confirmation.
+
+#### Recovery when the add-in does not start
+
+1. Save workbooks and close all Excel processes normally. Let VSTOInstaller finish. Keep
+   the original source, its `.previous`, `.pending` and application folders together.
+2. Read the `Manifest` value under
+   `HKCU\Software\Microsoft\Office\Excel\Addins\mbiXaddin`. Record the location without
+   personal data. Do not edit it. If the source is missing, outside the managed layout
+   or has no verified backup, use the official corrected installer and its trust prompt.
+3. When the pane is available after reopening, check for an update and follow manual
+   recovery from the pane. If the add-in still cannot load, obtain a known-good signed ZIP
+   from the publisher and compare its SHA-256 with the independently published digest.
+   Extract to a new folder and use the root deployment manifest. Check the publisher
+   before accepting the installer. If ClickOnce reports an existing subscription at another
+   URL, stop and use Office add-in maintenance with the recorded source. Never clear
+   the cache, remove another subscription, rename an unverified backup or bypass trust.
+4. Reopen Excel. Confirm the loaded version and the registered source. Record any prompt.
+   A downloaded package or a successful installer exit alone does not prove activation.
+
+#### Retention after confirmed activation
+
+The running version, registered manifest and stored release digest must agree. A valid
+signed previous deployment must also be present. The updater keeps both releases, keeps
+any unconfirmed payload and only removes verified payloads older than the previous one
+within this registration's `Application Files` folder. A second Excel process, an installer
+or an unresolved install marker defers cleanup. A later check can retry. Unknown folders,
+modified payloads, links and extra files are left for inspection. Separate subscriptions
+from publisher changes or manual repairs need their own maintenance after checking which
+sources are still registered. Never remove a session solely because of its age.
 
 Before enabling this for users, test on Windows with two signed builds. Install the supporting
 build through the regular updater, leave a workbook open while the next build stages, then close
