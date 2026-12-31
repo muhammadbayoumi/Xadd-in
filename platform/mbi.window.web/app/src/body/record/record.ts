@@ -269,8 +269,8 @@ export function confirmRecord(cancel = false) {
   if (drop) show({ ...current!, data: { ...data, draft: undefined } });
   else {
     // Both Clear and erasing this length reset its unit in the same undo step.
-    const unit = !draft.text ? current!.record.topics.find(t => t.head)?.rows?.find(r => r.column === draft.column)?.unitColumn : undefined;
-    take(draft.column, draft.text, false, unit);
+    const unit = !draft.text.trim() ? current!.record.topics.find(t => t.head)?.rows?.find(r => r.column === draft.column)?.unitColumn : undefined;
+    take(draft.column, unit ? '' : draft.text, false, unit);
   }
   return true;
 }

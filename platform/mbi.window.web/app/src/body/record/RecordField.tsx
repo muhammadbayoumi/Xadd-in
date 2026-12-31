@@ -1,6 +1,7 @@
 import { useEffectEvent, useLayoutEffect, useRef, useState } from 'react';
 import { putDropDownOn } from '../../controls/dropdown.js';
 import { SettingsDropdown } from '../../SettingsDropdown';
+import { previewNumber } from './SettingDiagram';
 import { Icon } from '../../Icon';
 import type { RecordRow } from '../messages';
 import { cancelField, choose, confirmRecord, record, recordCell, recordSwitch, take, writeDraft } from './record';
@@ -10,6 +11,7 @@ import '../../controls/switch.css';
 type Props = {
   row: RecordRow; column: string; description: string; unit?: boolean; decimal?: string;
   automatic?: boolean; required?: boolean; head?: boolean; disabled?: boolean;
+  unitNames?: string[];
 };
 
 export function List({ value, choices, blank, select, said }: {
@@ -31,7 +33,7 @@ export function List({ value, choices, blank, select, said }: {
   </>;
 }
 
-export function RecordField({ row, column, description, unit, decimal, automatic, required, head, disabled }: Props) {
+export function RecordField({ row, column, description, unit, decimal, automatic, required, head, disabled, unitNames }: Props) {
   const data = record()!.data!, spec = data.columns.find(c => c.name === column);
   const cell = recordCell(column), refused = cell?.state === 'refused';
   const before = refused ? cell.text : cell?.open ?? cell?.text ?? '';
@@ -60,7 +62,13 @@ export function RecordField({ row, column, description, unit, decimal, automatic
     // A unit is never blank to the user: the first choice is the one in use until another is taken.
     const shown = unit ? value || choices[0] : value;
     if (unit ? head : decimal) {
-      const options = choices.map(text => ({ value: text, text }));
+      // Show both outcomes before a unit is picked. Changing the unit keeps the number.
+      const amount = unitNames && row.column ? recordCell(row.column) : undefined;
+      const digits = amount?.state === 'refused' ? '' : amount?.open ?? amount?.text;
+      const preview = digits && decimal && previewNumber(digits, decimal) ? digits : '';
+      const options = choices.map((text, i) => unitNames ? {
+        value: text, short: text, text: unitNames[i] + ' · ' + (preview ? preview + (i ? ' ' : '') : '') + text,
+      } : { value: text, text });
       return <SettingsDropdown title={said['aria-label']} value={shown} said={said}
         choices={unit ? options : [{ value: '', text: 'Use default' }, ...options]}
         select={text => {
@@ -125,7 +133,8 @@ export function RecordField({ row, column, description, unit, decimal, automatic
   };
   return <label className="input" data-kind={decimal ? 'quiet' : undefined}>
     {lines ? <textarea {...input} rows={3} dir="auto" /> :
-      <input {...input} placeholder={automatic && !focused && !disabled ? 'Automatic' : undefined} dir="auto" inputMode={spec?.side === 'right' ? 'decimal' : undefined} />}
+      <input {...input} placeholder={automatic && (!focused || row.unitColumn) && !disabled ? 'Automatic' : undefined}
+        dir="auto" inputMode={spec?.side === 'right' ? 'decimal' : undefined} />}
     {row.unit && !row.unitColumn && (!automatic || focused || value) && <span className="input-unit">{row.unit}</span>}
   </label>;
 }

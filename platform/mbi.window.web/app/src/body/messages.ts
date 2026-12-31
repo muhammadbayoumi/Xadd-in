@@ -145,6 +145,7 @@ export interface LapSettings {
 }
 
 export interface HeadSettings {
+  unitNames: string[]; exampleDiameter: number; example: string; flush: string;
   headings: string[]; hints: string[]; captions: string[]; labels: string[]; decimal: string; units: string[];
   setback: number; cutOff: string; soffit: string; ends: string; automatic: string; scope: string;
 }

@@ -121,7 +121,8 @@ namespace mbi.window.web
             .Add("headings", head.Headings).Add("hints", head.Hints).Add("captions", head.Captions).Add("labels", head.Labels)
             .Add("decimal", input.Numbers.NumberDecimalSeparator).Add("units", head.Units).Add("setback", head.Setback)
             .Add("cutOff", head.CutOff).Add("soffit", head.Soffit).Add("ends", head.Ends)
-            .Add("automatic", head.Automatic).Add("scope", head.Scope);
+            .Add("automatic", head.Automatic).Add("scope", head.Scope).Add("unitNames", head.UnitNames)
+            .Add("exampleDiameter", head.ExampleDiameter).Add("example", head.Example).Add("flush", head.Flush);
 
         private JsonText Laps(RecordLaps laps, RecordLapDefaults defaults)
         {

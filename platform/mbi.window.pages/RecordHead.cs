@@ -10,7 +10,8 @@ namespace mbi.window.pages
         /// <summary>Supplies the two group titles, words in row order and dimension references.</summary>
         public RecordHead(IEnumerable<string> headings, IEnumerable<string> hints, IEnumerable<string> captions,
             IEnumerable<string> labels, IEnumerable<string> units, int setback, string cutOff, string soffit,
-            string ends, string automatic, string scope)
+            string ends, string automatic, string scope, IEnumerable<string> unitNames, int exampleDiameter,
+            string example, string flush)
         {
             Headings = Words(headings, 2);
             Hints = Words(hints, 5);
@@ -24,6 +25,11 @@ namespace mbi.window.pages
             Ends = Required(ends);
             Automatic = Required(automatic);
             Scope = Required(scope);
+            UnitNames = Words(unitNames, 2);
+            if (exampleDiameter <= 0) throw new ArgumentOutOfRangeException(nameof(exampleDiameter));
+            ExampleDiameter = exampleDiameter;
+            Example = Required(example);
+            Flush = Required(flush);
         }
 
         private static string Required(string text) => string.IsNullOrWhiteSpace(text)
@@ -59,5 +65,13 @@ namespace mbi.window.pages
         public string Automatic { get; }
         /// <summary>Explanation of the projection units.</summary>
         public string Scope { get; }
+        /// <summary>Names in the unit menu, in storage order.</summary>
+        public IReadOnlyList<string> UnitNames { get; }
+        /// <summary>Illustrative diameter only. It never changes the stored value or its unit.</summary>
+        public int ExampleDiameter { get; }
+        /// <summary>Caption identifying the example diameter.</summary>
+        public string Example { get; }
+        /// <summary>Callout when the ends coincide with cut-off.</summary>
+        public string Flush { get; }
     }
 }

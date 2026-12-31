@@ -83,6 +83,7 @@ export function RecordRows({ rows, groups, cells, chosen, choices, locked, cover
         {titles.has(row) && <tr className="record-group"><th colSpan={3} dir="auto">{titles.get(row)}</th></tr>}
         <tr tabIndex={!editable && (row.id === chosen || (laps && !row.column)) ? 0 : -1} aria-current={row.id === chosen} data-unit={row.unitColumn}
           data-defined={definition ? true : undefined}
+          data-projection={head && i === 0 ? true : undefined}
           data-inactive={inactive || undefined}
           data-fixed={laps && !row.column ? true : undefined}
           onFocus={laps && !editable ? () => choose(row, false) : undefined}
@@ -93,8 +94,9 @@ export function RecordRows({ rows, groups, cells, chosen, choices, locked, cover
             {required && <small className="record-required">Required</small>}</th>
           {editable ? <td className="record-value" data-state={fields.some(field => field?.state === 'waiting') ? 'waiting' : undefined}>
             <RecordField row={row} column={editable} description={described(0)} decimal={cover?.side.decimal ?? laps?.decimal ?? head?.decimal}
-              head={!!head} disabled={inactive} automatic={(!!laps && i < 3) || (!!head && i === 4)} required={required} />
-            {row.unitColumn && <RecordField row={row} column={row.unitColumn} description={described(1)} unit head={!!head} decimal={head?.decimal} />}
+              head={!!head} disabled={inactive} automatic={(!!laps && i < 3) || (!!head && (i === 0 || i === 4))} required={required} />
+            {row.unitColumn && <RecordField row={row} column={row.unitColumn} description={described(1)}
+              unit head={!!head} unitNames={head?.unitNames} decimal={head?.decimal} />}
           </td> : <td dir="auto">{laps && !row.column && <Icon name="lock" />}{text || 'Blank'}{text && suffix && <span> {suffix}</span>}</td>}
           <td className="record-blank">
             {definition && <span className="cover-definition" id={blank + '-definition'}>{definition}</span>}

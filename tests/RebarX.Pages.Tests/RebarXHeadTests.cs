@@ -84,6 +84,10 @@ namespace RebarX.Pages.Tests
                 Assert.Equal(",", (string)guide.Element("decimal"));
                 Assert.Equal(75, (int)guide.Element("setback"));
                 Assert.Equal(new[] { "d", "mm" }, guide.Element("units").Elements().Select(u => u.Value));
+                Assert.Equal(new[] { "Diameters", "Millimetres" }, guide.Element("unitNames").Elements().Select(u => u.Value));
+                Assert.Equal(25, (int)guide.Element("exampleDiameter"));
+                Assert.Contains("{d}", guide.Element("example").Value);
+                Assert.Equal("No projection", guide.Element("flush").Value);
                 Assert.Equal(new[] { "Projection & embedment", "Spiral & rings" }, guide.Element("headings").Elements().Select(t => t.Value));
                 return topic.Element("rows").Elements().ToArray();
             }

@@ -64,7 +64,7 @@ namespace mbi.rebarx.pages
                 headings: new[] { "Projection & embedment", "Spiral & rings" },
                 hints: new[]
                 {
-                    "Length of the bars above the pile cut-off.",
+                    "From pile cut-off to the ends of the bars.",
                     "Depth of the pile head inside the cap.",
                     $"Start at least {setback} mm below the pile cut-off.",
                     "Add a separate spiral and rings around the projecting bars.",
@@ -72,7 +72,7 @@ namespace mbi.rebarx.pages
                 },
                 captions: new[]
                 {
-                    "Leave blank for development length or enter 0 for no projection.",
+                    "Leave blank for development length (Ld). Enter 0 for no projection.",
                     "Measure from the cap soffit to the pile cut-off. Leave blank for no embedment.",
                     "When off, the first turn and ring can start at the pile cut-off.",
                     $"The shortest projecting bar must extend more than {setback} mm above cut-off.",
@@ -81,7 +81,9 @@ namespace mbi.rebarx.pages
                 labels: new[] { "Bar projection", "Embedment", "First turn and ring", "Cap reinforcement", "Spiral height" },
                 units: RebarXTables.Spec(PileTables.Settings, PileTables.ProjectionUnit).Choices,
                 setback: setback, cutOff: "Pile cut-off", soffit: "Cap soffit", ends: "Bar ends",
-                automatic: "Ld", scope: "d is the bar diameter.");
+                automatic: "Ld", scope: "d is the bar diameter.",
+                unitNames: new[] { "Diameters", "Millimetres" },
+                exampleDiameter: 25, example: "Example with Ø{d} bars", flush: "No projection");
         }
     }
 }

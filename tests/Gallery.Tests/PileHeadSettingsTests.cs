@@ -94,7 +94,7 @@ namespace Gallery.Tests
                     && !view().querySelector('[data-detail-mark]')");
             }
             void Measure(string value) =>
-                WaitFor($"!!view().querySelector('[data-head-measure]') && labels().includes('{value}')");
+                WaitFor($"!!view().querySelector('[data-head-measure]') && labels().includes('{value}') && (view().dataset.headView!=='0' || aligned())");
             void Apply()
             {
                 WaitFor("!!q('.cover-draft button:last-child')");
@@ -126,8 +126,17 @@ namespace Gallery.Tests
                 page.Click("unit()");
                 WaitFor("unit().ariaExpanded==='true' && !!q('.record .list:popover-open [aria-selected=true]')");
                 WaitFor(@"[...q('.record .list:popover-open').querySelectorAll('[role=option]')]
-                    .map(o=>o.innerText.trim()).join('/')==='d/mm'");
-                if (capture) Picture("head-unit");
+                    .map(o=>o.innerText.trim()).join('/')==='Diameters · 60d/Millimetres · 60 mm'");
+                if (capture)
+                {
+                    Picture("head-unit");
+                    page.Press("End", "Escape");
+                    WaitFor("unit().ariaExpanded==='false' && unit().innerText.trim()==='d' && !q('.cover-draft')");
+                    Assert.Equal(CellValue.FromText("d"), Stored(unit));
+                    Measure("60d");
+                    page.Click("unit()");
+                    WaitFor("unit().ariaExpanded==='true'");
+                }
                 page.Press(next == "mm" ? "End" : "Home", "Enter");
                 Saved(unit, CellValue.FromText(next));
                 WaitFor($"unit().ariaExpanded==='false' && unit().innerText.trim()==='{next}' && field(0).value==='60'");
@@ -147,6 +156,10 @@ namespace Gallery.Tests
                 window.unit=()=>row(0).querySelector('.record-value .dropdown');
                 window.flag=i=>row(i).querySelector('[role=switch]');
                 window.view=()=>q('.cover-detail > figure [data-head-view]');
+                window.aligned=()=>{
+                    const dim=view().querySelector('[data-head-measure] line'), bars=[...view().querySelectorAll('line[data-projected]')];
+                    return dim && dim.y1.baseVal.value<dim.y2.baseVal.value && bars.length===7 && new Set(bars.map(b=>b.x1.baseVal.value)).size===7 &&
+                        bars.every(b=>b.getBoundingClientRect().height>0 && b.y1.baseVal.value===dim.y1.baseVal.value && b.y2.baseVal.value===dim.y2.baseVal.value)};
                 window.labels=()=>[...view().querySelectorAll('text')].map(t=>t.textContent.replace(/[\s×·]+/g,'')).join('|');
                 window.capTies=()=>!!view().querySelector('[data-cap-ties]');
                 window.editable=i=>!!field(i) && !field(i).matches(':disabled,[readonly]') && !field(i).closest('[inert],[aria-disabled=true]');
@@ -214,6 +227,20 @@ namespace Gallery.Tests
             Undo();
             Saved(projection, CellValue.FromNumber(60));
             Saved(unit, CellValue.FromText("mm"));
+            WaitFor("field(0).value==='60' && unit().innerText.trim()==='mm'");
+            Measure("60mm");
+
+            page.Read("enter(0,'0')");
+            WaitFor("!!q('.cover-draft') && !!view().querySelector('[data-no-projection]') && !view().querySelector('[data-head-measure]')");
+            Assert.Equal(60d, Stored(projection).Number);
+            Picture("head-zero");
+            page.Read("enter(0,'1000')");
+            Apply();
+            Saved(projection, CellValue.FromNumber(1000));
+            Measure("1000mm");
+            Picture("head-1000");
+            Undo();
+            Saved(projection, CellValue.FromNumber(60));
             WaitFor("field(0).value==='60' && unit().innerText.trim()==='mm'");
             Measure("60mm");
 
