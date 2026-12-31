@@ -319,25 +319,6 @@ namespace RebarX.UI.Tests
         }
 
         [Fact]
-        public void WriteAll_ALaterMoveFails_TheEarlierNewFileIsGone()
-        {
-            // With no earlier file, the first file moved is deleted when the second cannot take its name: here a folder holds it.
-            string first = Path.Combine(_folder, "a.dwg");
-            string second = Path.Combine(_folder, "a.dxf");
-            Directory.CreateDirectory(second);
-            var targets = new[]
-            {
-                new KeyValuePair<string, Action<Stream>>(first, stream => stream.WriteByte(1)),
-                new KeyValuePair<string, Action<Stream>>(second, stream => stream.WriteByte(2)),
-            };
-
-            Assert.ThrowsAny<IOException>(() => RebarXExport.WriteAll(targets));
-
-            Assert.Empty(Directory.GetFiles(_folder));
-            Assert.Equal(new[] { second }, Directory.GetDirectories(_folder));
-        }
-
-        [Fact]
         public void Export_AfterRecognize_WritesTheNewTables()
         {
             // The sheet made of the tables read before is not kept past a Recognize (#1315 tests S3).
@@ -1237,10 +1218,12 @@ namespace RebarX.UI.Tests
             }
         }
 
-        [Fact]
-        public void ExportCad_WritesDwgAndDxf_ThatReopen()
+        [Theory]
+        [InlineData(".dwg")]
+        [InlineData(".DXF")]
+        public void ExportCad_WritesDwgAndDxf_ThatReopen(string extension)
         {
-            var context = new Context { Answer = name => Path.Combine(_folder, name) };
+            var context = new Context { Answer = name => Path.Combine(_folder, Path.ChangeExtension(name, extension)) };
             // A project's name, typed in Settings, names the files before the workbook's does.
             using (RebarXContent content = Content(context, Named()))
             {

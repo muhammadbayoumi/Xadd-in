@@ -114,6 +114,19 @@ namespace RebarX.Project.Tests
         }
 
         [Fact]
+        public void Old_case_opens_with_blank_title_fields()
+        {
+            var settings = Open(Three).Edits.Current.Tables[PileTables.Settings];
+            var row = Assert.Single(settings.Rows);
+            foreach (string header in new[] { "Drawing number prefix", "Document type", "Drawing title", "Scale" })
+            {
+                Assert.DoesNotContain(settings.Problems, problem => problem.Header == header);
+                Assert.True(row[header].IsBlank);
+            }
+            Assert.Empty(_logged);
+        }
+
+        [Fact]
         public void The_open_schedule_includes_both_mass_totals()
         {
             OpenProject project = Open(Simple);

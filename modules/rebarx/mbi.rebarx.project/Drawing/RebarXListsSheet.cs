@@ -145,7 +145,7 @@ namespace mbi.rebarx.ui.drawing
         /// counts them, since no list stops a drawing (#1839).
         /// </summary>
         internal static (Sheet Sheet, int Unprinted, int UnprintedNotes) Of(SheetSize size, RebarXListsSheet fit, TitleBlock titleBlock, IReadOnlyList<Party> parties,
-                                                       string version, Action<IReadOnlyList<string>> leftOut, Func<string, double> projectWidth = null, int? total = null)
+                                                       string version, Action<IReadOnlyList<string>> leftOut, Func<string, double> projectWidth = null, int? total = null, Action<SheetColumnLayout> column = null)
         {
             if (leftOut == null) throw new ArgumentNullException(nameof(leftOut));
             if (fit.DocumentsLeft == 0 && fit.ProjectNotesLeft == 0)
@@ -153,7 +153,7 @@ namespace mbi.rebarx.ui.drawing
 
             var heading = new RebarXSheet2.SheetTitle("NOTES AND REFERENCES", fit.Sheets);
             var paper = RebarXSheet2.Paper(fit.type, heading, titleBlock, fit.Notes, parties, fit.revisions, fit.References,
-                                           fit.keyPlan, total ?? fit.Sheets, version, size, projectWidth, Array.Empty<Scene>(), leftOut);
+                                           fit.keyPlan, total ?? fit.Sheets, version, size, projectWidth, Array.Empty<Scene>(), leftOut, column);
             var layers = paper.Layers.ToList();
             var boxes = new List<(SheetBlock, Bounds)>();
             Bounds room = RebarXSheet3.Room(size);

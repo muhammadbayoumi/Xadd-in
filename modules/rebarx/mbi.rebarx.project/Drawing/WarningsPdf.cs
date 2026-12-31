@@ -81,7 +81,7 @@ namespace mbi.rebarx.ui.drawing
         private const double HeadHeight = 15;
 
         // A cell's text on one line: a mark may hold a line feed, which the PDF's text refuses.
-        internal static string OneLine(string text) => string.Join(" ", text.Split((char[])null, StringSplitOptions.RemoveEmptyEntries));
+        internal static string OneLine(string text) => new string(text.Replace("\r\n", " ").Select(c => char.IsWhiteSpace(c) ? ' ' : c).ToArray()).Trim();
 
         // Half of a surrogate pair, as LEFT can leave in a cell, as the replacement character: the font's subset refuses it.
         internal static string Whole(string text)
@@ -232,8 +232,8 @@ namespace mbi.rebarx.ui.drawing
             internal IEnumerable<string> Wrap(string text, double size, double width)
             {
                 string line = "";
-                // Null splits at every white space, a cell's line feeds with it.
-                foreach (string typed in text.Split((char[])null, StringSplitOptions.RemoveEmptyEntries))
+                // Keep spaces inside references, including a drawing prefix.
+                foreach (string typed in OneLine(text).Split(' '))
                 {
                     string word = typed;
                     string longer = line.Length == 0 ? word : line + " " + word;
@@ -242,7 +242,7 @@ namespace mbi.rebarx.ui.drawing
                         line = longer;
                         continue;
                     }
-                    if (line.Length > 0) yield return line;
+                    if (line.Length > 0) yield return line.TrimEnd();
                     // A word wider than the line is broken where it fills it.
                     while (WidthOf(word, size) > width)
                     {

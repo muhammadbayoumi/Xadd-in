@@ -173,7 +173,7 @@ namespace mbi.rebarx.core
         /// </summary>
         public const string CageShorterThanDiameter = "V-06";
 
-        /// <summary>V-07, Warning: the project name prints past the sheet block's edges. Stops nothing.</summary>
+        /// <summary>V-07, Warning: the project name or another sheet field does not fit its box. Stops nothing.</summary>
         public const string ProjectNameTooLong = "V-07";
 
         /// <summary>

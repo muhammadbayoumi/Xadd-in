@@ -91,7 +91,9 @@ internal static class Program
         BbsSchedule bbs = BbsSchedule.Of(input);
         var title = new TitleBlock(input.LegalOwnerName, Setting(workbook, RebarXTables.ProjectName), "", Setting(workbook, RebarXTables.DrawnBy),
                                    Setting(workbook, RebarXTables.CheckedBy), Setting(workbook, RebarXTables.ApprovedBy),
-                                   TitleBlock.DefaultStatus, "", null);
+                                   TitleBlock.DefaultStatus, Setting(workbook, RebarXTables.DrawingNumberPrefix), null,
+                                   Setting(workbook, RebarXTables.DocumentType), Setting(workbook, RebarXTables.DrawingTitle),
+                                   Setting(workbook, RebarXTables.Scale));
         var font = new TrueTypeFont(File.ReadAllBytes(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Fonts), "segoeui.ttf")));
 
         var numbers = new ProjectSheets(Paper, schedule, input);

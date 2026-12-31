@@ -131,19 +131,22 @@ namespace RebarX.UI.Tests.Drawing
 
         /// <summary>All four sheets use the same five rows and the last revision's date and mark.</summary>
         [Theory]
-        [InlineData(false)]
-        [InlineData(true)]
-        public void IsoTitles(bool dated)
+        [InlineData(false, false)]
+        [InlineData(true, false)]
+        [InlineData(true, true)]
+        public void IsoTitles(bool dated, bool custom)
         {
+            var title = custom ? new TitleBlock("[Owner]", "[Project]", "[Client]", "AB", "CD", "EF",
+                TitleBlock.DefaultStatus, "PRJ-RX-", null, "SHOP DRAWING", "TENSION PILES", "1:50") : Title;
             var revisions = dated ? new[] { new Revision(0, "A", "2026-12-01", "FIRST", "", "", ""),
                 new Revision(1, "B", "2026-12-02", "SECOND", "", "", "") } : Revisions;
             var width = SheetFont.Width(Font);
             var fit = RebarXListsSheet.Fit(SheetSize.A1, Type, Notes(0), Notes(0), revisions, Docs(60), Plan, width);
             var sheets = new[] {
-                RebarXSheet2.Of(SheetSize.A1, Type, Title, fit.Notes, Parties, revisions, fit.References, Plan, 4, "v", new List<string>().AddRange, width),
-                RebarXSheet3.Of(SheetSize.A1, Type, Title, fit.Notes, Parties, revisions, fit.References, Plan, 4, "v", new List<string>().AddRange, width),
-                RebarXScheduleSheet.Of(SheetSize.A1, Type, Title, fit.Notes, Parties, revisions, fit.References, Plan, 4, "v", new List<string>().AddRange, width),
-                RebarXListsSheet.Of(SheetSize.A1, fit, Title, Parties, "v", new List<string>().AddRange, width).Sheet };
+                RebarXSheet2.Of(SheetSize.A1, Type, title, fit.Notes, Parties, revisions, fit.References, Plan, 4, "v", new List<string>().AddRange, width),
+                RebarXSheet3.Of(SheetSize.A1, Type, title, fit.Notes, Parties, revisions, fit.References, Plan, 4, "v", new List<string>().AddRange, width),
+                RebarXScheduleSheet.Of(SheetSize.A1, Type, title, fit.Notes, Parties, revisions, fit.References, Plan, 4, "v", new List<string>().AddRange, width),
+                RebarXListsSheet.Of(SheetSize.A1, fit, title, Parties, "v", new List<string>().AddRange, width).Sheet };
             string[] shows = { "ELEVATION", "SECTIONS, SPIRAL AND RING DETAILS", "BAR SCHEDULE AND SUMMARY", "NOTES AND REFERENCES" };
             for (int i = 0; i < sheets.Length; i++)
             {
@@ -151,9 +154,9 @@ namespace RebarX.UI.Tests.Drawing
                 var box = JoinedColumnTests.Frames(sheet.Viewports[0].Scene, sheet.Size).First();
                 Assert.Equal(RebarXSheet2.BlocksColumn(SheetSize.A1).MinY, box.MinY);
                 Assert.Equal(60, box.Height);
-                var expected = new[] { "LEGAL OWNER", "[Owner]", "DOCUMENT TYPE", "REINFORCEMENT SHOP DRAWING",
-                    "DRAWING TITLE", "PILE TYPE TP1", "4 PILES \u00B7 DIAMETER 1000 \u00B7 " + shows[i],
-                    "DRAWN", "AB", "REVIEWED", "CD", "APPROVED", "EF", "SCALE", "AS SHOWN", "SHEET SIZE", sheet.Size.Name,
+                var expected = new[] { "LEGAL OWNER", "[Owner]", "DOCUMENT TYPE", custom ? "SHOP DRAWING" : "REINFORCEMENT SHOP DRAWING",
+                    "DRAWING TITLE", custom ? "TENSION PILES TP1" : "PILE TYPE TP1", "4 PILES \u00B7 DIAMETER 1000 \u00B7 " + shows[i],
+                    "DRAWN", "AB", "REVIEWED", "CD", "APPROVED", "EF", "SCALE", custom ? "1:50" : "AS SHOWN", "SHEET SIZE", sheet.Size.Name,
                     "UNITS", "mm / m", "SHEET", (i + 1) + " OF 4", "DRAWING NO.", "PRJ-RX-0" + (i + 1) + (dated ? "-B" : ""), "REV." };
                 Assert.Equal(expected.Concat(dated ? new[] { "B", "DATE", "2026-12-02" } : new[] { "DATE" }),
                     RebarXScheduleSheetTests.Title(sheet));

@@ -143,10 +143,11 @@ namespace mbi.rebarx.ui.drawing
         /// <param name="first">Elevation sheet number.</param>
         /// <param name="page">Zero-based index within the sections sheets.</param>
         /// <param name="size">The project drawing paper.</param>
+        /// <param name="column">Receives the placed boxes for the sheet set.</param>
         /// <param name="leftOut">Receives the names of column boxes that did not fit.</param>
         public static Sheet Of(SheetSize size, PileTypeSchedule type, TitleBlock titleBlock, IReadOnlyList<string> notes, IReadOnlyList<Party> parties,
                                IReadOnlyList<Revision> revisions, IReadOnlyList<Reference> references, IReadOnlyList<KeyPlanPile> keyPlan,
-                               int sheets, string version, Action<IReadOnlyList<string>> leftOut, Func<string, double> projectWidth = null, int first = 1, int page = 0)
+                               int sheets, string version, Action<IReadOnlyList<string>> leftOut, Func<string, double> projectWidth = null, int first = 1, int page = 0, Action<SheetColumnLayout> column = null)
         {
             if (leftOut == null) throw new ArgumentNullException(nameof(leftOut));
             if (type == null) throw new ArgumentNullException(nameof(type));
@@ -170,7 +171,7 @@ namespace mbi.rebarx.ui.drawing
             var heading = new RebarXSheet2.SheetTitle(Shows(sections), first + 1 + page);
             var viewports = sections.Viewports(type, version).ToList();
             var paper = RebarXSheet2.Paper(type, heading, titleBlock, notes, parties, revisions, references, keyPlan,
-                                          sheets, version, size, projectWidth, viewports.Select(v => v.Scene), leftOut);
+                                          sheets, version, size, projectWidth, viewports.Select(v => v.Scene), leftOut, column);
             viewports.Insert(0, Viewport.PaperSpace(RebarXSheet2.PaperId, paper, size));
             return RebarXPrint.Sheet(size, viewports);
         }
