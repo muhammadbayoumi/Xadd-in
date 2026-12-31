@@ -1218,10 +1218,12 @@ namespace RebarX.UI.Tests
             }
         }
 
-        [Fact]
-        public void ExportCad_WritesDwgAndDxf_ThatReopen()
+        [Theory]
+        [InlineData(".dwg")]
+        [InlineData(".DXF")]
+        public void ExportCad_WritesDwgAndDxf_ThatReopen(string extension)
         {
-            var context = new Context { Answer = name => Path.Combine(_folder, name) };
+            var context = new Context { Answer = name => Path.Combine(_folder, Path.ChangeExtension(name, extension)) };
             // A project's name, typed in Settings, names the files before the workbook's does.
             using (RebarXContent content = Content(context, Named()))
             {

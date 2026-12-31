@@ -176,6 +176,8 @@ namespace mbi.rebarx.ui
             string path = dialogs.SaveFile(title, FileBaseName(sheets, mark, projectName) + (cad ? ".dwg" : ".pdf"), cad ? CadFilter : PdfFilter);
             // Cancel writes nothing.
             if (string.IsNullOrEmpty(path)) return null;
+            if (cad && string.Equals(Path.GetExtension(path), ".dxf", StringComparison.OrdinalIgnoreCase))
+                path = Path.ChangeExtension(path, ".dwg");
             // The window that asked may be gone by the time the dialog closes: where it says so, nothing is written.
             if (alive != null && !alive()) return null;
 

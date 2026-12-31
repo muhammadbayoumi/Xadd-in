@@ -34,7 +34,8 @@ namespace Platform.Tests.Files
                 new KeyValuePair<string, Action<Stream>>(second, stream => stream.WriteByte(2)),
             };
 
-            Assert.ThrowsAny<IOException>(() => FileSet.Write("Sample", targets, CancellationToken.None));
+            var error = Assert.ThrowsAny<IOException>(() => FileSet.Write("Sample", targets, CancellationToken.None));
+            Assert.StartsWith("a.dxf" + Environment.NewLine, error.Message);
 
             Assert.Empty(Directory.GetFiles(_folder));
             Assert.Equal(new[] { second }, Directory.GetDirectories(_folder));
@@ -91,6 +92,7 @@ namespace Platform.Tests.Files
             var error = Assert.Throws<IOException>(() => FileSet.Write("Sample", files, CancellationToken.None));
             Assert.Contains("third.pdf", error.Message);
             Assert.Contains(full.Message, error.Message);
+            Assert.Equal("third.pdf" + Environment.NewLine + full.Message, error.Message);
             Only("a");
             Assert.Equal("old", File.ReadAllText(At("a")));
         }
@@ -111,6 +113,36 @@ namespace Platform.Tests.Files
             Assert.Equal(after, count);
             Only("a");
             Assert.Equal("old", File.ReadAllText(At("a")));
+        }
+
+        [Fact]
+        public void StagingDenied_NamesFileFirst()
+        {
+            var files = new[] { Target("a"), Target("b", _ => throw new UnauthorizedAccessException("Denied")) };
+            var error = Assert.Throws<IOException>(() => FileSet.Write("Sample", files, CancellationToken.None));
+            Assert.Equal("b" + Environment.NewLine + "Denied", error.Message);
+            Only();
+        }
+
+        [Fact]
+        public void WriteUsesOriginalPathsEvenIfWriterChangesList()
+        {
+            File.WriteAllText(At("other"), "unchanged");
+            var files = new[] { Target("a"), Target("b") };
+            files[0] = Target("a", s => { files[1] = Target("other"); s.WriteByte(2); });
+            FileSet.Write("Sample", files, CancellationToken.None);
+            Assert.Equal("unchanged", File.ReadAllText(At("other")));
+            Only("a", "b", "other");
+            Assert.Equal(new byte[] { 1 }, File.ReadAllBytes(At("b")));
+        }
+
+        [Fact]
+        public void QueriesResolveFullPaths()
+        {
+            File.WriteAllText(At("a.pdf"), "old");
+            var files = new[] { Target(Path.Combine(".", "a.pdf")) };
+            Assert.Empty(FileSet.Left(_folder, "", new[] { ".pdf" }, files));
+            Assert.Equal(new[] { At("a.pdf") }, FileSet.Replaced(files));
         }
 
         [Fact]
@@ -146,13 +178,103 @@ namespace Platform.Tests.Files
             FileSet.Write("Sample", new[] { Target("Set-b.pdf") }, CancellationToken.None);
             Only(names);
             Assert.Equal("old", File.ReadAllText(At(names.Last())));
+            foreach (string name in names.Where(n => n != "Set-b.pdf"))
+                Assert.Equal("old", File.ReadAllText(At(name)));
+        }
+
+        [Fact]
+        public void PartialReplaceThroughWrite_RestoresBothOriginals()
+        {
+            File.WriteAllText(At("a"), "first");
+            File.WriteAllText(At("b"), "second");
+            File.WriteAllText(At("c"), "third");
+            var files = new[] { Target("a"), Target("b"), Target("c") };
+            var error = Assert.Throws<IOException>(() => FileSet.Write("Sample", files, CancellationToken.None,
+                (temp, name, backup) =>
+                {
+                    if (name == At("a")) File.Replace(temp, name, backup);
+                    else
+                    {
+                        File.Move(name, backup);
+                        throw new IOException();
+                    }
+                }));
+            Assert.EndsWith("Nothing was written.", error.Message);
+            Only("a", "b", "c");
+            Assert.Equal("first", File.ReadAllText(At("a")));
+            Assert.Equal("second", File.ReadAllText(At("b")));
+            Assert.Equal("third", File.ReadAllText(At("c")));
+        }
+
+        [Theory]
+        [InlineData(true)]
+        [InlineData(false)]
+        public void UnseenBackupThroughWrite_ReportsRecoveryPath(bool returned)
+        {
+            File.WriteAllText(At("a"), "first");
+            File.WriteAllText(At("b"), "second");
+            string expected = null;
+            var files = new[] { Target("a"), Target("b") };
+            var error = Assert.Throws<IOException>(() => FileSet.Write("Sample", files, CancellationToken.None,
+                (temp, name, backup) =>
+                {
+                    if (name == At("b")) throw new IOException();
+                    expected = backup;
+                    File.Move(name, At("offline"));
+                    if (!returned) throw new IOException();
+                    File.Move(temp, name);
+                }));
+            Assert.Contains("a was not put back. Your earlier copy is here: " + expected, error.Message);
+            Assert.DoesNotContain("Nothing was written.", error.Message);
+            Assert.DoesNotContain("b was not put back", error.Message);
+            Assert.Equal("second", File.ReadAllText(At("b")));
+            Assert.Equal("first", File.ReadAllText(At("offline")));
+        }
+
+        [Fact]
+        public void LockedNewFileThroughWrite_ReportsIncompleteRollback()
+        {
+            File.WriteAllText(At("b"), "second");
+            var files = new[] { Target("a"), Target("b") };
+            FileStream held = null;
+            try
+            {
+                var error = Assert.Throws<IOException>(() => FileSet.Write("Sample", files, CancellationToken.None,
+                    (temp, name, backup) =>
+                    {
+                        held = File.OpenRead(At("a"));
+                        throw new IOException();
+                    }));
+                Assert.StartsWith("Sample could not replace b.", error.Message);
+                Assert.EndsWith("a was written and could not be removed.", error.Message);
+                Assert.DoesNotContain("Nothing was written.", error.Message);
+            }
+            finally { held?.Dispose(); }
+            Only("a", "b");
+            Assert.Equal(new byte[] { 1 }, File.ReadAllBytes(At("a")));
+            Assert.Equal("second", File.ReadAllText(At("b")));
+        }
+
+        [Fact]
+        public void OccupiedBackupThroughWrite_NeverRestoresUnrelatedFile()
+        {
+            File.WriteAllText(At("a"), "original");
+            File.WriteAllText(At("occupied"), "unrelated");
+            var candidates = new Queue<string>(new[] { At("occupied"), At("free") });
+            var error = Assert.Throws<IOException>(() => FileSet.Write("Sample", new[] { Target("a") },
+                CancellationToken.None, (temp, name, backup) => throw new IOException(), _ => candidates.Dequeue()));
+            Assert.EndsWith("Nothing was written.", error.Message);
+            Assert.Equal("original", File.ReadAllText(At("a")));
+            Assert.Equal("unrelated", File.ReadAllText(At("occupied")));
+            Assert.Empty(candidates);
+            Only("a", "occupied");
         }
 
         [Fact]
         public void RestoreAfterPartialReplace_MovesBackupIntoVacantName()
         {
             File.WriteAllText(At("backup"), "old");
-            FileSet.RollBack(new[] { new KeyValuePair<string, string>(At("a"), At("backup")) }, Array.Empty<string>(), new IOException());
+            FileSet.RollBack(new[] { new FileSet.Move(At("a"), At("backup")) }, Array.Empty<string>(), new IOException());
             Only("a");
             Assert.Equal("old", File.ReadAllText(At("a")));
         }
@@ -167,8 +289,8 @@ namespace Platform.Tests.Files
             File.WriteAllText(At("temp"), "partial");
             var moved = new[]
             {
-                new KeyValuePair<string, string>(At("b"), At("backup-b")),
-                new KeyValuePair<string, string>(At("a"), At("backup"))
+                new FileSet.Move(At("b"), At("backup-b")),
+                new FileSet.Move(At("a"), At("backup"))
             };
             using (File.Open(At("a"), FileMode.Open, FileAccess.Read, FileShare.None))
             {
@@ -194,7 +316,7 @@ namespace Platform.Tests.Files
             try
             {
                 using var held = readOnly ? null : File.OpenRead(At("held"));
-                FileSet.RollBack(Array.Empty<KeyValuePair<string, string>>(), new[] { At("held"), At("other") }, new IOException());
+                FileSet.RollBack(Array.Empty<FileSet.Move>(), new[] { At("held"), At("other") }, new IOException());
                 Only("held");
             }
             finally { File.SetAttributes(At("held"), FileAttributes.Normal); }

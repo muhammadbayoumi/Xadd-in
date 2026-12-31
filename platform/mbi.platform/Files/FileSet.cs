@@ -10,16 +10,28 @@ namespace mbi.platform.files
     /// <summary>Writes a set of files together on the calling thread.</summary>
     public static class FileSet
     {
+        internal sealed class Move
+        {
+            internal readonly string Name, Backup;
+            internal bool Replaced;
+
+            internal Move(string name, string backup)
+            {
+                Name = name;
+                Backup = backup;
+            }
+        }
+
         /// <summary>Existing full paths in the order the set will write them.</summary>
         public static IReadOnlyList<string> Replaced(IEnumerable<Target> files) =>
-            files.Select(file => file.Key).Where(File.Exists).ToArray();
+            files.Select(file => Path.GetFullPath(file.Key)).Where(File.Exists).ToArray();
 
         /// <summary>Matching names outside the set, excluding temporary files, in name order.</summary>
         public static IReadOnlyList<string> Left(string folder, string start, IEnumerable<string> endings, IEnumerable<Target> files)
         {
-            var paths = new HashSet<string>(files.Select(file => file.Key), StringComparer.OrdinalIgnoreCase);
+            var paths = new HashSet<string>(files.Select(file => Path.GetFullPath(file.Key)), StringComparer.OrdinalIgnoreCase);
             var suffixes = endings.ToArray();
-            return Directory.EnumerateFiles(folder).Where(path => !paths.Contains(path))
+            return Directory.EnumerateFiles(Path.GetFullPath(folder)).Where(path => !paths.Contains(path))
                 .Select(Path.GetFileName)
                 .Where(name => !name.StartsWith("~", StringComparison.Ordinal)
                     && name.StartsWith(start, StringComparison.OrdinalIgnoreCase)
@@ -28,15 +40,21 @@ namespace mbi.platform.files
         }
 
         /// <summary>Stages the files in order beside their destinations. Cancellation ends at the first move.</summary>
-        public static void Write(string product, IReadOnlyList<Target> files, CancellationToken stop)
+        public static void Write(string product, IReadOnlyList<Target> files, CancellationToken stop) =>
+            Write(product, files, stop, File.Replace);
+
+        internal static void Write(string product, IReadOnlyList<Target> files, CancellationToken stop,
+            Action<string, string, string> replace, Func<string, string> backupName = null)
         {
+            files = files.Select(file => new Target(Path.GetFullPath(file.Key), file.Value)).ToArray();
             var paths = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             foreach (Target file in files)
-                if (!paths.Add(Path.GetFullPath(file.Key))) throw new ArgumentException(file.Key, nameof(files));
+                if (!paths.Add(file.Key)) throw new ArgumentException(file.Key, nameof(files));
 
             var temps = new List<string>();
             // Each target a move began, with the backup of the file it replaced, or null where there was none.
-            var moved = new List<KeyValuePair<string, string>>();
+            var moved = new List<Move>();
+            bool replacementFailed = false;
             try
             {
                 foreach (Target target in files)
@@ -51,9 +69,9 @@ namespace mbi.platform.files
                             target.Value(stream);
                         }
                     }
-                    catch (IOException ex) when (!(ex is DirectoryNotFoundException))
+                    catch (Exception ex) when (ex is UnauthorizedAccessException || (ex is IOException && !(ex is DirectoryNotFoundException)))
                     {
-                        throw new IOException(Path.GetFileName(target.Key) + Environment.NewLine + ex.Message, ex);
+                        throw Named(target.Key, ex);
                     }
                 }
                 stop.ThrowIfCancellationRequested();
@@ -62,53 +80,68 @@ namespace mbi.platform.files
                     string name = files[i].Key;
                     if (File.Exists(name))
                     {
-                        string backup = Beside(name, ".bak");
+                        string backup;
+                        do { backup = backupName == null ? Beside(name, ".bak") : backupName(name); }
+                        while (File.Exists(backup) || Directory.Exists(backup));
                         // Listed before the call: a Replace that fails after it moved the old file to its backup puts it back.
-                        moved.Add(new KeyValuePair<string, string>(name, backup));
+                        var move = new Move(name, backup);
+                        moved.Add(move);
                         try
                         {
-                            File.Replace(temps[i], name, backup);
+                            replace(temps[i], name, backup);
+                            move.Replaced = true;
                         }
                         catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException)
                         {
                             // Windows' own words name no file, and the user chose only one of them.
+                            replacementFailed = true;
                             throw new IOException(product + " could not replace " + Path.GetFileName(name)
-                                                  + ". If it is open in another program, close it there, then export again. Nothing was written.", ex);
+                                                  + ". If it is open in another program, close it there, then export again.", ex);
                         }
                     }
                     else
                     {
-                        File.Move(temps[i], name);
-                        moved.Add(new KeyValuePair<string, string>(name, null));
+                        try { File.Move(temps[i], name); }
+                        catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException)
+                        {
+                            throw Named(name, ex);
+                        }
+                        moved.Add(new Move(name, null));
                     }
                 }
             }
             catch (Exception error)
             {
                 RollBack(moved, temps, error);
+                if (replacementFailed) throw new IOException(error.Message + " Nothing was written.", error.InnerException);
                 throw;
             }
-            foreach (KeyValuePair<string, string> done in moved)
-                if (done.Value != null) TryDelete(done.Value);
+            foreach (Move done in moved)
+                if (done.Backup != null) TryDelete(done.Backup);
         }
+
+        private static IOException Named(string file, Exception ex) =>
+            new IOException(Path.GetFileName(file) + Environment.NewLine + ex.Message, ex);
 
         // A name in the file's folder that no one chose: "~<file>.<8 hex>" and the extension.
         private static string Beside(string file, string extension) =>
             Path.Combine(Path.GetDirectoryName(file), "~" + Path.GetFileName(file) + "." + Guid.NewGuid().ToString("N").Substring(0, 8) + extension);
 
-        internal static void RollBack(IReadOnlyList<KeyValuePair<string, string>> moved, IEnumerable<string> temps, Exception error)
+        // We do not detect another user replacing a file between moves.
+        internal static void RollBack(IReadOnlyList<Move> moved, IEnumerable<string> temps, Exception error)
         {
             var failures = new List<string>();
             for (int i = moved.Count - 1; i >= 0; i--)
             {
-                string name = moved[i].Key, backup = moved[i].Value;
+                string name = moved[i].Name, backup = moved[i].Backup;
                 if (backup == null)
                 {
-                    TryDelete(name);
+                    if (!TryDelete(name))
+                        failures.Add(Path.GetFileName(name) + " was written and could not be removed.");
                     continue;
                 }
                 // Replace can fail before or after moving the original to its backup.
-                if (!File.Exists(backup)) continue;
+                if (!moved[i].Replaced && !File.Exists(backup) && File.Exists(name)) continue;
                 try
                 {
                     if (File.Exists(name)) File.Replace(backup, name, null);
@@ -129,7 +162,7 @@ namespace mbi.platform.files
         {
             try
             {
-                if (File.Exists(file)) File.Delete(file);
+                File.Delete(file);
                 return true;
             }
             catch (IOException)
