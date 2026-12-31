@@ -20,6 +20,7 @@ asks for a release. A release fails when its top heading is not its version. The
 - After a failed check, you can review a different update before installing it. If an update becomes optional, you can use the ribbon again.
 - In RebarX Settings, Cover & spacing shows what each cover measures and what a blank value means. Preview edits on the drawing, enlarge it, or undo a change.
 - In Laps & bundles, see the automatic lap lengths for the current material grades. Preview a different length, clear it to follow the grades again, or compare the two bundle stagger options.
+- In Pile head, preview projection and embedment on one drawing. Choose diameters or millimetres beside the projection and keep your spiral height when you turn the extension off.
 - Updates now leave your workbooks and other Excel sessions open. Save your work and reopen Excel when you are ready. If a required update is interrupted, you can retry it from the same pane.
 - If a background update uses a new signing certificate or the add-in cannot verify the current installation, you can review the certificate and update manually.
 - Some optional updates now download while you work and take effect the next time you open Excel. You can keep working without closing your workbooks.

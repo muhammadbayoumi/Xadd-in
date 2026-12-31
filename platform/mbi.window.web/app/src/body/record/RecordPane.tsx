@@ -11,6 +11,7 @@ import './record.css';
 import { ChoiceGroups } from './ChoiceRows';
 import { CoverDetail } from './CoverDetail';
 import { LapDetail } from './LapDetail';
+import { HeadDetail } from './HeadDetail';
 
 function Pane({ state }: { state: ReturnType<typeof record> }) {
   const root = useRef<HTMLDivElement>(null);
@@ -18,7 +19,8 @@ function Pane({ state }: { state: ReturnType<typeof record> }) {
   const groups = state && filtering(state) ? results(state) : undefined;
   const cover = !groups && topic?.rows?.length === 4 && topic.rows.every(row => row.column) ? topic.cover : undefined;
   const laps = !groups && topic?.rows?.length === 5 && topic.rows[4].control === 'words' ? topic.laps : undefined;
-  const guide = cover ?? laps;
+  const head = !groups && topic?.rows?.length === 5 && topic.rows[0].unitColumn ? topic.head : undefined;
+  const guide = cover ?? laps ?? head;
   const rows = groups ? groups.flatMap(group => group.rows) : topic ? rowsOf(topic, state?.group) : [];
   useLayoutEffect(() => {
     function shortcut(event: KeyboardEvent) {
@@ -91,7 +93,7 @@ function Pane({ state }: { state: ReturnType<typeof record> }) {
   return <>
     <TopicRow />
     <div className="record" ref={root} data-illustrated={guide ? true : undefined}
-      data-cover={cover ? true : undefined} data-laps={laps ? true : undefined}>
+      data-cover={cover ? true : undefined} data-laps={laps ? true : undefined} data-head={head ? true : undefined}>
       <header><h2 dir="auto" tabIndex={guide ? -1 : undefined}>{heading}</h2>
         <div>
           {!readOnly && (['undo', 'redo'] as const).map(action => <button key={action} className="button" data-kind="icon"
@@ -108,9 +110,11 @@ function Pane({ state }: { state: ReturnType<typeof record> }) {
         cells={state.data.cells} draft={readOnly ? undefined : state.data.draft} />}
       {laps && topic.rows && <LapDetail laps={laps} rows={topic.rows} chosen={state.chosen}
         cells={state.data.cells} draft={readOnly ? undefined : state.data.draft} />}
+      {head && topic.rows && <HeadDetail head={head} rows={topic.rows} chosen={state.chosen}
+        cells={state.data.cells} draft={readOnly ? undefined : state.data.draft} />}
       {readOnly && <div className="record-lock"><Icon name="lock" />{readOnly}</div>}
       {!groups && topic.choices && <ChoiceGroups choices={topic.choices} group={state.group} />}
-      {rows.length ? <RecordRows cover={cover} laps={laps} choices={choices} rows={rows} groups={groups}
+      {rows.length ? <RecordRows cover={cover} laps={laps} head={head} choices={choices} rows={rows} groups={groups}
         locked={!!readOnly} cells={state.data.cells} chosen={state.chosen} /> :
         groups && <div className="empty">
           <h2>No matching settings</h2>

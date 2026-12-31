@@ -209,6 +209,11 @@ export function recordCell(column: string) {
   return text === undefined ? data.cells.get(column) : { text };
 }
 
+/** An empty switch follows the setting's default until the first click. */
+export function recordSwitch(row: RecordRow, value?: string) {
+  return /^(true|on)$/i.test((value || row.blank).trim());
+}
+
 export function changedDraft() {
   const draft = current?.data?.draft;
   return draft && draft.before !== draft.text;
@@ -262,7 +267,11 @@ export function confirmRecord(cancel = false) {
   if (drop || !draft.text)
     post('draft', { ...address(), row: data.row, column: draft.column, text: '', open: false });
   if (drop) show({ ...current!, data: { ...data, draft: undefined } });
-  else take(draft.column, draft.text);
+  else {
+    // Both Clear and erasing this length reset its unit in the same undo step.
+    const unit = !draft.text ? current!.record.topics.find(t => t.head)?.rows?.find(r => r.column === draft.column)?.unitColumn : undefined;
+    take(draft.column, draft.text, false, unit);
+  }
   return true;
 }
 

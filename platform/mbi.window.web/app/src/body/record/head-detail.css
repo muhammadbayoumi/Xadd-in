@@ -1,0 +1,22 @@
+.record[data-illustrated][data-head] {
+  & tr.record-group, & tr.record-group:first-child { margin-top: 15px; }
+  & tr[tabindex][data-defined] { padding-block: 7px; }
+  & tr[data-inactive] :is(th, input, .input-unit) { color: var(--color-muted-foreground); }
+  & tr[data-inactive] .input { background: none; }
+  & .record-value .input + .dropdown { flex: 0 0 71px; }
+  & .record-value .switch { margin-inline-end: 4px; }
+  & .record-value input::placeholder { font-size: 13px; color: var(--color-muted-foreground); }
+}
+.cover-detail .head-plots { display: block; }
+.cover-detail .head-plots svg { height: clamp(132px, 22vh, 190px); }
+.cover-detail .head-plots svg text { font-size: 15px; font-weight: 400; fill: var(--color-foreground); }
+.cover-detail .head-plots svg [data-head-measure] text {
+  font-size: 17px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  fill: var(--color-brand-link);
+}
+.cover-detail .cover-enlarged .head-plots svg { height: auto; max-height: 60vh; }
+@media (max-height: 640px) {
+  .cover-detail > figure .head-plots svg { height: 120px; }
+}
