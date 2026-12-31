@@ -91,7 +91,9 @@ internal static class Program
         BbsSchedule bbs = BbsSchedule.Of(input);
         var title = new TitleBlock(input.LegalOwnerName, Setting(workbook, RebarXTables.ProjectName), "", Setting(workbook, RebarXTables.DrawnBy),
                                    Setting(workbook, RebarXTables.CheckedBy), Setting(workbook, RebarXTables.ApprovedBy),
-                                   TitleBlock.DefaultStatus, "", null);
+                                   TitleBlock.DefaultStatus, Setting(workbook, RebarXTables.DrawingNumberPrefix), null,
+                                   Setting(workbook, RebarXTables.DocumentType), Setting(workbook, RebarXTables.DrawingTitle),
+                                   Setting(workbook, RebarXTables.Scale));
         var font = new TrueTypeFont(File.ReadAllBytes(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Fonts), "segoeui.ttf")));
 
         var numbers = new ProjectSheets(Paper, schedule, input);
@@ -118,17 +120,19 @@ internal static class Program
         var fit = numbers[type.Mark];
         IReadOnlyList<string> notes = fit?.Notes;
         string leftOut = null;
+        IReadOnlyList<string> omitted = Array.Empty<string>();
         Action<int, Func<Sheet>> export = (number, make) =>
         {
             string name = type.Mark + " - Sheet " + number;
             try
             {
+                omitted = Array.Empty<string>();
                 Sheet sheet = make();
                 File.WriteAllBytes(Path.Combine(outDir, name + ".pdf"), SheetPdf.Write(sheet, font));
                 File.WriteAllText(Path.Combine(outDir, name + ".svg"), SheetSvg.Write(sheet, font, "sheet"));
                 using (FileStream s = File.Create(Path.Combine(outDir, name + ".dwg"))) SheetCad.WriteDwg(s, sheet);
                 using (FileStream s = File.Create(Path.Combine(outDir, name + ".dxf"))) SheetCad.WriteDxf(s, sheet);
-                sheets.Add(O("name", name, "refused", null));
+                sheets.Add(O("name", name, "refused", null, "boxes_left_out", omitted));
             }
             catch (Exception ex) when (ex is ArgumentException || ex is InvalidOperationException)
             {
@@ -140,12 +144,12 @@ internal static class Program
         {
             export(fit.First, () => { leftOut = RebarXSheet2.DetailsLeftOut(Paper, type);
                 return RebarXSheet2.Of(Paper, type, title, notes, input.Parties, input.Revisions, input.References,
-                    schedule.KeyPlan(type), numbers.Total, "cases", first: fit.First); });
+                    schedule.KeyPlan(type), numbers.Total, "cases", names => omitted = names, first: fit.First); });
             if (RebarXSheet3.Needed(Paper, type))
                 export(fit.Sections, () => RebarXSheet3.Of(Paper, type, title, notes, input.Parties, input.Revisions, input.References,
-                    schedule.KeyPlan(type), numbers.Total, "cases", first: fit.First));
+                    schedule.KeyPlan(type), numbers.Total, "cases", names => omitted = names, first: fit.First));
             export(fit.Schedule, () => RebarXScheduleSheet.Of(Paper, type, title, notes, input.Parties,
-                input.Revisions, input.References, schedule.KeyPlan(type), numbers.Total, "cases", first: fit.First));
+                input.Revisions, input.References, schedule.KeyPlan(type), numbers.Total, "cases", names => omitted = names, first: fit.First));
         }
 
         // The A4 bar schedule (#2634) stands beside the sheets where the type has a page. It is no sheet, so it is not in `sheets`.

@@ -92,6 +92,10 @@ namespace mbi.rebarx.pages
                 case "Cover": return "Clear distance from the pile face to the outside of the cage.";
                 case "Bottom cover": return "Clear distance between the cage and the pile toe.";
                 case "Legal owner": return "Whose name to print on the drawing. Leave blank for the contractor.";
+                case "Drawing number prefix": return "The fixed part before the sheet number and revision.";
+                case "Document type": return "The kind of document printed on every sheet.";
+                case "Drawing title": return "The words printed before each pile type's mark.";
+                case "Scale": return "The scale printed in the title block. It does not change the views.";
                 case "Project": return "Project name in the title block.";
                 case "Zone lengths": return "Where to show zone lengths on the drawing.";
                 case "Levels where cut-offs differ": return "How to label levels when piles of the same type have different cut-offs.";

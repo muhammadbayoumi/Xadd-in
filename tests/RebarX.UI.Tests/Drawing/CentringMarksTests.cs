@@ -83,7 +83,7 @@ namespace RebarX.UI.Tests.Drawing
 
         private static PlatformSheet Sheet3(PileTypeSchedule type, int page = 0)
             => RebarXSheet3.Of(SheetSize.A1, type, new TitleBlock("[Legal owner]", "[Project]", "[Client]", "[AB]", "[CD]", "[EF]", TitleBlock.DefaultStatus, "PRJ-RX", null),
-                               new[] { "NOTE" }, new Party[0], new Revision[0], new Reference[0], null, RebarXSheet3.SheetsOf(SheetSize.A1, type), "v1", page: page);
+                               new[] { "NOTE" }, new Party[0], new Revision[0], new Reference[0], null, RebarXSheet3.SheetsOf(SheetSize.A1, type), "v1", new List<string>().AddRange, page: page);
 
         // The level words of the sheet's drawings that stand on a mark, measured in the PDF's font.
         private static IEnumerable<string> OnAMark(PlatformSheet sheet)

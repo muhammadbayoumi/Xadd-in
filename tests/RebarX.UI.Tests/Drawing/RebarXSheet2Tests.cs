@@ -140,7 +140,7 @@ namespace RebarX.UI.Tests.Drawing
                 AssertClear(type, sheet);
                 var pages = RebarXSheet3.Needed(SheetSize.A1, type) ? Enumerable.Range(0, RebarXSheet3.Count(SheetSize.A1, type))
                     .Select(i => RebarXSheet3.Of(SheetSize.A1, type, Title, Notes, Array.Empty<Party>(), Array.Empty<Revision>(),
-                        Array.Empty<Reference>(), null, ProjectSheets.ScheduleOf(SheetSize.A1, type), "v1", page: i)).ToArray() : new[] { sheet };
+                        Array.Empty<Reference>(), null, ProjectSheets.ScheduleOf(SheetSize.A1, type), "v1", new List<string>().AddRange, page: i)).ToArray() : new[] { sheet };
                 int baseline = counts[index++] - '0';
                 var views = pages.SelectMany(p => p.Viewports).ToArray();
                 var boxes = views.Where(v => v.Id.StartsWith("details-")).ToArray();
@@ -228,7 +228,7 @@ namespace RebarX.UI.Tests.Drawing
         private static PlatformSheet Sheet2() => SheetOf(P1());
 
         // The elevation sheet of a type, under this class's title block and notes.
-        internal static PlatformSheet SheetOf(PileTypeSchedule type) => RebarXSheet2.Of(SheetSize.A1, type, Title, Notes, Math.Max(3, ProjectSheets.ScheduleOf(SheetSize.A1, type)), "v1");
+        internal static PlatformSheet SheetOf(PileTypeSchedule type) => RebarXSheet2.Of(SheetSize.A1, type, Title, Notes, [], [], [], null, Math.Max(3, ProjectSheets.ScheduleOf(SheetSize.A1, type)), "v1", new List<string>().AddRange);
 
         // Cases 19 and 20. The four piles have a toe at 9,100 mm and a cage length of 9,000 mm.
         [Theory]
@@ -413,21 +413,13 @@ namespace RebarX.UI.Tests.Drawing
             Box(681, 10, 831, 584, RebarXSheet2.BlocksColumn(SheetSize.A1));
 
             Layer frames = Sheet2().Viewports[0].Scene.Layers.Single(l => l.Id == "sheet.blocks");
-            List<Bounds> boxes = frames.Primitives.OfType<Polyline>().Select(p => Bounds.Of(p.Points)).ToList();
-            // The owner's order, bottom to top, the optional code block left out (SheetBlocks.OwnerOrder, blk:116-117).
-            Assert.Equal(SheetBlocks.OwnerOrder.Count - 1, boxes.Count);
+            var boxes = JoinedColumnTests.Frames(Sheet2().Viewports[0].Scene, SheetSize.A1);
+            Assert.Equal(4, boxes.Length);
             Assert.All(boxes, b => { Near(681, b.MinX); Near(831, b.MaxX); });
-            // The title block on the frame's bottom, the key plan filling to its top (blk:121-124).
-            Near(10, boxes.Min(b => b.MinY));
-            Near(584, boxes.Max(b => b.MaxY));
-            Near(10 + SheetBlockContent.IsoTitleBlockHeightMm(), boxes.OrderBy(b => b.MinY).First().MaxY);
-            // Each block's label (blk:146-188), the title block without one.
-            string[] labels = frames.Primitives.OfType<Label>().Select(l => l.Text).ToArray();
-            Assert.Equal(new[]
-            {
-                "CONTRACTOR", "CONTRACTOR'S DESIGNER", "OWNER'S CONSULTANT", "OWNER'S DESIGNER", "PROJECT MANAGEMENT (PMO)",
-                "PROJECT", "OWNER", "REVISIONS", "REFERENCE DRAWINGS AND DOCUMENTS", "NOTES", "LEGEND", "KEY PLAN (NTS)",
-            }, labels);
+            Near(10, boxes.First().MinY);
+            Assert.True(boxes.Last().MaxY < 584);
+            Near(10 + SheetBlockContent.IsoTitleBlockHeightMm(), boxes.First().MaxY);
+            Assert.Equal(new[] { "PROJECT", "NOTES", "LEGEND" }, frames.Primitives.OfType<Label>().Select(l => l.Text));
 
             // The title block filled from the title block's values (#1184), the drawing number made for the elevation sheet.
             string[] texts = Sheet2().Viewports[0].Scene.Layers.Where(l => l.Id == "block.title").SelectMany(l => l.Primitives).OfType<Label>().Select(l => l.Text).ToArray();
@@ -484,7 +476,7 @@ namespace RebarX.UI.Tests.Drawing
             (PlatformSheet Sheet, double? Axis)[] cases =
             {
                 (Sheet2(), 55.48 + 113.775),
-                (RebarXSheet2.Of(SheetSize.A1, OneRun(1500, 18000, 1500), Title, Notes, 3, "v1"), null),
+                (RebarXSheet2.Of(SheetSize.A1, OneRun(1500, 18000, 1500), Title, Notes, [], [], [], null, 3, "v1", new List<string>().AddRange), null),
             };
             foreach ((PlatformSheet sheet, double? axis) in cases)
             {
@@ -604,12 +596,12 @@ namespace RebarX.UI.Tests.Drawing
 
             Assert.Equal("details-C", Assert.Single(slots).Id);
             // Nor is the pile head's detail (#1359): its viewport stands where s2:585 nests the cap section, 177.88 by 114.25 (its viewBox) at (279.48, 11.5) down.
-            Box(279.48, A1Height - 11.5 - 114.25, 279.48 + 177.88, A1Height - 11.5, RebarXSheet2.Of(SheetSize.A1, type, Title, Notes, 3, "v1").Find("detail-pile-head").Paper);
+            Box(279.48, A1Height - 11.5 - 114.25, 279.48 + 177.88, A1Height - 11.5, RebarXSheet2.Of(SheetSize.A1, type, Title, Notes, [], [], [], null, 3, "v1", new List<string>().AddRange).Find("detail-pile-head").Paper);
             // Nor the toe's beside it (#1411), 6 mm on (s2:588), 170.12 by 91 at (463.36, 34.75) down (s2:589).
-            Box(463.36, A1Height - 34.75 - 91, 463.36 + 170.12, A1Height - 34.75, RebarXSheet2.Of(SheetSize.A1, type, Title, Notes, 3, "v1").Find("detail-pile-toe").Paper);
+            Box(463.36, A1Height - 34.75 - 91, 463.36 + 170.12, A1Height - 34.75, RebarXSheet2.Of(SheetSize.A1, type, Title, Notes, [], [], [], null, 3, "v1", new List<string>().AddRange).Find("detail-pile-toe").Paper);
 
             // None is printed: no viewport takes a slot's id or box.
-            PlatformSheet sheet = RebarXSheet2.Of(SheetSize.A1, type, Title, Notes, 3, "v1");
+            PlatformSheet sheet = RebarXSheet2.Of(SheetSize.A1, type, Title, Notes, [], [], [], null, 3, "v1", new List<string>().AddRange);
             Assert.All(slots, s => Assert.Null(sheet.Find(s.Id)));
             Assert.All(slots, s => Assert.DoesNotContain(sheet.Viewports, v => v.Paper.Equals(s.Paper)));
         }
@@ -637,7 +629,7 @@ namespace RebarX.UI.Tests.Drawing
             var layout = RebarXSheet2.Layout.Of(SheetSize.A1, type).Sections;
             Near(10, layout.Ratio);
             Assert.Equal(5, layout.AllDetails.Count());
-            PlatformSheet sheet = RebarXSheet2.Of(SheetSize.A1, type, Title, Notes, 3, "v1");
+            PlatformSheet sheet = RebarXSheet2.Of(SheetSize.A1, type, Title, Notes, [], [], [], null, 3, "v1", new List<string>().AddRange);
             Assert.Equal(3, sheet.Viewports.Count(v => v.Id.StartsWith("details-", StringComparison.Ordinal)));
             string[] callouts = sheet.Find(RebarXSheet2.ElevationId).Scene.Layers.SelectMany(l => l.Primitives).OfType<Label>().Select(l => l.Text).ToArray();
             foreach (string ring in new[] { " 3 H16 @2000", " 6 H20 @2000", " 2 H25 @925" }) Assert.Single(callouts, t => t.Contains(ring));
@@ -698,7 +690,7 @@ namespace RebarX.UI.Tests.Drawing
             // Each detail starts 6 mm after its section. Include the second column
             // where the ring stands alongside its spiral.
             PileTypeSchedule type = P1();
-            PlatformSheet sheet = RebarXSheet2.Of(SheetSize.A1, type, Title, Notes, 3, "v1");
+            PlatformSheet sheet = RebarXSheet2.Of(SheetSize.A1, type, Title, Notes, [], [], [], null, 3, "v1", new List<string>().AddRange);
             IReadOnlyList<SectionCut> cuts = PileSections.CutsOf(type);
             var layout = RebarXSheet2.Layout.Of(SheetSize.A1, type).Sections;
             double[] tops = { 127.75, 280.0, 432.25 };
@@ -719,7 +711,7 @@ namespace RebarX.UI.Tests.Drawing
 
             // Only the first cut needs the common details.
             PileTypeSchedule three = ThreeRuns();
-            PlatformSheet threeSheet = RebarXSheet2.Of(SheetSize.A1, three, Title, Notes, 3, "v1");
+            PlatformSheet threeSheet = RebarXSheet2.Of(SheetSize.A1, three, Title, Notes, [], [], [], null, 3, "v1", new List<string>().AddRange);
             Assert.Equal(2, RebarXSheet2.Slots(SheetSize.A1, three).Count);
             Assert.Null(threeSheet.Find("details-C"));
             Assert.NotNull(threeSheet.Find("details-A"));
@@ -731,7 +723,7 @@ namespace RebarX.UI.Tests.Drawing
         {
             PileTypeSchedule type = Type(1200, 12000, new[] { new LongitudinalZoneRow(0, "P1", 0, 12000, 20, 25) },
                                          new[] { new SpiralZoneRow(0, "P1", 0, 12000, 12, 100) });
-            PlatformSheet sheet = RebarXSheet2.Of(SheetSize.A1, type, Title, Notes, 3, "v1");
+            PlatformSheet sheet = RebarXSheet2.Of(SheetSize.A1, type, Title, Notes, [], [], [], null, 3, "v1", new List<string>().AddRange);
             Viewport section = sheet.Find("section-A");
             Viewport details = sheet.Find("details-A");
             var items = RebarXSheet2.Layout.Of(SheetSize.A1, type).Sections.AllDetails.ToArray();
@@ -757,7 +749,7 @@ namespace RebarX.UI.Tests.Drawing
             // longitudinal, spiral and ring marks, none left out and none of their own.
             foreach (PileTypeSchedule type in new[] { P1(), ThreeRuns() })
             {
-                PlatformSheet sheet = RebarXSheet2.Of(SheetSize.A1, type, Title, Notes, 3, "v1");
+                PlatformSheet sheet = RebarXSheet2.Of(SheetSize.A1, type, Title, Notes, [], [], [], null, 3, "v1", new List<string>().AddRange);
                 var drawn = new SortedSet<string>(sheet.Viewports.Where(v => v.Id != RebarXSheet2.PaperId).SelectMany(Marks), StringComparer.Ordinal);
                 var scheduled = new SortedSet<string>(type.Bars.Where(b => b.Role == BarRole.Longitudinal || b.Role == BarRole.Spiral || b.Role == BarRole.Ring)
                                                           .Select(b => b.Mark), StringComparer.Ordinal);
@@ -830,7 +822,7 @@ namespace RebarX.UI.Tests.Drawing
         public void Sheet2_2875_BundleNamesFit()
         {
             var type = Issue2875();
-            var sheet = RebarXSheet2.Of(SheetSize.A1, type, Title, Notes, 4, "v1");
+            var sheet = RebarXSheet2.Of(SheetSize.A1, type, Title, Notes, [], [], [], null, 4, "v1", new List<string>().AddRange);
             CheckColumn(sheet);
             AssertClear(type, sheet);
         }
@@ -868,7 +860,7 @@ namespace RebarX.UI.Tests.Drawing
         public void Sheet2_2875_NarrowColumn()
         {
             var type = HardPile(237);
-            var sheet = RebarXSheet2.Of(SheetSize.A1, type, Title, Notes, 4, "v1");
+            var sheet = RebarXSheet2.Of(SheetSize.A1, type, Title, Notes, [], [], [], null, 4, "v1", new List<string>().AddRange);
             CheckColumn(sheet);
             Assert.Null(sheet.Find(RebarXSheet2.HeadDetailSlot));
             Assert.Null(sheet.Find(RebarXSheet2.ToeDetailSlot));
@@ -883,12 +875,12 @@ namespace RebarX.UI.Tests.Drawing
             Assert.Contains("(27) 2 H20 @2000,", kept);
             Assert.Contains("LAST 1925", kept);
 
-            var broken = RebarXSheet2.Of(SheetSize.A1, HardPiles(237, 236, below: 4000).Single(), Title, Notes, 4, "v1");
+            var broken = RebarXSheet2.Of(SheetSize.A1, HardPiles(237, 236, below: 4000).Single(), Title, Notes, [], [], [], null, 4, "v1", new List<string>().AddRange);
             Assert.Null(broken.Find(RebarXSheet2.ToeDetailSlot));
             Assert.Contains(broken.Find("elevation").Scene.Layers.SelectMany(l => l.Primitives).OfType<Label>(),
                 l => l.Text == "CAGE BOTTOM −46.500");
 
-            var alternate = RebarXSheet2.Of(SheetSize.A1, HardPiles(237, 236, 1500).Single(), Title, Notes, 4, "v1");
+            var alternate = RebarXSheet2.Of(SheetSize.A1, HardPiles(237, 236, 1500).Single(), Title, Notes, [], [], [], null, 4, "v1", new List<string>().AddRange);
             Assert.Null(alternate.Find(RebarXSheet2.HeadDetailSlot));
             Assert.Null(alternate.Find(RebarXSheet2.ToeDetailSlot));
             var names = alternate.Find("elevation").Scene.Layers.SelectMany(l => l.Primitives).OfType<Label>();
@@ -900,7 +892,7 @@ namespace RebarX.UI.Tests.Drawing
 
             // At 500 the first ring is 75 down. The 425 left at the toe exceeds half
             // a spacing, so the elevation must still give LAST when both details are absent.
-            var closer = RebarXSheet2.Of(SheetSize.A1, HardPiles(237, 236, 500).Single(), Title, Notes, 4, "v1");
+            var closer = RebarXSheet2.Of(SheetSize.A1, HardPiles(237, 236, 500).Single(), Title, Notes, [], [], [], null, 4, "v1", new List<string>().AddRange);
             Assert.Null(closer.Find(RebarXSheet2.HeadDetailSlot));
             Assert.Null(closer.Find(RebarXSheet2.ToeDetailSlot));
             var closeNames = closer.Find("elevation").Scene.Layers.SelectMany(l => l.Primitives).OfType<Label>();
@@ -922,7 +914,7 @@ namespace RebarX.UI.Tests.Drawing
         {
             var type = HardPile(119);
             Assert.True(type.BarsCollide);
-            Assert.Throws<ArgumentException>(() => RebarXSheet2.Of(SheetSize.A1, type, Title, Notes, 4, "v1"));
+            Assert.Throws<ArgumentException>(() => RebarXSheet2.Of(SheetSize.A1, type, Title, Notes, [], [], [], null, 4, "v1", new List<string>().AddRange));
         }
 
         /// <summary>Uneven counts, pairs, caps and short zones in a repeatable sample.</summary>
@@ -931,7 +923,7 @@ namespace RebarX.UI.Tests.Drawing
         {
             foreach (var type in HardPiles(16))
             {
-                var sheet = RebarXSheet2.Of(SheetSize.A1, type, Title, Notes, 4, "v1");
+                var sheet = RebarXSheet2.Of(SheetSize.A1, type, Title, Notes, [], [], [], null, 4, "v1", new List<string>().AddRange);
                 AssertClear(type, sheet);
             }
         }
@@ -964,7 +956,7 @@ namespace RebarX.UI.Tests.Drawing
         public void Sheet2_2875_StackedDetails(int number)
         {
             var type = HardPile(number);
-            var sheet = RebarXSheet2.Of(SheetSize.A1, type, Title, Notes, 4, "v1");
+            var sheet = RebarXSheet2.Of(SheetSize.A1, type, Title, Notes, [], [], [], null, 4, "v1", new List<string>().AddRange);
             AssertClear(type, sheet);
             CheckColumn(sheet);
             var head = Assert.IsType<Viewport>(sheet.Find(RebarXSheet2.HeadDetailSlot));
@@ -991,7 +983,7 @@ namespace RebarX.UI.Tests.Drawing
         [InlineData(19)]
         public void Sheet2_2875_ToeLeadersClearTheLevel(int number)
         {
-            var toe = RebarXSheet2.Of(SheetSize.A1, HardPile(number), Title, Notes, 4, "v1").Find(RebarXSheet2.ToeDetailSlot);
+            var toe = RebarXSheet2.Of(SheetSize.A1, HardPile(number), Title, Notes, [], [], [], null, 4, "v1", new List<string>().AddRange).Find(RebarXSheet2.ToeDetailSlot);
             var parts = toe.Scene.Layers.Single(l => l.Id == "toe.texts").Primitives;
             Bounds words = OnPaper(toe, parts.OfType<Label>().Single(l => l.Text.StartsWith("CAGE BOTTOM", StringComparison.Ordinal)), SheetFont.Read(out _));
             CheckLeaders(parts);
@@ -1051,7 +1043,7 @@ namespace RebarX.UI.Tests.Drawing
             var type = Type(2200, ends.Last(), ends.Select((end, i) =>
                 new LongitudinalZoneRow(i, "P1", i == 0 ? 0 : ends[i - 1], end, counts[i], sizes[i])).ToArray(),
                 new[] { new SpiralZoneRow(0, "P1", 0, ends.Last(), 12, 150) }, below: 100);
-            var sheet = RebarXSheet2.Of(SheetSize.A1, type, Title, Notes, 4, "v1");
+            var sheet = RebarXSheet2.Of(SheetSize.A1, type, Title, Notes, [], [], [], null, 4, "v1", new List<string>().AddRange);
             AssertClear(type, sheet);
             Assert.Equal(sheet.Find(RebarXSheet2.HeadDetailSlot).Transform.Ratio, sheet.Find(RebarXSheet2.ToeDetailSlot).Transform.Ratio);
             Assert.NotNull(sheet.Find(RebarXSheet2.MainBarsSlot));
@@ -1062,11 +1054,15 @@ namespace RebarX.UI.Tests.Drawing
         public void Sheet2_NothingOverlaps_AndAllInsideTheFrame()
         {
             PileTypeSchedule type = P1();
-            PlatformSheet sheet = RebarXSheet2.Of(SheetSize.A1, type, Title, Notes, 3, "v1");
+            PlatformSheet sheet = RebarXSheet2.Of(SheetSize.A1, type, Title, Notes, [], [], [], null, 3, "v1", new List<string>().AddRange);
             AssertClear(type, sheet);
 
-            // A notes block too tall for the column is refused by the stack, not drawn over another block.
-            Assert.ThrowsAny<ArgumentException>(() => RebarXSheet2.Of(SheetSize.A1, type, Title, Enumerable.Repeat("NOTE", 200).ToList(), 3, "v1"));
+            var missing = new List<string>();
+            var overflow = RebarXSheet2.Of(SheetSize.A1, type, Title, Enumerable.Repeat("NOTE", 200).ToList(),
+                [], [], [], null, 3, "v1", missing.AddRange);
+            Assert.Equal(new[] { "NOTES" }, missing);
+            Assert.DoesNotContain("notes", Blocks(overflow.Viewports[0].Scene));
+            AssertClear(type, overflow);
         }
 
         private static void AssertClear(PileTypeSchedule type, PlatformSheet sheet)
@@ -1142,7 +1138,7 @@ namespace RebarX.UI.Tests.Drawing
             PileTypeSchedule type = Type(1200, 6000, new[] { new LongitudinalZoneRow(0, "P1", 0, 6000, 20, 25) },
                                          new[] { new SpiralZoneRow(0, "P1", 0, 6000, 12, 100) }, 1500);
             Assert.NotNull(type.Cap);
-            Viewport elevation = RebarXSheet2.Of(SheetSize.A1, type, Title, Notes, 3, "v1").Find(RebarXSheet2.ElevationId);
+            Viewport elevation = RebarXSheet2.Of(SheetSize.A1, type, Title, Notes, [], [], [], null, 3, "v1", new List<string>().AddRange).Find(RebarXSheet2.ElevationId);
 
             double cage = 524 / (1 + 1425.0 / 6000);
             Point2 cutOff = elevation.Transform.ToPaper(new Point2(0, 0));
@@ -1162,7 +1158,7 @@ namespace RebarX.UI.Tests.Drawing
             // At 1:10 the corner text fits within the diameter and cover allowances.
             PileTypeSchedule type = Type(1500, 12000, new[] { new LongitudinalZoneRow(0, "P1", 0, 12000, 20, 25) },
                                          new[] { new SpiralZoneRow(0, "P1", 0, 12000, 12, 100) });
-            PlatformSheet sheet = RebarXSheet2.Of(SheetSize.A1, type, Title, Notes, RebarXSheet3.SheetsOf(SheetSize.A1, type), "v1");
+            PlatformSheet sheet = RebarXSheet2.Of(SheetSize.A1, type, Title, Notes, [], [], [], null, RebarXSheet3.SheetsOf(SheetSize.A1, type), "v1", new List<string>().AddRange);
             Viewport section = sheet.Viewports.Single(v => v.Id.StartsWith("section-", StringComparison.Ordinal));
 
             Near(SectionUnits.Width(type, 10), section.Paper.Width);
@@ -1190,7 +1186,7 @@ namespace RebarX.UI.Tests.Drawing
             Assert.Equal(3, runs.Count);
 
             // The main bars are drawn now (#1314 part a): their box is their viewport's, the numbers the builder gives the slot.
-            PlatformSheet sheet = RebarXSheet2.Of(SheetSize.A1, type, Title, Notes, 3, "v1");
+            PlatformSheet sheet = RebarXSheet2.Of(SheetSize.A1, type, Title, Notes, [], [], [], null, 3, "v1", new List<string>().AddRange);
             Viewport mainBars = Assert.IsType<Viewport>(sheet.Find(RebarXSheet2.MainBarsSlot));
             double right = 26 + 24.8 + 16.8 + 1.2;
             Box(10, 10, right + 3, 584, mainBars.Paper);
@@ -1219,7 +1215,7 @@ namespace RebarX.UI.Tests.Drawing
         public void Sheet2_TheLevels_StandInsideTheView_AndTheSoffitClearsTheCutOffs(double diameter, double cage, double? cap)
         {
             PileTypeSchedule type = OneRun(diameter, cage, cap);
-            PlatformSheet sheet = RebarXSheet2.Of(SheetSize.A1, type, Title, Notes, 3, "v1");
+            PlatformSheet sheet = RebarXSheet2.Of(SheetSize.A1, type, Title, Notes, [], [], [], null, 3, "v1", new List<string>().AddRange);
             Viewport elevation = sheet.Find(RebarXSheet2.ElevationId);
             var font = new TrueTypeFont(File.ReadAllBytes(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Fonts), "segoeui.ttf")));
             List<Label> texts = elevation.Scene.Layers.SelectMany(l => l.Primitives).OfType<Label>().ToList();
@@ -1257,7 +1253,7 @@ namespace RebarX.UI.Tests.Drawing
         {
             LongitudinalZoneRow[] zones = Enumerable.Range(0, runs).Select(i => new LongitudinalZoneRow(i, "P1", i * cage / runs, (i + 1) * cage / runs, 10 * (runs - i), bar)).ToArray();
             PileTypeSchedule type = Type(1200, cage, zones, new[] { new SpiralZoneRow(0, "P1", 0, cage, 12, 150) }, cap);
-            PlatformSheet sheet = RebarXSheet2.Of(SheetSize.A1, type, Title, Notes, 3, "v1");
+            PlatformSheet sheet = RebarXSheet2.Of(SheetSize.A1, type, Title, Notes, [], [], [], null, 3, "v1", new List<string>().AddRange);
             Viewport bars = sheet.Find(RebarXSheet2.MainBarsSlot);
             var font = new TrueTypeFont(File.ReadAllBytes(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Fonts), "segoeui.ttf")));
 
@@ -1319,7 +1315,7 @@ namespace RebarX.UI.Tests.Drawing
                 rows.Select((z, i) => new LongitudinalZoneRow(i, "P1", i == 0 ? 0 : rows[i - 1][0], z[0], (int)z[1], z[2], bundle > 1 ? bundle : double.NaN)).ToArray(),
                 new[] { new SpiralZoneRow(0, "P1", 0, rows.Last()[0], 12, 150) }, cap, stock: stock);
             Assert.False(type.DrawingStops);
-            Viewport bars = Assert.IsType<Viewport>(RebarXSheet2.Of(SheetSize.A1, type, Title, Notes, RebarXSheet3.SheetsOf(SheetSize.A1, type), "v1").Find(RebarXSheet2.MainBarsSlot));
+            Viewport bars = Assert.IsType<Viewport>(RebarXSheet2.Of(SheetSize.A1, type, Title, Notes, [], [], [], null, RebarXSheet3.SheetsOf(SheetSize.A1, type), "v1", new List<string>().AddRange).Find(RebarXSheet2.MainBarsSlot));
             Assert.Empty(MainBarsFaults(bars));
             // Every bar of every run is there, with its words.
             string[] marks = MainBarsScene.Runs(type).SelectMany(run => run).Select(bar => bar.Mark).OrderBy(mark => mark, StringComparer.Ordinal).ToArray();
@@ -1348,7 +1344,7 @@ namespace RebarX.UI.Tests.Drawing
             {
                 new LongitudinalZoneRow(0, "P1", 0, cage - last, 16, 32, double.NaN), new LongitudinalZoneRow(1, "P1", cage - last, cage, 16, 25, double.NaN),
             }, new[] { new SpiralZoneRow(0, "P1", 0, cage, 12, 150) }, cap, below: below);
-            Viewport view = Assert.IsType<Viewport>(RebarXSheet2.Of(SheetSize.A1, type, Title, Notes, RebarXSheet3.SheetsOf(SheetSize.A1, type), "v1").Find(RebarXSheet2.ElevationId));
+            Viewport view = Assert.IsType<Viewport>(RebarXSheet2.Of(SheetSize.A1, type, Title, Notes, [], [], [], null, RebarXSheet3.SheetsOf(SheetSize.A1, type), "v1", new List<string>().AddRange).Find(RebarXSheet2.ElevationId));
             Label[] callouts = view.Scene.Layers.SelectMany(l => l.Primitives).OfType<Label>()
                                    .Where(l => l.Alignment == LabelAlignment.MiddleLeft && l.Text.Length > 1 && !l.Text.StartsWith("BOTTOM", StringComparison.Ordinal)
                                                && !l.Text.StartsWith("DETAIL", StringComparison.Ordinal)).ToArray();
@@ -1385,7 +1381,7 @@ namespace RebarX.UI.Tests.Drawing
                                                                    string letter, params int[] zones)
         {
             var type = SplitType(diameter, stock, 800, past, zones);
-            var view = Assert.IsType<Viewport>(RebarXSheet2.Of(SheetSize.A1, type, Title, Notes, RebarXSheet3.SheetsOf(SheetSize.A1, type), "v1").Find(RebarXSheet2.ElevationId));
+            var view = Assert.IsType<Viewport>(RebarXSheet2.Of(SheetSize.A1, type, Title, Notes, [], [], [], null, RebarXSheet3.SheetsOf(SheetSize.A1, type), "v1", new List<string>().AddRange).Find(RebarXSheet2.ElevationId));
             var all = view.Scene.Layers.SelectMany(l => l.Primitives).ToArray();
             var label = all.OfType<Label>().Single(l => l.Text == letter && l.Alignment == LabelAlignment.MiddleLeft);
             var font = new TrueTypeFont(File.ReadAllBytes(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Fonts), "segoeui.ttf")));
@@ -1415,7 +1411,7 @@ namespace RebarX.UI.Tests.Drawing
             var type = triples
                 ? SplitType(2500, 6000, 800, BarPastSizeChange.Larger, new[] { length, 18, diameter }, 100, 3)
                 : SplitType(1200, 6000, null, BarPastSizeChange.Larger, new[] { length, 16, diameter });
-            var bars = Assert.IsType<Viewport>(RebarXSheet2.Of(SheetSize.A1, type, Title, Notes, RebarXSheet3.SheetsOf(SheetSize.A1, type), "v1").Find(RebarXSheet2.MainBarsSlot));
+            var bars = Assert.IsType<Viewport>(RebarXSheet2.Of(SheetSize.A1, type, Title, Notes, [], [], [], null, RebarXSheet3.SheetsOf(SheetSize.A1, type), "v1", new List<string>().AddRange).Find(RebarXSheet2.MainBarsSlot));
             Assert.Empty(MainBarsFaults(bars));
         }
 
@@ -1429,7 +1425,7 @@ namespace RebarX.UI.Tests.Drawing
             var type = bundled
                 ? SplitType(2500, 6000, 800, BarPastSizeChange.Smaller, new[] { 38000, 18, 25, length, 12, 32 }, bundle: 3)
                 : SplitType(1200, 6000, null, BarPastSizeChange.Larger, new[] { length, 16, 40 });
-            var sheet = RebarXSheet2.Of(SheetSize.A1, type, Title, Notes, RebarXSheet3.SheetsOf(SheetSize.A1, type), "v1");
+            var sheet = RebarXSheet2.Of(SheetSize.A1, type, Title, Notes, [], [], [], null, RebarXSheet3.SheetsOf(SheetSize.A1, type), "v1", new List<string>().AddRange);
             if (bundled)
             {
                 var failures = new List<string>();
@@ -1453,7 +1449,7 @@ namespace RebarX.UI.Tests.Drawing
         public void Sheet2_SplitCage_TheLastBarsWordsStandBesideItsShortPiece()
         {
             var type = SplitType(1200, 12000, null, BarPastSizeChange.Larger, new[] { 47500, 16, 32, 48000, 16, 25 }, bottom: 300);
-            var bars = Assert.IsType<Viewport>(RebarXSheet2.Of(SheetSize.A1, type, Title, Notes, RebarXSheet3.SheetsOf(SheetSize.A1, type), "v1").Find(RebarXSheet2.MainBarsSlot));
+            var bars = Assert.IsType<Viewport>(RebarXSheet2.Of(SheetSize.A1, type, Title, Notes, [], [], [], null, RebarXSheet3.SheetsOf(SheetSize.A1, type), "v1", new List<string>().AddRange).Find(RebarXSheet2.MainBarsSlot));
             var piece = MainBars(bars).OrderBy(p => Math.Abs(p.Points[0].Y - p.Points[1].Y)).First();
             var label = bars.Scene.Layers.SelectMany(l => l.Primitives).OfType<Label>().Single(l => l.Entity.Key == piece.Entity.Key);
             var font = new TrueTypeFont(File.ReadAllBytes(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Fonts), "segoeui.ttf")));
@@ -1476,7 +1472,7 @@ namespace RebarX.UI.Tests.Drawing
         {
             var type = SplitType(diameter, stock, cap, past, zones);
             Assert.True(type.Cages.Count > 1);
-            var sheet = RebarXSheet2.Of(SheetSize.A1, type, Title, Notes, RebarXSheet3.SheetsOf(SheetSize.A1, type), "v1");
+            var sheet = RebarXSheet2.Of(SheetSize.A1, type, Title, Notes, [], [], [], null, RebarXSheet3.SheetsOf(SheetSize.A1, type), "v1", new List<string>().AddRange);
             var view = sheet.Find(RebarXSheet2.ElevationId);
             Assert.DoesNotContain(view.Scene.Layers.SelectMany(l => l.Primitives).OfType<Label>(), l => l.Text == "BOTTOM COVER 100");
             var toe = sheet.Find(RebarXSheet2.ToeDetailSlot);
@@ -1509,7 +1505,7 @@ namespace RebarX.UI.Tests.Drawing
         public void Dense_ring_callouts_keep_every_last_gap_clear_of_the_toe(int zones, int spacing, int capThickness)
         {
             var type = DenseRings(zones, spacing, capThickness);
-            var sheet = RebarXSheet2.Of(SheetSize.A1, type, Title, Notes, 3, "v1");
+            var sheet = RebarXSheet2.Of(SheetSize.A1, type, Title, Notes, [], [], [], null, 3, "v1", new List<string>().AddRange);
             var view = sheet.Find(RebarXSheet2.ElevationId);
             AssertDenseCallouts(view, zones, spacing, true);
             var gaps = new[] { view, sheet.Find(RebarXSheet2.HeadDetailSlot), sheet.Find(RebarXSheet2.ToeDetailSlot) }
@@ -1553,7 +1549,7 @@ namespace RebarX.UI.Tests.Drawing
         public void Dense_ring_callouts_clear_the_shaft_and_elevation_name(int zones, int below)
         {
             var type = DenseRings(zones, zones == 50 ? 66.6 : 83.2, 1500, below == 100, below);
-            var view = RebarXSheet2.Of(SheetSize.A1, type, Title, Notes, 3, "v1").Find(RebarXSheet2.ElevationId);
+            var view = RebarXSheet2.Of(SheetSize.A1, type, Title, Notes, [], [], [], null, 3, "v1", new List<string>().AddRange).Find(RebarXSheet2.ElevationId);
             var items = view.Scene.Layers.Single(l => l.Id == "annotation").Primitives;
             var labels = items.OfType<Label>().ToArray();
             double Y(Label l) => view.Transform.ToPaper(l.Anchor).Y;
@@ -1652,7 +1648,7 @@ namespace RebarX.UI.Tests.Drawing
                                               new[] { new PileTypeRow(0, "P1", 1200, 75, 30000, 1) }, new[] { new LongitudinalZoneRow(0, "P1", 0, 30000, 16, 25) },
                                               new[] { new SpiralZoneRow(0, "P1", 0, 30000, 12, 150) }, new[] { new RingZoneRow(0, "P1", 0, 30000, 20, 2000) }, new PileRow[0]);
                 PileTypeSchedule type = PileSchedule.Build(project).Types.Single();
-                return RebarXSheet2.Of(SheetSize.A1, type, Title, Notes, 4, "v1").Find(RebarXSheet2.ElevationId).Scene.Layers.SelectMany(l => l.Primitives).OfType<Label>()
+                return RebarXSheet2.Of(SheetSize.A1, type, Title, Notes, [], [], [], null, 4, "v1", new List<string>().AddRange).Find(RebarXSheet2.ElevationId).Scene.Layers.SelectMany(l => l.Primitives).OfType<Label>()
                                    .Select(l => l.Text).Where(text => text == "CAGE JOINT" || text.StartsWith("LAP", StringComparison.Ordinal)).ToArray();
             }
             Assert.Equal(new[] { "LAP 1500 mm (60d)", "CAGE JOINT", "LAP 1500 mm (60d)", "CAGE JOINT" }, Words(12000));
@@ -1713,7 +1709,7 @@ namespace RebarX.UI.Tests.Drawing
             PileTypeSchedule type = Type(diameter, rows.Last()[0],
                 rows.Select((z, i) => new LongitudinalZoneRow(i, "P1", i == 0 ? 0 : rows[i - 1][0], z[0], (int)z[1], z[2])).ToArray(),
                 new[] { new SpiralZoneRow(0, "P1", 0, rows.Last()[0], 12, 150) }, cap, stock: stock);
-            Viewport bars = RebarXSheet2.Of(SheetSize.A1, type, Title, Notes, 4, "v1").Find(RebarXSheet2.MainBarsSlot);
+            Viewport bars = RebarXSheet2.Of(SheetSize.A1, type, Title, Notes, [], [], [], null, 4, "v1", new List<string>().AddRange).Find(RebarXSheet2.MainBarsSlot);
             Primitive[] all = bars.Scene.Layers.SelectMany(l => l.Primitives).ToArray();
             Label[] texts = all.OfType<Label>().ToArray();
             string[] Marks(IEnumerable<EntityRef> of) => of.Where(e => e.Kind == PileEntities.Bar).Select(e => e.Key).OrderBy(k => k, StringComparer.Ordinal).ToArray();
@@ -1729,7 +1725,7 @@ namespace RebarX.UI.Tests.Drawing
             // A run of three whose last bar is too short for its words under its lap: it stands left of the bar it laps, and every
             // bar's words 1.2 mm left of the bar itself (#1741).
             PileTypeSchedule type = Type(1200, 22100, new[] { new LongitudinalZoneRow(0, "P1", 0, 22100, 13, 32) }, new[] { new SpiralZoneRow(0, "P1", 0, 22100, 12, 150) });
-            Viewport bars = RebarXSheet2.Of(SheetSize.A1, type, Title, Notes, 3, "v1").Find(RebarXSheet2.MainBarsSlot);
+            Viewport bars = RebarXSheet2.Of(SheetSize.A1, type, Title, Notes, [], [], [], null, 3, "v1", new List<string>().AddRange).Find(RebarXSheet2.MainBarsSlot);
             Polyline[] pieces = MainBars(bars);
             Assert.Equal(3, pieces.Length);
             Polyline last = pieces.OrderBy(p => p.Points[0].Y).First();
@@ -1751,7 +1747,7 @@ namespace RebarX.UI.Tests.Drawing
             // their bottom faces the bar and is the box's edge by it. What the font adds lies inside the box, away from the bar:
             // the descent, 0.251 em, between that edge and the baseline.
             const double wordsOff = 1.2, by = 0.01;
-            Viewport bars = RebarXSheet2.Of(SheetSize.A1, OneRun(1200, cage, null), Title, Notes, 3, "v1").Find(RebarXSheet2.MainBarsSlot);
+            Viewport bars = RebarXSheet2.Of(SheetSize.A1, OneRun(1200, cage, null), Title, Notes, [], [], [], null, 3, "v1", new List<string>().AddRange).Find(RebarXSheet2.MainBarsSlot);
             var font = new TrueTypeFont(File.ReadAllBytes(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Fonts), "segoeui.ttf")));
 
             // Each bar's line on paper.
@@ -1782,7 +1778,7 @@ namespace RebarX.UI.Tests.Drawing
             PileTypeSchedule type = Type(1200, 32000,
                 new[] { new LongitudinalZoneRow(0, "P1", 0, 12000, 24, 32), new LongitudinalZoneRow(1, "P1", 12000, 24000, 24, 25), new LongitudinalZoneRow(2, "P1", 24000, 32000, 22, 20) },
                 new[] { new SpiralZoneRow(0, "P1", 0, 32000, 12, 150) }, 1500);
-            Viewport bars = RebarXSheet2.Of(SheetSize.A1, type, Title, Notes, 4, "v1").Find(RebarXSheet2.MainBarsSlot);
+            Viewport bars = RebarXSheet2.Of(SheetSize.A1, type, Title, Notes, [], [], [], null, 4, "v1", new List<string>().AddRange).Find(RebarXSheet2.MainBarsSlot);
             Label[] labels = bars.Scene.Layers.SelectMany(l => l.Primitives).OfType<Label>().ToArray();
             double At(string count) => labels.Where(l => l.Text.Contains(count)).Min(l => bars.Transform.ToPaper(l.Anchor).X);
             Assert.InRange(Math.Abs(At(" 22 H25 ") - At(" 24 H32 ")), 0, 3.6);
@@ -1802,7 +1798,7 @@ namespace RebarX.UI.Tests.Drawing
                 PileTypeSchedule type = Type(1200, 18000,
                     new[] { new LongitudinalZoneRow(0, "P1", 0, 5000, 12, 32), new LongitudinalZoneRow(1, "P1", 5000, 10000, 12, 25), new LongitudinalZoneRow(2, "P1", 10000, 18000, 12, 20) },
                     new[] { new SpiralZoneRow(0, "P1", 0, 18000, 12, 150) }, cap);
-                Viewport head = RebarXSheet2.Of(SheetSize.A1, type, Title, Notes, RebarXSheet3.SheetsOf(SheetSize.A1, type), "v1").Find(RebarXSheet2.HeadDetailSlot);
+                Viewport head = RebarXSheet2.Of(SheetSize.A1, type, Title, Notes, [], [], [], null, RebarXSheet3.SheetsOf(SheetSize.A1, type), "v1", new List<string>().AddRange).Find(RebarXSheet2.HeadDetailSlot);
                 Bounds level = OnPaper(head, head.Scene.Layers.SelectMany(l => l.Primitives).OfType<Label>().Single(l => l.Text.StartsWith("CAP TOP", StringComparison.Ordinal)), font);
                 levels += cap + ": " + level + "; ";
                 if (level.MaxY <= 584 - SheetFrame.CentringMarkReachMm) continue;
@@ -1833,7 +1829,7 @@ namespace RebarX.UI.Tests.Drawing
             PileTypeSchedule type = Type(diameter, rows.Last()[0],
                 rows.Select((z, i) => new LongitudinalZoneRow(i, "P1", i == 0 ? 0 : rows[i - 1][0], z[0], (int)z[1], z[2])).ToArray(),
                 new[] { new SpiralZoneRow(0, "P1", 0, rows.Last()[0], 12, 150) }, cap);
-            Viewport bars = RebarXSheet2.Of(SheetSize.A1, type, Title, Notes, 4, "v1").Find(RebarXSheet2.MainBarsSlot);
+            Viewport bars = RebarXSheet2.Of(SheetSize.A1, type, Title, Notes, [], [], [], null, 4, "v1", new List<string>().AddRange).Find(RebarXSheet2.MainBarsSlot);
             var font = new TrueTypeFont(File.ReadAllBytes(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Fonts), "segoeui.ttf")));
             Primitive[] all = bars.Scene.Layers.SelectMany(l => l.Primitives).ToArray();
 
@@ -1880,7 +1876,7 @@ namespace RebarX.UI.Tests.Drawing
             PileTypeSchedule type = Type(diameter, cage,
                 new[] { new LongitudinalZoneRow(0, "P1", 0, cage / 2, 20, 25), new LongitudinalZoneRow(1, "P1", cage / 2, cage, 10, lower) },
                 new[] { new SpiralZoneRow(0, "P1", 0, cage / 2, 12, 100), new SpiralZoneRow(1, "P1", cage / 2, cage, 12, 150) }, cap);
-            PlatformSheet sheet = RebarXSheet2.Of(SheetSize.A1, type, Title, Notes, 3, "v1");
+            PlatformSheet sheet = RebarXSheet2.Of(SheetSize.A1, type, Title, Notes, [], [], [], null, 3, "v1", new List<string>().AddRange);
             var font = new TrueTypeFont(File.ReadAllBytes(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Fonts), "segoeui.ttf")));
 
             var slots = new List<string>();
@@ -1929,7 +1925,7 @@ namespace RebarX.UI.Tests.Drawing
             // Use H12 on small piles to keep the lap shorter than the ring.
             PileTypeSchedule type = Type(diameter, cage, new[] { new LongitudinalZoneRow(0, "P1", 0, cage, 20, 25) }, new[] { new SpiralZoneRow(0, "P1", 0, cage, 12, 150) }, cap,
                                          new[] { new RingZoneRow(0, "P1", 0, cage, diameter > 600 ? 20 : 12, 2000) });
-            Viewport elevation = RebarXSheet2.Of(SheetSize.A1, type, Title, Notes, 3, "v1").Find(RebarXSheet2.ElevationId);
+            Viewport elevation = RebarXSheet2.Of(SheetSize.A1, type, Title, Notes, [], [], [], null, 3, "v1", new List<string>().AddRange).Find(RebarXSheet2.ElevationId);
             Bounds detail = OnPaper(elevation, elevation.Scene.Layers.Single(l => l.Id == "detail-box.head").Primitives.Take(1));
             var font = new TrueTypeFont(File.ReadAllBytes(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Fonts), "segoeui.ttf")));
             List<Label> texts = elevation.Scene.Layers.SelectMany(l => l.Primitives).OfType<Label>().ToList();
@@ -1960,7 +1956,7 @@ namespace RebarX.UI.Tests.Drawing
         [InlineData(1000.0, 24900.0, 2500.0)]
         public void Sheet2_TheFirstRunsWords_StandClearOfTheCentringMark(double diameter, double cage, double? cap)
         {
-            Viewport bars = RebarXSheet2.Of(SheetSize.A1, OneRun(diameter, cage, cap), Title, Notes, 3, "v1").Find(RebarXSheet2.MainBarsSlot);
+            Viewport bars = RebarXSheet2.Of(SheetSize.A1, OneRun(diameter, cage, cap), Title, Notes, [], [], [], null, 3, "v1", new List<string>().AddRange).Find(RebarXSheet2.MainBarsSlot);
             var font = new TrueTypeFont(File.ReadAllBytes(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Fonts), "segoeui.ttf")));
             double end = SheetFrame.DefaultMarginMm + SheetFrame.CentringMarkReachMm, middle = SheetSize.A1.Height / 2;
             List<Label> words = bars.Scene.Layers.SelectMany(l => l.Primitives).OfType<Label>().Where(l => l.Text.Contains("L = ")).ToList();
@@ -1978,7 +1974,7 @@ namespace RebarX.UI.Tests.Drawing
             // docs/rebarx/cases/16-bundled-bars: 26.6 m of H32 in three bars. The third, 5.4 m, laps the second 1.4 m, which stands
             // 3.5 mm left of it, where its words were: its middle put them across the second's end (#1261).
             PileTypeSchedule type = Type(1000, 24900, new[] { new LongitudinalZoneRow(0, "P1", 0, 24900, 13, 32) }, new[] { new SpiralZoneRow(0, "P1", 0, 24900, 12, 150) }, 2500);
-            Viewport bars = RebarXSheet2.Of(SheetSize.A1, type, Title, Notes, 3, "v1").Find(RebarXSheet2.MainBarsSlot);
+            Viewport bars = RebarXSheet2.Of(SheetSize.A1, type, Title, Notes, [], [], [], null, 3, "v1", new List<string>().AddRange).Find(RebarXSheet2.MainBarsSlot);
             var font = new TrueTypeFont(File.ReadAllBytes(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Fonts), "segoeui.ttf")));
             List<Bounds> lines = bars.Scene.Layers.Single(l => l.Id == "main-bars").Primitives.Select(p => OnPaper(bars, new[] { p })).ToList();
             Assert.Equal(3, lines.Count);
@@ -1996,7 +1992,7 @@ namespace RebarX.UI.Tests.Drawing
         [InlineData(3600.0, true)]
         public void Sheet2_OneRun_WithNoRoomForItsHeading_IsDrawnWithoutIt(double diameter, bool heading)
         {
-            Viewport bars = RebarXSheet2.Of(SheetSize.A1, OneRun(diameter, 9000, 1500), Title, Notes, 3, "v1").Find(RebarXSheet2.MainBarsSlot);
+            Viewport bars = RebarXSheet2.Of(SheetSize.A1, OneRun(diameter, 9000, 1500), Title, Notes, [], [], [], null, 3, "v1", new List<string>().AddRange).Find(RebarXSheet2.MainBarsSlot);
             Assert.Equal(heading ? 2 : 0, bars.Scene.Layers.SelectMany(l => l.Primitives).OfType<Label>().Count(l => l.Alignment == LabelAlignment.BottomLeft));
             Near(heading ? 26 + 23 + 3 : 26 + 1.2 + 3, bars.Paper.MaxX);
             Assert.NotEmpty(MainBars(bars));
@@ -2014,7 +2010,7 @@ namespace RebarX.UI.Tests.Drawing
             foreach (double cage in new[] { 9000.0, 18000.0 })
             {
                 PileTypeSchedule type = OneRun(diameter, cage, 1500);
-                PlatformSheet sheet = RebarXSheet2.Of(SheetSize.A1, type, Title, Notes, 3, "v1");
+                PlatformSheet sheet = RebarXSheet2.Of(SheetSize.A1, type, Title, Notes, [], [], [], null, 3, "v1", new List<string>().AddRange);
                 Assert.Null(RebarXSheet2.DetailsLeftOut(SheetSize.A1, type));
                 Assert.All(sheet.Viewports.Where(v => v.Id.StartsWith("section-", StringComparison.Ordinal)),
                            v => Near(RebarXSheet2.SectionRatio, v.Transform.Ratio));
@@ -2029,7 +2025,7 @@ namespace RebarX.UI.Tests.Drawing
             PileTypeSchedule wide = Type(3100, 18000,
                 new[] { new LongitudinalZoneRow(0, "P1", 0, 10000, 20, 25), new LongitudinalZoneRow(1, "P1", 10000, 18000, 10, 25) },
                 new[] { new SpiralZoneRow(0, "P1", 0, 3000, 12, 100), new SpiralZoneRow(1, "P1", 3000, 18000, 12, 150) });
-            var e = Assert.Throws<InvalidOperationException>(() => RebarXSheet2.Of(SheetSize.A1, wide, Title, Notes, 3, "v1"));
+            var e = Assert.Throws<InvalidOperationException>(() => RebarXSheet2.Of(SheetSize.A1, wide, Title, Notes, [], [], [], null, 3, "v1", new List<string>().AddRange));
             Assert.Contains("\"" + RebarXSheet2.HeadDetailSlot + "\"", e.Message);
             Assert.Contains("583 mm", e.Message);
             Assert.Throws<InvalidOperationException>(() => RebarXSheet2.Slots(SheetSize.A1, wide));
@@ -2088,7 +2084,7 @@ namespace RebarX.UI.Tests.Drawing
         public void Sheet2_ACappedPile_IsDrawnAtItsRatio_AndItsCapFitsTheBox(double diameter, double pile)
         {
             PileTypeSchedule type = OneRun(diameter, 18000, 1500);
-            PlatformSheet sheet = RebarXSheet2.Of(SheetSize.A1, type, Title, Notes, 3, "v1");
+            PlatformSheet sheet = RebarXSheet2.Of(SheetSize.A1, type, Title, Notes, [], [], [], null, 3, "v1", new List<string>().AddRange);
             double ratio = RebarXSheet2.ElevationRatioOf(SheetSize.A1, type);
             Viewport elevation = sheet.Find(RebarXSheet2.ElevationId);
             Near(ratio, elevation.Transform.Ratio);
@@ -2148,7 +2144,7 @@ namespace RebarX.UI.Tests.Drawing
             // each side, its left break's zigzag on the box's left side.
             PileTypeSchedule type = OneRun(1500, 6000, 1500);
             Near(RebarXSheet2.ElevationRatio, RebarXSheet2.ElevationRatioOf(SheetSize.A1, type));
-            Viewport elevation = RebarXSheet2.Of(SheetSize.A1, type, Title, Notes, 3, "v1").Find(RebarXSheet2.ElevationId);
+            Viewport elevation = RebarXSheet2.Of(SheetSize.A1, type, Title, Notes, [], [], [], null, 3, "v1", new List<string>().AddRange).Find(RebarXSheet2.ElevationId);
             Near(20, elevation.Transform.Ratio);
 
             Point2 axis = elevation.Transform.ToPaper(new Point2(0, 0));
@@ -2185,7 +2181,7 @@ namespace RebarX.UI.Tests.Drawing
             // anything, naming the scale across the type's own ratio gives.
             PileTypeSchedule type = OneRun(1200, 18000, 0.001);
             Assert.False(Scene.TakesExaggeration(RebarXSheet2.ElevationExaggeration(SheetSize.A1, type)));
-            var e = Assert.Throws<ArgumentException>(() => RebarXSheet2.Of(SheetSize.A1, type, Title, Notes, 3, "v1"));
+            var e = Assert.Throws<ArgumentException>(() => RebarXSheet2.Of(SheetSize.A1, type, Title, Notes, [], [], [], null, 3, "v1", new List<string>().AddRange));
             Assert.Contains("at 1:" + RebarXSheet2.ElevationRatioOf(SheetSize.A1, type).ToString("0.##", CultureInfo.InvariantCulture) + " across", e.Message);
             Assert.DoesNotContain("1:20 across", e.Message);
         }
@@ -2197,7 +2193,7 @@ namespace RebarX.UI.Tests.Drawing
             PileTypeSchedule type = Type(4900, 18000,
                 new[] { new LongitudinalZoneRow(0, "P1", 0, 10000, 20, 25), new LongitudinalZoneRow(1, "P1", 10000, 18000, 10, 25) },
                 new[] { new SpiralZoneRow(0, "P1", 0, 18000, 12, 100) });
-            var e = Assert.Throws<InvalidOperationException>(() => RebarXSheet2.Of(SheetSize.A1, type, Title, Notes, 3, "v1"));
+            var e = Assert.Throws<InvalidOperationException>(() => RebarXSheet2.Of(SheetSize.A1, type, Title, Notes, [], [], [], null, 3, "v1", new List<string>().AddRange));
             Assert.Contains("\"details-A\"", e.Message);
             Assert.Contains("\"blocks\"", e.Message);
             Assert.Contains("overlap", e.Message);
@@ -2208,18 +2204,11 @@ namespace RebarX.UI.Tests.Drawing
         {
             PlatformSheet sheet = Sheet2();
             Scene paper = sheet.Viewports[0].Scene;
-            Layer frames = paper.Layers.Single(l => l.Id == "sheet.blocks");
-            List<Bounds> boxes = frames.Primitives.OfType<Polyline>().Select(p => Bounds.Of(p.Points)).ToList();
-            Bounds BoxOf(string label) => boxes.Single(b => b.Contains(frames.Primitives.OfType<Label>().Single(l => l.Text == label).Anchor));
             string[] Texts(IEnumerable<Primitive> primitives) => primitives.OfType<Label>().Select(l => l.Text).ToArray();
             IReadOnlyList<Primitive> Content(string id) => paper.Layers.Single(l => l.Id == "block." + id).Primitives;
 
-            // Each block's height from its content (SheetBlockContent's), and what it holds: the project's name; the
-            // revisions' header and five blank rows (blk:89); the references' header; the notes given.
-            Bounds project = BoxOf("PROJECT"), revisions = BoxOf("REVISIONS"), references = BoxOf("REFERENCE DRAWINGS AND DOCUMENTS"), notes = BoxOf("NOTES");
+            Bounds project = Frame(paper, "PROJECT"), notes = Frame(paper, "NOTES");
             Near(SheetBlockContent.ProjectHeightMm(), project.Height);
-            Near(SheetBlockContent.RevisionsHeightMm(5, 0), revisions.Height);
-            Near(SheetBlockContent.ReferencesHeightMm(0), references.Height);
             Near(SheetBlockContent.NotesHeightMm(Notes.Count), notes.Height);
 
             IReadOnlyList<Primitive> expectedProject = SheetBlockContent.Project(project, "[Project]", null, null);
@@ -2227,15 +2216,8 @@ namespace RebarX.UI.Tests.Drawing
             Assert.Equal(Texts(expectedProject), Texts(Content("project")));
             Assert.Contains("[Project]", Texts(Content("project")));
 
-            IReadOnlyList<Primitive> expectedRevisions = SheetBlockContent.Revisions(revisions, Array.Empty<SheetRevision>(), RevisionColumns.All, 5);
-            Assert.Equal(expectedRevisions.Count, Content("revisions").Count);
-            Assert.Equal(Texts(expectedRevisions), Texts(Content("revisions")));
-            Assert.Contains("REV", Texts(Content("revisions")));
-
-            IReadOnlyList<Primitive> expectedReferences = SheetBlockContent.References(references, Array.Empty<(string, string)>());
-            Assert.Equal(expectedReferences.Count, Content("references").Count);
-            Assert.Equal(Texts(expectedReferences), Texts(Content("references")));
-            Assert.Contains("DOCUMENT NO.", Texts(Content("references")));
+            Assert.DoesNotContain("revisions", Blocks(paper));
+            Assert.DoesNotContain("references", Blocks(paper));
 
             // The title block: its subtitle (blk:224) and its scale (blk:228).
             string[] title = Texts(Content("title"));
@@ -2277,17 +2259,17 @@ namespace RebarX.UI.Tests.Drawing
 
         // P1's elevation sheet with the parties, the revisions and the references given: its paper scene.
         private static Scene Paper(IReadOnlyList<Party> parties, IReadOnlyList<Revision> revisions, IReadOnlyList<Reference> references)
-            => RebarXSheet2.Of(SheetSize.A1, P1(), Title, Notes, parties, revisions, references, 3, "v1").Viewports[0].Scene;
+            => RebarXSheet2.Of(SheetSize.A1, P1(), Title, Notes, parties, revisions, references, null, 3, "v1", new List<string>().AddRange).Viewports[0].Scene;
 
         // A block's texts: the labels of its layer, which the sheet adds only when the block has content.
         private static string[] BlockTexts(Scene paper, string id)
             => paper.Layers.Single(l => l.Id == "block." + id).Primitives.OfType<Label>().Select(l => l.Text).ToArray();
 
         // A block's frame box, found by its label as Sheet2_Blocks_HoldTheirContent finds one.
-        private static Bounds Frame(Scene paper, string label)
+        internal static Bounds Frame(Scene paper, string label)
         {
             Layer frames = paper.Layers.Single(l => l.Id == "sheet.blocks");
-            List<Bounds> boxes = frames.Primitives.OfType<Polyline>().Select(p => Bounds.Of(p.Points)).ToList();
+            var boxes = JoinedColumnTests.Frames(paper, SheetSize.A1);
             return boxes.Single(b => b.Contains(frames.Primitives.OfType<Label>().Single(l => l.Text == label).Anchor));
         }
 
@@ -2319,11 +2301,12 @@ namespace RebarX.UI.Tests.Drawing
             foreach (string other in PartyBlocks.Select(b => b.Id).Where(id => id != "contractor"))
                 Assert.DoesNotContain(paper.Layers, l => l.Id == "block." + other);
 
-            // Each of the six keeps its height with a party and without.
-            foreach (var (_, label, _) in PartyBlocks)
+            Near(SheetBlockContent.PartyHeightMm(), Frame(paper, "CONTRACTOR").Height);
+            foreach (var (id, label, _) in PartyBlocks)
             {
-                Near(SheetBlockContent.PartyHeightMm(), Frame(paper, label).Height);
-                Near(SheetBlockContent.PartyHeightMm(), Frame(bare, label).Height);
+                Assert.DoesNotContain(bare.Layers.Single(l => l.Id == "sheet.blocks").Primitives.OfType<Label>(), l => l.Text == label);
+                if (id != "contractor")
+                    Assert.DoesNotContain(paper.Layers.Single(l => l.Id == "sheet.blocks").Primitives.OfType<Label>(), l => l.Text == label);
             }
         }
 
@@ -2378,8 +2361,7 @@ namespace RebarX.UI.Tests.Drawing
             string[] texts = BlockTexts(paper, "revisions");
             Assert.All(Enumerable.Range(1, 5), i => Assert.Contains("D" + i, texts));
             Assert.DoesNotContain("D0", texts);
-            // Five shown at most: the block keeps the height it has with none.
-            Near(Frame(Sheet2().Viewports[0].Scene, "REVISIONS").Height, Frame(paper, "REVISIONS").Height);
+            Near(SheetBlockContent.RevisionsHeightMm(5, 5), Frame(paper, "REVISIONS").Height);
         }
 
         [Fact]
@@ -2395,22 +2377,22 @@ namespace RebarX.UI.Tests.Drawing
             // The header on top, then a row for each document in the list's order: the first is the higher.
             Assert.True(Anchor(block, "GA-001").Y > Anchor(block, "PL-002").Y);
 
-            // So the block is one document's row taller than with none.
-            const string label = "REFERENCE DRAWINGS AND DOCUMENTS";
-            double taller = Frame(paper, label).Height - Frame(Sheet2().Viewports[0].Scene, label).Height;
-            Near(SheetBlockContent.ReferencesHeightMm(2) - SheetBlockContent.ReferencesHeightMm(0), taller);
+            Near(SheetBlockContent.ReferencesHeightMm(2), Frame(paper, "REFERENCE DRAWINGS AND DOCUMENTS").Height);
         }
 
-        /// <summary>Even a direct refusal by paper space uses the ordinary sheet wording.</summary>
         [Fact]
-        public void Sheet2_RawOverflowUsesTheOrdinaryRefusal()
+        public void Sheet2_RawOverflowKeepsTheDrawing()
         {
             var references = Enumerable.Range(0, 200).Select(i => new Reference(i, "GENERAL ARRANGEMENT", "GA-" + i)).ToArray();
             var type = P1();
-            var refusal = Assert.ThrowsAny<ArgumentException>(() =>
-                RebarXSheet2.Of(SheetSize.A1, type, Title, Notes, Array.Empty<Party>(), Array.Empty<Revision>(), references, 3, "v1"));
-            Assert.Equal(type.Mark + " has no Sheet 2: RebarX couldn't draw it.",
-                mbi.rebarx.ui.RebarXSheets.NoSheetText(SheetSize.A1, type.Mark, "Sheet 2", type, refusal));
+            var missing = new List<string>();
+            Assert.Throws<ArgumentNullException>(() => RebarXSheet2.Of(SheetSize.A1, type, Title, Notes,
+                Array.Empty<Party>(), Array.Empty<Revision>(), references, null, 3, "v1", leftOut: null));
+            var sheet = RebarXSheet2.Of(SheetSize.A1, type, Title, Notes, Array.Empty<Party>(), Array.Empty<Revision>(),
+                references, null, 3, "v1", leftOut: missing.AddRange);
+            Assert.Equal(new[] { "REFERENCE DRAWINGS AND DOCUMENTS" }, missing);
+            Assert.DoesNotContain("references", Blocks(sheet.Viewports[0].Scene));
+            Assert.Contains("title", Blocks(sheet.Viewports[0].Scene));
         }
 
         [Fact]
@@ -2422,20 +2404,20 @@ namespace RebarX.UI.Tests.Drawing
             IReadOnlyList<Reference> references = new[] { new Reference(0, "GENERAL ARRANGEMENT", "GA-001") };
 
             // A null list is refused by its name, with the other null checks.
-            Assert.Equal("parties", Assert.Throws<ArgumentNullException>(() => RebarXSheet2.Of(SheetSize.A1, type, Title, Notes, null, revisions, references, 3, "v1")).ParamName);
-            Assert.Equal("revisions", Assert.Throws<ArgumentNullException>(() => RebarXSheet2.Of(SheetSize.A1, type, Title, Notes, parties, null, references, 3, "v1")).ParamName);
-            Assert.Equal("references", Assert.Throws<ArgumentNullException>(() => RebarXSheet2.Of(SheetSize.A1, type, Title, Notes, parties, revisions, null, 3, "v1")).ParamName);
+            Assert.Equal("parties", Assert.Throws<ArgumentNullException>(() => RebarXSheet2.Of(SheetSize.A1, type, Title, Notes, null, revisions, references, null, 3, "v1", new List<string>().AddRange)).ParamName);
+            Assert.Equal("revisions", Assert.Throws<ArgumentNullException>(() => RebarXSheet2.Of(SheetSize.A1, type, Title, Notes, parties, null, references, null, 3, "v1", new List<string>().AddRange)).ParamName);
+            Assert.Equal("references", Assert.Throws<ArgumentNullException>(() => RebarXSheet2.Of(SheetSize.A1, type, Title, Notes, parties, revisions, null, null, 3, "v1", new List<string>().AddRange)).ParamName);
 
             // Before anything is composed: a type whose sheet cannot be laid out (Sheet2_ATypeThatCannotFit_IsRefused_NamingTheBox)
             // is refused for its null list first.
             PileTypeSchedule wide = Type(1500, 18000, new[] { new LongitudinalZoneRow(0, "P1", 0, 10000, 20, 25), new LongitudinalZoneRow(1, "P1", 10000, 18000, 10, 25) },
                                          new[] { new SpiralZoneRow(0, "P1", 0, 3000, 12, 100), new SpiralZoneRow(1, "P1", 3000, 18000, 12, 150) });
-            Assert.Equal("references", Assert.Throws<ArgumentNullException>(() => RebarXSheet2.Of(SheetSize.A1, wide, Title, Notes, parties, revisions, null, 3, "v1")).ParamName);
+            Assert.Equal("references", Assert.Throws<ArgumentNullException>(() => RebarXSheet2.Of(SheetSize.A1, wide, Title, Notes, parties, revisions, null, null, 3, "v1", new List<string>().AddRange)).ParamName);
 
             // A list that holds a null item is refused by its name too.
-            Assert.Equal("parties", Assert.Throws<ArgumentException>(() => RebarXSheet2.Of(SheetSize.A1, type, Title, Notes, new Party[] { null }, revisions, references, 3, "v1")).ParamName);
-            Assert.Equal("revisions", Assert.Throws<ArgumentException>(() => RebarXSheet2.Of(SheetSize.A1, type, Title, Notes, parties, new Revision[] { null }, references, 3, "v1")).ParamName);
-            Assert.Equal("references", Assert.Throws<ArgumentException>(() => RebarXSheet2.Of(SheetSize.A1, type, Title, Notes, parties, revisions, new Reference[] { null }, 3, "v1")).ParamName);
+            Assert.Equal("parties", Assert.Throws<ArgumentException>(() => RebarXSheet2.Of(SheetSize.A1, type, Title, Notes, new Party[] { null }, revisions, references, null, 3, "v1", new List<string>().AddRange)).ParamName);
+            Assert.Equal("revisions", Assert.Throws<ArgumentException>(() => RebarXSheet2.Of(SheetSize.A1, type, Title, Notes, parties, new Revision[] { null }, references, null, 3, "v1", new List<string>().AddRange)).ParamName);
+            Assert.Equal("references", Assert.Throws<ArgumentException>(() => RebarXSheet2.Of(SheetSize.A1, type, Title, Notes, parties, revisions, new Reference[] { null }, null, 3, "v1", new List<string>().AddRange)).ParamName);
         }
 
         [Fact]
@@ -2462,7 +2444,7 @@ namespace RebarX.UI.Tests.Drawing
 
         // A type's elevation sheet with the key plan given, and no parties, revisions or references: its paper scene.
         private static Scene KeyPlanPaper(PileTypeSchedule type, IReadOnlyList<KeyPlanPile> keyPlan)
-            => RebarXSheet2.Of(SheetSize.A1, type, Title, Notes, Array.Empty<Party>(), Array.Empty<Revision>(), Array.Empty<Reference>(), keyPlan, 3, "v1").Viewports[0].Scene;
+            => RebarXSheet2.Of(SheetSize.A1, type, Title, Notes, Array.Empty<Party>(), Array.Empty<Revision>(), Array.Empty<Reference>(), keyPlan, 3, "v1", new List<string>().AddRange).Viewports[0].Scene;
 
         // The elevation sheet of the schedule's type of that mark, with the key plan the schedule gives it.
         private static Scene KeyPlanPaper(PileSchedule schedule, string mark = "P1")
@@ -2532,7 +2514,8 @@ namespace RebarX.UI.Tests.Drawing
             var font = SheetFont.Read(out _);
             var ink = parts.OfType<Label>().ToDictionary(l => l.Text,
                 l => FontMeasure.OnPaper(l, paper, font, fromCapitals: true));
-            Assert.True(ink["N"].MinY > ink.Single(p => p.Key.StartsWith("PILE TYPE")).Value.MaxY);
+            var arrow = Assert.Single(parts.OfType<Symbol>());
+            Assert.True(arrow.Anchor.Y - paper.PaperLength(arrow.Size, SizeUnit.Device) / 2 > ink.Single(p => p.Key.StartsWith("PILE TYPE")).Value.MaxY);
             foreach (var mark in plan.Select(p => ink[p.Pile.Row.Mark]))
                 foreach (var dot in parts.OfType<Marker>())
                     Assert.True(mark.MaxY < dot.Point.Y - dot.Size / 2 || mark.MinY > dot.Point.Y + dot.Size / 2);
@@ -2545,18 +2528,20 @@ namespace RebarX.UI.Tests.Drawing
         [InlineData(4, 51, 9)]
         public void Sheet2_KeyPlan_KeepsItsLeastRoom_HoweverLongTheLists(int rows, double least, int fewer)
         {
-            // One reference more at a time, until the sheet refuses them: every sheet before has its key plan, at least as tall
-            // as its rows of piles need (7 mm apart, and its 30 mm of margins; one row, 34 mm). It was left empty just before
-            // the refusal (#1786). A plan of few rows keeps less room, so no sheet whose plan reads is refused for it.
+            // Check every list length up to the existing continuation threshold.
             PileSchedule schedule = Schedule(Grid().Take(6 * rows).ToArray());
             PileTypeSchedule type = schedule.Types.Single(t => t.Mark == "P1");
+            int composed = 0;
             int withPlan = References(type, schedule.KeyPlan(type), paper =>
             {
+                composed++;
                 Assert.Equal(6 * rows, Markers(paper).Length);
                 Assert.True(Frame(paper, KeyPlanLabel).Height >= least - 1e-9);
             });
 
-            // A type with no pile to show keeps the room it had: its block is empty anyway, and it takes more references.
+            Assert.Equal(withPlan + 2, composed);
+
+            // List pagination still reserves the former minimum band without piles.
             int without = References(type, new KeyPlanPile[0], paper => Assert.DoesNotContain(paper.Layers, l => l.Id == "block.keyplan"));
             Assert.Equal(fewer, without - withPlan);
         }
@@ -2564,22 +2549,41 @@ namespace RebarX.UI.Tests.Drawing
         // How many references the type's sheet takes, each sheet on the way checked.
         private static int References(PileTypeSchedule type, IReadOnlyList<KeyPlanPile> keyPlan, Action<Scene> check)
         {
+            int entries = KeyPlanPaper(type, keyPlan).Layers.Single(l => l.Id == "block.legend").Primitives.OfType<Label>().Count() / 2;
             for (int count = 0; count < 200; count++)
             {
                 Reference[] references = Enumerable.Range(0, count).Select(i => new Reference(i, "GENERAL ARRANGEMENT", "GA-" + i)).ToArray();
-                Scene paper;
-                try
-                {
-                    paper = RebarXSheet2.Of(SheetSize.A1, type, Title, Notes, Array.Empty<Party>(), Array.Empty<Revision>(), references, keyPlan, 3, "v1").Viewports[0].Scene;
-                }
-                catch (ArgumentException refusal)
-                {
-                    Assert.NotNull(RebarXSheet2.ListsOver(refusal));
-                    return count - 1;
-                }
+                var boxes = RebarXSheet2.Column(SheetSize.A1, Notes.Count, Array.Empty<Revision>(), count, keyPlan, out double over,
+                    entries);
+                var missing = new List<string>();
+                var paper = RebarXSheet2.Of(SheetSize.A1, type, Title, Notes, [], [], references, keyPlan, 3, "v1", missing.AddRange).Viewports[0].Scene;
+                var actual = Blocks(paper);
+                Assert.Contains("title", actual);
+                var filled = boxes.Where(b => b.Id == "title" || b.Id == "project" || b.Id == "legend" || b.Id == "notes"
+                    || b.Id == "references" && count > 0 || b.Id == "keyplan" && keyPlan.Count > 0);
+                var expected = new SheetColumn(filled.Reverse().ToArray()).Stack(RebarXSheet2.BlocksColumn(SheetSize.A1));
+                Assert.Equal(expected.LeftOut, missing);
+                Assert.Equal(keyPlan.Count > 0 && !expected.LeftOut.Contains(KeyPlanLabel), actual.Contains("keyplan"));
                 check(paper);
+                if (over <= 0) continue;
+
+                // Pagination reserves even the empty boxes. Also cross the actual joined column's limit.
+                Assert.Empty(missing);
+                if (keyPlan.Count > 0)
+                {
+                    double spare = RebarXSheet2.BlocksColumn(SheetSize.A1).Height - filled.Sum(b => b.Height);
+                    int firstDrop = Enumerable.Range(count + 1, 200 - count).First(n =>
+                        SheetBlockContent.ReferencesHeightMm(n) - SheetBlockContent.ReferencesHeightMm(count) > spare + 1e-9);
+                    var longer = Enumerable.Range(0, firstDrop).Select(i => new Reference(i, "GENERAL ARRANGEMENT", "GA-" + i)).ToArray();
+                    var overflow = RebarXSheet2.Of(SheetSize.A1, type, Title, Notes, [], [], longer, keyPlan, 3, "v1", missing.AddRange);
+                    Assert.Equal(new[] { KeyPlanLabel }, missing);
+                    var kept = Blocks(overflow.Viewports[0].Scene);
+                    Assert.DoesNotContain("keyplan", kept);
+                    Assert.Contains("title", kept);
+                }
+                return count - 1;
             }
-            throw new InvalidOperationException("200 references were not refused.");
+            throw new InvalidOperationException("200 references still fit.");
         }
 
         [Fact]
@@ -2675,27 +2679,11 @@ namespace RebarX.UI.Tests.Drawing
             Bounds box = Frame(paper, KeyPlanLabel);
             Layer layer = KeyPlanLayer(paper);
 
-            // The north arrow, 18 mm in from the box's right side: a solid head pointing up the sheet, notched at its foot.
-            Polygon arrow = Assert.Single(layer.Primitives.OfType<Polygon>());
-            double ax = box.MaxX - 18;
-            Point2[] head = { new Point2(ax, box.MaxY - 13), new Point2(ax + 3, box.MaxY - 22), new Point2(ax, box.MaxY - 19.5), new Point2(ax - 3, box.MaxY - 22) };
-            Assert.Equal(head.Length, arrow.Outer.Count);
-            for (int i = 0; i < head.Length; i++)
-            {
-                Near(head[i].X, arrow.Outer[i].X);
-                Near(head[i].Y, arrow.Outer[i].Y);
-            }
-            Assert.Empty(arrow.Holes);
-            Assert.Equal(SheetRoles.Text, arrow.FillRole);
-            Assert.Equal(FillPattern.Solid, arrow.Pattern);
-            Assert.Null(arrow.Stroke);
-
-            // N under it, 2.5 mm high.
-            Label north = Assert.Single(layer.Primitives.OfType<Label>(), l => l.Text == "N");
-            Near(ax, north.Anchor.X);
-            Near(box.MaxY - 26.5, north.Anchor.Y);
-            Near(2.5, north.Size);
-            Assert.Equal(LabelAlignment.BottomCentre, north.Alignment);
+            Symbol arrow = Assert.Single(layer.Primitives.OfType<Symbol>());
+            Assert.Equal(SymbolKind.NorthArrow, arrow.Kind);
+            Near(box.MaxX - 18, arrow.Anchor.X);
+            Assert.Empty(layer.Primitives.OfType<Polygon>());
+            Assert.DoesNotContain(layer.Primitives.OfType<Label>(), l => l.Text == "N");
 
             // The caption, centred 4 mm above the box's foot, 1.8 mm high: the type, and how many of its piles the plan shows.
             Label caption = Assert.Single(layer.Primitives.OfType<Label>(), l => l.Text.StartsWith("PILE TYPE", StringComparison.Ordinal));
@@ -2706,7 +2694,7 @@ namespace RebarX.UI.Tests.Drawing
             Assert.Equal(LabelAlignment.BottomCentre, caption.Alignment);
 
             // Every text as the other blocks' texts are (SheetBlockContent): paper sized, level, in the text's role. Nothing
-            // names an entity, and the block holds nothing more than the 24 dots, their marks, the arrow, N and the caption.
+            // names an entity, and the block holds nothing more than the 24 dots, their marks, the north symbol and the caption.
             Assert.All(layer.Primitives.OfType<Label>(), l =>
             {
                 Assert.Equal(SizeUnit.Paper, l.Unit);
@@ -2714,7 +2702,7 @@ namespace RebarX.UI.Tests.Drawing
                 Assert.Equal(SheetRoles.Text, l.Role);
             });
             Assert.All(layer.Primitives, p => Assert.True(p.Entity.IsEmpty));
-            Assert.Equal(24 + 24 + 3, layer.Primitives.Count);
+            Assert.Equal(24 + 24 + 2, layer.Primitives.Count);
         }
 
         [Fact]
@@ -2745,7 +2733,7 @@ namespace RebarX.UI.Tests.Drawing
 
             Assert.Equal(24, layer.Primitives.OfType<Marker>().Count());
             Label[] labels = layer.Primitives.OfType<Label>().ToArray();
-            Assert.Equal(23 + 2, labels.Length);
+            Assert.Equal(23 + 1, labels.Length);
             Assert.DoesNotContain(labels, l => string.IsNullOrWhiteSpace(l.Text) || l.Text == "P2");
         }
 
@@ -2767,16 +2755,15 @@ namespace RebarX.UI.Tests.Drawing
         [Fact]
         public void Sheet2_KeyPlan_NullOrEmpty_DrawsNothing()
         {
-            // No key plan (an Error blocks it, PileSchedule.KeyPlan) or a key plan of no pile: the block is its frame alone,
-            // as tall as with a plan, for it takes the height the other blocks leave.
             PileSchedule schedule = Schedule();
             PileTypeSchedule type = schedule.Types.Single();
-            double height = Frame(KeyPlanPaper(type, schedule.KeyPlan(type)), KeyPlanLabel).Height;
+            var withPlan = Frame(KeyPlanPaper(type, schedule.KeyPlan(type)), KeyPlanLabel);
             foreach (IReadOnlyList<KeyPlanPile> none in new IReadOnlyList<KeyPlanPile>[] { null, Array.Empty<KeyPlanPile>() })
             {
                 Scene paper = KeyPlanPaper(type, none);
                 Assert.DoesNotContain(paper.Layers, l => l.Id == "block.keyplan");
-                Near(height, Frame(paper, KeyPlanLabel).Height);
+                Assert.DoesNotContain(paper.Layers.Single(l => l.Id == "sheet.blocks").Primitives.OfType<Label>(), l => l.Text == KeyPlanLabel);
+                Near(withPlan.MinY, JoinedColumnTests.Frames(paper, SheetSize.A1).Last().MaxY);
             }
         }
 
@@ -2790,7 +2777,7 @@ namespace RebarX.UI.Tests.Drawing
             foreach (KeyPlanPile[] keyPlan in new[] { new KeyPlanPile[] { null }, schedule.KeyPlan(type).Concat(new KeyPlanPile[] { null }).ToArray() })
             {
                 var e = Assert.Throws<ArgumentException>(() => RebarXSheet2.Of(SheetSize.A1, type, Title, Notes, Array.Empty<Party>(), Array.Empty<Revision>(),
-                                                                               Array.Empty<Reference>(), keyPlan, 3, "v1"));
+                                                                               Array.Empty<Reference>(), keyPlan, 3, "v1", new List<string>().AddRange));
                 Assert.Equal("keyPlan", e.ParamName);
             }
         }

@@ -293,6 +293,7 @@ namespace Gallery.Tests
             }
 
             public string Folder;
+            public string ChooseFolder(string title) => null;
             public string SaveFile(string title, string name, string filter) => Path.Combine(Directory.CreateDirectory(Folder).FullName, name);
             public void Error(string title, string message) => Assert.Fail(message);
             public void Inform(string title, string message) => Assert.Fail(message);

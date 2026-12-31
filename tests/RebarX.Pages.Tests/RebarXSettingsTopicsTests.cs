@@ -22,7 +22,9 @@ namespace RebarX.Pages.Tests
             var rows = topics.SelectMany(t => t.Settings).Select(s => s.Row).ToArray();
             var headers = rows.SelectMany(r => new[] { r.Header, r.UnitHeader })
                 .Concat(topics.Select(t => t.Choices?.Header));
-            Assert.Equal(RebarXTables.Settings.Columns.Select(c => c.Header).OrderBy(h => h),
+            string[] hidden = { "Drawing number prefix", "Document type", "Drawing title", "Scale" };
+            Assert.All(hidden, h => Assert.NotNull(RebarXTables.Settings.FindColumn(h)));
+            Assert.Equal(RebarXTables.Settings.Columns.Select(c => c.Header).Except(hidden).OrderBy(h => h),
                 headers.Where(h => h != null).OrderBy(h => h));
             Assert.Equal(Header(ProjectionUnit), rows.Single(r => r.Header == Header(Projection)).UnitHeader);
         }

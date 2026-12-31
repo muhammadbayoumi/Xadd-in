@@ -292,7 +292,7 @@ namespace mbi.platform.editing
     {
         /// <summary>Creates a set. No two sheets share a name, a printed one and a result one alike ignoring case, and no name is claimed twice among the sheets' tables, their former names and the dropped tables, since a table's name is unique in the workbook.</summary>
         /// <param name="stamp">The run's stamp, which every sheet opens with; each sheet adds its own output fingerprint when written.</param>
-        /// <param name="sheets">The sheets, in the order they are written.</param>
+        /// <param name="sheets">The sheets, in the order they are written. May be empty when there are printed forms.</param>
         /// <param name="printed">
         /// The printed sheets, in the order they are written. <c>null</c> says the caller says nothing about them, so a writer
         /// leaves the ones it finds alone; empty says there are none now.
@@ -300,7 +300,8 @@ namespace mbi.platform.editing
         public ResultSheetSet(ResultStamp stamp, IReadOnlyList<ResultSheet> sheets, IReadOnlyList<PrintedSheet> printed = null)
         {
             if (stamp == null) throw new ArgumentNullException(nameof(stamp));
-            if (sheets == null || sheets.Count == 0) throw new ArgumentException("A set needs at least one sheet.", nameof(sheets));
+            if (sheets == null || (sheets.Count == 0 && (printed == null || printed.Count == 0)))
+                throw new ArgumentException("A set needs at least one sheet.", nameof(sheets));
             if (sheets.Any(s => s == null)) throw new ArgumentException("A sheet is missing.", nameof(sheets));
             if (printed != null && printed.Any(p => p == null)) throw new ArgumentException("A printed sheet is missing.", nameof(printed));
 
