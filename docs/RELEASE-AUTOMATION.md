@@ -877,20 +877,26 @@ release for manual recovery. Changing the flag alone cannot undo a completed swi
 
 #### Withdraw a release before activation
 
-Restore the complete known-good feed for the running release, including its original URL
+Restore the complete feed for the last known-good release, including its original URL
 and digest. Turning off background staging only affects future transfers. Clients need to
 observe the withdrawal. A client that has already loaded the withdrawn build needs a
 higher corrected release. Do not reuse the withdrawn version for different bytes.
 
 The updater invalidates the archived offers above the restored version under the publication
 lock. This decision survives an inaccessible registration, another process holding the update
-lock and a later mandatory correction. On a check against the running version, it verifies
-the pending receipt and the signed previous deployment, including the version, pinned
-publisher and payload. It rechecks the registration and publication before atomically
-restoring the running manifest. It preserves both payloads. An already confirmed activation
-cannot be reversed by an older process. A newly published offer is evaluated again.
+lock and a later mandatory correction. If the feed is older than a prepared build, the
+updater checks the pending receipt and verifies the signed backup against the actual
+running version, pinned publisher and payload. It rechecks the registration, publication
+and other sessions before atomically restoring the running manifest. Both payloads stay
+on disk. The client then evaluates the replacement offer against its own version.
 
-If the source cannot be confirmed, let any installer finish and check again before restarting.
+For example, a client on 1.0.1.88 that prepared 1.0.1.90 can still install 1.0.1.89
+after 1.0.1.90 is withdrawn. A client on 1.0.1.89 stays there, even if the feed returns
+to 1.0.1.88. A verified load is recorded independently of the feed, including on an
+offline check. An older process cannot roll back that activation.
+
+If the source cannot be confirmed, let any installer finish, save workbooks and close
+other Excel sessions normally. Check again before restarting the remaining session.
 Do not accept a restart prompt from an older instance until it has checked the new policy.
 If another process still holds the lock, the next check can retry using the saved withdrawal.
 A missing or unverified backup requires a verified installation. A newer correction can
@@ -921,8 +927,13 @@ signed previous deployment must also be present. The updater keeps both releases
 any unconfirmed payload and only removes verified payloads older than the previous one
 within this registration's `Application Files` folder. Each running add-in holds a temporary
 file in Updates until it exits. Another add-in session, a missing local marker, an installer
-or an unresolved install marker defers cleanup. A later check can retry. Unknown folders,
-modified payloads, links and extra files are left for inspection. Separate subscriptions
+or an unresolved install marker defers cleanup. Before deleting any files the updater
+checks the entire retired payload for locks. One locked file defers the folder until
+a later check, even in the same process. A `.retiring` marker records the signed application
+manifest digest until removal completes. If interrupted, cleanup verifies the signature
+and every remaining file against that inventory before resuming. It removes the application
+manifest last. Unknown folders, modified payloads, links and extra files are left for inspection.
+Separate subscriptions
 from publisher changes or manual repairs need their own maintenance after checking which
 sources are still registered. Never remove a session solely because of its age.
 

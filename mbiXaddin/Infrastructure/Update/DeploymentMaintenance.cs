@@ -27,8 +27,11 @@ namespace mbiXaddin.Infrastructure.Update
                 Directory.CreateDirectory(updates);
                 RequireDirectory(updates);
                 string marker = Path.Combine(updates, ".host-" + Guid.NewGuid().ToString("N") + ".lock");
-                var lease = new FileStream(marker, FileMode.CreateNew, FileAccess.Write,
-                    FileShare.None, 1, FileOptions.DeleteOnClose);
+                // Serialize arrival with the last peer check before replacing the root.
+                FileStream lease;
+                using (LockPublication(updates))
+                    lease = new FileStream(marker, FileMode.CreateNew, FileAccess.Write,
+                        FileShare.None, 1, FileOptions.DeleteOnClose);
                 OtherHostRunning = () =>
                 {
                     RequireDirectory(updates);
@@ -66,16 +69,15 @@ namespace mbiXaddin.Infrastructure.Update
             e is FormatException || e is InvalidOperationException || e is ArgumentException ||
             e is NotSupportedException || e is System.ComponentModel.Win32Exception;
 
-        // An up-to-date decision can mean either that this host loaded the staged
-        // build, or that the publisher withdrew it before this host restarted.
+        // The running version is independent of the current feed. Confirm activation
+        // even when the first check is offline or the release has already been pulled.
         internal string Reconcile(string localRoot, Func<string> registration, string running,
             UpdateAvailability policy, CancellationToken token, Action<string> warn)
         {
-            if (policy.Version != running || !HashVerification.IsValid(policy.Sha256)) return null;
             string root = FindLocalManifest(localRoot, registration());
             if (root == null || !File.Exists(root + ".pending")) return null;
             string updates = Path.Combine(localRoot, "Updates");
-            bool restoring = true;
+            bool restoring = policy != null && UpdatePolicy.Decide(running, policy.Version, false).Kind == UpdateDecisionKind.UpToDate;
             try
             {
                 using (LockUpdates(localRoot))
@@ -87,31 +89,36 @@ namespace mbiXaddin.Infrastructure.Update
                     if (target == new Version(running))
                     {
                         restoring = false;
-                        if (_maintained == root || receipt.Length != 7 ||
+                        if (_maintained == root || (receipt.Length != 5 && receipt.Length != 7) ||
                             !string.Equals(root, receipt[2], StringComparison.OrdinalIgnoreCase) ||
-                            !bool.TryParse(receipt[3], out _) || !bool.TryParse(receipt[5], out _) ||
-                            !bool.TryParse(receipt[6], out bool conflict) || conflict ||
                             !HashVerification.Matches(receipt[4], FileHash(root)) ||
-                            !HashVerification.Matches(receipt[1], policy.Sha256) ||
-                            !HashVerification.Matches(_publisher, ReadLocalPublisher(root, running, token))) return null;
+                            !HashVerification.Matches(_publisher, ReadLocalPublisher(root, running, token)) ||
+                            root != FindLocalManifest(localRoot, registration())) return null;
 
-                        // Retain the receipt for older peers. Even after this host exits
-                        // they must never roll back an already loaded deployment.
+                        // A verified local load protects the source even after this host
+                        // exits. Only a matching publication can also authorize cleanup.
                         WriteAtomic(root + ".activated", new[] { receipt[4] });
+                        if (policy?.Version != running || !HashVerification.IsValid(policy.Sha256) ||
+                            !HashVerification.Matches(receipt[1], policy.Sha256) ||
+                            receipt.Length != 7 || !bool.TryParse(receipt[3], out _) ||
+                            !bool.TryParse(receipt[5], out _) || !bool.TryParse(receipt[6], out bool conflict) || conflict)
+                            return null;
                         if (Busy(updates, root) || OtherHostRunning()) return null;
-                        Prune(root, running, () => root == FindLocalManifest(localRoot, registration()), token, warn);
-                        _maintained = root;
+                        if (Prune(root, running, () => root == FindLocalManifest(localRoot, registration()), token, warn))
+                            _maintained = root;
                         return null;
                     }
-                    if (target < new Version(running)) return null;
-                    RestoreRunning(updates, root, running, () => root == FindLocalManifest(localRoot, registration()), token);
+                    if (target < new Version(running) || policy == null || new Version(policy.Version) >= target ||
+                        !HashVerification.IsValid(policy.Sha256)) return null;
+                    restoring = true;
+                    RestoreRunning(updates, root, running, policy, () => root == FindLocalManifest(localRoot, registration()), token);
                 }
             }
             catch (Exception ex) when (LocalProblem(ex))
             {
                 warn(ex.Message);
                 if (restoring)
-                    return "The update source could not be confirmed. Check again before restarting Excel. " +
+                    return "The update source could not be confirmed. Close other Excel sessions and check again before restarting Excel. " +
                         "If recovery fails, repair the add-in from a verified release.";
             }
             return null;
@@ -120,12 +127,12 @@ namespace mbiXaddin.Infrastructure.Update
         private bool Busy(string updates, string root) => File.Exists(root + ".installing") ||
             File.Exists(Path.Combine(updates, ".installing")) || InstallerRunning();
 
-        private void RestoreRunning(string updates, string root, string running, Func<bool> stillRegistered,
-            CancellationToken token)
+        private void RestoreRunning(string updates, string root, string running, UpdateAvailability policy,
+            Func<bool> stillRegistered, CancellationToken token)
         {
             var staged = ReadReceipt(root, running, token);
             string backup = root + ".previous";
-            if (staged == null || Busy(updates, root) ||
+            if (staged == null || Busy(updates, root) || OtherHostRunning() ||
                 (File.Exists(root + ".activated") && HashVerification.Matches(staged.ManifestHash, File.ReadAllText(root + ".activated").Trim())) ||
                 !RegularFile(backup) || !HashVerification.Matches(_publisher, ReadLocalPublisher(backup, running, token)))
                 throw new InvalidDataException("No verified rollback to the running build is available.");
@@ -142,8 +149,9 @@ namespace mbiXaddin.Infrastructure.Update
                 using (LockPublication(updates))
                 {
                     var latest = ReadPublication(Path.Combine(updates, ".publication"), out _);
-                    if (latest?.Version != running || !HashVerification.IsValid(latest.Sha256) ||
-                        !stillRegistered() || !HashVerification.Matches(staged.ManifestHash, FileHash(root)))
+                    if (latest?.Version != policy.Version || !HashVerification.Matches(policy.Sha256, latest.Sha256) ||
+                        latest.IsRequired != policy.IsRequired || !stillRegistered() || OtherHostRunning() ||
+                        Busy(updates, root) || !HashVerification.Matches(staged.ManifestHash, FileHash(root)))
                         throw new IOException("The publication or registered deployment changed during recovery.");
                     token.ThrowIfCancellationRequested();
                     File.Replace(restore, root, null);
@@ -157,7 +165,7 @@ namespace mbiXaddin.Infrastructure.Update
             (File.GetAttributes(path) & FileAttributes.ReparsePoint) == 0;
 
         // Never follow directory links, including during verification of a local copy.
-        private static IEnumerable<string> LocalFiles(string directory)
+        private static IEnumerable<string> LocalFiles(string directory, HashSet<string> allowed = null)
         {
             RequireDirectory(directory);
             foreach (string file in Directory.GetFiles(directory))
@@ -166,23 +174,31 @@ namespace mbiXaddin.Infrastructure.Update
                 yield return file;
             }
             foreach (string child in Directory.GetDirectories(directory))
-                foreach (string file in LocalFiles(child)) yield return file;
+            {
+                if (allowed != null && !ContainsPayloadFiles(allowed, child))
+                    throw new IOException("Unexpected directory in the retired payload.");
+                foreach (string file in LocalFiles(child, allowed)) yield return file;
+            }
         }
 
-        private void Prune(string root, string running, Func<bool> stillRegistered, CancellationToken token, Action<string> warn)
+        private static bool ContainsPayloadFiles(HashSet<string> verified, string child) =>
+            verified.Any(file => file.StartsWith(child + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase));
+
+        private bool Prune(string root, string running, Func<bool> stillRegistered, CancellationToken token, Action<string> warn)
         {
             string backup = root + ".previous";
-            if (!RegularFile(backup)) return;
+            if (!RegularFile(backup)) return false;
             string previous;
             using (var reader = XmlReader.Create(backup, new XmlReaderSettings
                 { DtdProcessing = DtdProcessing.Prohibit, XmlResolver = null, MaxCharactersInDocument = 2097152 }))
                 previous = (string)XElement.Load(reader).Elements(V1 + "assemblyIdentity").Single().Attribute("version");
             if (!Version.TryParse(previous, out var keep) || keep.Revision < 0 || keep.ToString() != previous ||
                 keep >= new Version(running) || !HashVerification.Matches(_publisher, ReadLocalPublisher(backup, previous, token)))
-                return;
+                return false;
 
             // Only payloads older than both verified roots in this registered source.
             // Leave other subscriptions and any unrecognised or damaged files intact.
+            bool complete = true;
             string prefix = Identity.StorageKey + "_";
             string files = Path.Combine(Path.GetDirectoryName(root), Files);
             foreach (string dir in Directory.GetDirectories(files, prefix + "*"))
@@ -206,30 +222,69 @@ namespace mbiXaddin.Infrastructure.Update
                         VerifyManifest(legacy, Manifest, version, out string originalSigner, true);
                         if (!HashVerification.Matches(_publisher, originalSigner)) continue;
                     }
-                    var verified = VerifyPayload(dir, signed, legacy, true, token);
-                    if (!stillRegistered() || OtherHostRunning()) return;
+                    string marker = dir + ".retiring";
+                    string hash = FileHash(app);
+                    bool resume = File.Exists(marker);
+                    if (resume && (!RegularFile(marker) || !HashVerification.Matches(hash, File.ReadAllText(marker).Trim())))
+                        continue;
+                    var verified = VerifyPayload(dir, signed, legacy, true, token, resume);
+                    if (!stillRegistered() || OtherHostRunning()) return false;
                     token.ThrowIfCancellationRequested();
-                    DeletePayload(dir, verified);
+                    DeletePayload(dir, verified, app, marker, hash, resume);
                 }
-                catch (Exception ex) when (LocalProblem(ex)) { warn(ex.Message); }
+                catch (Exception ex) when (LocalProblem(ex))
+                {
+                    complete = false; // A later check in this host can retry a transient lock.
+                    warn(ex.Message);
+                }
             }
+            return complete;
         }
 
-        private static void DeletePayload(string dir, HashSet<string> verified)
+        private static void DeletePayload(string dir, HashSet<string> verified, string app,
+            string marker, string hash, bool resume)
+        {
+            // Acquire the whole set before deleting anything. Share only deletion,
+            // so an open payload file defers the entire operation on Windows.
+            var handles = new List<FileStream>();
+            try
+            {
+                foreach (string file in LocalFiles(dir, verified))
+                {
+                    if (!verified.Contains(file) || (File.GetAttributes(file) & FileAttributes.ReadOnly) != 0)
+                        throw new IOException("The retired payload changed.");
+                    handles.Add(new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.Delete));
+                }
+                if ((!resume && handles.Count != verified.Count) ||
+                    !handles.Any(file => string.Equals(file.Name, app, StringComparison.OrdinalIgnoreCase)))
+                    throw new IOException("The retired payload changed.");
+                // A crash or filesystem failure after this point is resumable. Keep
+                // the signed manifest until all other files and subfolders are gone.
+                if (!resume) WriteAtomic(marker, new[] { hash });
+                foreach (var file in handles)
+                    if (!string.Equals(file.Name, app, StringComparison.OrdinalIgnoreCase)) File.Delete(file.Name);
+            }
+            finally
+            {
+                foreach (var handle in handles) handle.Dispose();
+            }
+            DeleteEmptyChildren(dir, verified);
+            if (!RegularFile(app) || !HashVerification.Matches(hash, FileHash(app)))
+                throw new IOException("The retired manifest changed.");
+            File.Delete(app);
+            Directory.Delete(dir);
+            File.Delete(marker);
+        }
+
+        private static void DeleteEmptyChildren(string dir, HashSet<string> verified)
         {
             RequireDirectory(dir);
-            foreach (string child in Directory.GetDirectories(dir))
+            foreach (var child in Directory.GetDirectories(dir))
             {
-                if (!verified.Any(file => file.StartsWith(child + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase)))
-                    throw new IOException("Unexpected directory in the retired payload.");
-                DeletePayload(child, verified);
+                if (!ContainsPayloadFiles(verified, child)) throw new IOException("The retired payload changed.");
+                DeleteEmptyChildren(child, verified);
+                Directory.Delete(child);
             }
-            foreach (string file in Directory.GetFiles(dir))
-            {
-                if (!verified.Contains(file) || !RegularFile(file)) throw new IOException("The retired payload changed.");
-                File.Delete(file);
-            }
-            Directory.Delete(dir);
         }
     }
 }

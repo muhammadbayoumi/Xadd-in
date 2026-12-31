@@ -681,7 +681,7 @@ namespace mbiXaddin.Infrastructure.Update
         }
 
         private static HashSet<string> VerifyPayload(string payload, XElement application, string manifest,
-            bool installedCopy, CancellationToken token)
+            bool installedCopy, CancellationToken token, bool resumingRetirement = false)
         {
             var assemblies = application.Elements(V2 + "dependency").Elements(V2 + "dependentAssembly")
                 .Where(a => a.Attribute("codebase") != null);
@@ -705,12 +705,15 @@ namespace mbiXaddin.Infrastructure.Update
             }
             foreach (var file in files)
                 if (!expected.Add(file.Path)) throw new InvalidDataException("Duplicate ClickOnce file.");
-            if (!expected.SetEquals(LocalFiles(payload)))
+            // Only a marked, retired build can be incomplete. Its signed inventory
+            // still has to account for every remaining file and digest.
+            var present = new HashSet<string>(LocalFiles(payload), StringComparer.OrdinalIgnoreCase);
+            if (resumingRetirement ? !present.IsSubsetOf(expected) : !expected.SetEquals(present))
                 throw new InvalidDataException("Unexpected files in the ClickOnce payload.");
             foreach (var file in files)
             {
                 token.ThrowIfCancellationRequested();
-                VerifyDigest(file.Element, file.Path);
+                if (present.Contains(file.Path)) VerifyDigest(file.Element, file.Path);
             }
             return expected;
         }

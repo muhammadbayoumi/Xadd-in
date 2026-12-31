@@ -129,11 +129,6 @@ namespace mbiXaddin.Infrastructure.Update
                         {
                             var cached = UpdatePolicy.Decide(_runningVersion, offline.Version, offline.IsRequired);
                             withdrawn = cached.Kind == UpdateDecisionKind.UpToDate;
-                            if (withdrawn)
-                            {
-                                recoveryError = _deployment.Reconcile(_localRoot, _registration, _runningVersion, offline, token, _warn);
-                                return null;
-                            }
                             if (cached.IsRequired) mandatory = offline;
                         }
                     }
@@ -141,22 +136,21 @@ namespace mbiXaddin.Infrastructure.Update
                     {
                         BackgroundUpdateService.RecordPublication(_localRoot, publication, manualPolicy);
                         _unverifiedPublication = null;
-                        // A rollback to the running release withdraws the offer. A pending
-                        // receipt or busy installer cannot reinstate it, even on a later boot.
-                        if (decision.Kind == UpdateDecisionKind.UpToDate)
-                        {
-                            recoveryError = _deployment.Reconcile(_localRoot, _registration, _runningVersion, publication, token, _warn);
-                            return null;
-                        }
                     }
+                    // Compare the feed to the staged build before deciding what this
+                    // host needs. A withdrawn build may be newer than both of them.
+                    recoveryError = _deployment.Reconcile(_localRoot, _registration, _runningVersion,
+                        publication ?? offline, token, _warn);
+                    if (recoveryError != null || withdrawn || decision.Kind == UpdateDecisionKind.UpToDate)
+                        return null;
                     return _deployment.ReadPending(_localRoot, _registration, _runningVersion, published, token);
                 }, token).ConfigureAwait(false);
                 token.ThrowIfCancellationRequested();
                 _unverifiedPublication = null;
                 if (recoveryError != null)
                 {
-                    _state.SetUpdateStatus(UpdateStatus.RequirementWithdrawn);
-                    return Fail(recoveryError);
+                    if (mandatory == null) _state.SetUpdateStatus(UpdateStatus.RequirementWithdrawn);
+                    return Fail(recoveryError, mandatory);
                 }
                 if (withdrawn || (pending == null && offline?.IsRequired == false && HashVerification.IsValid(offline.Sha256)))
                 {
