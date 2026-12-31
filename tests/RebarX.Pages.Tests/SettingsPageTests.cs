@@ -19,6 +19,81 @@ namespace RebarX.Pages.Tests
 {
     public sealed partial class RebarXProductPagesTests
     {
+        [Theory]
+        [InlineData(true)]
+        [InlineData(false)]
+        public void PileTypeEditResendsSheetNotesOnlyWhileSettingsIsOpen(bool open)
+        {
+            Open("01-simple-pile");
+            var pending = new Queue<Action>();
+            using var talk = SettingsWindow(out var sent, out var say, pending);
+            bool SettingsBody(string message) => message.StartsWith("{\"t\":\"record\"") && message.Contains("\"id\":\"sheet-notes\"");
+            Assert.Contains(sent, m => SettingsBody(m) && m.Contains("COVER TO THE SPIRAL: 100 mm."));
+            if (!open) say(OpenPage("pile-types"));
+            sent.Clear();
+
+            Change("PileTypes", "Cover", CellValue.FromNumber(85));
+            while (pending.Count > 0) pending.Dequeue()();
+
+            Assert.Equal(open, _events.Contains("settings"));
+            if (open)
+                Assert.Contains(sent, m => SettingsBody(m) && m.Contains("COVER TO THE SPIRAL: 85 mm."));
+            else
+                Assert.DoesNotContain(sent, SettingsBody);
+        }
+
+        [Fact]
+        public void SheetNotesFollowTheFirstApplicableType()
+        {
+            Open("12-three-types");
+            _pages.Opened("settings");
+            RecordChoices Notes() => ((RecordBody)_pages.Body("settings")).Topics.Single(t => t.Id == "sheet-notes").Choices;
+            var work = (RebarXProject)_project.Work;
+            work.Read.Numbers(RebarXSheets.DefaultSize);
+            var initial = Notes();
+            Assert.Contains("SEE SHEET", initial.Items.Single(i => i.Id == "N-13").Words);
+            Change("PileTypes", "Cover", CellValue.FromNumber(85));
+            Assert.Contains("settings", _events);
+            Assert.Contains("85 mm", Notes().Items.Single(i => i.Id == "N-04").Words);
+            var batch = new EditBatch("Remove first spiral");
+            foreach (var row in _project.Edits.Current.Tables["SpiralZones"].Rows.Where(r => r["Type"].Text == "P1"))
+                batch.DeleteRow("SpiralZones", Ref(row));
+            Write(batch);
+            work.Read.Numbers(RebarXSheets.DefaultSize);
+            var words = Notes().Items.Single(i => i.Id == "N-08").Words;
+            Assert.Contains("THE SPIRAL TAKES", words);
+            Assert.DoesNotContain("SHEET 1 DRAWS", words);
+        }
+
+        [Fact]
+        public void SheetNotesUseProjectWordsAndSwitchOneLine()
+        {
+            Open("01-simple-pile");
+            using var talk = SettingsWindow(out _, out var say);
+            RecordChoices Notes() => ((RecordBody)_pages.Body("settings")).Topics.Single(t => t.Id == "sheet-notes").Choices;
+            var choices = Notes();
+            Assert.Equal(Enumerable.Range(1, 13).Select(i => $"N-{i:00}"), choices.Items.Select(i => i.Id));
+            Assert.All(choices.Items, item =>
+            {
+                Assert.Equal(new[] { "On", "Off" }, item.Options);
+                Assert.Equal(0, choices.Chosen(CellValue.Empty, item.Id));
+            });
+            var cover = choices.Items.Single(i => i.Id == "N-04");
+            Assert.Equal("COVER TO THE SPIRAL: 100 mm.", cover.Words);
+            Assert.Contains("H12", choices.Items.Single(i => i.Id == "N-05").Words);
+            Assert.Equal("N-04 off, X-01 off", choices.With(CellValue.FromText("X-01 off"), cover.Id, 1));
+            say(new JsonText().Add("t", "switch").Add("page", Address("settings")).Add("table", "Settings")
+                .Add("topic", "sheet-notes").Add("line", cover.Id).Add("option", 1).Add("edit", 1));
+            var cell = _project.Edits.Current.Tables["Settings"].Rows.Single()["Note choices"];
+            Assert.Equal("N-04 off", cell.Text);
+            Assert.Equal("1 off", choices.Line(cell));
+            Assert.Equal(cover.Words, Notes().Items.Single(i => i.Id == cover.Id).Words);
+            Assert.Empty(choices.With(cell, cover.Id, 0));
+            Assert.EndsWith("LAPPED AS ABOVE.", choices.Items.Single(i => i.Id == "N-07").Words);
+            Change("Settings", "Note choices", CellValue.FromText("N-05 off"));
+            Assert.EndsWith("LONGER RUNS ARE LAPPED.", Notes().Items.Single(i => i.Id == "N-07").Words);
+        }
+
         [Fact]
         public void The_window_focuses_the_second_finding_then_goes_back_to_its_setting()
         {
@@ -46,10 +121,10 @@ namespace RebarX.Pages.Tests
         private static string PaneTabs(List<string> sent) => sent.Last(m => m.StartsWith("{\"t\":\"frame\""))
             .Split(new[] { "\"tabs\":" }, StringSplitOptions.None)[1].Split(']')[0];
 
-        private WindowTalk SettingsWindow(out List<string> messages, out Action<JsonText> say)
+        private WindowTalk SettingsWindow(out List<string> messages, out Action<JsonText> say, Queue<Action> pending = null)
         {
             var sent = new List<string>();
-            var later = new Queue<Action>();
+            var later = pending ?? new Queue<Action>();
             var font = File.ReadAllBytes(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Fonts), "segoeui.ttf"));
             var talk = new WindowTalk(sent.Add, later.Enqueue, this, 1100, 640, WindowSettings.Install, KeptParts.Install,
                 _ => { }, _ => "theme", _ => { }, "RebarX", "1.0", NumberFormatInfo.InvariantInfo, font);
@@ -211,7 +286,7 @@ namespace RebarX.Pages.Tests
             Assert.Same(RebarXTables.Settings, record.Table.Schema);
             Assert.True(record.Table.FaultsInFindings);
             Assert.Equal(new[] { "codes", "materials", "warnings", "cover", "laps", "head", "concrete",
-                "zones", "ties", "joints", "stock", "title", "notes" }, record.Topics.Select(t => t.Id));
+                "zones", "ties", "joints", "stock", "title", "notes", "sheet-notes" }, record.Topics.Select(t => t.Id));
             var headers = record.Topics.SelectMany(t => t.Settings).Select(s => s.Row.Header);
             Assert.Contains("Legal owner", headers);
             Assert.Contains(record.Topics, t => t.Choices?.Header == "Warning choices");

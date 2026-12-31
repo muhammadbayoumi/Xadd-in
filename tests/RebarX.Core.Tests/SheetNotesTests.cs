@@ -14,6 +14,24 @@ namespace RebarX.Core.Tests
     /// </summary>
     public class SheetNotesTests
     {
+        [Fact]
+        public void ChoicesKeepContinuationsWithTheirNote()
+        {
+            var input = ExampleP1();
+            var type = Expect.Type(input.Build(), "P1");
+            var all = Notes(input);
+            var laps = Laps(all);
+            Assert.Equal(2, laps.Length);
+            foreach (string size in new[] { "H25", "H12", "H20" }) Assert.Contains(size, string.Join(" ", laps));
+            var without = SheetNotes.Lines(type, input.Preferences, None, print: id => id != "N-05");
+            Assert.Contains("BARS ARE CUT FROM 12000 mm STOCK LENGTHS; LONGER RUNS ARE LAPPED.", without);
+            Assert.Equal(all.Except(laps).Select(s => s.Replace("LAPPED AS ABOVE.", "LAPPED.")), without);
+            input.Spiral.Clear();
+            type = Expect.Type(input.Build(), "P1");
+            Assert.Equal(Notes(input), SheetNotes.Lines(type, input.Preferences, None, print: id => id != "N-08"));
+            Assert.Contains(Notes(input), line => line.StartsWith("COVER TO THE MAIN BARS"));
+        }
+
         private const double Blank = double.NaN;
 
         private static readonly string[] None = Array.Empty<string>();
@@ -55,6 +73,7 @@ namespace RebarX.Core.Tests
             const string note = " LEVELS ARE FROM EACH PILE'S CUT-OFF, \u00B10.000: + ABOVE IT, \u2212 BELOW IT.";
             Assert.Equal(noted, lines[1] == note);
             Assert.Equal(noted ? 1 : 0, lines.Count(line => line == note));
+            Assert.Equal(lines.Skip(noted ? 2 : 1), SheetNotes.Lines(type, input.Preferences, None, print: id => id != "N-01"));
         }
 
         /// <summary>The schedule is the last numbered note, ahead of the user's lines.</summary>
@@ -526,6 +545,8 @@ namespace RebarX.Core.Tests
             if (zones.Where((_, i) => i % 5 == 3).Distinct().Count() > 1)
                 Assert.Equal(LargerBar, notes[start++]);
             Assert.Equal(expected, notes.Skip(start).Take(stock - start));
+            Assert.Equal(notes.Take(start).Concat(notes.Skip(stock)),
+                SheetNotes.Lines(Expect.Type(input.Build(), "P1"), input.Preferences, None, print: id => id != "N-06"));
             Assert.Equal(expected.Length == 0 ? 0 : 1, notes.Count(l => l.Contains("BUNDLE'S")));
         }
 

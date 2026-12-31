@@ -52,7 +52,7 @@ namespace mbi.rebarx.ui
         private readonly IReadOnlyDictionary<string, int[]> _before;
 
         private PileInput(PileProject project, IReadOnlyList<string> projectNotes, IReadOnlyList<Party> parties,
-                          PartyRole? legalOwner, WarningChoices warnings, IReadOnlyList<Revision> revisions, IReadOnlyList<Reference> references, ScheduleIssues issues,
+                          PartyRole? legalOwner, WarningChoices warnings, ChoiceCell noteChoices, IReadOnlyList<Revision> revisions, IReadOnlyList<Reference> references, ScheduleIssues issues,
                           IReadOnlyDictionary<string, TableSnapshot> tables, IReadOnlyDictionary<string, int[]> before)
         {
             Project = project;
@@ -60,6 +60,7 @@ namespace mbi.rebarx.ui
             Parties = parties;
             LegalOwner = legalOwner;
             Warnings = warnings;
+            NoteChoices = noteChoices;
             Revisions = revisions;
             References = references;
             Issues = issues;
@@ -93,6 +94,7 @@ namespace mbi.rebarx.ui
 
         /// <summary>Which issues the project shows after calculation.</summary>
         internal WarningChoices Warnings { get; }
+        internal ChoiceCell NoteChoices { get; }
 
         /// <summary>The first party in the legal owner's role, or a blank title-block cell when absent.</summary>
         public string LegalOwnerName => Parties.FirstOrDefault(p => p.Role == LegalOwner)?.Name ?? "";
@@ -183,6 +185,7 @@ namespace mbi.rebarx.ui
 
             // A workbook without the optional column reads the same as a blank cell.
             WarningChoices warnings = WarningChoices.Of(setting(RebarXTables.WarningChoices));
+            var noteChoices = ChoiceCell.Of(setting(RebarXTables.NoteChoices), SheetNotes.Names);
             var before = new Dictionary<string, int[]>(StringComparer.Ordinal);
             // The sheet's blocks' tables (#1264). A row with a blank required cell is left out, and the core raises nothing of
             // its own on it: the platform's own Error on the cell (table.missing-key, value.missing, value.not-a-choice) is the
@@ -287,7 +290,7 @@ namespace mbi.rebarx.ui
                 return type.Length == 0 || document.Length == 0 ? null : new Reference(i, type, document);
             }, (a, b) => StringComparer.OrdinalIgnoreCase.Compare(a.Document, b.Document));
 
-            return new PileInput(project, notes, parties, legalOwner, warnings, revisions, references,
+            return new PileInput(project, notes, parties, legalOwner, warnings, noteChoices, revisions, references,
                                  IssuedLinesTable.Read(RowsOf(tables, IssuedLinesTable.Schema.TableId)), tables, before);
         }
 

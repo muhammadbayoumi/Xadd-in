@@ -438,7 +438,8 @@ namespace mbi.rebarx.pages
             BodyChanged?.Invoke(RebarXPages.DrawingPage);
             RefreshFacts();
             foreach (var page in _inputs)
-                if (page.Follows(change)) BodyChanged?.Invoke(page.Id);
+                // Any table can affect the examples or sheet numbers in the open list of notes.
+                if (page.Follows(change) || (page == _settings && _opened == page.Id)) BodyChanged?.Invoke(page.Id);
         }
 
         /// <inheritdoc/>
