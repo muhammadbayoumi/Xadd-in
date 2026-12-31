@@ -1866,6 +1866,7 @@ namespace RebarX.UI.Tests
             public void Success(string title, string message) { }
             public bool Confirm(string title, string message, string confirmLabel, ButtonEmphasis emphasis) => false;
 
+            public string ChooseFolder(string title) => null;
             public string SaveFile(string title, string fileName, string filter)
             {
                 Asked.Add((title, fileName, filter));
