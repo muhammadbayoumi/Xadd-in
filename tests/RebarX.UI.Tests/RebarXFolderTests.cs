@@ -29,6 +29,277 @@ namespace RebarX.UI.Tests
 
         private readonly Xunit.Abstractions.ITestOutputHelper log;
 
+        /// <summary>Cancellation between the PDF passes must stop drawing.</summary>
+        [Fact]
+        public void StopDuringPdf()
+        {
+            using var stop = new CancellationTokenSource();
+            var page = Sheets();
+            var plan = RebarXFolder.Of(page, folder, "Bridge", null, false, default);
+            int draws = 0;
+            var drawing = new RebarXFolder.Item(RebarXFolder.Kind.Drawing, page.Schedule.Types[0], () =>
+            {
+                draws++;
+                stop.Cancel();
+                return page.SheetOf("P1", out _);
+            });
+            Assert.Throws<OperationCanceledException>(() => plan.Pdf(drawing, stop.Token));
+            Assert.Equal(1, draws);
+        }
+
+        /// <summary>The next sheet is never composed after cancellation.</summary>
+        [Fact]
+        public void StopBeforeSheet()
+        {
+            var page = Sheets();
+            Assert.Throws<OperationCanceledException>(() => RebarXExport.Refusal(page, "P1", new CancellationToken(true)));
+            Assert.Equal(0, page.Made);
+        }
+
+        /// <summary>Cold and repeat exports, including message dispatch and the repeat confirmation.</summary>
+        [Fact]
+        public void MeasureThirtyExports() => DrawingTabTests.OnSta(() =>
+        {
+            using var context = new System.Windows.Forms.WindowsFormsSynchronizationContext();
+            SynchronizationContext.SetSynchronizationContext(context);
+            using var process = Process.GetCurrentProcess();
+            var page = Sheets(RebarXSheetsTests.Copies(30));
+            var dialogs = new RebarXExportTests.Dialogs { Folder = folder, Replace = () => true };
+            var export = new RebarXExport(dialogs, null, () => new RebarXExportTests.Pool(),
+                workbook: new mbi.project.file.ResultWorkbook(), hasher: new Hash());
+            for (int i = 1; i <= 2; i++)
+            {
+                GC.Collect();
+                process.Refresh();
+                long start = process.PrivateMemorySize64, peak = start, next = 0;
+                var watch = Stopwatch.StartNew();
+                var task = export.Folder(page, null, "Bridge", false, _ => { }, default);
+                long longest = watch.ElapsedTicks;
+                while (!task.IsCompleted && watch.Elapsed.TotalMinutes < 6)
+                {
+                    long before = watch.ElapsedTicks;
+                    System.Windows.Forms.Application.DoEvents();
+                    longest = Math.Max(longest, watch.ElapsedTicks - before);
+                    if (watch.ElapsedMilliseconds >= next)
+                    {
+                        process.Refresh();
+                        peak = Math.Max(peak, process.PrivateMemorySize64);
+                        next = watch.ElapsedMilliseconds + 50;
+                    }
+                    Thread.Sleep(1);
+                }
+                Assert.True(task.IsCompleted);
+                Assert.Empty(dialogs.Errors);
+                Assert.Contains("Saved", task.GetAwaiter().GetResult());
+                log.WriteLine($"Export run {i}: {watch.ElapsedMilliseconds} ms, peak private {peak} bytes, growth {peak-start}, UI {1000.0 * longest / Stopwatch.Frequency:F2} ms, {Directory.GetFiles(folder).Length} files.");
+            }
+        });
+
+        /// <summary>The caller's message loop handles progress and confirmation, including closing inside it.</summary>
+        [Theory]
+        [InlineData(true)]
+        [InlineData(false)]
+        public void WindowQuestion(bool close) => DrawingTabTests.OnSta(() =>
+        {
+            using var context = new System.Windows.Forms.WindowsFormsSynchronizationContext();
+            SynchronizationContext.SetSynchronizationContext(context);
+            using var stop = new CancellationTokenSource();
+            int thread = Environment.CurrentManagedThreadId, asked = 0;
+            bool cleanedWhileOpen = false;
+            string last = null;
+            var dialogs = new RebarXExportTests.Dialogs { Folder = folder, Replace = () =>
+            {
+                Assert.Equal(thread, Environment.CurrentManagedThreadId);
+                asked++;
+                if (close)
+                {
+                    stop.Cancel();
+                    // Keep the question open. The worker must clean up without a reply or a UI continuation.
+                    cleanedWhileOpen = SpinWait.SpinUntil(() => Directory.GetFileSystemEntries(folder).Length == 1, 5000);
+                }
+                return true;
+            }};
+            var export = new RebarXExport(dialogs, null, () => new RebarXExportTests.Pool(),
+                workbook: new mbi.project.file.ResultWorkbook(), hasher: new Hash());
+            var path = Path.Combine(folder, "Bridge.pdf");
+            File.WriteAllText(path, "before");
+            var task = export.Folder(Sheets(), null, "Bridge", false, s =>
+            {
+                Assert.Equal(thread, Environment.CurrentManagedThreadId);
+                last = s;
+            }, stop.Token);
+            Assert.False(task.IsCompleted);
+            var watch = Stopwatch.StartNew();
+            while (!task.IsCompleted && watch.Elapsed.TotalSeconds < 90) { System.Windows.Forms.Application.DoEvents(); Thread.Sleep(1); }
+            Assert.True(task.IsCompleted);
+            var message = task.GetAwaiter().GetResult();
+            Assert.Empty(dialogs.Errors);
+            Assert.Equal(1, asked);
+            Assert.NotNull(last);
+            if (close)
+            {
+                Assert.True(cleanedWhileOpen);
+                Assert.Null(message);
+                Assert.Equal("before", File.ReadAllText(Assert.Single(Directory.GetFileSystemEntries(folder))));
+            }
+            else
+            {
+                Assert.Contains("Saved", message);
+                using var pdf = UglyToad.PdfPig.PdfDocument.Open(path);
+                Assert.True(pdf.NumberOfPages >= 3);
+                Assert.DoesNotContain(Directory.GetFiles(folder), f => f.EndsWith(".tmp"));
+            }
+        });
+
+        /// <summary>A missing writer prevents every file.</summary>
+        [Fact]
+        public async Task MissingWorkbook()
+        {
+            var dialogs = new RebarXExportTests.Dialogs { Folder = folder };
+            mbi.rebarx.pages.ISheetExport export = new RebarXExport(dialogs, null, () => new RebarXExportTests.Pool());
+            Assert.Null(await export.Folder(Sheets(), null, "Bridge", false, null, default));
+            Assert.Contains("Excel", Assert.Single(dialogs.Errors).Item2);
+            Assert.Empty(Directory.GetFileSystemEntries(folder));
+        }
+
+        /// <summary>The two raw reason names are expanded for the reader.</summary>
+        [Theory]
+        [InlineData("Error", "an error in the cage prevents drawing")]
+        [InlineData("Proportion", "the cage is too long or too short to draw")]
+        public void ReadableReasons(string reason, string text) => Assert.Contains(text, RebarXFolder.Reason("P1", reason));
+
+        /// <summary>A short reason has a single sentence ending.</summary>
+        [Fact]
+        public void ReasonPunctuation() => Assert.Equal("RebarX skipped P1 (bars run into each other). Check the pile type and export again.",
+            RebarXFolder.Reason("P1", "bars run into each other."));
+
+        /// <summary>Every CAD pair reopens and has drawing entities.</summary>
+        [Fact]
+        public void CadPairs()
+        {
+            var plan = RebarXFolder.Of(Sheets(), folder, "Bridge", null, false, default);
+            int count = 0;
+            foreach (var file in plan.Targets(new mbi.project.file.ResultWorkbook(), new Hash(), default))
+            {
+                using var bytes = new MemoryStream();
+                if (!file.Key.EndsWith(".dwg") && !file.Key.EndsWith(".dxf")) continue;
+                file.Value(bytes);
+                bytes.Position = 0;
+                Assert.NotEmpty((file.Key.EndsWith(".dwg") ? ACadSharp.IO.DwgReader.Read(bytes, null)
+                    : ACadSharp.IO.DxfReader.Read(bytes, null)).Entities);
+                count++;
+            }
+            Assert.Equal(4, count);
+        }
+
+        /// <summary>Failure while making any file, or replacing the last, keeps the original set.</summary>
+        [Theory]
+        [InlineData(0)]
+        [InlineData(2)]
+        [InlineData(4)]
+        [InlineData(-1)]
+        public async Task CleanAfterFailure(int fail)
+        {
+            var files = Enumerable.Range(0, 5).Select(i => new System.Collections.Generic.KeyValuePair<string, Action<Stream>>(
+                Path.Combine(folder, i + ".pdf"), stream =>
+                {
+                    stream.WriteByte(7);
+                    if (i == fail) throw new IOException("Full");
+                })).ToArray();
+            File.WriteAllText(files[0].Key, "before");
+            File.WriteAllText(files[4].Key, "last");
+            using (var held = fail < 0 ? File.OpenRead(files[4].Key) : null)
+            {
+                var error = await Assert.ThrowsAsync<IOException>(() => RebarXFolder.Write(files, () => Task.FromResult(mbi.platform.files.FileSet.Replaced(files)), default));
+                if (fail < 0) Assert.Contains("4.pdf", error.Message);
+            }
+            Assert.Equal(2, Directory.GetFileSystemEntries(folder).Length);
+            Assert.Equal("before", File.ReadAllText(files[0].Key));
+            Assert.Equal("last", File.ReadAllText(files[4].Key));
+        }
+
+        /// <summary>Confirmation follows all generation and cancellation there wins even over Replace.</summary>
+        [Theory]
+        [InlineData(false)]
+        [InlineData(true)]
+        public async Task CloseAtQuestion(bool close)
+        {
+            using var stop = new CancellationTokenSource();
+            int made = 0, asked = 0;
+            var files = Enumerable.Range(0, 3).Select(i => new System.Collections.Generic.KeyValuePair<string, Action<Stream>>(
+                Path.Combine(folder, i + ".pdf"), stream => stream.WriteByte((byte)++made))).ToArray();
+            File.WriteAllText(files[0].Key, "before");
+            Task<bool> Run() => RebarXFolder.Write(files, () =>
+            {
+                Assert.Equal(3, made);
+                asked++;
+                if (!close) return Task.FromResult<System.Collections.Generic.IReadOnlyList<string>>(null);
+                stop.Cancel();
+                return Task.FromResult(mbi.platform.files.FileSet.Replaced(files));
+            }, stop.Token);
+            if (close) await Assert.ThrowsAsync<OperationCanceledException>(Run);
+            else Assert.False(await Run());
+            Assert.Equal(1, asked);
+            Assert.Equal("before", File.ReadAllText(Assert.Single(Directory.GetFileSystemEntries(folder))));
+        }
+
+        private sealed class Hash : mbi.platform.hosting.IContentHasher
+        {
+            /// <summary>Hash the fixture as the host would.</summary>
+            public string Sha256Hex(string text)
+            {
+                using var hash = System.Security.Cryptography.SHA256.Create();
+                return string.Concat(hash.ComputeHash(System.Text.Encoding.UTF8.GetBytes(text)).Select(b => b.ToString("x2")));
+            }
+        }
+
+        /// <summary>Read back the ordered drawings and forms in both PDF modes.</summary>
+        [Fact]
+        public void JoinedPages()
+        {
+            var page = Sheets(RebarXSheetsTests.Copies(2));
+            var plan = RebarXFolder.Of(page, folder, "Bridge", null, false, default);
+            using var pdf = UglyToad.PdfPig.PdfDocument.Open(plan.Pdf(plan.Files.First().Value, default));
+            int index = 0;
+            foreach (var item in plan.Pages)
+            {
+                using var single = UglyToad.PdfPig.PdfDocument.Open(plan.Pdf(item, default));
+                foreach (var one in single.GetPages())
+                {
+                    Assert.NotEmpty(one.Text);
+                    Assert.Equal(one.Text, pdf.GetPage(++index).Text);
+                }
+            }
+            Assert.Equal(pdf.NumberOfPages, index);
+            Assert.True(index >= 6);
+        }
+
+        /// <summary>The package contains only the requested schedules and no personal properties.</summary>
+        [Theory]
+        [InlineData(null)]
+        [InlineData("P2")]
+        public void WorkbookWithoutInputs(string mark)
+        {
+            var tables = RebarXSheetsTests.Copies(2).Append(Sheet.Read(RebarXTables.References,
+                Sheet.Row("PrivateInput2972", "PrivateCode2972"))).ToArray();
+            var plan = RebarXFolder.Of(Sheets(tables), folder, "Bridge", mark, false, default);
+            var item = plan.Files.Single(f => f.Value.Format == RebarXFolder.Kind.Workbook);
+            var bytes = plan.Excel(item.Value, new mbi.project.file.ResultWorkbook(), new Hash(), default);
+            using var zip = new System.IO.Compression.ZipArchive(new MemoryStream(bytes));
+            string Read(string path)
+            {
+                using var reader = new StreamReader(zip.GetEntry(path).Open());
+                return reader.ReadToEnd();
+            }
+            var names = System.Xml.Linq.XElement.Parse(Read("xl/workbook.xml")).Descendants()
+                .Where(e => e.Name.LocalName == "sheet").Select(e => (string)e.Attribute("name")).ToArray();
+            Assert.Equal(mark == null ? new[] { "RebarX BBS", "P1 bar schedule", "P2 bar schedule" } : new[] { "P2 bar schedule" }, names);
+            foreach (var part in zip.Entries.Where(e => e.FullName.StartsWith("docProps/")))
+                Assert.Empty(System.Xml.Linq.XElement.Parse(Read(part.FullName)).Elements());
+            string xml = string.Concat(zip.Entries.Where(e => e.FullName.EndsWith(".xml")).Select(e => Read(e.FullName)));
+            foreach (string word in new[] { "rewritten whole", "PrivateInput2972", "PrivateCode2972" }) Assert.DoesNotContain(word, xml);
+        }
+
         /// <summary>Remove only the test's files.</summary>
         public void Dispose() => Directory.Delete(folder, true);
 
@@ -164,6 +435,9 @@ namespace RebarX.UI.Tests
             var plan = RebarXFolder.Of(page, folder, "Bridge", "P1", true, default);
             Assert.Equal(2, plan.Pages.Count);
             Assert.DoesNotContain(plan.Files, f => f.Key.Contains("Bar schedule"));
+            var warnings = plan.Files.Single(f => f.Value.Format == RebarXFolder.Kind.Warnings);
+            using var pdf = UglyToad.PdfPig.PdfDocument.Open(plan.Pdf(warnings.Value, default));
+            Assert.Contains("P1", string.Concat(pdf.GetPages().Select(p => p.Text)));
         }
 
         /// <summary>Different marks that clean to one name keep both forms and distinct numbered sheets.</summary>
