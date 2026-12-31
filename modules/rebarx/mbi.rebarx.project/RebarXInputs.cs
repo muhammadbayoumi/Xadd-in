@@ -54,12 +54,16 @@ namespace mbi.rebarx.ui
             var bbs = BbsSchedule.Of(PileInput.Read(piles));
             if (Refused(reads).Any()) return RebarXBbs.Of(bbs, calculated, name);
             var read = current ?? RebarXRead.Of(reads, hasher);
+            return RebarXBbs.Of(bbs, calculated, name, Forms(size, read, read.Schedule.Types));
+        }
+
+        internal static PrintedSheet[] Forms(SheetSize size, RebarXRead read, IEnumerable<mbi.rebarx.core.PileTypeSchedule> types)
+        {
             var title = RebarXSheets.TitleOf(read.Input);
             var used = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-            var printed = read.Schedule.Types.Where(type => type.Bars.Count > 0).Select(type =>
+            return types.Where(type => type.Bars.Count > 0).Select(type =>
                 BarScheduleSheet.Of(BarScheduleSheet.NameOf(type.Mark, used), BarScheduleForm.Of(type,
                     read.Schedule.Preferences, title, read.Input.Revisions, read.Numbers(size)[type.Mark]?.Schedule, read.Input.Issues))).ToArray();
-            return RebarXBbs.Of(bbs, calculated, name, printed);
         }
 
         internal static IEnumerable<string> Refused(IReadOnlyDictionary<TableSchema, ReadResult> reads) =>

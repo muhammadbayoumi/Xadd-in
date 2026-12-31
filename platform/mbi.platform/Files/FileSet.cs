@@ -56,6 +56,7 @@ namespace mbi.platform.files
             foreach (Target file in files)
                 if (!paths.Add(file.Key)) throw new ArgumentException(file.Key, nameof(files));
 
+            var locks = new List<Mutex>();
             var temps = new List<string>();
             // Each target a move began, with the backup of the file it replaced, or null where there was none.
             var moved = new List<Move>();
@@ -81,6 +82,25 @@ namespace mbi.platform.files
                     }
                 }
                 stop.ThrowIfCancellationRequested();
+                // Hold each folder through rollback. No wait on a competing writer and no thread switch.
+                foreach (string folder in paths.Select(Path.GetDirectoryName).Distinct(StringComparer.OrdinalIgnoreCase))
+                {
+                    // Stable FNV-1a over the full path. A collision only asks the second writer to retry.
+                    ulong hash = 14695981039346656037UL;
+                    foreach (char c in folder.ToUpperInvariant()) hash = unchecked((hash ^ c) * 1099511628211UL);
+                    var gate = new Mutex(true, @"Local\mbi.FileSet." + hash.ToString("X16"), out bool created);
+                    if (!created)
+                    {
+                        gate.Dispose();
+                        throw new IOException("Another export is writing to " + folder + ". Wait until it finishes, then export again.");
+                    }
+                    locks.Add(gate);
+                }
+                if (allowed != null)
+                    foreach (var file in files)
+                        if (!allowed.Contains(file.Key) && File.Exists(file.Key))
+                            throw new IOException(Path.GetFileName(file.Key) + " appeared during export. Nothing changed. Export again.");
+                // Check Stop immediately before the first move. Once it begins, finish or roll back the whole set.
                 for (int i = 0; i < files.Count; i++)
                 {
                     string name = files[i].Key;
@@ -92,6 +112,7 @@ namespace mbi.platform.files
                         do { backup = backupName == null ? Beside(name, ".bak") : backupName(name); }
                         while (File.Exists(backup) || Directory.Exists(backup));
                         // Listed before the call: a Replace that fails after it moved the old file to its backup puts it back.
+                        if (i == 0) stop.ThrowIfCancellationRequested();
                         var move = new Move(name, backup);
                         moved.Add(move);
                         try
@@ -109,6 +130,7 @@ namespace mbi.platform.files
                     }
                     else
                     {
+                        if (i == 0) stop.ThrowIfCancellationRequested();
                         try { File.Move(temps[i], name); }
                         catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException)
                         {
@@ -126,6 +148,11 @@ namespace mbi.platform.files
                 if (appeared != null) throw new IOException(appeared + " Nothing changed. Export again.", error);
                 if (replacementFailed) throw new IOException(error.Message + " Nothing was written.", error.InnerException);
                 throw;
+            }
+            finally
+            {
+                foreach (var gate in locks)
+                    using (gate) gate.ReleaseMutex();
             }
             foreach (Move done in moved)
                 if (done.Backup != null) TryDelete(done.Backup);
