@@ -44,6 +44,17 @@ namespace Platform.Tests.Drawing
             Assert.NotEqual(Paper.ToArgb(), picture.GetPixel(50, 45).ToArgb());
         }
 
+        [Fact]
+        public void Image_is_cut_at_the_sheet_viewport_edge()
+        {
+            var image = new SceneImage(new Bounds(90, 40, 110, 60), new ImageData(KindSamples.Png(20, 20)));
+            var transform = new PaperTransform(new Bounds(0, 0, 100, 100), 1, 1, new Point2(50, 50));
+            var sheet = new Sheet(SheetSize.A4, new[] { new Viewport("model", Scene(image), transform) }, PrintPalette.Default);
+            using var picture = Draw(SheetScene.Of(sheet), View(100, 100, 100, 50, 4));
+            Assert.NotEqual(Paper.ToArgb(), picture.GetPixel(30, 50).ToArgb());
+            AssertColour(Paper, picture.GetPixel(70, 50));
+        }
+
         private static readonly Color Paper = Color.FromArgb(250, 249, 245);
         private static readonly Color Ink = Color.FromArgb(20, 20, 19);
         private static readonly Color Selected = Color.FromArgb(174, 86, 48);

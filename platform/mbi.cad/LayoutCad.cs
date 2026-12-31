@@ -25,9 +25,12 @@ namespace mbi.cad
         public static IReadOnlyDictionary<string, byte[]> ImageFiles(LayoutPlan plan)
         {
             if (plan == null) throw new ArgumentNullException(nameof(plan));
-            return SheetCad.ImageFiles(plan.Set.Pages.Select(p => plan.Set.Frames[p.Size.Name])
-                .Concat(plan.Set.Pages.Select(p => p.Paper)).Concat(plan.Places.Select(p => p.Drawing.Scene))
-                .Where(s => s != null).Distinct());
+            var frames = plan.Set.Pages.Select(p => p.Size).Distinct()
+                .Select(s => Viewport.PaperSpace("frame", plan.Set.Frames[s.Name], s));
+            var pages = plan.Set.Pages.Where(p => p.Paper != null)
+                .Select(p => Viewport.PaperSpace("paper", p.Paper, p.Size));
+            return SheetCad.ImageFiles(frames.Concat(pages).SelectMany(SheetCad.VisibleImages)
+                .Concat(plan.Places.SelectMany(p => SheetCad.Images(p.Drawing.Scene))));
         }
 
         // The frame's name is also its block's name in the drawing. These a file name allows and a CAD name does not.

@@ -64,12 +64,17 @@ namespace mbi.cad
         public static IReadOnlyDictionary<string, byte[]> ImageFiles(Sheet sheet)
         {
             if (sheet == null) throw new ArgumentNullException(nameof(sheet));
-            return ImageFiles(sheet.Viewports.Select(v => v.Scene));
+            return ImageFiles(sheet.Viewports.SelectMany(VisibleImages));
         }
 
-        internal static IReadOnlyDictionary<string, byte[]> ImageFiles(IEnumerable<Scene> scenes)
-            => scenes.SelectMany(s => s.Layers).SelectMany(l => l.Primitives).OfType<SceneImage>()
-                .GroupBy(i => FileName(i.Data)).ToDictionary(g => g.Key, g => g.First().Data.Bytes);
+        internal static IEnumerable<SceneImage> Images(Scene scene)
+            => scene.Layers.SelectMany(l => l.Primitives).OfType<SceneImage>();
+
+        internal static IEnumerable<SceneImage> VisibleImages(Viewport viewport)
+            => Images(viewport.Scene).Where(i => i.OnPaper(viewport.Transform) != null);
+
+        internal static IReadOnlyDictionary<string, byte[]> ImageFiles(IEnumerable<SceneImage> images)
+            => images.GroupBy(i => FileName(i.Data)).ToDictionary(g => g.Key, g => g.First().Data.Bytes);
 
         private static string FileName(ImageData data) => "image-" + data.Key + (data.IsJpeg ? ".jpg" : ".png");
 
@@ -278,7 +283,7 @@ namespace mbi.cad
 
             private readonly Dictionary<string, ImageDefinition> definitions = new Dictionary<string, ImageDefinition>();
 
-            private void Picture(ImageData data, Bounds box, Layer layer)
+            private void Picture(ImageData data, Bounds box, Bounds visible, Layer layer)
             {
                 if (!definitions.TryGetValue(data.Key, out ImageDefinition definition))
                 {
@@ -299,8 +304,18 @@ namespace mbi.cad
                     VVector = new XYZ(0, box.Height / data.Height, 0),
                     Flags = ImageDisplayFlags.ShowImage | ImageDisplayFlags.ShowNotAlignedImage | ImageDisplayFlags.TransparencyIsOn,
                 };
-                image.ClipBoundaryVertices.Add(new XY(-0.5, -0.5));
-                image.ClipBoundaryVertices.Add(new XY(data.Width - 0.5, data.Height - 0.5));
+                // IMAGE boundary coordinates count pixels from the centre of the top left one, and down: its place and
+                // vectors start at the bottom left. A boundary that counts up shows the wrong part of a cut picture.
+                if (visible != box)
+                {
+                    image.ClippingState = true;
+                    image.ClipMode = ClipMode.Outside;
+                    image.Flags |= ImageDisplayFlags.UseClippingBoundary;
+                }
+                XY Pixel(double x, double y) => new XY((x - box.MinX) / image.UVector.X - 0.5,
+                    (box.MaxY - y) / image.VVector.Y - 0.5);
+                image.ClipBoundaryVertices.Add(Pixel(visible.MinX, visible.MaxY));
+                image.ClipBoundaryVertices.Add(Pixel(visible.MaxX, visible.MinY));
                 Add(image, layer, null, LineKind.Solid);
             }
 
@@ -333,8 +348,16 @@ namespace mbi.cad
                 switch (primitive)
                 {
                     case SceneImage image:
-                        if (image.Box.Intersects(window))
-                            Picture(image.Data, SceneImage.Fit(image.Mapped(p => Position(paper, p)), image.Data), layer);
+                        if (place != null)
+                        {
+                            Bounds full = SceneImage.Fit(image.Mapped(place.ToModel), image.Data);
+                            Picture(image.Data, full, full, layer);
+                        }
+                        else
+                        {
+                            SceneImage placed = image.OnPaper(paper);
+                            if (placed != null) Picture(image.Data, placed.FullBounds, placed.Bounds, layer);
+                        }
                         return;
                     case Polyline line:
                         Lines(line.Points, line.Closed, line.Stroke, layer, paper, window);

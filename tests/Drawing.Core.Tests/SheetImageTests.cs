@@ -18,6 +18,57 @@ namespace Platform.Tests.Drawing
         private static readonly TrueTypeFont Font = new TrueTypeFont(File.ReadAllBytes(
             Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Fonts), "segoeui.ttf")));
 
+        [Fact]
+        public void Both_image_corners_obey_the_scene_limit_even_in_unused_space()
+        {
+            var data = new ImageData(Png(2, 2));
+            double m = Scene.MostCoordinate;
+            Assert.Throws<ArgumentOutOfRangeException>(() => new SceneImage(new Bounds(0, 0, m + 1, 1), data));
+            Assert.Throws<ArgumentOutOfRangeException>(() => new SceneImage(new Bounds(0, -m - 1, 1, 0), data));
+        }
+
+        private static byte[] WithExif(bool little, int orientation, int offset = 8, int tag = 274)
+        {
+            byte[] Short(int n) => little ? new[] { (byte)n, (byte)(n >> 8) } : new[] { (byte)(n >> 8), (byte)n };
+            byte[] Long(int n) => little ? Short(n).Concat(Short(n >> 16)).ToArray() : Short(n >> 16).Concat(Short(n)).ToArray();
+            var app = new List<byte> { 255, 225, 0, 34, 69, 120, 105, 102, 0, 0 };
+            app.AddRange(Short(little ? 0x4949 : 0x4d4d));
+            app.AddRange(Short(42));
+            app.AddRange(Long(offset));
+            app.AddRange(Short(1));
+            app.AddRange(Short(tag));
+            app.AddRange(Short(3));
+            app.AddRange(Long(1));
+            app.AddRange(Short(orientation));
+            app.AddRange(new byte[6]);
+            var file = GreyJpeg();
+            file.InsertRange(2, app);
+            return file.ToArray();
+        }
+
+        [Theory]
+        [InlineData(true)]
+        [InlineData(false)]
+        public void Exif_requires_upright_pixels_in_either_byte_order(bool little)
+        {
+            Assert.True(new ImageData(WithExif(little, 1)).IsJpeg);
+            Assert.True(new ImageData(WithExif(little, 6, tag: 256)).IsJpeg);
+            for (int value = 2; value <= 8; value++)
+            {
+                var error = Assert.Throws<InvalidDataException>(() => new ImageData(WithExif(little, value)));
+                Assert.Contains("upright", error.Message);
+            }
+        }
+
+        [Fact]
+        public void Exif_directory_cannot_read_past_APP1()
+        {
+            Assert.Throws<InvalidDataException>(() => new ImageData(WithExif(true, 1, int.MaxValue)));
+            var file = WithExif(false, 1);
+            file[20] = 255; // Entry count extends beyond APP1.
+            Assert.Throws<InvalidDataException>(() => new ImageData(file));
+        }
+
         private static List<byte> GreyJpeg()
         {
             // A single grey 8x8 block, with a one-code DC table (zero) and AC table (end of block).

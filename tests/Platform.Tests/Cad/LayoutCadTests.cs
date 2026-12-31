@@ -31,7 +31,8 @@ namespace Platform.Tests.Cad
             pixels.Save(encoded, System.Drawing.Imaging.ImageFormat.Png);
             var data = new ImageData(encoded.ToArray());
             var frame = SceneOf("border", 1, new SceneImage(new Bounds(10, 20, 44, 29), data),
-                new SceneImage(new Bounds(50, 20, 84, 29), data));
+                new SceneImage(new Bounds(50, 20, 84, 29), data),
+                new SceneImage(new Bounds(-30, 10, -10, 20), new ImageData(Drawing.KindSamples.Png(2, 2))));
             var set = Plan(ModelUnit.Millimetres).Set;
             var plan = LayoutPlan.Of(new SheetSet(set.Pages, new Dictionary<string, Scene> { ["A1"] = frame }, set.Print, set.Unit));
             using var main = new MemoryStream();

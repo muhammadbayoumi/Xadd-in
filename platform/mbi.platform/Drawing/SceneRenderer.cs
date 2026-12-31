@@ -263,7 +263,20 @@ namespace mbi.platform.drawing
                     PointF centre = view.ToDevice(image.Box.Centre);
                     double scale = image.PixelScale(view);
                     float w = (float)(scale * image.Data.Width), h = (float)(scale * image.Data.Height);
-                    g.DrawImage(Picture(image.Data), new RectangleF(centre.X - w / 2, centre.Y - h / 2, w, h));
+                    var destination = new RectangleF(centre.X - w / 2, centre.Y - h / 2, w, h);
+                    if (image.Bounds == image.FullBounds) g.DrawImage(Picture(image.Data), destination);
+                    else
+                    {
+                        PointF start = view.ToDevice(new Point2(image.Bounds.MinX, image.Bounds.MaxY));
+                        PointF end = view.ToDevice(new Point2(image.Bounds.MaxX, image.Bounds.MinY));
+                        GraphicsState saved = g.Save();
+                        try
+                        {
+                            g.SetClip(RectangleF.FromLTRB(start.X, start.Y, end.X, end.Y), CombineMode.Intersect);
+                            g.DrawImage(Picture(image.Data), destination);
+                        }
+                        finally { g.Restore(saved); }
+                    }
                     return;
                 case Polyline line:
                     foreach (IReadOnlyList<Point2> piece in Clipping.Polyline(line.Points, line.Closed, Reach(view, window, line.Stroke, widen)))

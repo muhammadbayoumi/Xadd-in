@@ -70,7 +70,19 @@ namespace mbi.platform.drawing
     public sealed class SceneImage : Primitive
     {
         /// <summary>Places the whole image at the largest uniform scale that fits.</summary>
-        public SceneImage(Bounds box, ImageData data) : base(default(EntityRef), Fit(box, data))
+        public SceneImage(Bounds box, ImageData data) : this(CheckedBox(box), data, Fit(box, data)) { }
+
+        private static Bounds CheckedBox(Bounds box)
+        {
+            if (!box.IsEmpty)
+            {
+                Require.Point(new Point2(box.MinX, box.MinY), nameof(box));
+                Require.Point(new Point2(box.MaxX, box.MaxY), nameof(box));
+            }
+            return box;
+        }
+
+        private SceneImage(Bounds box, ImageData data, Bounds visible) : base(default(EntityRef), visible)
         {
             Box = box;
             Data = data;
@@ -81,6 +93,19 @@ namespace mbi.platform.drawing
 
         /// <summary>The shared picture.</summary>
         public ImageData Data { get; }
+
+        // Preserve the original fit for drawing. Only the visible rectangle is ink.
+        internal Bounds FullBounds => Fit(Box, Data);
+
+        internal SceneImage OnPaper(PaperTransform paper)
+        {
+            Bounds box = Mapped(paper.ToPaper);
+            Bounds fit = Fit(box, Data), clip = paper.Paper;
+            double left = Math.Max(fit.MinX, clip.MinX), right = Math.Min(fit.MaxX, clip.MaxX);
+            double bottom = Math.Max(fit.MinY, clip.MinY), top = Math.Min(fit.MaxY, clip.MaxY);
+            if (left >= right || bottom >= top) return null;
+            return new SceneImage(box, Data, new Bounds(left, bottom, right, top));
+        }
 
         internal double PixelScale(ViewTransform view)
             => Math.Min(Box.Width * view.Scale / Data.Width, Box.Height * view.ScaleUp / Data.Height);

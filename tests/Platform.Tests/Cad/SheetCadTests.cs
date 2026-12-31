@@ -58,6 +58,36 @@ namespace Platform.Tests.Cad
             Assert.Equal(20, image.VVector.Y * image.Size.Y, 6);
         }
 
+        [Theory]
+        [MemberData(nameof(Formats))]
+        public void Image_boundary_clips_to_viewport_without_changing_pixels(string format)
+        {
+            var data = new ImageData(Drawing.KindSamples.Png(20, 20));
+            var sheet = With(1, new SceneImage(new Bounds(4.5, 4.25, 5.5, 5.25), data));
+            var image = Assert.Single(RoundTrip(format, sheet).Entities.OfType<RasterImage>());
+            Assert.Equal(data.Bytes, Assert.Single(SheetCad.ImageFiles(sheet)).Value);
+            Assert.True(image.ClippingState);
+            Assert.True(image.Flags.HasFlag(ImageDisplayFlags.UseClippingBoundary));
+            Assert.Equal(ClipMode.Outside, image.ClipMode);
+            Assert.Equal(2, image.ClipBoundaryVertices.Count);
+            Assert.Equal(-0.5, image.ClipBoundaryVertices[0].X, 6);
+            Assert.Equal(4.5, image.ClipBoundaryVertices[0].Y, 6); // the top quarter is cut, and rows count down
+            Assert.Equal(9.5, image.ClipBoundaryVertices[1].X, 6);
+            Assert.Equal(19.5, image.ClipBoundaryVertices[1].Y, 6);
+        }
+
+        [Fact]
+        public void Image_files_exclude_hidden_pixels_and_empty_slot_margins()
+        {
+            var visible = new ImageData(Drawing.KindSamples.Png(4, 4));
+            var hidden = new ImageData(Drawing.KindSamples.Png(2, 2));
+            var sheet = With(1, new SceneImage(new Bounds(4, 0, 6, 2), visible),
+                new SceneImage(new Bounds(6, 0, 7, 1), hidden),
+                new SceneImage(new Bounds(4, 0, 9, 1), new ImageData(Drawing.KindSamples.Png(3, 3))));
+            Assert.Equal(visible.Bytes, Assert.Single(SheetCad.ImageFiles(sheet)).Value);
+            Assert.Single(SheetCad.Build(sheet).Entities.OfType<RasterImage>());
+        }
+
         private static Sheet Sample(double exaggeration = 1)
         {
             SheetSize size = SheetSize.A3;

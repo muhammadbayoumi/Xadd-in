@@ -70,6 +70,10 @@ namespace mbi.platform.drawing
                     Check(length >= 0 && end <= bytes.Length, Bad);
                     switch (marker)
                     {
+                        case 225:
+                            CheckOrientation(end);
+                            pos = end;
+                            break;
                         case 192:
                         case 193:
                         case 194:
@@ -100,6 +104,38 @@ namespace mbi.platform.drawing
                             break;
                     }
                     Check(pos == end, Bad);
+                }
+            }
+
+            // APP1 may also contain unrelated metadata. EXIF's TIFF offsets start after Exif and
+            // its two zero bytes. Only the primary image directory describes this raster.
+            private void CheckOrientation(int end)
+            {
+                if (end - pos < 6 || bytes[pos] != 'E' || bytes[pos + 1] != 'x' || bytes[pos + 2] != 'i'
+                    || bytes[pos + 3] != 'f' || bytes[pos + 4] != 0 || bytes[pos + 5] != 0) return;
+
+                const string invalid = "The JPEG has damaged EXIF information.";
+                int start = pos + 6;
+                Check(end - start >= 8, invalid);
+                bool little = bytes[start] == 'I';
+                Check((little || bytes[start] == 'M') && bytes[start + 1] == bytes[start], invalid);
+                int Short(int p) => little ? bytes[p] + 256 * bytes[p + 1] : 256 * bytes[p] + bytes[p + 1];
+                uint Long(int p) => little ? (uint)Short(p) | ((uint)Short(p + 2) << 16)
+                                          : ((uint)Short(p) << 16) | (uint)Short(p + 2);
+                Check(Short(start + 2) == 42, invalid);
+                uint offset = Long(start + 4);
+                Check(offset >= 8 && offset <= end - start - 2, invalid);
+                int directory = start + (int)offset;
+                int count = Short(directory);
+                Check(count * 12 <= end - directory - 2, invalid);
+                for (int i = 0; i < count; i++)
+                {
+                    int entry = directory + 2 + 12 * i;
+                    if (Short(entry) != 0x112) continue;
+                    Check(Short(entry + 2) == 3 && Long(entry + 4) == 1, invalid);
+                    int orientation = Short(entry + 8);
+                    Check(orientation >= 1 && orientation <= 8, invalid);
+                    Check(orientation == 1, "This JPEG needs rotation or mirroring. Save it upright before adding it.");
                 }
             }
 
