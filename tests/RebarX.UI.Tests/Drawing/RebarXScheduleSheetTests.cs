@@ -44,6 +44,18 @@ namespace RebarX.UI.Tests.Drawing
                 s => ReadResult.Of(book.Tables[s.TableId])), TextHasher.Instance));
         }
 
+        [Fact]
+        public void OldFilePrintsEveryApplicableNote()
+        {
+            var sheets = Case("01-simple-pile");
+            var input = sheets.Read.Input;
+            Assert.Empty(input.NoteChoices.Text);
+            var fit = sheets.Numbers["P1"];
+            var type = sheets.Schedule.Types.First();
+            var expected = SheetNotes.Lines(type, sheets.Schedule.Preferences, input.ProjectNotes, fit.Schedule);
+            Assert.Equal(string.Join(" ", expected.Select(s => s.Trim())), string.Join(" ", fit.Notes.Select(s => s.Trim())));
+        }
+
         internal static string[] Title(PlatformSheet sheet) => sheet.Viewports[0].Scene.Layers.Single(l => l.Id == "block.title")
             .Primitives.OfType<Label>().Select(l => l.Text).ToArray();
 
