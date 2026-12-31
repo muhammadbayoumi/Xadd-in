@@ -624,6 +624,10 @@
       <Name>mbi.project.core</Name>
       <Private>True</Private>
     </ProjectReference>
+    <ProjectReference Include="..\platform\mbi.project.file\mbi.project.file.csproj">
+      <Name>mbi.project.file</Name>
+      <Private>True</Private>
+    </ProjectReference>
     <ProjectReference Include="..\platform\mbi.drawing.core\mbi.drawing.core.csproj">
       <Name>mbi.drawing.core</Name>
       <Private>True</Private>
@@ -670,10 +674,6 @@
     </ProjectReference>
     <ProjectReference Include="..\platform\mbi.window.webview\mbi.window.webview.csproj">
       <Name>mbi.window.webview</Name>
-      <Private>True</Private>
-    </ProjectReference>
-    <ProjectReference Include="..\platform\mbi.project.file\mbi.project.file.csproj">
-      <Name>mbi.project.file</Name>
       <Private>True</Private>
     </ProjectReference>
     <Reference Include="Microsoft.Web.WebView2.Core">
