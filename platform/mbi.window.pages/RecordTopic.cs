@@ -81,6 +81,11 @@ namespace mbi.window.pages
         /// <summary>Creates a topic of rows with the illustrated guide for those rows, if any.</summary>
         public RecordTopic(string id, string group, string title, IEnumerable<string> icon, IEnumerable<RecordSetting> settings,
             RecordCover cover, RecordLaps laps)
+            : this(id, group, title, icon, settings, cover, laps, null) { }
+
+        /// <summary>Creates a topic of rows with a guide matching the supplied settings.</summary>
+        public RecordTopic(string id, string group, string title, IEnumerable<string> icon, IEnumerable<RecordSetting> settings,
+            RecordCover cover, RecordLaps laps, RecordHead head)
             : this(id, group, title, icon)
         {
             var rows = settings?.ToList();
@@ -94,9 +99,13 @@ namespace mbi.window.pages
             if (laps != null && (rows.Count != 5 || !rows[4].Row.IsFixed
                 || rows.Take(4).Any(s => s.Row.IsFixed || s.Row.UnitHeader != null)))
                 throw new ArgumentException("The lap guide needs four columns and a fixed minimum.", nameof(settings));
+            if (head != null && (rows.Count != 5 || rows.Any(s => s.Row.IsFixed) || rows[0].Row.UnitHeader == null
+                || rows.Skip(1).Any(s => s.Row.UnitHeader != null)))
+                throw new ArgumentException("The head guide needs five settings with a selectable unit on the first.", nameof(settings));
             Settings = rows.AsReadOnly();
             Cover = cover;
             Laps = laps;
+            Head = head;
         }
 
         /// <summary>Creates a topic of choices that one cell keeps together.</summary>
@@ -146,5 +155,8 @@ namespace mbi.window.pages
 
         /// <summary>The guide to the three lap lengths, bundle stagger and fixed minimum, if supplied.</summary>
         public RecordLaps Laps { get; }
+
+        /// <summary>The elevation guide for the pile head settings, if supplied.</summary>
+        public RecordHead Head { get; }
     }
 }

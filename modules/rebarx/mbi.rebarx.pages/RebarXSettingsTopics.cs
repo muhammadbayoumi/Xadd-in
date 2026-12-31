@@ -33,11 +33,13 @@ namespace mbi.rebarx.pages
             void Add(string group, string id, string title, string path, params RecordRow[] ordered)
             {
                 var settings = ordered.Where(row => row != null)
-                    .Select(row => new RecordSetting(row, RebarXSettingsBlanks.Of(row.Header), DisplayName(row.Header))).ToArray();
+                    .Select(row => new RecordSetting(row, RebarXSettingsBlanks.Of(row.Header),
+                        id == "head" ? RebarXHead.DisplayName(row.Header) : DisplayName(row.Header))).ToArray();
                 if (settings.Length > 0)
                     topics.Add(new RecordTopic(id, group, title, new[] { "path " + path }, settings,
                         id == "cover" ? RebarXCover.For(settings) : null,
-                        id == "laps" ? RebarXLaps.For(settings) : null));
+                        id == "laps" ? RebarXLaps.For(settings) : null,
+                        id == "head" ? RebarXHead.For(settings) : null));
             }
 
             Add(setup, "codes", "Codes & standards",
@@ -57,7 +59,7 @@ namespace mbi.rebarx.pages
                 RebarXLaps.Columns.Select(Column).Concat(new[] { rows[MinimumLapLabel] }).ToArray());
             Add(design, "head", "Pile head",
                 "M2 4h20v6H2zM7 10v11m10-11v11M10 7v14m4-14v14M7 15h10",
-                Column(Projection), Column(Embedment), Column(TransverseBelowHead), Column(SpiralIntoCap), Column(SpiralIntoCapLength));
+                RebarXHead.Columns.Select(Column).ToArray());
             Add(design, "concrete", "Concrete & testing",
                 "M9 5h12M9 12h12M9 19h12M2 5l1.5 1.5L6 3.5M2 12l1.5 1.5L6 10.5M2 19l1.5 1.5L6 17.5",
                 Column(Slump), Column(ConcreteMethod), Column(ConcreteTests), Column(OverCasting),
