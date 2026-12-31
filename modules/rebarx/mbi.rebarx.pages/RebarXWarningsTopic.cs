@@ -124,6 +124,7 @@ namespace mbi.rebarx.pages
             yield return Rule(AutomaticProjection, "Pile cap", "Automatic bar projection", "Bar projection is blank, so it is worked out. It may reach the top of the thinnest cap.");
 
             yield return Rule(ProjectNameTooLong, "Sheet", "Long project name", "The name extends beyond the title block.");
+            yield return Rule(WarningChoices.MissingLetters, "Sheet", "Missing letters", "The sheet's font can't print one or more characters.");
         }
     }
 }

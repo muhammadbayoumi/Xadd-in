@@ -81,8 +81,17 @@ namespace mbi.rebarx.ui
         /// </summary>
         internal bool Complete { get; }
 
+        private readonly ConcurrentDictionary<SheetSize, IReadOnlyList<Finding>> _letters =
+            new ConcurrentDictionary<SheetSize, IReadOnlyList<Finding>>();
+
+        internal IReadOnlyList<Finding> Letters(SheetSize size) =>
+            _letters.GetOrAdd(size, paper => Complete ? SheetFontWarnings.Of(Input, Schedule, paper) : Array.Empty<Finding>());
+
+        internal int TurnedOffFor(SheetSize size) => Input.Warnings.TurnedOff(Schedule.Issues) +
+            (!Input.Warnings.IsOn(WarningChoices.MissingLetters) && Letters(size).Count != 0 ? 1 : 0);
+
         /// <summary>Distinct rules that would have shown a Warning in this schedule.</summary>
-        internal int TurnedOff => Input.Warnings.TurnedOff(Schedule.Issues);
+        internal int TurnedOff => TurnedOffFor(RebarXSheets.DefaultSize);
 
         /// <summary>The tables as read.</summary>
         internal IReadOnlyDictionary<TableSchema, ReadResult> Reads { get; }

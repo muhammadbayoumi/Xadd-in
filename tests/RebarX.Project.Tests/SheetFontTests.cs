@@ -67,6 +67,7 @@ namespace RebarX.Project.Tests
             var error = (object[])NoError.Clone();
             Assert.Null(Call(font, "Read", error));
             Assert.IsType<System.IO.FileNotFoundException>(error[0]);
+            Assert.False((bool)Call(font, "HasMissing", new object[] { new[] { "A\U0001D11E" } }));
             isThere = true;
             Assert.NotNull(Call(font, "Read", error));
             Assert.Null(error[0]);

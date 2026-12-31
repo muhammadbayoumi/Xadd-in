@@ -52,9 +52,9 @@ namespace RebarX.Pages.Tests
         public void Groups_in_display_order()
         {
             var items = Choices.Items;
-            Assert.Equal(62, items.Count);
+            Assert.Equal(63, items.Count);
             Assert.Equal(new[] { ("Piles", 15), ("Cage", 9), ("Laps and bars", 12), ("Rings and spiral", 10),
-                ("Code checks", 8), ("Pile cap", 7), ("Sheet", 1) }, items.GroupBy(i => i.Group).Select(g => (g.Key, g.Count())));
+                ("Code checks", 8), ("Pile cap", 7), ("Sheet", 2) }, items.GroupBy(i => i.Group).Select(g => (g.Key, g.Count())));
         }
 
         [Fact]
@@ -193,6 +193,7 @@ namespace RebarX.Pages.Tests
                 ("C-06", "Cap reinforcement cannot fit", "Cap steel lacks room, exceeds the projection or has no working spiral at the head."),
                 ("K-13", "Automatic bar projection", "Bar projection is blank, so it is worked out. It may reach the top of the thinnest cap."),
                 ("V-07", "Long project name", "The name extends beyond the title block."),
+                ("V-08", "Missing letters", "The sheet's font can't print one or more characters."),
             };
             Assert.Equal(expected, Choices.Items.Select(i => (i.Id, i.Title, i.Words)));
         }
