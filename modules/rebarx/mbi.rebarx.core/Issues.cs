@@ -245,6 +245,9 @@ namespace mbi.rebarx.core
         /// </summary>
         public const string CageEndRingLeftOut = "Z-13";
 
+        /// <summary>Z-14, Warning on To. The shortest overlap at a change of size, the scheduled lap and the number of short lines.</summary>
+        public const string ShortSizeLap = "Z-14";
+
         /// <summary>
         /// F-01, Error for the cage, a Warning for a ring, whose zone is left out (#1839): the bars do not fit inside the pile (data: part = cage, the largest longitudinal bar inside the
         /// spiral; or part = ring, a ring inside the largest longitudinal bar where it sits; room).
