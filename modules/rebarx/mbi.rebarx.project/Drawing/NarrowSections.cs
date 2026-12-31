@@ -197,11 +197,12 @@ namespace mbi.rebarx.ui.drawing
             var scales = SectionUnits.Ratios.Concat(SectionUnits.SmallerRatios);
             if (many) scales = new[] { standard, fine }.Concat(scales.Where(r => r > standard));
             if (onlyScale.HasValue) scales = new[] { onlyScale.Value };
+            Group[][] options = null;
             foreach (double ratio in scales)
             {
                 if (best != null && cuts.Count > best.Count * Capacity(ratio)) break;
                 var scenes = SectionScene.OnSheets(type, cuts, ratio);
-                var options = cuts.Select((cut, i) => Choices(type, cut, assigned[i], ratio, scenes[i]).ToArray()).ToArray();
+                options = cuts.Select((cut, i) => Choices(type, cut, assigned[i], ratio, scenes[i]).ToArray()).ToArray();
                 var chosen = new Group[cuts.Count];
 
                 // The same choice index means the same neighbours throughout a family.
@@ -240,7 +241,7 @@ namespace mbi.rebarx.ui.drawing
                 var shortfall = Enumerable.Range(0, cuts.Count).Select(i => new
                 {
                     Cut = cuts[i],
-                    Extra = Footprints(type, i, last).Min(b => Math.Max(b.Width - room.Width, b.Height - room.Height))
+                    Extra = options[i].Min(b => Math.Max(b.Width - room.Width, b.Height - room.Height))
                 }).OrderByDescending(x => x.Extra).First();
                 var reason = "Section " + shortfall.Cut.Letter + " and its details at " + SectionUnits.Scale(last)
                     + " need " + Math.Ceiling(shortfall.Extra) + " mm more drawing room";

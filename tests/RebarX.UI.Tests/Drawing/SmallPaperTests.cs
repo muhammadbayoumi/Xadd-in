@@ -84,6 +84,7 @@ namespace RebarX.UI.Tests.Drawing
                     }
                     if (page > 1 && sheet.Find(RebarXSheet2.HeadDetailSlot) != null) id = id.Replace("sections", "details");
                     log.WriteLine(row + "drawn,," + string.Join(" ", views.Select(v => FormattableString.Invariant($"{v.Id}={v.Transform.Ratio:R}"))));
+                    if (page == 1) CheckZoneLeaders(id, sheet.Find(RebarXSheet2.ElevationId), failures);
                     bool picture = size != SheetSize.A1 && (n == 1 || n == 2 || n == 11 || n == 12 || n == 16);
                     if (size == SheetSize.A1 || picture)
                     {
@@ -319,6 +320,7 @@ namespace RebarX.UI.Tests.Drawing
         [InlineData("SPIRAL", 25, 100, 0)]
         [InlineData("RING", 10, 100, 5500)]
         [InlineData("RING", 39, 100, 8100)]
+        [InlineData("LONGITUDINAL", 119, 100, 50)]
         [InlineData("LONGITUDINAL", 2, 100, 11800)]
         [InlineData("RING", 4, 200, 11200)]
         [InlineData("LONGITUDINAL", 4, 200, 11200)]
@@ -330,16 +332,45 @@ namespace RebarX.UI.Tests.Drawing
                     CheckChain(sample, kind, count, length, start, alternate, size);
         }
 
+        private static void CheckZoneLeaders(string id, Viewport view, List<string> errors)
+        {
+            var transform = view.Transform;
+            var dimensions = view.Scene.Layers.SelectMany(l => l.Primitives).OfType<Dimension>()
+                .Where(d => d.Offset == 0 && d.From.X == d.To.X && d.From.X < 0);
+            foreach (var d in dimensions)
+            {
+                var parts = d.Parts(transform.View);
+                var label = parts.OfType<Label>().Single();
+                var box = RebarXSheet2Tests.OnPaper(view, label, ZoneChainsTests.Font);
+                double bottom = box.MinY + (label.Angle == 0 ? Label.DescentPerEm * label.Em : 0);
+                var from = transform.ToPaper(d.From);
+                var to = transform.ToPaper(d.To);
+                if (bottom >= to.Y && box.MaxY <= from.Y) continue;
+                double anchor = transform.ToPaper(label.Anchor).Y;
+                bool linked = parts.OfType<Polyline>().Any(line =>
+                {
+                    var start = transform.ToPaper(line.Points.First());
+                    var end = transform.ToPaper(line.Points.Last());
+                    return Math.Abs(start.X - from.X) < 1e-6 && start.Y > to.Y && start.Y < from.Y &&
+                        end.X < start.X && (Math.Abs(end.Y - anchor) < 1e-6 ||
+                            Math.Abs(end.Y - box.MaxY - Label.HaloDip * 25.4 / 96) < 1e-6);
+                });
+                if (!linked) errors.Add($"{id} {d.Text} at {-1000*d.From.Y:0.##} to {-1000*d.To.Y:0.##} mm has no leader");
+            }
+        }
+
         private static void CheckChain(mbi.platform.editing.WorkbookSnapshot sample, string kind, int count, int length, int start, bool alternate, SheetSize size)
         {
             var ends = Enumerable.Range(0, count + 1).Select(i => start + i * length)
                 .Concat(new[] { 0, 12000 }).Distinct().OrderBy(i => i).ToArray();
             var rows = Enumerable.Range(0, ends.Length - 1);
+            var missing = new HashSet<double>();
             var type = ProjectPaperTests.ChainType(sample, kind, ends, alternate);
             string warning = "";
             var sheet = Elevation(size, type, message => warning = message);
             var view = sheet.Find(RebarXSheet2.ElevationId);
             var errors = new List<string>();
+            CheckZoneLeaders(size.Name, view, errors);
             foreach (var part in sheet.Viewports.Skip(1))
             {
                 var ink = NarrowSections.Ink(part, printed: true);
@@ -361,8 +392,33 @@ namespace RebarX.UI.Tests.Drawing
                 bool drawn = figures.Any(d => Math.Abs(d.From.Y * 1000 + ends[i]) < .001 &&
                     Math.Abs(d.To.Y * 1000 + ends[i + 1]) < .001 && (d.Text == number || d.Text.EndsWith(" " + number)));
                 Assert.True(drawn != warning.Contains(name), size.Name + " " + name + " " + warning);
-                Assert.True(drawn || rows.Count() * (size == SheetSize.A1 ? 3.2 : 1.45 * RebarXSheet2.TextMm) > RebarXSheet2.CageHeight(size, type), warning);
+                if (!drawn)
+                {
+                    Assert.Contains(name + " (", warning);
+                    missing.Add(ends[i]);
+                }
+                if (size == SheetSize.A1 && count == 119) Assert.True(drawn, warning);
             }
+            // Even a chain shorter than the paper can have leaders that cross a neighbour.
+            // Compare the actual missing intervals against all four placements of each run.
+            double ratio = RebarXSheet2.ElevationRatioOf(size, type);
+            double down = ratio / RebarXSheet2.ElevationExaggeration(size, type);
+            double foot = (12000 + Math.Max(PileBottom.Depth(type, 12000 / down), PileBottom.SteelBelowCage(type))) / down;
+            var chain = new ZoneChains(type, ratio, down, 12100, 100 * ratio) { FullFigures = size != SheetSize.A1 };
+            IEnumerable<PileZoneRow> zones = kind == "SPIRAL" ? PileScenes.SpiralZones(type).Where(z => !PileSections.Empty(type, PileTables.Spiral, z))
+                : kind == "RING" ? PileScenes.RingZones(type).Where(z => !PileSections.Empty(type, PileTables.Rings, z))
+                : PileScenes.LongitudinalZones(type);
+            var active = zones.ToArray();
+            foreach (var run in chain.Runs(active, foot, type.Cap == null ? double.NegativeInfinity : type.Cap.Embedment / down))
+            {
+                Assert.Equal(4, run.Options.Length);
+                var intervals = active.Skip(run.Start).Take(run.Options[0].Length).ToArray();
+                var omitted = intervals.Select(z => missing.Remove(z.From)).ToArray();
+                Assert.Contains(run.Options, places => places.Select(double.IsNaN).SequenceEqual(omitted));
+                int lost = omitted.Count(b => b);
+                Assert.All(run.Options, places => Assert.True(lost <= places.Count(double.IsNaN), warning));
+            }
+            Assert.Empty(missing);
         }
 
         /// <summary>Use every place for a mark, retaining both ends and the original section letters.</summary>
@@ -395,13 +451,41 @@ namespace RebarX.UI.Tests.Drawing
             Assert.True(full && over);
         }
 
-        private static PileTypeSchedule Sample(int diameter, int length, int zones, int pitch = 100, int stock = 12000, int bar = 12)
+        /// <summary>Even a small shift can put a length over the next interval.</summary>
+        [Fact]
+        public void DisplacedZoneHasLeader()
+        {
+            int[] ends = { 0, 5000, 5200, 5360, 5460, 12000 };
+            var type = Sample(1000, 12000, 5, ends: ends);
+            foreach (var size in new[] { SheetSize.A3, SheetSize.A2, SheetSize.A1 })
+            {
+                var view = Elevation(size, type).Find(RebarXSheet2.ElevationId);
+                Assert.Contains(view.Scene.Layers.SelectMany(l => l.Primitives).OfType<Dimension>(),
+                    d => d.Text == "100" && Math.Abs(d.From.Y + 5.36) < 1e-6);
+                var errors = new List<string>();
+                CheckZoneLeaders(size.Name, view, errors);
+                SheetWordsTests.Clear(size.Name, view, errors, size);
+                Assert.Empty(errors);
+            }
+        }
+
+        /// <summary>Refusal should reuse the options already measured for every cut.</summary>
+        [Fact]
+        public void OversizedAlternatingSections()
+        {
+            var type = Sample(10000, 32000, 320, alternate: true);
+            var error = Assert.Throws<InvalidOperationException>(() => NarrowSections.Plan(SheetSize.A3, type));
+            Assert.Contains("1:40", error.Message);
+            Assert.Contains("mm more", error.Message);
+        }
+
+        private static PileTypeSchedule Sample(int diameter, int length, int zones, int pitch = 100, int stock = 12000, int bar = 12, int[] ends = null, bool alternate = false)
             => PileSchedule.Build(new PileProject(
                 new PilePreferences(stock, 60, 48, 48, 100, projection: 40, bottomCover: 75),
                 new[] { new PileTypeRow(0, "P1", diameter, 100, length, 1) },
                 new[] { new LongitudinalZoneRow(0, "P1", 0, length, 8, 16) },
-                Enumerable.Range(0, zones).Select(i => new SpiralZoneRow(i, "P1", i * length / zones,
-                    (i + 1) * length / zones, bar, pitch)).ToArray(),
+                Enumerable.Range(0, zones).Select(i => new SpiralZoneRow(i, "P1", ends?[i] ?? i * length / zones,
+                    ends?[i + 1] ?? (i + 1) * length / zones, bar, alternate && i % 2 != 0 ? 150 : pitch)).ToArray(),
                 Array.Empty<RingZoneRow>(), Array.Empty<PileRow>())).Types.Single();
 
         private static mbi.platform.drawing.Sheet Elevation(SheetSize size, PileTypeSchedule type, Action<string> warning = null)
@@ -482,9 +566,14 @@ namespace RebarX.UI.Tests.Drawing
             string warning = null;
             var sheet = Elevation(size, type, message => warning = message);
             Assert.Contains("Sheet 1", warning);
-            if (count == 60) Assert.Contains("55 repeated tie callouts", warning);
+            if (count == 60)
+            {
+                Assert.Contains("55 repeated tie callouts", warning);
+                Assert.Contains("for (04) from 0.40 m to 11.80 m below cut-off", warning);
+            }
             var view = sheet.Find(RebarXSheet2.ElevationId);
             var errors = new List<string>();
+            CheckZoneLeaders(size.Name, view, errors);
             SheetWordsTests.Clear(size.Name, view, errors, size);
             Assert.Empty(errors);
             Assert.True(RebarXSheet3.Room(size).Contains(NarrowSections.Ink(view)));

@@ -112,6 +112,38 @@ namespace RebarX.UI.Tests.Drawing
                 Sheet.Read(RebarXTables.Piles, types.Select((m, i) => Sheet.Row("A" + i, m, 1000 + 4 * i, 2000, -2, -11.1, null, "PC1")).ToArray())));
         }
 
+        private sealed class DetailLog : IModuleLog
+        {
+            internal int Warnings;
+            void IModuleLog.Info(string message) { }
+            void IModuleLog.Error(string message, Exception exception) => throw exception;
+            void IModuleLog.Warning(string message)
+            {
+                if (message.EndsWith("omits details.")) Warnings++;
+            }
+        }
+
+        /// <summary>A warning belongs to the pile type, including when the last page opens first.</summary>
+        [Fact]
+        public async Task DetailWarningOnce()
+        {
+            var sample = await SheetTextFitTests.Book(11);
+            var read = Read(Example.Workbook(sample.Tables[PileTables.Settings],
+                Sheet.Read(RebarXTables.PileTypes, Sheet.Row("P1", 1000, 100, 12000, 1)),
+                Sheet.Read(RebarXTables.LongitudinalZones, Sheet.Row("P1", 1, 12000, 8, 16)),
+                Sheet.Read(RebarXTables.SpiralZones, Enumerable.Range(1, 12).Select(i => Sheet.Row("P1", i, 1000, 12, i % 4 < 2 ? 100 : 150)).ToArray()),
+                Sheet.Read(RebarXTables.RingZones),
+                Sheet.Read(RebarXTables.Piles, Sheet.Row("A1", "P1", 1000, 2000, -2, -14.1, null, "PC1"))));
+            var log = new DetailLog();
+            var sheets = RebarXSheets.Of(read, log, SheetSize.A3);
+            int last = sheets.SectionPages("P1") - 1;
+            Assert.True(last >= 2);
+            Assert.NotNull(sheets.SectionsSheetOf("P1", out _, last));
+            Assert.Equal(1, log.Warnings);
+            Assert.NotNull(sheets.SectionsSheetOf("P1", out _, last - 1));
+            Assert.Equal(1, log.Warnings);
+        }
+
         /// <summary>Preview and export receive the same missing intervals.</summary>
         [Fact]
         public async Task CrowdedZonesReachProjectWarnings()

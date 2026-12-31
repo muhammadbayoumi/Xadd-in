@@ -733,7 +733,7 @@ namespace mbi.rebarx.ui.drawing
                 double first = (type.Cap == null ? 0 : Soffit(type.Cap)) + 4 * unit;
                 double bottom = Math.Min(length - 3 * unit, toe - 8 * unit);
                 if (CageLevelAt(type, shown, toe, unit) is double cageAt) bottom = Math.Min(bottom, cageAt - 8 * unit);
-                if (shown != null && letters.Length > 0 && (letters[0] < first || letters.Length > 2 && letters.Last() > bottom))
+                if (shown != null && letters.Length > 0 && (letters[0] < first || (letters.Length > 2 || !ToeMarkLevels(type).HasValue) && letters.Last() > bottom))
                 {
                     double pitch = CalloutPitchMm * unit;
                     int keep = Math.Max(0, Math.Min(letters.Length, 1 + (int)((bottom - first) / pitch)));
@@ -1005,7 +1005,8 @@ namespace mbi.rebarx.ui.drawing
                     words.AddRange(BarLevel("TOP ", stretch.From));
                 string extra = SpiralWinding.Words(type, stretch, shown);
                 words.AddRange(SpiralWinding.Lines(extra, RebarXSheet2.CalloutRoomMm));
-                callouts.Add(new Callout(new EntityRef(PileEntities.Bar, stretch.Mark), words.ToArray(), places, (stretch.From + stretch.To) / 2));
+                callouts.Add(new Callout(new EntityRef(PileEntities.Bar, stretch.Mark), words.ToArray(), places, (stretch.From + stretch.To) / 2)
+                    { Tie = (spiralMarks, stretch.From, stretch.To) });
             }
 
             bool hasLastGap = false;
@@ -1026,7 +1027,7 @@ namespace mbi.rebarx.ui.drawing
                     if (lastGap != null && shown?.Gaps.Contains((rings.Last(), lastGap)) != true) words = new List<string> { label + ",", "LAST " + lastGap };
                     if (rings[0].At > highestRing ? cageRings && ringTops : ownLevel) words.AddRange(BarLevel("TOP ", rings[0].At));
                     double middle = runs.Length == 1 ? (zone.From + zone.To) / 2 : (rings[0].At + rings[rings.Length - 1].At) / 2;
-                    callouts.Add(new Callout(new EntityRef(PileEntities.Bar, mark), words.ToArray(), clear.OnRings(rings), middle) { Axis = clear.AtAxis(rings) });
+                    callouts.Add(new Callout(new EntityRef(PileEntities.Bar, mark), words.ToArray(), clear.OnRings(rings), middle) { Axis = clear.AtAxis(rings), Tie = (new[] { mark }, zone.From, zone.To) });
                 }
             }
 
@@ -1136,19 +1137,18 @@ namespace mbi.rebarx.ui.drawing
                 column = Column();
             }
 
-            // Where repeated spiral stretches exhaust the column, keep one
+            // Where repeated tie callouts exhaust the column, keep one
             // identical label per cage. The steel itself remains complete.
             if (PastToe() && shown != null)
             {
-                var spiralMarks = new HashSet<string>(stretches.Select(s => s.Bar.Mark).Concat(type.Rings.Select(r => r.Mark)));
                 var seen = new HashSet<(int, string)>();
-                int removed = callouts.RemoveAll(c => spiralMarks.Contains(c.Entity.Key)
-                    && !seen.Add((DetailItem.CageAt(type, c.Preferred), string.Join("\n", c.Lines))));
-                if (removed > 0)
+                int removed = callouts.RemoveAll(c =>
                 {
-                    shown.Repeated += removed;
-                    column = Column();
-                }
+                    if (!c.Tie.HasValue || seen.Add((DetailItem.CageAt(type, c.Preferred), string.Join("\n", c.Lines)))) return false;
+                    shown.Repeated.Add(c.Tie.Value);
+                    return true;
+                });
+                if (removed > 0) column = Column();
             }
 
             // Keep the column's order and pitch even if a short zone has to put its name below the column.
@@ -1468,6 +1468,8 @@ namespace mbi.rebarx.ui.drawing
             internal (double First, double Last, double X)[] Places { get; }
 
             internal double Preferred { get; }
+
+            internal (IReadOnlyList<string> Marks, double From, double To)? Tie { get; set; }
 
             internal Callout[] Joined { get; set; }
 

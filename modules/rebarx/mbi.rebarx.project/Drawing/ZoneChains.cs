@@ -47,6 +47,64 @@ namespace mbi.rebarx.ui.drawing
         /// <summary>From the middle of a section mark's letter to a zone's line or the end of a chain's words, mm of paper.</summary>
         internal const double LetterMm = 3;
 
+        private const double RunGap = 2.5;
+
+        // Short zones share a column. Work in paper mm, positive down.
+        // Try both directions and two runs spreading out from the middle.
+        // A NaN marks a blocked slot. A run keeps the option with the most labels.
+        internal IEnumerable<(int Start, double[][] Options)> Runs(PileZoneRow[] rows, double foot, double soffit)
+        {
+            double spacing = FullFigures ? Pitch : 3.2;
+            double rise = LevelRise;
+            double Mid(int i) => (rows[i].From / _down + Math.Min(foot, rows[i].To / _down)) / 2;
+            for (int first = 0; first < rows.Length;)
+            {
+                int start = first++;
+                while (first < rows.Length && Mid(first) - Mid(first - 1) < spacing) first++;
+                int count = first - start;
+                if (count == 1) continue;
+                double top = start == 0 ? -1 : Mid(start - 1) + spacing;
+                double end = first == rows.Length ? foot : Mid(first) - spacing;
+                double[] Try(int split, bool centred = false)
+                {
+                    var places = Enumerable.Repeat(double.NaN, count).ToArray();
+                    void Fill(int i, int step, double bound)
+                    {
+                        for (; i >= 0 && i < count; i += step)
+                        {
+                            int index = start + i;
+                            double mid = Mid(index);
+                            double at = step < 0 ? Math.Min(mid, bound) : Math.Max(mid, bound);
+                            if (centred && at != mid) continue;
+                            // DimensionLayout ends a descending leader above the halo.
+                            // Leave a visible segment between the line and that edge.
+                            // A short final shift can keep the leader's start in its interval.
+                            bool inZone = i == count - 1 && at <= rows[index].To / _down - 0.1;
+                            if (at > mid && !inZone) at = Math.Max(at, mid + rise + Label.HaloDip * 25.4 / 96 + 1.5);
+                            // Where the diagonal enters the column of capitals. Beyond
+                            // this point it must not run through the neighbouring word.
+                            double half = _width(Length(rows[index].To - rows[index].From)) / 2;
+                            double fraction = RunGap / (RunGap + half);
+                            if (at < mid)
+                                at = Math.Min(at, mid + (bound + spacing - rise - mid) / fraction);
+                            if (at > mid && !inZone)
+                                at = Math.Max(at, mid + (bound - spacing - mid) / fraction);
+                            if (at < top || at > end || at > soffit - 1 && at - rise < soffit + 1) continue;
+                            places[i] = at;
+                            bound = at + step * spacing;
+                        }
+                    }
+                    Fill(split - 1, -1, end);
+                    double last = places.Where(p => !double.IsNaN(p)).DefaultIfEmpty(double.NegativeInfinity).Max();
+                    Fill(split, 1, last + spacing);
+                    return places;
+                }
+                yield return (start, new[] { Try(0, centred: true), Try(0), Try(count), Try(count / 2) });
+            }
+        }
+
+        private double LevelRise => (FullFigures ? Height : RebarXSheet2.UnderDimensionMm) * (1 + Label.DescentPerEm / Label.CapHeightPerEm);
+
         // The letters are the section marks', mm down the pile. The words of the column beside them keep clear of them.
         internal void Draw(EntityRef pile, PileTypeSchedule type, List<Primitive> notes, IReadOnlyList<double> letters)
         {
@@ -60,7 +118,7 @@ namespace mbi.rebarx.ui.drawing
             const double beside = 11.8;     // the column next to the section marks' letters
             double x = beside;
             double soffitAt = type.Cap != null ? type.Cap.Embedment / _down : double.NegativeInfinity;
-            double levelRise = (FullFigures ? Height : RebarXSheet2.UnderDimensionMm) * (1 + Label.DescentPerEm / Label.CapHeightPerEm);
+            double levelRise = LevelRise;
             void Chain<T>(IEnumerable<T> zones, string kind, Func<T, string> bar) where T : PileZoneRow
             {
                 var current = new List<(double Top, double Bottom, bool Level)>();
@@ -78,6 +136,13 @@ namespace mbi.rebarx.ui.drawing
                     limits[i] = limit;
                     limit -= spacing;
                 }
+                var runs = new double?[rows.Length];
+                if (Omitted != null)
+                    foreach (var run in Runs(rows, foot, soffitAt))
+                    {
+                        var best = run.Options.OrderBy(a => a.Count(double.IsNaN)).First();
+                        for (int i = 0; i < best.Length; i++) runs[run.Start + i] = best[i];
+                    }
                 var descending = new List<Dimension>();
                 for (int index = 0; index < rows.Length; index++)
                 {
@@ -93,7 +158,18 @@ namespace mbi.rebarx.ui.drawing
                     bool Free(double y, double halfLong) => y - halfLong >= from + gap && y + halfLong <= to - gap &&
                         (y + halfLong <= soffitAt - gap || y - halfLong >= soffitAt + gap);
                     // Those on the figures' side of the line stand under the last level figure too.
-                    bool Fits(string s) => (index == rows.Length - 1 || mid + _width(s) / 2 + 1 + levelRise <= latest + spacing) &&
+                    double next = latest + spacing;
+                    if (Omitted != null && index + 1 < rows.Length)
+                    {
+                        var following = rows[index + 1];
+                        if ((following.To - following.From) / _down < _width(Length(following.To - following.From)) + 2)
+                        {
+                            int j = index + 1;
+                            while (j < runs.Length && runs[j].HasValue && double.IsNaN(runs[j].Value)) j++;
+                            if (j < runs.Length) next = runs[j] ?? (rows[j].From + rows[j].To) / (2 * _down);
+                        }
+                    }
+                    bool Fits(string s) => (index == rows.Length - 1 || mid + _width(s) / 2 + 1 + levelRise <= next) &&
                         Free(mid, _width(s) / 2) && mid - _width(s) / 2 >= lastLevel + gap;
                     // The steel and its length in one line (#2520), centred.
                     string joined = new[] { kind + " " + steel, steel }.Select(s => s + " \u00B7 " + figure)
@@ -113,24 +189,39 @@ namespace mbi.rebarx.ui.drawing
                     bool level = !Fits(figure);
                     // Consecutive short zones can put the centres less than one capital apart.
                     double size = level && !FullFigures ? RebarXSheet2.UnderDimensionMm : Height;
-                    // Long diagonal leaders from displaced figures cross the next
-                    // figures. In a full chain keep the label at its own interval.
+                    // A short run has already reserved its positions and leader clearances.
                     if (level)
                     {
                         double at = Math.Max(Math.Max(mid, lastLevel + spacing), upright + 1 + levelRise);
                         // Under the soffit's line where it would cross the figure.
                         if (at > soffitAt - 1 && at - levelRise < soffitAt + 1) at = soffitAt + 1 + levelRise;
-                        at = Math.Min(at, latest);
-                        if (Omitted != null && (at > foot || crowded && mid < lastLevel + spacing))
+                        at = runs[index] ?? Math.Min(at, latest);
+                        if (Omitted != null && (at > foot || double.IsNaN(at)))
                         {
                             notes.Add(new Polyline(pile, new[] { P(x, from), P(x, to) }, false, Leader));
-                            Omitted.Add(kind + " " + Length(zone.From) + "-" + Length(zone.To) + " mm (" + figure + " mm)");
+                            string table = zone is SpiralZoneRow ? PileTables.Spiral : zone is RingZoneRow ? PileTables.Rings : PileTables.Longitudinal;
+                            var marks = type.Zones.FirstOrDefault(z => z.Table == table && z.Row == zone.Row)?.Marks
+                                ?? type.Lines.SelectMany(l => l.Bars).Where(b => b.From < zone.To && b.To > zone.From)
+                                    .Select(b => b.Mark).Distinct().ToArray();
+                            Omitted.Add(kind + " " + Length(zone.From) + "-" + Length(zone.To) + " mm (" + figure + " mm)"
+                                + " (" + BarLabels.Numbers(marks) + ")");
                             continue;
                         }
                         lastLevel = at;
                     }
-                    Point2? text = level ? P(x + (crowded || Math.Abs(lastLevel - mid) > 1e-8 ? 1.6 : 1) + wide * size / Height / 2, lastLevel) : (Point2?)null;
-                    var dimension = new Dimension(pile, P(x, from), P(x, to), 0, figure, size, SizeUnit.Paper, text, PileRoles.Annotation);
+                    Point2? text = null;
+                    if (level)
+                    {
+                        double left = x + (runs[index].HasValue ? RunGap : crowded || Math.Abs(lastLevel - mid) > 1e-8 ? 1.6 : 1) + wide * size / Height / 2;
+                        // Use the dimension's exact model midpoint. Rounding the two
+                        // ends independently can otherwise suppress a level leader.
+                        text = lastLevel == mid
+                            ? new Point2(P(left, mid).X, (P(x, from).Y + P(x, to).Y) / 2)
+                            : P(left, lastLevel);
+                    }
+                    double shift = level && runs[index].HasValue && lastLevel > mid && lastLevel <= to - 0.1
+                        ? (lastLevel - mid + 0.01) * _down / 1000 : 0;
+                    var dimension = new Dimension(pile, P(x, from), P(x, to), 0, figure, size, SizeUnit.Paper, text, PileRoles.Annotation, textShift: shift);
                     if (level && lastLevel > mid + spacing) descending.Add(dimension);
                     else notes.Add(dimension);
                     ink.Add(level ? (x, lastLevel - levelRise, lastLevel) : (x, mid - wide / 2, mid + wide / 2));

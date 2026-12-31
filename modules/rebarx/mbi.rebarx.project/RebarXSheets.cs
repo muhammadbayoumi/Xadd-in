@@ -259,9 +259,12 @@ namespace mbi.rebarx.ui
             }
         }
 
-        // Keep the full warning for the export alone.
+        // Continuation pages share the same detail warning and the same log entry.
+        private readonly HashSet<string> _checkedDetails = new HashSet<string>(PileMarks.Comparer);
+
         private void WarnOfDetails(PileTypeSchedule type)
         {
+            if (!_checkedDetails.Add(type.Mark)) return;
             string warning = RebarXSheet2.DetailsWarning(Size, type, Fit(type).First);
             if (warning == null) return;
             DetailsWarnings[type.Mark] = warning;

@@ -17,7 +17,8 @@ namespace mbi.rebarx.ui.drawing
         internal double CentreX = double.PositiveInfinity, MarkDepth = double.PositiveInfinity;
         internal readonly List<string> Omitted = new List<string>();
         internal readonly HashSet<SectionCut> Unmarked = new HashSet<SectionCut>();
-        internal int Repeated;
+        internal readonly List<(IReadOnlyList<string> Marks, double From, double To)> Repeated =
+            new List<(IReadOnlyList<string>, double, double)>();
         private readonly List<string> _ranges = new List<string>();
         private int _total;
 
@@ -39,7 +40,7 @@ namespace mbi.rebarx.ui.drawing
 
         internal void Warn(PileTypeSchedule type, int sheet, System.Action<(string Title, string Detail)> report)
         {
-            if (report == null || Omitted.Count + Unmarked.Count + Repeated == 0) return;
+            if (report == null || Omitted.Count + Unmarked.Count + Repeated.Count == 0) return;
             string ListOf(List<string> items, bool brief)
                 => brief && items.Count > 3 ? string.Join(", ", items.Take(3)) + " and " + (items.Count - 3) + " more"
                                             : string.Join(", ", items);
@@ -49,7 +50,13 @@ namespace mbi.rebarx.ui.drawing
                 if (Omitted.Count > 0) names.Add(ListOf(Omitted, brief));
                 if (_ranges.Count > 0)
                     names.Add("section marks " + ListOf(_ranges, brief) + " (" + Unmarked.Count + " of " + _total + ")");
-                if (Repeated > 0) names.Add(Repeated + " repeated tie callouts");
+                if (Repeated.Count > 0)
+                {
+                    string Depth(double mm) => (mm / 1000).ToString("0.00#", System.Globalization.CultureInfo.InvariantCulture) + " m";
+                    var marks = Repeated.SelectMany(r => r.Marks).Distinct().OrderBy(m => m).Select(m => "(" + BarLabels.Number(m) + ")").ToList();
+                    names.Add(Repeated.Count + " repeated tie callouts for " + (marks.Count == 2 ? string.Join(" and ", marks) : ListOf(marks, brief))
+                        + " from " + Depth(Repeated.Min(r => r.From)) + " to " + Depth(Repeated.Max(r => r.To)) + " below cut-off");
+                }
                 return "Sheet " + sheet + " has too little room. RebarX left out " + string.Join(", ", names) + ".";
             }
             string levels = Unmarked.Count == 0 ? "" : " Unmarked cuts: " + string.Join(", ", Unmarked.OrderBy(c => c.At)
