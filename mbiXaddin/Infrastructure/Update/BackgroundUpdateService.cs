@@ -72,6 +72,7 @@ namespace mbiXaddin.Infrastructure.Update
 
         // The Windows adapter can still see VSTOInstaller after its Excel host has exited.
         internal Func<bool> InstallerRunning { get; set; } = () => false;
+        internal Func<string, Task<int>> InstallSilently { get; set; }
         internal DateTime HostStartedUtc { get; set; }
 
         internal sealed class InstallerNotStartedException : IOException
@@ -473,6 +474,10 @@ namespace mbiXaddin.Infrastructure.Update
 
                     bool changed = !HashVerification.Matches(_publisher, publisher) ||
                         (installed != null && !HashVerification.Matches(installed, publisher));
+                    if (installed != null && !changed && install == null && !required && InstallSilently != null)
+                        return await CacheExistingAsync(localRoot, registration, existing, runningVersion, release,
+                            name, next, version, sha256, manifestHash, token).ConfigureAwait(false);
+
                     using (LockPublication(updates))
                     {
                         RequireCurrentPublication(updates, version, sha256, required, install == null);
@@ -499,8 +504,77 @@ namespace mbiXaddin.Infrastructure.Update
             }
         }
 
+        // The same URL is essential: pre-populate the subscription Excel will use on next load.
+        // StageAsync holds the deployment lock throughout. Release the policy lock while VSTO runs.
+        private async Task<BackgroundStageResult> CacheExistingAsync(string localRoot, Func<string> registration,
+            string existing, string runningVersion, string release, string name, string next, string version,
+            string sha256, string manifestHash, CancellationToken token)
+        {
+            string updates = Path.Combine(localRoot, "Updates");
+            string active = Path.Combine(updates, ".installing");
+            string pid = Path.Combine(updates, ".installer.pid");
+            string previousHash = FileHash(existing);
+            Task<int> installing;
+            using (LockPublication(updates))
+            {
+                RequireCurrentPublication(updates, version, sha256, false, true);
+                if (Busy(updates, existing) || existing != ResolveManifest(localRoot, registration()))
+                    throw new IOException("The registered installation is busy or has changed.");
+
+                // Do not expose a pending restart before the installer has completed.
+                WriteAtomic(active, ReceiptFields(existing, version, sha256, false, manifestHash, false, false));
+                try
+                {
+                    RecordInstaller(localRoot, 0);
+                    PublishExisting(existing, release, name, next, version, sha256, false,
+                        manifestHash, false, token, deferReceipt: true);
+                }
+                catch
+                {
+                    File.Delete(active);
+                    File.Delete(pid);
+                    throw;
+                }
+                try { installing = InstallSilently(existing); }
+                catch (InstallerNotStartedException) { installing = Task.FromResult(-1); }
+            }
+
+            // An unknown outcome retains the marker. A known exit must be reconciled
+            // even when the user closed Excel while the installer was running.
+            int code = await installing.ConfigureAwait(false);
+            using (LockPublication(updates))
+            {
+                if (existing != ResolveManifest(localRoot, registration()) ||
+                    !HashVerification.Matches(manifestHash, FileHash(existing)))
+                    throw new IOException("The deployment changed during the silent update.");
+
+                if (code == 0)
+                {
+                    if (!HashVerification.Matches(_publisher, VerifyDeployment(existing, version, CancellationToken.None)))
+                        throw new CryptographicException("The cached deployment changed publisher.");
+                    // Caching is irreversible by a manifest swap, but is not proof of activation.
+                    WriteAtomic(existing + ".cached", new[] { manifestHash });
+                    WriteReceipt(existing, version, sha256, false, manifestHash, false);
+                }
+                else
+                {
+                    // Keep the payload for inspection. An unattended failure must not turn
+                    // into an interactive ClickOnce update when the next Excel host opens.
+                    string backup = existing + ".previous";
+                    if (!RegularFile(backup) || !HashVerification.Matches(previousHash, FileHash(backup)) ||
+                        !HashVerification.Matches(_publisher, ReadLocalPublisher(backup, runningVersion, CancellationToken.None)))
+                        throw new IOException("Cannot verify the previous deployment after a silent update failure.");
+                    File.Replace(backup, existing, null);
+                }
+                File.Delete(active);
+                File.Delete(pid);
+                RequireCurrentPublication(updates, version, sha256, false, true);
+            }
+            return code == 0 ? BackgroundStageResult.Ready : BackgroundStageResult.Manual(_publisher, false);
+        }
+
         private static void PublishExisting(string existing, string release, string name, string next, string version,
-            string sha256, bool manual, string manifestHash, bool required, CancellationToken token)
+            string sha256, bool manual, string manifestHash, bool required, CancellationToken token, bool deferReceipt = false)
         {
             string destination = Path.Combine(Path.GetDirectoryName(existing), Files, name);
             string payload = Path.Combine(release, Files, name);
@@ -509,8 +583,11 @@ namespace mbiXaddin.Infrastructure.Update
             bool receiptWritten = false;
             try
             {
-                WriteReceipt(existing, version, sha256, manual, manifestHash, required);
-                receiptWritten = true;
+                if (!deferReceipt)
+                {
+                    WriteReceipt(existing, version, sha256, manual, manifestHash, required);
+                    receiptWritten = true;
+                }
                 File.Replace(next, existing, existing + ".previous");
             }
             catch
