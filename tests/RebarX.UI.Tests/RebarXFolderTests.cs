@@ -1,17 +1,22 @@
 using System;
+using System.Collections.Concurrent;
+using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
+using System.Reflection;
 using System.Threading;
 using System.Threading.Tasks;
 using mbi.platform.drawing;
 using mbi.platform.drawing.pdf;
 using mbi.platform.editing;
+using mbi.platform.files;
 using mbi.platform.hosting;
 using mbi.rebarx.core;
 using mbi.rebarx.ui;
 using mbi.rebarx.ui.drawing;
 using Xunit;
+using Target = System.Collections.Generic.KeyValuePair<string, System.Action<System.IO.Stream>>;
 
 namespace RebarX.UI.Tests
 {
@@ -60,6 +65,37 @@ namespace RebarX.UI.Tests
             Assert.Equal("RebarX could not export the files. Open Log Viewer for details.", Assert.Single(dialogs.Errors).Item2);
         }
 
+        // Cancel at the first lookup, after Of's own cancellation check and before the value factory runs.
+        private sealed class CancelOnLookup : IEqualityComparer<SheetSize>
+        {
+            internal readonly CancellationTokenSource Stop = new CancellationTokenSource();
+
+            /// <inheritdoc/>
+            public bool Equals(SheetSize x, SheetSize y) => object.Equals(x, y);
+
+            /// <inheritdoc/>
+            public int GetHashCode(SheetSize size)
+            {
+                Stop.Cancel();
+                return size.GetHashCode();
+            }
+        }
+
+        /// <summary>The folder passes its token to numbering. A later stop would leave a cached result.</summary>
+        [Fact]
+        public void FolderCancelsNumbering()
+        {
+            var page = Sheets();
+            var lookup = new CancelOnLookup();
+            using var stop = lookup.Stop;
+            var numbers = new ConcurrentDictionary<SheetSize, ProjectSheets>(lookup);
+            typeof(RebarXRead).GetField("_numbers", BindingFlags.Instance | BindingFlags.NonPublic)
+                .SetValue(page.Read, numbers);
+            Assert.Throws<OperationCanceledException>(() =>
+                RebarXFolder.Of(page, folder, "Bridge", null, false, stop.Token));
+            Assert.Empty(numbers);
+        }
+
         /// <summary>Cancellation during the fit pass must leave the cache empty for the next caller.</summary>
         [Fact]
         public void CancelNumbers()
@@ -103,18 +139,60 @@ namespace RebarX.UI.Tests
                 Assert.Equal("RebarX could not export the files. Open Log Viewer for details.", Message(ex));
         }
 
+        /// <summary>When rollback cannot restore a file, the message leads to the original bytes.</summary>
+        [Fact]
+        public void RecoveryNamesEarlierCopy()
+        {
+            string path = Path.Combine(folder, "Bridge.pdf");
+            File.WriteAllText(path, "earlier");
+            var files = new[] { new Target(path, s => s.WriteByte(1)) };
+            FileStream held = null;
+            void Replace(string temp, string destination, string backup)
+            {
+                File.Replace(temp, destination, backup);
+                held = File.OpenRead(destination);
+                throw new IOException("Interrupted after replacement.");
+            }
+            // The platform's replacement hook is internal to its own test assembly.
+            var write = typeof(FileSet).GetMethod("Write", BindingFlags.NonPublic | BindingFlags.Static);
+            try
+            {
+                var thrown = Assert.Throws<TargetInvocationException>(() => write.Invoke(null, new object[]
+                {
+                    "RebarX", files, CancellationToken.None, (Action<string, string, string>)Replace, null, FileSet.Replaced(files)
+                }));
+                var error = Assert.IsType<IOException>(thrown.InnerException);
+                string backup = Assert.Single(Directory.GetFiles(folder, "*.bak"));
+                Assert.Equal("earlier", File.ReadAllText(backup));
+                Assert.EndsWith("Bridge.pdf was not put back. Your earlier copy is here: " + backup,
+                    RebarXFolder.Failure(folder, error));
+            }
+            finally { held?.Dispose(); }
+        }
+
         /// <summary>Preserve messages that already describe the problem and recovery.</summary>
         [Fact]
         public void KnownMessages()
         {
-            foreach (string text in new[]
+            string path = Path.Combine(folder, "Bridge.pdf");
+            File.WriteAllText(path, "original");
+            var files = new[] { new Target(path, s => s.WriteByte(1)) };
+            void Check(string expected, IReadOnlyList<string> approved)
             {
-                "RebarX could not replace Bridge.pdf. If it is open in another program, close it there, then export again. Nothing was written.",
-                "Bridge.pdf appeared during export. Nothing changed. Export again.",
-                "RebarX could not read Segoe UI. Check the font installation and export again."
-            }) Assert.Equal(text, RebarXFolder.Failure(folder, new IOException(text)));
-            const string path = "The folder path is too long. Choose a folder with a shorter path.";
-            Assert.Equal(path, RebarXFolder.Failure(folder, new PathTooLongException(path)));
+                var error = Assert.Throws<IOException>(() => FileSet.Write("RebarX", files, approved, default));
+                Assert.Equal(expected, error.Message);
+                Assert.Equal(expected, RebarXFolder.Failure(folder, error));
+            }
+            Check("Bridge.pdf appeared during export. Nothing changed. Export again.", Array.Empty<string>());
+            using (File.OpenRead(path))
+                Check("RebarX could not replace Bridge.pdf. If it is open in another program, close it there, then export again. Nothing was written.",
+                    FileSet.Replaced(files));
+            Assert.Equal("original", File.ReadAllText(path));
+
+            const string font = "RebarX could not read Segoe UI. Check the font installation and export again.";
+            Assert.Equal(font, RebarXFolder.Failure(folder, new IOException(font)));
+            const string longPath = "The folder path is too long. Choose a folder with a shorter path.";
+            Assert.Equal(longPath, RebarXFolder.Failure(folder, new PathTooLongException(longPath)));
         }
 
         /// <summary>Race the first cache fills on a fresh read, then compare the warnings with the page.</summary>
@@ -150,6 +228,29 @@ namespace RebarX.UI.Tests
             }
             Assert.True(failures == 0, $"{failures} races in 50 turns. {first}");
         }
+
+        /// <summary>The saved warnings reflect the row before the folder dialog opened.</summary>
+        [Fact]
+        public void TypingDuringFolderDialog() => DrawingTabTests.OnSta(() =>
+        {
+            using var context = new System.Windows.Forms.WindowsFormsSynchronizationContext();
+            SynchronizationContext.SetSynchronizationContext(context);
+            var rows = Example.Rows()[PileTables.Piles].Append(Sheet.Row("New")).ToArray();
+            var page = Sheets(Sheet.Read(RebarXTables.Piles, rows));
+            var typed = new mbi.rebarx.ui.results.TypedRow(PileTables.Piles, page.Read.Snapshot.Tables[PileTables.Piles].Rows.Last().SheetRow);
+            var dialogs = new RebarXExportTests.Dialogs { Folder = folder, Choosing = () => page.Read.Typed = typed };
+            var export = new RebarXExport(dialogs, null, () => new RebarXExportTests.Pool(),
+                workbook: new mbi.project.file.ResultWorkbook(), hasher: new Hash());
+            var task = export.Folder(page, null, "Bridge", false, null, default);
+            var watch = Stopwatch.StartNew();
+            while (!task.IsCompleted && watch.Elapsed.TotalSeconds < 90) { System.Windows.Forms.Application.DoEvents(); Thread.Sleep(1); }
+            Assert.True(task.IsCompleted);
+            Assert.NotNull(task.GetAwaiter().GetResult());
+            Assert.Empty(dialogs.Errors);
+            Assert.Same(typed, page.Read.Typed);
+            using var pdf = UglyToad.PdfPig.PdfDocument.Open(Path.Combine(folder, "Bridge - Warnings.pdf"));
+            Assert.Contains("Type is empty", string.Concat(pdf.GetPages().Select(p => p.Text)));
+        });
 
         /// <summary>Editing the new row during planning must not change exported findings.</summary>
         [Fact]

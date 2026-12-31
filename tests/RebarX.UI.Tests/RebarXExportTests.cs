@@ -481,7 +481,12 @@ namespace RebarX.UI.Tests
 
             internal string Folder;
             internal Func<bool> Replace;
-            public string ChooseFolder(string title) => Folder;
+            internal Action Choosing;
+            public string ChooseFolder(string title)
+            {
+                Choosing?.Invoke();
+                return Folder;
+            }
             public string SaveFile(string title, string fileName, string filter)
             {
                 Asked.Add(fileName);
