@@ -247,7 +247,7 @@ namespace mbi.rebarx.ui.results
             var at = new Dictionary<string, int>(StringComparer.Ordinal);
             for (int i = 0; i < findings.Count; i++) at[findings[i].Finding.Key] = i;
             foreach ((Finding Finding, IReadOnlyList<Issue> Issues) one in RebarXFindings.Of(read.Input, read.Schedule, () => read.Letters(size ?? RebarXSheets.DefaultSize),
-                layout: read.Complete && read.Input.Project.Piles.Any(p => p.HasCoordinates) ? read.Numbers(size ?? RebarXSheets.DefaultSize).Layout : null))
+                layout: read.Complete && read.Input.Project.Piles.Any(p => p.HasCoordinates) ? read.Layout(size ?? RebarXSheets.DefaultSize) : null))
             {
                 int i;
                 if (at.TryGetValue(one.Finding.Key, out i)) findings[i] = one;

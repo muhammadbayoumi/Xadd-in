@@ -614,7 +614,23 @@ namespace RebarX.UI.Tests
             }
         }
 
-        /// <summary>The sections sheet appears while the selected schedule stays visible.</summary>
+        /// <summary>A full-height layout shifts both the saved type files and their printed sheet numbers.</summary>
+        [Fact]
+        public void FullHeightPlanPrecedesCoordinateTableAndType()
+        {
+            var context = new Context { Answer = name => Path.Combine(_folder, name) };
+            using var content = Content(context, FourCuts(north: 2400));
+            using var body = Assert.IsAssignableFrom<Panel>(content.CreateTabBody(RebarXDrawingTab.TabId));
+            Assert.True(Slot(Export(content)).Press());
+            Assert.Equal("Bridge - P1 - Sheet 3.pdf", Assert.Single(context.Asked).FileName);
+            string Text(int page) => PdfText(Path.Combine(_folder, "Bridge - P1 - Sheet " + page + ".pdf"));
+            Assert.Contains("PILELAYOUTPLAN", Text(1));
+            Assert.Contains("PILECOORDINATES", Text(2));
+            Assert.Contains("3OF7", Text(3));
+            Assert.Contains("4OF7", Text(4));
+        }
+
+        /// <summary>The schedule follows the selected type across views.</summary>
         [Fact]
         public void ScheduleFollowsTheType()
         {
@@ -1277,8 +1293,8 @@ namespace RebarX.UI.Tests
                 {
                     Sheet.Row("Q1", "P2", 1100, 2100, -2.5, -14.575, null, null, "PC9"),
                     Sheet.Row("Q2", "P2", 1110, 2100, -2.5, -14.575, null, null, "PC1"),
-                    Sheet.Row("R1", "P3", 1200, 2200, -2.5, -20.575, null, null, "PC1"),
-                    Sheet.Row("R2", "P3", 1210, 2200, -2.5, -20.575, null, null, "PC1"),
+                    Sheet.Row("R1", "P3", 1200, 2150, -2.5, -20.575, null, null, "PC1"),
+                    Sheet.Row("R2", "P3", 1210, 2150, -2.5, -20.575, null, null, "PC1"),
                 }).ToArray()),
             });
             return reader;
@@ -1726,8 +1742,8 @@ namespace RebarX.UI.Tests
                 {
                     Sheet.Row("Q1", "P2", 1100, 2100, -2.5, -14.575, null, null, "PC1"),
                     Sheet.Row("Q2", "P2", 1110, 2100, -2.5, -14.575, null, null, "PC1"),
-                    Sheet.Row("R1", "P3", 1200, 2200, -2.5, -20.575, null, null, "PC1"),
-                    Sheet.Row("R2", "P3", 1210, 2200, -2.5, -20.575, null, null, "PC1"),
+                    Sheet.Row("R1", "P3", 1200, 2150, -2.5, -20.575, null, null, "PC1"),
+                    Sheet.Row("R2", "P3", 1210, 2150, -2.5, -20.575, null, null, "PC1"),
                 }).ToArray()),
             });
             return reader;
@@ -1762,7 +1778,8 @@ namespace RebarX.UI.Tests
         // The example with P5: P1's pile and main bars, and its spiral at 100 for 3 m at the top and the toe and at 150 between,
         // with no cap. Its four cuts, A to D, put its sections on its sections sheet (#1521). Its diameter is 1200 mm unless a
         // test gives its own; its type comes after the example's, or first where p5First says so.
-        private static Reader FourCuts(int diameter = 1200, bool p5First = false)
+        // Keep the single-layout fixtures at the same scale with or without the table.
+        private static Reader FourCuts(int diameter = 1200, bool p5First = false, int north = 2300)
         {
             Dictionary<string, object[][]> rows = Example.Rows();
             Reader reader = Reader.Example();
@@ -1779,8 +1796,8 @@ namespace RebarX.UI.Tests
                 Sheet.Read(RebarXTables.RingZones, rows[PileTables.Rings].Concat(new[] { Sheet.Row("P5", 1, 18000, 20, 2000) }).ToArray()),
                 Sheet.Read(RebarXTables.Piles, rows[PileTables.Piles].Concat(new[]
                 {
-                    Sheet.Row("T1", "P5", 1400, 2400, -2.5, -20.575, null, null, null),
-                    Sheet.Row("T2", "P5", 1410, 2400, -2.5, -20.575, null, null, null),
+                    Sheet.Row("T1", "P5", 1400, north, -2.5, -20.575, null, null, null),
+                    Sheet.Row("T2", "P5", 1410, north, -2.5, -20.575, null, null, null),
                 }).ToArray()),
             });
             if (diameter == 3500) reader.Add(new[] { RebarXSheetsTests.SameSteelOnce() });

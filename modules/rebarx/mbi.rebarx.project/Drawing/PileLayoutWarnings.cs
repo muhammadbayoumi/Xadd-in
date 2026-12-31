@@ -11,7 +11,7 @@ namespace mbi.rebarx.ui.drawing
     {
         internal List<Finding> Warnings { get; } = new List<Finding>();
 
-        private void Check(List<PlanLeftOut> omitted, int hidden)
+        private void Check(List<PlanLeftOut> omitted, int hidden, PileSchedule schedule)
         {
             string Name(PileRow p) => string.IsNullOrWhiteSpace(p.Mark)
                 ? "row " + N(input.Find(new SourceRef(PileTables.Piles, p.Row, null)).SheetRow) : p.Mark;
@@ -28,10 +28,15 @@ namespace mbi.rebarx.ui.drawing
                 (rows.Count > 3 ? " and " + N(rows.Count - 3) + " more" : "");
             const string check = "Check Easting and Northing in Piles.";
             var missing = omitted.Select(o => o.Pile).ToList();
-            if (missing.Count > 0)
-                Warn("position", "Not on the pile layout plan: " + Names(missing) + ".",
-                    "Fill in or correct Easting and Northing in Piles. Both must be numbers within 100 000 000 m of zero.", missing);
-            bool Rounded(double? value) => value.HasValue && Math.Round(value.Value, 3) != value.Value;
+            // Only disclosures the user actually sees can replace a layout warning.
+            var shown = schedule == null ? Array.Empty<Issue>() : input.Warnings.Shown(schedule.Issues).ToArray();
+            var counted = new HashSet<string>(shown.Where(i => i.RuleId == PileRules.PileCountDiffers)
+                .Select(i => i.Data["type"]), PileMarks.Comparer);
+            var uncovered = missing.Where(p => p.HasCoordinates || !counted.Contains(PileMarks.Normalize(p.Type ?? ""))).ToList();
+            if (uncovered.Count > 0)
+                Warn("position", "Not on the pile layout plan: " + Names(uncovered) + ".",
+                    "Fill in or correct Easting and Northing in Piles. Both must be numbers within 100 000 000 m of zero.", uncovered);
+            bool Rounded(double? value) => value.HasValue && !double.IsNaN(value.Value) && !double.IsInfinity(value.Value) && Math.Round(value.Value, 3) != value.Value;
             var rounded = piles.Select(p => p.Row).Concat(missing).Where(p => Rounded(p.X) || Rounded(p.Y)).ToList();
             if (rounded.Count > 0)
                 Warn("precision", "Coordinates rounded on the sheet for " + Names(rounded) + ".",
@@ -43,14 +48,31 @@ namespace mbi.rebarx.ui.drawing
             var radii = piles.Select(p => (Diameter(p.Row.Type) ?? 0) / 2000).ToArray();
             var unknown = piles.Where((p, i) => radii[i] == 0).Select(p => p.Row).ToList();
             if (unknown.Count > 0)
+            {
+                var absent = new HashSet<int>(shown.Where(i => i.RuleId == PileRules.UnknownType)
+                    .SelectMany(i => i.Cells).Where(c => c.Table == PileTables.Piles).Select(c => c.Row));
+                var invalid = new HashSet<string>(shown.Where(i => i.RuleId == PileRules.ValueImpossible &&
+                    i.Cells.Any(c => c.Table == PileTables.Types && c.Column == PileTables.Diameter) && i.Data.ContainsKey("type"))
+                    .Select(i => i.Data["type"]), PileMarks.Comparer);
+                unknown.RemoveAll(p => absent.Contains(p.Row) || invalid.Contains(PileMarks.Normalize(p.Type ?? "")));
+            }
+            if (unknown.Count > 0)
                 Warn("diameter", "Only the centre is shown for " + Names(unknown) + ".",
                     "Check Type in Piles and Diameter in Pile types.", unknown, PileTables.Type);
             if (CompactHeight + mbi.platform.drawing.SheetBlockContent.IsoTitleBlockHeightMm() > RebarXSheet2.BlocksColumn(size).Height)
                 Warn("key", "The pile types do not fit in the column.", "Use the coordinate table for types and diameters.", Array.Empty<PileRow>());
             var overlap = new HashSet<int>();
-            for (int i = 0; i < places.Count; i++)
-            for (int j = 0; j < i; j++)
+            // Sweep on the longer axis. Once even the largest neighbour is out of reach, stop.
+            var bounds = mbi.platform.drawing.Bounds.Of(places);
+            bool east = bounds.Width >= bounds.Height;
+            double Axis(int i) => east ? places[i].X : places[i].Y;
+            var order = Enumerable.Range(0, places.Count).OrderBy(Axis).ToArray();
+            double largest = radii.Max();
+            for (int a = 0; a < order.Length; a++)
+            for (int b = a - 1; b >= 0; b--)
             {
+                int i = order[a], j = order[b];
+                if (Axis(i) - Axis(j) > radii[i] + largest) break;
                 var delta = places[i].RelativeTo(places[j]);
                 double distance = delta.X * delta.X + delta.Y * delta.Y;
                 double reach = radii[i] + radii[j];

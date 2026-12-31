@@ -99,9 +99,12 @@ namespace mbi.rebarx.ui.results
             KeyFaults.Join(findings, input, at => told.TryGetValue(at, out Told all) ? all.Details : null);
             var extra = CellFaults.UnreadFindings(input, schedule.Issues);
             if (input.Project.Piles.Any(p => p.HasCoordinates))
-                extra = extra.Concat((layout ?? PileLayout.Fit(input, RebarXSheets.DefaultSize, "validation")).Warnings);
+            {
+                if (layout == null) layout = PileLayout.Fit(input, RebarXSheets.DefaultSize, "validation", schedule: schedule);
+                extra = extra.Concat(layout.Warnings);
+            }
             if (input.Warnings.IsOn(WarningChoices.MissingLetters))
-                extra = extra.Concat(letters == null ? SheetFontWarnings.Of(input, schedule, RebarXSheets.DefaultSize, cancellation) : letters());
+                extra = extra.Concat(letters == null ? SheetFontWarnings.Of(input, schedule, RebarXSheets.DefaultSize, cancellation, () => layout) : letters());
             return findings.Select((f, i) => (f.Finding, (IReadOnlyList<Issue>)issues[i]))
                            .Concat(extra.Select(f => (f, (IReadOnlyList<Issue>)new Issue[0]))).ToList();
         }
@@ -113,6 +116,17 @@ namespace mbi.rebarx.ui.results
             Severity severity = SeverityOf(issue.Severity);
             // A cell cited twice is one subject: a finding names each subject once. A cite of no table has none.
             List<EntityRef> subjects = issue.Cells.Select(input.Find).Where(cell => cell != null).Select(SubjectOf).Distinct().ToList();
+            if (issue.RuleId == PileRules.PileCountDiffers)
+            {
+                var missing = input.Project.Piles.Where(p => !p.HasCoordinates &&
+                    PileMarks.Comparer.Equals(PileMarks.Normalize(p.Type ?? ""), issue.Data["type"])).ToList();
+                foreach (var row in missing.Take(3))
+                foreach (string field in new[] { PileTables.X, PileTables.Y })
+                {
+                    var cell = input.Find(new SourceRef(PileTables.Piles, row.Row, field));
+                    if (cell != null && !string.IsNullOrEmpty(cell.Key)) subjects.Add(SubjectOf(cell));
+                }
+            }
             // Only an Error blocks a result in the platform (ruling R4), so a Warning that leaves bars out says so in its words
             // alone (IssueWords, #1839). An Error of bars that run into each other stops the type's drawings.
             var blocks = new List<string>();

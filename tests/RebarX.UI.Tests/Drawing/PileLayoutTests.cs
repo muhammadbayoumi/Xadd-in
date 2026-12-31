@@ -19,7 +19,7 @@ namespace RebarX.UI.Tests.Drawing
         public void Problems()
         {
             var book = Example.Workbook(Sheet.Read(RebarXTables.Piles,
-                Sheet.Row("Missing", "P1"), Sheet.Row("Close", "P1", 0, 0), Sheet.Row("Twin", "P1", 0, 0),
+                Sheet.Row("Missing", "P2"), Sheet.Row("Close", "P1", 0, 0), Sheet.Row("Twin", "P1", 0, 0),
                 Sheet.Row("Near", "P1", 0.12345, 0), Sheet.Row("Far", "P1", 900000, 100)));
             var read = RebarXRead.Of(RebarXTables.All.ToDictionary(t => t, t => ReadResult.Of(book.Tables[t.TableId])), TextHasher.Instance);
             var findings = mbi.rebarx.ui.results.RebarXFindings.Of(read.Input, read.Schedule);
@@ -115,7 +115,7 @@ namespace RebarX.UI.Tests.Drawing
             var body = new mbi.rebarx.pages.PileDrawingBodies().Sheets(sheets, null, null, _ => { }, _ => { });
             Assert.Same(sheets.LayoutSheet(1), body.Shown.Sheet);
             Assert.True(RebarXExport.CanExport(sheets, null));
-            Assert.Contains(sheets.Numbers.Layout.Warnings, w => w.RuleId == "Layout diameter");
+            Assert.DoesNotContain(sheets.Numbers.Layout.Warnings, w => w.RuleId == "Layout diameter");
         }
 
         /// <summary>A mistyped coordinate can need a further decade of the same ISO scale series.</summary>
@@ -142,6 +142,165 @@ namespace RebarX.UI.Tests.Drawing
             var tight = Figures(Sheet.Row("A", "P1", 1, 2), Sheet.Row("B", "P1", 1.01, 2), Sheet.Row("C", "P1", 11, 2));
             Assert.DoesNotContain("9990", tight);
             Assert.Contains("10000", tight);
+        }
+
+        private static PileLayout Sample(int count, int across, int types, SheetSize size, bool wide = false)
+        {
+            int gap = wide ? 3 : 4;
+            var rows = Enumerable.Range(0, count).Select(i => Sheet.Row(wide ? "ABUTMENT-NORTH-EAST-PILE-" + i : "P" + (i + 1),
+                "T" + (1 + i % types), 100 + gap * (i % across), 200 + gap * (i / across), -1, -19)).ToArray();
+            var input = PileInput.Read(Example.Workbook(Sheet.Read(RebarXTables.Piles, rows),
+                Sheet.Read(RebarXTables.PileTypes, Enumerable.Range(1, types).Select(i => Sheet.Row("T" + i, 1000, 75, 18000)).ToArray())));
+            return PileLayout.Fit(input, size, "sample");
+        }
+
+        private static Viewport Proof(PileLayout layout, string file)
+        {
+            var sheet = layout.Draw(1, layout.Count);
+            if (Environment.GetEnvironmentVariable("LAYOUT_PROOFS") is string folder)
+                File.WriteAllBytes(Path.Combine(folder, file + ".pdf"), SheetPdf.Write(sheet, SheetFont.Read(out _)));
+            return sheet.Find("layout");
+        }
+
+        /// <summary>No name can be clipped or drawn across other ink.</summary>
+        [Fact]
+        public void LongNames()
+        {
+            var layout = Sample(30, 6, 1, SheetSize.A3, true);
+            var view = Proof(layout, "layout-long-a3");
+            var parts = view.Scene.Layers.SelectMany(l => l.Primitives).ToList();
+            var font = SheetFont.Read(out _);
+            Bounds Paper(Primitive p) => p is Label l ? FontMeasure.OnPaper(l, view.Transform, font)
+                : Bounds.Of(new[] { view.Transform.ToPaper(new Point2(p.Bounds.MinX, p.Bounds.MinY)),
+                                    view.Transform.ToPaper(new Point2(p.Bounds.MaxX, p.Bounds.MaxY)) });
+            var names = parts.OfType<Label>().Where(l => l.Text.StartsWith("ABUTMENT")).ToList();
+            Assert.NotEmpty(names);
+            Assert.All(names, n => Assert.Equal(2.5, n.Size));
+            foreach (var leader in view.Scene.Layers.Where(l => l.Id == "layout.leaders").SelectMany(l => l.Primitives))
+            {
+                Assert.True(view.Paper.Contains(Paper(leader)));
+                Assert.DoesNotContain(parts, p => p != leader && Paper(p).Intersects(Paper(leader)));
+            }
+            foreach (var name in names)
+            {
+                Assert.True(view.Paper.Contains(Paper(name)));
+                Assert.DoesNotContain(parts, p => p != name && Paper(p).Intersects(Paper(name)));
+            }
+            Assert.Contains(layout.Warnings, w => w.RuleId == "Layout names" && w.Title.StartsWith((30 - names.Count) + " "));
+        }
+
+        /// <summary>Shared patterns print both types beside the pile name.</summary>
+        [Fact]
+        public void SevenTypes()
+        {
+            var view = Proof(Sample(42, 7, 7, SheetSize.A1), "layout-seven");
+            var parts = view.Scene.Layers.SelectMany(l => l.Primitives).ToList();
+            Assert.Contains(parts.OfType<Label>(), l => l.Text == "P1 (T1)");
+            Assert.Contains(parts.OfType<Label>(), l => l.Text == "P7 (T7)");
+            Assert.Equal(12, parts.OfType<Polygon>().Count());
+        }
+
+        /// <summary>The plan can use the first page alone when that preserves more names.</summary>
+        [Fact]
+        public void FiveHundred()
+        {
+            var layout = Sample(500, 25, 2, SheetSize.A1);
+            var view = Proof(layout, "layout-500-1");
+            Assert.Equal(200, view.Transform.Ratio);
+            Assert.Equal(500, view.Scene.Layers.SelectMany(l => l.Primitives).OfType<Label>().Count(l => l.Text.StartsWith("P")));
+            Assert.DoesNotContain(layout.Draw(1, layout.Count).Find("paper").Scene.Layers, l => l.Id.StartsWith("layout.table."));
+            var rows = Enumerable.Range(2, layout.Count - 1).SelectMany(i => layout.Draw(i, layout.Count).Find("paper").Scene.Layers)
+                .Where(l => l.Id.StartsWith("layout.table.")).SelectMany(l => l.Primitives).OfType<Label>()
+                .Select(l => l.Text).Where(t => t.StartsWith("P") && t != "PILE");
+            Assert.Equal(Enumerable.Range(1, 500).Select(i => "P" + i), rows);
+        }
+
+        /// <summary>Text in numeric fields cannot have been rounded.</summary>
+        [Fact]
+        public void TextCoordinates()
+        {
+            var layout = Project(SheetSize.A1, Sheet.Row("A", "P1", "abc", 2, "bad", -1), Sheet.Row("B", "P1", 1, 2)).Numbers.Layout;
+            Assert.DoesNotContain(layout.Warnings, w => w.RuleId == "Layout precision" || w.RuleId == "Layout levels");
+        }
+
+        /// <summary>The table prints pile and type cells even with no cage.</summary>
+        [Theory]
+        [InlineData(false)]
+        [InlineData(true)]
+        public void TableLetters(bool cage)
+        {
+            var book = Example.Workbook(Sheet.Read(RebarXTables.Piles, Sheet.Row("A\u6C34", "P\u6C34", 1, 2)),
+                cage ? Example.Table(PileTables.Types) : Sheet.Read(RebarXTables.PileTypes));
+            var input = PileInput.Read(book);
+            var findings = mbi.rebarx.ui.results.SheetFontWarnings.Of(input, PileSchedule.Build(input.Project), SheetSize.A1);
+            Assert.Equal(2, findings.Count(f => f.Title.Contains("U+6C34")));
+        }
+
+        /// <summary>The count warning covers both plans.</summary>
+        [Fact]
+        public void OneReason()
+        {
+            var project = Project(SheetSize.A1, Sheet.Row("A", "P1", 1, 2), Sheet.Row("B", "P1"));
+            var warnings = mbi.rebarx.ui.results.RebarXFindings.Of(project.Read.Input, project.Schedule);
+            Assert.DoesNotContain(warnings, f => f.Finding.RuleId == "Layout position");
+            Assert.Contains(warnings, f => f.Finding.RuleId == "P-04" && f.Finding.Detail.Contains("B is counted") && f.Finding.Detail.Contains("pile layout plan"));
+        }
+
+        /// <summary>Unknown types and invalid diameters already have a finding on their cell.</summary>
+        [Fact]
+        public void DiameterOnce()
+        {
+            var project = Project(SheetSize.A1, Sheet.Row("A", "Unknown", 1, 2));
+            var warnings = mbi.rebarx.ui.results.RebarXFindings.Of(project.Read.Input, project.Schedule);
+            Assert.Contains(warnings, f => f.Finding.RuleId == PileRules.UnknownType);
+            Assert.DoesNotContain(warnings, f => f.Finding.RuleId == "Layout diameter");
+        }
+
+        /// <summary>Before any cage, the layout still prints the project, signatures, parties and revision.</summary>
+        [Fact]
+        public void LayoutColumnLetters()
+        {
+            var settings = Example.ExampleDrawingSettings();
+            var columns = RebarXTables.CoreColumns(PileTables.Settings).ToList();
+            Array.Resize(ref settings, columns.Count);
+            settings[columns.IndexOf(RebarXTables.ProjectName)] = "Site\u6C34";
+            settings[columns.IndexOf(RebarXTables.DrawnBy)] = "X\u6C34";
+            var input = PileInput.Read(Example.Workbook(Example.Settings(settings), Sheet.Read(RebarXTables.PileTypes),
+                Sheet.Read(RebarXTables.Parties, Sheet.Row("Owner", "Owner\u6C34")),
+                Sheet.Read(RebarXTables.Revisions, Sheet.Row("A", "2026-01-01", "Issue\u6C34", "X", "Y", "Z"))));
+            var findings = mbi.rebarx.ui.results.SheetFontWarnings.Of(input, PileSchedule.Build(input.Project), SheetSize.A1);
+            Assert.Equal(4, findings.Count(f => f.Title.Contains("U+6C34")));
+        }
+
+        /// <summary>Where small symbols cannot carry hatch, the label identifies each type.</summary>
+        [Fact]
+        public void SmallSymbols()
+        {
+            var layout = Sample(6 * 81, 81, 6, SheetSize.A1);
+            var parts = layout.Draw(1, layout.Count).Find("layout").Scene.Layers.SelectMany(l => l.Primitives);
+            Assert.Empty(parts.OfType<Polygon>());
+            Assert.Contains(parts.OfType<Label>(), l => l.Text.EndsWith("(T1)"));
+        }
+
+        /// <summary>Repeatable, opt-in measurements on the same drawing input without workbook reading.</summary>
+        [Fact]
+        public void LargeSite()
+        {
+            var input = PileInput.Read(Example.Workbook(Sheet.Read(RebarXTables.Piles, Enumerable.Range(0, 2000)
+                .Select(i => Sheet.Row("P" + i, "P1", 100 + 4 * (i % 50), 200 + 4 * (i / 50), -1, -19)).ToArray())));
+            PileLayout Fit() => PileLayout.Fit(input, SheetSize.A1, "test");
+            var layout = Fit();
+            var scene = layout.Draw(1, layout.Count).Find("layout").Scene;
+            Assert.Equal(2000, scene.Layers.SelectMany(l => l.Primitives).OfType<Arc>().Count());
+            // The time target applies to isolated runs, not when sharing a machine with other tests.
+            if (Environment.GetEnvironmentVariable("LAYOUT_TIMINGS") != "1") return;
+            var times = Enumerable.Range(0, 3).Select(i =>
+            {
+                var watch = System.Diagnostics.Stopwatch.StartNew();
+                Assert.Equal(layout.Count, Fit().Count);
+                return watch.ElapsedMilliseconds;
+            }).OrderBy(t => t).ToArray();
+            Assert.True(times[1] < 100, $"Median {times[1]} ms");
         }
 
         private static object[][] Groups()

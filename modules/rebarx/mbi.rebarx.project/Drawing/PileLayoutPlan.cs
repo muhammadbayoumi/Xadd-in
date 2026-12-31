@@ -16,10 +16,59 @@ namespace mbi.rebarx.ui.drawing
 
         private static Polyline Line(Point2 a, Point2 b) => new Polyline(default, new[] { a, b }, false, Thin);
 
+        // Paper-sized cells bound neighbour checks without changing the input order of labels.
+        private sealed class Occupied
+        {
+            private readonly Dictionary<(int, int), List<Bounds>> cells = new Dictionary<(int, int), List<Bounds>>();
+            private readonly double size;
+            internal Occupied(double size) => this.size = size;
+            private int Cell(double value) => (int)Math.Floor(value / size);
+
+            internal bool Hits(Bounds box) => Visit(box, false);
+            internal void Add(Bounds box) => Visit(box, true);
+
+            private bool Visit(Bounds box, bool insert)
+            {
+                int right = Cell(box.MaxX), top = Cell(box.MaxY);
+                for (int x = Cell(box.MinX); x <= right; x++)
+                for (int y = Cell(box.MinY); y <= top; y++)
+                {
+                    var key = (x, y);
+                    if (!cells.TryGetValue(key, out var list))
+                    {
+                        if (!insert) continue;
+                        cells.Add(key, list = new List<Bounds>());
+                    }
+                    if (insert) list.Add(box);
+                    else foreach (var item in list) if (item.Intersects(box)) return true;
+                }
+                return false;
+            }
+        }
+
+        internal const int Patterns = 6;
+
         internal static void Circle(List<Primitive> parts, EntityRef entity, Point2 at, double radius, int pattern)
         {
             parts.Add(new Arc(entity, at, radius, 0, 2 * Math.PI, Outline));
             if (pattern == 0) return;
+            if (pattern >= 4)
+            {
+                // A solid semicircle or a central disc, also in the paper key.
+                double span = pattern == 4 ? Math.PI : 2 * Math.PI;
+                double fill = pattern == 4 ? radius : radius * 0.55;
+                var points = Enumerable.Range(0, 32).Select(i => span * i / (pattern == 4 ? 31 : 32))
+                    .Select(a => new Point2(at.X + fill * Math.Cos(a), at.Y + fill * Math.Sin(a))).ToArray();
+                parts.Add(new Polygon(entity, points, Array.Empty<IReadOnlyList<Point2>>(), SheetRoles.Text, null));
+                return;
+            }
+            if (pattern == 3)
+            {
+                double offset = radius / Math.Sqrt(2);
+                foreach (int slope in new[] { -1, 1 })
+                    parts.Add(Line(new Point2(at.X - offset, at.Y - slope * offset), new Point2(at.X + offset, at.Y + slope * offset)));
+                return;
+            }
             double sign = pattern == 1 ? 1 : -1;
             for (int i = -1; i <= 1; i++)
             {
@@ -30,7 +79,8 @@ namespace mbi.rebarx.ui.drawing
         }
 
         internal static Viewport Draw(List<(PileRow Row, EntityRef Entity)> piles, List<Point2> places, Point2 origin,
-            Func<string, double?> diameter, Func<string, int> pattern, Func<string, double> width, Bounds room, string version, bool spacing, out int hidden)
+            Func<string, double?> diameter, Func<string, int> pattern, int types, Func<string, double> width,
+            Bounds room, string version, bool spacing, double cap, out int hidden)
         {
             var radii = piles.Select(p => (diameter(p.Row.Type) ?? 0) / 2000).ToArray();
             double r = radii.Max();
@@ -76,12 +126,17 @@ namespace mbi.rebarx.ui.drawing
             var transform = PaperTransform.AtRatio(room, ratio, 1, focus);
             var parts = new List<Primitive>();
             var leaders = new List<Primitive>();
-            var taken = new List<Bounds>();
+            var taken = new Occupied(10 * mm);
+            var visible = transform.VisibleWorld(0);
+            var dimensions = new List<Primitive>();
+            Axis(true);
+            Axis(false);
             hidden = 0;
             for (int i = 0; i < places.Count; i++)
             {
                 double radius = radii[i];
-                if (radius > 0) Circle(parts, piles[i].Entity, places[i], radius, pattern(piles[i].Row.Type));
+                if (radius > 0) Circle(parts, piles[i].Entity, places[i], radius,
+                    radius < 2 * mm ? 0 : pattern(piles[i].Row.Type) % Patterns);
                 double arm = radius + 1.2 * mm;
                 var centre = places[i];
                 parts.Add(Line(new Point2(centre.X - arm, centre.Y), new Point2(centre.X + arm, centre.Y)));
@@ -93,8 +148,13 @@ namespace mbi.rebarx.ui.drawing
             {
                 string name = piles[i].Row.Mark;
                 if (string.IsNullOrWhiteSpace(name)) continue;
+                string type = piles[i].Row.Type;
+                int index = pattern(type);
+                if (types > 1 && (radii[i] < 2 * mm || index >= Patterns || index + Patterns < types))
+                    name += " (" + type + ")";
                 var p = places[i];
-                double half = (width(name) / 2 + 0.7) * mm, h = 3.25 * mm;
+                double factor = cap / RebarXSheet2.TextMm;
+                double half = (width(name) * factor / 2 + 0.7) * mm, h = 3.25 * factor * mm;
                 hidden++;
                 var directions = radii[i] < 8 * mm
                     ? new[] { (0, 1), (0, -1), (1, 0), (-1, 0) }
@@ -104,19 +164,19 @@ namespace mbi.rebarx.ui.drawing
                     var at = new Point2(p.X + direction.Item1 * (radii[i] + half + 3 * mm),
                         p.Y + direction.Item2 * (radii[i] + h + 3 * mm));
                     var box = Bounds.Of(at).Inflate(half, h);
-                    if (taken.Any(box.Intersects)) continue;
+                    if (!visible.Contains(box) || taken.Hits(box)) continue;
                     if (direction != directions[0])
                     {
                         Point2 Along(double gap) => new Point2(p.X + direction.Item1 * (radii[i] + gap * mm),
                             p.Y + direction.Item2 * (radii[i] + gap * mm));
-                        var leader = Line(Along(1.9), Along(3));
-                        if (taken.Any(leader.Bounds.Intersects)) continue;
+                        var leader = Line(Along(1.8), Along(2.45));
+                        if (!visible.Contains(leader.Bounds) || taken.Hits(leader.Bounds)) continue;
                         taken.Add(leader.Bounds);
                         leaders.Add(leader);
                     }
                     hidden--;
                     taken.Add(box);
-                    parts.Add(new Label(piles[i].Entity, at, name, RebarXSheet2.TextMm, SizeUnit.Paper,
+                    parts.Add(new Label(piles[i].Entity, at, name, cap, SizeUnit.Paper,
                         LabelAlignment.Centre, 0, SheetRoles.Text));
                     break;
                 }
@@ -129,9 +189,20 @@ namespace mbi.rebarx.ui.drawing
                 double other = east ? bounds.Height : bounds.Width;
                 double zero = east ? origin.X : origin.Y;
                 Point2 At(double along, double across) => east ? new Point2(along, across) : new Point2(across, along);
-                void Segment(double x, double y, double end, double top) => parts.Add(Line(At(x, y), At(end, top)));
-                void Figure(double x, double y, string value) => parts.Add(new Label(default, At(x, y), value,
-                    RebarXSheet2.TextMm, SizeUnit.Paper, LabelAlignment.Centre, east ? 0 : Math.PI / 2, SheetRoles.Text));
+                void Segment(double x, double y, double end, double top)
+                {
+                    var line = Line(At(x, y), At(end, top));
+                    dimensions.Add(line);
+                    taken.Add(line.Bounds.Inflate(0.35 * mm, 0.35 * mm));
+                }
+                void Figure(double x, double y, string value)
+                {
+                    var anchor = At(x, y);
+                    dimensions.Add(new Label(default, anchor, value, RebarXSheet2.TextMm, SizeUnit.Paper,
+                        LabelAlignment.Centre, east ? 0 : Math.PI / 2, SheetRoles.Text));
+                    double half = (width(value) / 2 + 0.7) * mm, h = 3.25 * mm;
+                    taken.Add(Bounds.Of(anchor).Inflate(east ? half : h, east ? h : half));
+                }
                 double edge = -r - 16 * mm;
                 foreach (double x in Ticks(zero, length, mm))
                 {
@@ -164,8 +235,7 @@ namespace mbi.rebarx.ui.drawing
                 }
                 Figure(length / 2, dim + (east ? 5 : -5) * mm, Distance(length));
             }
-            Axis(true);
-            Axis(false);
+            parts.AddRange(dimensions);
             var crosses = new List<Primitive>();
             bool clear = true;
             foreach (double x in Ticks(origin.X, bounds.Width, mm))
@@ -173,7 +243,7 @@ namespace mbi.rebarx.ui.drawing
             {
                 double arm = 1.6 * mm;
                 var box = Bounds.Of(new Point2(x, y)).Inflate(arm, arm);
-                if (taken.Any(box.Intersects)) clear = false;
+                if (taken.Hits(box)) clear = false;
                 crosses.Add(Line(new Point2(x - arm, y), new Point2(x + arm, y)));
                 crosses.Add(Line(new Point2(x, y - arm), new Point2(x, y + arm)));
             }

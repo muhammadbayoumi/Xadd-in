@@ -38,10 +38,10 @@ namespace RebarX.UI.Tests
         [Fact]
         public void Piles_with_no_coordinates()
         {
-            const string detail = " | A pile without both is counted, but left off the key plan. Correct Easting and Northing in Piles.";
-            Assert.Equal("P1 has 3 piles, but only 2 have an Easting and a Northing." + detail,
+            const string detail = " is counted, but left off the key plan and the pile layout plan. Correct Easting and Northing in Piles.";
+            Assert.Equal("P1 has 3 piles, but only 2 have an Easting and a Northing. | A3" + detail,
                          Of(PileRules.PileCountDiffers, Types(null), Piles(Pile("A1"), Pile("A2"), Sheet.Row("A3", "P1", 1000, null, -2.5, -20.575))));
-            Assert.Equal("P1 has 2 piles, but only 1 has an Easting and a Northing." + detail,
+            Assert.Equal("P1 has 2 piles, but only 1 has an Easting and a Northing. | A2" + detail,
                          Of(PileRules.PileCountDiffers, Types(null), Piles(Pile("A1"), Sheet.Row("A2", "P1", null, null, -2.5, -20.575))));
         }
 

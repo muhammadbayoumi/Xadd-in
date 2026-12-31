@@ -28,10 +28,10 @@ namespace mbi.rebarx.ui.drawing
         private readonly Viewport plan;
 
         internal int Count { get; }
-        internal static PileLayout Fit(PileInput input, SheetSize size, string version, bool spacing = true) =>
-            new PileLayout(input, size, version, spacing);
+        internal static PileLayout Fit(PileInput input, SheetSize size, string version, bool spacing = true, PileSchedule schedule = null) =>
+            new PileLayout(input, size, version, spacing, schedule);
 
-        private PileLayout(PileInput input, SheetSize size, string version, bool spacing)
+        private PileLayout(PileInput input, SheetSize size, string version, bool spacing, PileSchedule schedule)
         {
             this.input = input;
             this.size = size;
@@ -57,10 +57,27 @@ namespace mbi.rebarx.ui.drawing
             int lines = (rows.Length + bands - 1) / bands;
             nextRows = (int)((room.Height - 26) / Row) - 1;
             firstRows = Math.Min(lines, Math.Max(1, (int)((room.Height * 0.30 - 12) / Row) - 1));
+            Viewport FitPlan(int rowsOnFirst, double cap, out int lost)
+            {
+                double bottom = rowsOnFirst == 0 ? 0 : (rowsOnFirst + 1) * Row + 24;
+                return PileLayoutPlan.Draw(piles, places, origin, Diameter, Pattern, types.Length, Mm,
+                    new Bounds(room.MinX, room.MinY + bottom, room.MaxX, room.MaxY - 18), version, spacing, cap, out lost);
+            }
+            plan = FitPlan(firstRows, Figure, out int hidden);
+            // A larger scale alone cannot win if the shared page already labels every pile.
+            if (hidden > 0)
+            {
+                var full = FitPlan(0, Figure, out int lost);
+                if (lost < hidden || (lost == hidden && full.Transform.Scale > plan.Transform.Scale))
+                {
+                    firstRows = 0;
+                    plan = full;
+                    hidden = lost;
+                }
+                if (hidden > 0) plan = FitPlan(firstRows, 2.5, out hidden);
+            }
             Count = 1 + (lines - firstRows + nextRows - 1) / nextRows;
-            plan = PileLayoutPlan.Draw(piles, places, origin, Diameter, Pattern, Mm,
-                new Bounds(room.MinX, room.MinY + (firstRows + 1) * Row + 24, room.MaxX, room.MaxY - 18), version, spacing, out int hidden);
-            Check(omitted, hidden);
+            Check(omitted, hidden, schedule);
         }
 
         private double Mm(string text) => width(text) * Figure / Label.CapHeightPerEm;
@@ -69,18 +86,24 @@ namespace mbi.rebarx.ui.drawing
             double? value = input.Project.Types.FirstOrDefault(t => PileMarks.Comparer.Equals(t.Mark, type))?.Diameter;
             return value > 0 && value < Scene.MostCoordinate ? value : null;
         }
-        private int Pattern(string type) => Array.FindIndex(types, t => PileMarks.Comparer.Equals(type, t)) % 3;
+        private int Pattern(string type) => Array.FindIndex(types, t => PileMarks.Comparer.Equals(type, t));
         private static string N(int n) => n.ToString(CultureInfo.InvariantCulture);
         private string Scale => "1:" + plan.Transform.Ratio.ToString(CultureInfo.InvariantCulture);
+
+        internal List<string> Notes()
+        {
+            var notes = new List<string> { "ALL DIMENSIONS ARE IN mm AND LEVELS IN m. DO NOT SCALE.",
+                "EASTINGS AND NORTHINGS ARE IN m AT PILE CENTRES." };
+            string grid = input.SettingText(PileTables.CoordinateGrid);
+            if (!string.IsNullOrWhiteSpace(grid)) notes.Add("COORDINATE SYSTEM: " + grid);
+            return notes;
+        }
 
         internal Sheet Draw(int number, int total, Action<SheetColumnLayout> column = null, Action<IReadOnlyList<string>> leftOut = null)
         {
             bool first = number == 1;
             var title = new RebarXSheet2.SheetTitle(first ? "PILE LAYOUT PLAN" : "PILE COORDINATES", number, this);
-            var notes = new List<string> { "ALL DIMENSIONS ARE IN mm AND LEVELS IN m. DO NOT SCALE.",
-                "EASTINGS AND NORTHINGS ARE IN m AT PILE CENTRES." };
-            string grid = input.SettingText(PileTables.CoordinateGrid);
-            if (!string.IsNullOrWhiteSpace(grid)) notes.Add("COORDINATE SYSTEM: " + grid);
+            var notes = Notes();
             var paper = RebarXSheet2.Paper(null, title, RebarXSheets.TitleOf(input), notes, input.Parties, input.Revisions,
                 input.References, null, total, version, size, width, Array.Empty<Scene>(), leftOut ?? (_ => { }), column);
             var layers = paper.Layers.ToList();
@@ -91,9 +114,11 @@ namespace mbi.rebarx.ui.drawing
             int height = (length + bands - 1) / bands;
             double top = first ? room.MinY + (height + 1) * Row : room.Centre.Y + (height + 1) * Row / 2;
             string range = N(start + 1) + " TO " + N(start + length) + " OF " + N(cells.Length - 1);
-            var words = new List<Primitive> { Text(room.Centre.X, top + 9, "PILE COORDINATES   /   " + range +
-                (number < Count ? "   /   CONTINUED ON SHEET " + N(number + 1) : "")) };
-            if (first) words.Add(Text(room.Centre.X, room.MaxY - 7, title.Shows + "    " + Scale, 5));
+            var words = new List<Primitive>();
+            if (length > 0) words.Add(Text(room.Centre.X, top + 9, "PILE COORDINATES   /   " + range +
+                (number < Count ? "   /   CONTINUED ON SHEET " + N(number + 1) : "")));
+            if (first) words.Add(Text(room.Centre.X, room.MaxY - 7, title.Shows + "    " + Scale +
+                (length == 0 ? "    /    COORDINATES ON SHEET 2" : ""), 5));
             layers.Add(new Layer("layout.title", SheetRoles.Text, words, 0));
             double stride = widths.Sum() + Gap;
             double left = room.Centre.X - (bands * stride - Gap) / 2;
@@ -138,7 +163,7 @@ namespace mbi.rebarx.ui.drawing
             for (int i = 0; i < types.Length; i++)
             {
                 double y = box.MaxY - (compact ? 10 + i * 10 : 14 + i * 13);
-                PileLayoutPlan.Circle(parts, default, new Point2(box.MinX + 14, y), compact ? 4 : 5, Pattern(types[i]));
+                PileLayoutPlan.Circle(parts, default, new Point2(box.MinX + 14, y), compact ? 4 : 5, Pattern(types[i]) % PileLayoutPlan.Patterns);
                 Cell(26, y, string.IsNullOrWhiteSpace(types[i]) ? "\u2014" : types[i]);
                 Cell(55, y, Diameter(types[i])?.ToString(CultureInfo.InvariantCulture) is string dia ? dia + " mm" : "\u2014");
                 Cell(92, y, N(piles.Count(p => PileMarks.Comparer.Equals(p.Row.Type, types[i]))) + " PILES");
