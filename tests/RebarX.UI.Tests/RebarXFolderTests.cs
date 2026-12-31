@@ -167,23 +167,69 @@ namespace RebarX.UI.Tests
         }
 
         /// <summary>Different marks that clean to one name keep both forms and distinct numbered sheets.</summary>
-        [Fact]
-        public void CollidingTypes()
+        [Theory]
+        [InlineData(false)]
+        [InlineData(true)]
+        public void CollidingTypes(bool refused)
         {
             var rows = Example.Rows();
             TableSnapshot Types(TableSchema schema, string key) => Sheet.Read(schema,
                 new[] { "A/1", "A:1", "Warnings" }.SelectMany(mark => rows[key].Select(row =>
+                    refused && mark == "A/1" && key == PileTables.Types ? Sheet.Row(mark, 1200, 75, null, 4) :
                     new object[] { mark }.Concat(row.Skip(1)).ToArray())).ToArray());
             var page = Sheets(Types(RebarXTables.PileTypes, PileTables.Types),
                 Types(RebarXTables.LongitudinalZones, PileTables.Longitudinal),
                 Types(RebarXTables.SpiralZones, PileTables.Spiral), Types(RebarXTables.RingZones, PileTables.Rings));
             var plan = RebarXFolder.Of(page, folder, "Bridge", null, true, default);
             var files = plan.Files.Select(f => Path.GetFileName(f.Key)).ToArray();
-            Assert.Contains("Bridge - A_1 - Bar schedule.pdf", files);
+            Assert.Equal(!refused, files.Contains("Bridge - A_1 - Bar schedule.pdf"));
             Assert.Contains("Bridge - A_1 - Bar schedule (2).pdf", files);
-            Assert.Contains("Bridge - A_1 - Sheet 3.dwg", files);
+            Assert.Contains("Bridge - A_1 - Sheet " + (refused ? 1 : 3) + ".dwg", files);
             Assert.Contains("Bridge - Warnings - Bar schedule.pdf", files);
             Assert.Equal(files.Length, files.Distinct(StringComparer.OrdinalIgnoreCase).Count());
+            var second = RebarXFolder.Of(page, folder, "Bridge", "A:1", true, default);
+            Assert.Equal(plan.Files.Where(f => f.Value.Type?.Mark == "A:1").Select(f => f.Key),
+                second.Files.Where(f => f.Value.Type?.Mark == "A:1" && f.Value.Format != RebarXFolder.Kind.Workbook).Select(f => f.Key));
+            foreach (bool apart in new[] { true, false })
+                foreach (var file in RebarXFolder.Of(page, folder, "Bridge", "A/1", apart, default).Files)
+                    if (file.Value.Format != RebarXFolder.Kind.Warnings) File.WriteAllText(file.Key, "first");
+            var joined = RebarXFolder.Of(page, folder, "Bridge", "A:1", false, default);
+            Assert.Contains(joined.Files, f => f.Key.EndsWith("A_1 (2).pdf"));
+            Assert.Contains(joined.Files, f => f.Key.EndsWith("A_1 - Bar schedule (2).xlsx"));
+            Assert.Empty(joined.Left());
+            Assert.Empty(joined.Approved((_, _, _) => throw new InvalidOperationException()));
+        }
+
+        /// <summary>Windows treats superscript device numbers as digits.</summary>
+        [Fact]
+        public void SuperscriptDevices()
+        {
+            var names = new RebarXFolder.Names(folder);
+            foreach (var prefix in new[] { "com", "LPT" })
+                foreach (char digit in "\u00b9\u00b2\u00b3")
+                    Assert.Equal("_" + prefix + digit + ".pdf", Path.GetFileName(names.Take(prefix + digit, ".pdf")));
+        }
+
+        /// <summary>Removing half a pair can expose trailing punctuation.</summary>
+        [Fact]
+        public void TrimAfterCut()
+        {
+            var names = new RebarXFolder.Names(Path.GetPathRoot(folder));
+            var stem = new string('A', 231);
+            Assert.Equal(stem + ".pdf", Path.GetFileName(names.Take(stem + ".\U0001F600", ".pdf")));
+            Assert.Equal(stem + ".dwg", Path.GetFileName(names.Take(stem + " \U0001F600", ".dwg")));
+        }
+
+        /// <summary>Stop before reserving the next form.</summary>
+        [Fact]
+        public void StopBetweenSchedules()
+        {
+            using var stop = new CancellationTokenSource();
+            var names = new RebarXFolder.Names(folder);
+            using var forms = names.Schedules(Sheets(RebarXSheetsTests.Copies(2)).Schedule.Types, stop.Token).GetEnumerator();
+            Assert.True(forms.MoveNext());
+            stop.Cancel();
+            Assert.Throws<OperationCanceledException>(() => forms.MoveNext());
         }
 
         /// <summary>Settings and the window can both be blank.</summary>

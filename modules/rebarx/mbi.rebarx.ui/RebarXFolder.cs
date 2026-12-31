@@ -24,10 +24,28 @@ namespace mbi.rebarx.ui
 
             internal Names(string folder) => _folder = Path.GetFullPath(folder);
 
+            internal IEnumerable<(PileTypeSchedule Type, string Path)> Schedules(IEnumerable<PileTypeSchedule> types,
+                CancellationToken stop, string project = null)
+            {
+                foreach (var type in types)
+                {
+                    stop.ThrowIfCancellationRequested();
+                    yield return (type, Take((project == null ? "" : project + " - ") + type.Mark, " - Bar schedule.pdf"));
+                }
+            }
+
+            private static string Cut(string text, int room)
+            {
+                int length = Math.Min(room, text.Length);
+                if (length > 0 && char.IsHighSurrogate(text[length - 1])) length--;
+                string name = text.Substring(0, length).TrimEnd(' ', '.');
+                return name.Length == 0 ? "_" : name;
+            }
+
             // Keep the view, collision number and extension intact even at the path limit.
             internal string Take(string stem, string ending)
             {
-                string clean = RebarXExport.FileName(stem).TrimEnd(' ', '.');
+                string clean = RebarXExport.FileName(stem);
                 string extension = Path.GetExtension("x" + ending);
                 string view = ending.Substring(0, ending.Length - extension.Length);
                 for (int i = 1; ; i++)
@@ -35,15 +53,10 @@ namespace mbi.rebarx.ui
                     string suffix = view + (i == 1 ? "" : " (" + i.ToString(CultureInfo.InvariantCulture) + ")") + extension;
                     int room = RebarXExport.MaxPdfPath - Path.Combine(_folder, suffix).Length;
                     if (room < 1) throw new PathTooLongException("The folder path is too long. Choose a folder with a shorter path.");
-                    string name = clean.Substring(0, Math.Min(room, clean.Length)).TrimEnd(' ', '.');
-                    if (name.Length > 0 && char.IsHighSurrogate(name[name.Length - 1])) name = name.Substring(0, name.Length - 1);
-                    if (name.Length == 0) name = "_";
-                    if (Regex.IsMatch(name + suffix, @"^(CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9]) *(\.|$)",
+                    string name = Cut(clean, room);
+                    if (Regex.IsMatch(name + suffix, @"^(CON|PRN|AUX|NUL|(?:COM|LPT)[1-9\u00B9\u00B2\u00B3]) *(\.|$)",
                         RegexOptions.IgnoreCase | RegexOptions.CultureInvariant))
-                    {
-                        name = "_" + name.Substring(0, Math.Min(room - 1, name.Length)).TrimEnd(' ', '.');
-                        if (char.IsHighSurrogate(name[name.Length - 1])) name = name.Substring(0, name.Length - 1);
-                    }
+                        name = Cut("_" + name, room);
                     string path = Path.Combine(_folder, name + suffix);
                     if (_taken.Add(path)) return path;
                 }
@@ -125,10 +138,21 @@ namespace mbi.rebarx.ui
         {
             var names = new Names(_folder);
             string Prefix(string mark) => project == null ? mark : project + " - " + mark;
-            string stem = all ? project ?? "RebarX" : Prefix(_types[0].Mark);
+            var selected = new HashSet<PileTypeSchedule>(_types);
+            var types = Sheets.Schedule.Types;
             void Add(string path, Item item) => _files.Add(new KeyValuePair<string, Item>(path, item));
 
-            string joined = names.Take(stem, ".pdf");
+            // Reserve project files first, then every mark in schedule order, even when refused.
+            string joined = names.Take(project ?? "RebarX", ".pdf");
+            string workbook = names.Take(project ?? "RebarX", " - Bar schedule.xlsx");
+            string warnings = project == null ? names.Take(WarningsPdf.Title, ".pdf") : names.Take(project, " - " + WarningsPdf.Title + ".pdf");
+            foreach (var type in types)
+            {
+                stop.ThrowIfCancellationRequested();
+                string pdf = names.Take(Prefix(type.Mark), ".pdf");
+                string excel = names.Take(Prefix(type.Mark), " - Bar schedule.xlsx");
+                if (!all && selected.Contains(type)) { joined = pdf; workbook = excel; }
+            }
             if (apart) _earlier.Add(Path.GetFileName(joined));
             else Add(joined, new Item(Kind.Joined));
 
@@ -139,17 +163,22 @@ namespace mbi.rebarx.ui
                 else _earlier.Add(Path.GetFileName(path));
             }
 
-            foreach (var type in _types)
+            foreach (var type in types)
             {
                 stop.ThrowIfCancellationRequested();
+                if (Sheets.Numbers[type.Mark] == null) continue;
                 string mark = type.Mark, prefix = Prefix(mark);
                 void Drawing(string view, Func<Sheet> draw)
                 {
                     var item = new Item(Kind.Drawing, type, draw);
                     string ending = " - " + view;
-                    Add(names.Take(prefix, ending + ".dwg"), item);
-                    Add(names.Take(prefix, ending + ".dxf"), item);
-                    Page(names.Take(prefix, ending + ".pdf"), item);
+                    string dwg = names.Take(prefix, ending + ".dwg");
+                    string dxf = names.Take(prefix, ending + ".dxf");
+                    string pdf = names.Take(prefix, ending + ".pdf");
+                    if (!selected.Contains(type)) return;
+                    Add(dwg, item);
+                    Add(dxf, item);
+                    Page(pdf, item);
                 }
                 Drawing(Sheets.ElevationView(mark), () => Sheets.SheetOf(mark, out _));
                 for (int i = 0; i < Sheets.SectionPages(mark); i++)
@@ -160,11 +189,11 @@ namespace mbi.rebarx.ui
                 Drawing(Sheets.ScheduleSheetView(mark), () => Sheets.ScheduleSheetOf(mark, out _));
                 if (Sheets.NeedsListsSheet(mark)) Drawing(Sheets.ListsSheetView(mark), () => Sheets.ListsSheetOf(mark, out _));
             }
-            foreach (var type in _types.Where(t => t.Bars.Count > 0))
-                Page(names.Take(Prefix(type.Mark), " - Bar schedule.pdf"), new Item(Kind.Schedule, type));
+            foreach (var form in names.Schedules(types, stop, project))
+                if (selected.Contains(form.Type) && form.Type.Bars.Count > 0)
+                    Page(form.Path, new Item(Kind.Schedule, form.Type));
             if (all || _types[0].Bars.Count > 0)
-                Add(names.Take(stem, " - Bar schedule.xlsx"), new Item(Kind.Workbook, all ? null : _types[0]));
-            string warnings = project == null ? names.Take(WarningsPdf.Title, ".pdf") : names.Take(project, " - " + WarningsPdf.Title + ".pdf");
+                Add(workbook, new Item(Kind.Workbook, all ? null : _types[0]));
             if (Warnings.IsEmpty) _earlier.Add(Path.GetFileName(warnings));
             else Add(warnings, new Item(Kind.Warnings));
         }
