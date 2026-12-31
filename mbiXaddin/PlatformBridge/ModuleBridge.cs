@@ -12,6 +12,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using mbi.platform.hosting;
 using mbi.platform.modules;
+using mbi.platform.projects;
 using mbi.platform.validation;
 using mbi.platform.window;
 using mbi.window.core;
@@ -328,6 +329,10 @@ namespace mbiXaddin.PlatformBridge
             _entries.Clear();
         }
 
+        // Keep the file assembly out of service registration. Only a request for the writer runs this code.
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        private static IResultWorkbook CreateResultWorkbook() => new mbi.project.file.ResultWorkbook();
+
         private static ModuleEntry GetOrCreateEntry(ModuleDescriptor descriptor, ILoggerService logger)
         {
             if (_entries == null)
@@ -375,6 +380,7 @@ namespace mbiXaddin.PlatformBridge
                     { typeof(IWorkbookTableCreation), () => tableCreation },
                     { typeof(IWorkbookTableStore), () => tableStore },
                     { typeof(IContentHasher), () => hasher },
+                    { typeof(IResultWorkbook), CreateResultWorkbook },
                     // The windows' own, once there are windows: a module's work off Excel's thread goes through it (guard G13, #2583).
                     { typeof(IValidationScheduler), () => _shellServices?.Scheduler },
                 });

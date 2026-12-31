@@ -641,6 +641,7 @@ namespace RebarX.UI.Tests
             public bool Confirm(string title, string message, string confirmLabel) => false;
             public void Success(string title, string message) { }
             public bool Confirm(string title, string message, string confirmLabel, ButtonEmphasis emphasis) => false;
+            public string ChooseFolder(string title) => null;
             public string SaveFile(string title, string fileName, string filter) => null;
             // Named as its interface's, since the log's Error of two other arguments stands in the way.
             void IDialogs.Error(string title, string message) { }

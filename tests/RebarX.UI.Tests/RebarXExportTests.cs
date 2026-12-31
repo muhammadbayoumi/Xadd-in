@@ -479,6 +479,7 @@ namespace RebarX.UI.Tests
             public readonly List<string> Asked = new List<string>();
             public readonly List<(string, string)> Errors = new List<(string, string)>();
 
+            public string ChooseFolder(string title) => null;
             public string SaveFile(string title, string fileName, string filter)
             {
                 Asked.Add(fileName);

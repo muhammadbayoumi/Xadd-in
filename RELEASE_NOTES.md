@@ -41,6 +41,7 @@ asks for a release. A release fails when its top heading is not its version. The
 - On RebarX sheet 2, a section letter now stands clear of the line under the pile cap. Before, the line could run through the letter.
 - In RebarX's tables, a paste from Excel keeps every decimal, and one copied value fills all the cells you selected. Ctrl+D copies the first row's values down. A paste that is refused now says why and what to do.
 - On RebarX's sheet 2, a ring callout now gives the spacing the rings are drawn at, and the last gap where it is shorter, such as @2000, LAST 925.
+- With a short Maximum lifted cage length, a lower cage's main bars could reach above the top of the cage before it. RebarX now joins the two cages, with no spiral lap between them. Where full bars start from the bottom, the top cage's length now also counts bars that project higher than the first ones.
 - RebarX names the cage on each spiral and ring detail and prints the scale with every section and detail title. Ring counts show each cage’s share of the pile total. Spirals keep their scheduled diameter, pitch and turns, with a small gap at the lap. Every turn is drawn at the section scale. Matching cages can share a drawing with separate counts when space is tight.
 - RebarX: the sheets have a new title block, with the fields of ISO 7200. It adds the legal owner (the contractor in Parties), the document type, the sheet size, the units, and the revision beside the drawing number.
 - RebarX now checks each pile's cage against ACI 318-25: the number of main bars, their steel and how far down they go, the spiral's size, pitch, lap and end turns, and the cover. Each is a warning that names the clause, says why, and which cell to correct. No bar or drawing changes. Settings names the code, Detailing reference; ACI 318-25 is the one RebarX has so far.
@@ -192,6 +193,7 @@ asks for a release. A release fails when its top heading is not its version. The
 - On RebarX's elevation sheet, the pile head and toe details now print larger than the elevation wherever there is room, both at one scale.
 - When a main bar lap is half a stock bar or longer, RebarX now says in the same warning if bundled bars lap at one level because the selected stagger will not fit.
 - In RebarX's window, a pile type the Drawing pane can't draw, such as Not drawn: P4 (Error), is now a link: click it, or press Enter on it, to open the Issues tab on the error that stops it. Where no pile type is drawn, Export PDF now says so.
+- RebarX now warns when longitudinal bars overlap by less than the specified lap at a change of size. It shows both lengths and points to the zone to check.
 - In RebarX PDFs, the white space behind a number is now only as big as the number, so the dimension line beside it prints whole and its ticks stay behind it.
 - On RebarX sheet 2, where the rings have more than one size, each callout now names one size on its own rings, such as (05) · 4 H20 @2000 and (06) · 2 H20 @2000.
 - On RebarX sheet 2, each spiral that starts lower down the pile, in a lower cage or where the pitch changes, now gives the level it starts at, such as TOP −13.000.

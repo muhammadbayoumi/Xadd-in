@@ -52,8 +52,8 @@ namespace RebarX.Pages.Tests
         public void Groups_in_display_order()
         {
             var items = Choices.Items;
-            Assert.Equal(63, items.Count);
-            Assert.Equal(new[] { ("Piles", 15), ("Cage", 9), ("Laps and bars", 12), ("Rings and spiral", 10),
+            Assert.Equal(64, items.Count);
+            Assert.Equal(new[] { ("Piles", 15), ("Cage", 10), ("Laps and bars", 12), ("Rings and spiral", 10),
                 ("Code checks", 8), ("Pile cap", 7), ("Sheet", 2) }, items.GroupBy(i => i.Group).Select(g => (g.Key, g.Count())));
         }
 
@@ -153,6 +153,7 @@ namespace RebarX.Pages.Tests
                 ("Z-03", "Bundle change", "Bundles do not line up at a zone boundary, or their bars change size there."),
                 ("Z-04", "Bars through a short zone", "Continuing bars change the count or size in a short zone."),
                 ("Z-10", "Bars outside their zone", "Bars start above or stop below the specified zone."),
+                ("Z-14", "Short lap at a size change", "The bars overlap by less than the lap for the larger bar."),
                 ("K-11", "Cage split at stock length", "The cage is split at the stock length because the project has no usable lift limit."),
                 ("K-12", "Cage over the lift limit", "A finished cage exceeds the maximum lifted length."),
                 ("K-01", "Long lap or limited stagger", "A lap uses at least half a stock bar or the bar cannot take the stagger."),
