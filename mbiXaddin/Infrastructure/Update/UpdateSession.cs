@@ -118,6 +118,7 @@ namespace mbiXaddin.Infrastructure.Update
                 var token = _shutdown.Token;
                 bool manualPolicy = !(info?.IsBackground is true);
                 UpdateAvailability offline = null;
+                bool withdrawn = false;
                 var pending = await Task.Run(() =>
                 {
                     if (decision.Kind == UpdateDecisionKind.Invalid)
@@ -126,13 +127,15 @@ namespace mbiXaddin.Infrastructure.Update
                         if (offline != null)
                         {
                             var cached = UpdatePolicy.Decide(_runningVersion, offline.Version, offline.IsRequired);
-                            if (cached.Kind == UpdateDecisionKind.UpToDate) return null;
+                            withdrawn = cached.Kind == UpdateDecisionKind.UpToDate;
+                            if (withdrawn) return null;
                             if (cached.IsRequired) mandatory = offline;
                         }
                     }
                     else
                     {
                         BackgroundUpdateService.RecordPublication(_localRoot, publication, manualPolicy);
+                        _unverifiedPublication = null;
                         // A rollback to the running release withdraws the offer. A pending
                         // receipt or busy installer cannot reinstate it, even on a later boot.
                         // Preserve the source in case the same release is published again.
@@ -142,6 +145,16 @@ namespace mbiXaddin.Infrastructure.Update
                 }, token).ConfigureAwait(false);
                 token.ThrowIfCancellationRequested();
                 _unverifiedPublication = null;
+                if (withdrawn || (pending == null && offline?.IsRequired == false && HashVerification.IsValid(offline.Sha256)))
+                {
+                    // A peer completed the check. A failed live request alone never
+                    // clears the ribbon latch or supplies a package for installation.
+                    _state.SetUpdateStatus(UpdateStatus.RequirementWithdrawn);
+                    return new UpdateCheckResult
+                    {
+                        ErrorMessage = offlineOnly ? null : failure ?? "Reconnect to check for updates."
+                    };
+                }
                 if (pending != null)
                 {
                     bool same = published?.Version == pending.Version;

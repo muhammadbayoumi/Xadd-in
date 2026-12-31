@@ -566,7 +566,7 @@ namespace mbiXaddin.Core
             => Update(s =>
             {
                 s.UpdateState = status;
-                if (status == UpdateStatus.UpToDate)
+                if (status == UpdateStatus.UpToDate || status == UpdateStatus.RequirementWithdrawn)
                 {
                     s.IsUpdateRequired = false;
                     s.NewVersion = s.DownloadUrl = s.UpdateNotes = s.UpdateSha256 = null;

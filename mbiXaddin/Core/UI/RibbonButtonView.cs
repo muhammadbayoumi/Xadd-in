@@ -639,6 +639,7 @@ namespace mbiXaddin.Core.UI
         public const string NoLongerRequired = "The update is no longer required. You can continue working and use the ribbon to check for updates.";
         public static string OptionalTitle(UpdateStatus status)
             => status == UpdateStatus.UpToDate ? UpdateLabels.UpToDate
+                : status == UpdateStatus.RequirementWithdrawn ? UpdateLabels.CheckForUpdates
                 : status == UpdateStatus.BackgroundReady ? UpdateLabels.BackgroundReady
                 : status == UpdateStatus.RestartRequired ? UpdateLabels.RestartExcel
                 : UpdateLabels.Available;

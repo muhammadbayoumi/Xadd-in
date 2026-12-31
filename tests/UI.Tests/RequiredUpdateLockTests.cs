@@ -26,6 +26,26 @@ namespace UI.Tests
             Assert.Null(state.Snapshot.NewVersion);
         }
 
+        [Fact]
+        public void A_cached_withdrawal_clears_the_snapshot_and_ribbon_without_claiming_a_live_check()
+        {
+            using var state = new AddinStateService(null);
+            var gate = new RequiredUpdateLock();
+            state.SetUpdateResult(new UpdateAvailability("1.0.1.91", "url", null, "hash", true),
+                UpdateStatus.RestartRequired);
+            Assert.True(gate.Observe(state.Snapshot.IsBlockedByRequiredUpdate, state.Snapshot.UpdateState));
+            var previous = state.Snapshot.LastUpdateCheck;
+            state.SetUpdateStatus(UpdateStatus.RequirementWithdrawn);
+            var snap = state.Snapshot;
+            Assert.False(snap.IsUpdateRequired);
+            Assert.Null(snap.NewVersion);
+            Assert.Equal(previous, snap.LastUpdateCheck);
+            Assert.False(gate.Observe(snap.IsBlockedByRequiredUpdate, snap.UpdateState));
+            Assert.Equal(UpdateButtonPhase.NotChecked, UpdatePhaseResolver.Resolve(snap.UpdateState, true, true, false));
+            Assert.Equal(UpdateButtonPhase.Offline, UpdatePhaseResolver.Resolve(snap.UpdateState, true, false, false));
+            Assert.Equal(UpdateLabels.CheckForUpdates, RequiredUpdateCopy.OptionalTitle(snap.UpdateState));
+        }
+
         private static RequiredUpdateLock Locked()
         {
             var gate = new RequiredUpdateLock();

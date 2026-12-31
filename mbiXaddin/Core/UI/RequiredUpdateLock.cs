@@ -34,7 +34,8 @@ namespace mbiXaddin.Core.UI
         public bool Observe(bool blockedNow, UpdateStatus state)
         {
             if (blockedNow) IsLocked = true;
-            else if (state == UpdateStatus.UpToDate || state == UpdateStatus.BackgroundReady ||
+            else if (state == UpdateStatus.UpToDate || state == UpdateStatus.RequirementWithdrawn ||
+                     state == UpdateStatus.BackgroundReady ||
                      state == UpdateStatus.UpdateAvailable || state == UpdateStatus.RestartRequired)
                 IsLocked = false;
 

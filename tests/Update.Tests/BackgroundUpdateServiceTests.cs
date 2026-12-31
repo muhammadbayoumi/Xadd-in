@@ -1162,6 +1162,35 @@ namespace Update.Tests
             Assert.Equal(1, _downloads);
         }
 
+        [Theory]
+        [InlineData(true, true)]
+        [InlineData(true, false)]
+        [InlineData(false, true)]
+        [InlineData(false, false)]
+        public async Task An_open_peer_observes_a_cached_withdrawal_without_claiming_a_live_check(bool prepared, bool offlineOnly)
+        {
+            var hash = Prepare();
+            Feed(hash, false, true);
+            var first = Session();
+            var update = await first.CheckAsync();
+            if (prepared) await first.InstallAsync(update, Download);
+            Assert.True(_state.Offer.IsRequired);
+            Feed(new string('a', 64), false, false, Old);
+            Assert.False((await Session(state: new State()).CheckAsync()).IsRequired);
+            _feed = null;
+            var local = await (offlineOnly ? first.CheckOfflineAsync() : first.CheckAsync());
+            Assert.False(local.IsRequired);
+            Assert.False(local.PendingRestart);
+            Assert.False(local.IsUpdateAvailable);
+            Assert.Equal(offlineOnly, local.ErrorMessage == null);
+            Assert.Equal(UpdateStatus.RequirementWithdrawn, _state.Status);
+            Feed(hash, false, true);
+            var back = await first.CheckAsync();
+            Assert.True(back.IsRequired);
+            Assert.Equal(prepared, back.PendingRestart);
+            Assert.Equal(prepared ? 1 : 0, _downloads);
+        }
+
         [Fact]
         public async Task Withdrawing_a_newer_mandate_also_unlocks_the_earlier_prepared_update_offline()
         {

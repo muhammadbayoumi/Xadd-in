@@ -845,6 +845,8 @@ under the same lock that records the feed. A decision about an inaccessible sour
 a later feed change. Withdrawing a newer requirement also releases the earlier receipt's lock.
 If the feed reverts to the running version, the old receipt no longer requests a restart
 or blocks the ribbon, including on offline startup. This keeps both sets of files in place.
+An already open Excel process also releases its ribbon when it reads the withdrawal saved
+by another process. It still reports an offline or unverified check until it reaches the feed.
 For a new source, the updater records the candidate both in Updates and beside the new
 manifest before VSTOInstaller starts, so a missing registration cannot start a second install.
 If the result is unknown, finish the installer and reopen Excel to confirm activation. The updater

@@ -33,7 +33,9 @@ namespace mbiXaddin.Core
     // UpToDate: a live check genuinely SUCCEEDED and found no newer version. Kept distinct from Idle,
     // which now means "not verified this session" (never checked, server unreachable, version
     // unresolved, or a reset) — so the button never claims "Up to Date" without a real verification.
-    public enum UpdateStatus { Idle, Checking, UpdateAvailable, Installing, Error, RestartRequired, UpToDate, BackgroundReady }
+    // RequirementWithdrawn is a cached decision from a peer. It clears a stale
+    // mandate without claiming a live check succeeded or authorizing a download.
+    public enum UpdateStatus { Idle, Checking, UpdateAvailable, Installing, Error, RestartRequired, UpToDate, BackgroundReady, RequirementWithdrawn }
 }
 
 namespace mbiXaddin.Core.Updates
