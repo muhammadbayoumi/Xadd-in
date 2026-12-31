@@ -156,7 +156,7 @@ namespace RebarX.Pages.Tests
         {
             var options = new RebarXIssues().Options(null, null, null);
             EntityRef row = TableEntities.Row(Rings, Zone);
-            EntityRef hidden = TableEntities.Table(RebarXTables.Parties.TableId);
+            EntityRef hidden = TableEntities.Table("unknown");
             Assert.True(options.CanGoTo(Found("Z-02", Severity.Error, row, hidden)));
             Assert.False(options.CanGoTo(Found("Z-02", Severity.Error, hidden, row)));
             Assert.False(options.CanGoTo(Found("Z-02", Severity.Error)));

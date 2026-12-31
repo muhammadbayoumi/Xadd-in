@@ -79,7 +79,7 @@ namespace mbi.rebarx.pages
             _parts = new RebarXParts(work.ReadOf, new RebarXResults(work.Core), _cage);
             _schedule = new SchedulePage(work, log, place => Going?.Invoke(place), () => StatusChanged?.Invoke());
             _settings = new SettingsPage(work);
-            _inputs = new ProductPage[] { new PileTypesPage(work), cage, new PilesPage(work), new PileCapsPage(), _schedule, _settings }
+            _inputs = new ProductPage[] { new PileTypesPage(work), cage, new PilesPage(work), new PileCapsPage(), new TitleBlockPage(), _schedule, _settings }
                 .Where(page => page.Offered).ToArray();
             _pages = _inputs.Select(page => RebarXPages.Of(page.Id))
                 .Select(page => new WindowPage(page.Id, page.Title, opensWithTab: RebarXTabs.OpensWith(page.Id), section: page.Section,

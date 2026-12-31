@@ -103,7 +103,7 @@ namespace RebarX.Pages.Tests
             var parts = new RebarXParts(work.ReadOf, new RebarXResults(work.Core), new CageZones(work.ReadOf));
             var inputs = RebarXPages.All.Where(p => p.Section == RebarXPages.InputSection)
                 .SelectMany(p => p.Tables).Select(t => t.Schema).ToArray();
-            Assert.Equal(6, inputs.Length);
+            Assert.Equal(9, inputs.Length);
             foreach (var schema in RebarXTables.All.Concat(new[] { BbsTable.Schema }))
             {
                 var part = parts.Of(schema, () => NumberFormatInfo.InvariantInfo);

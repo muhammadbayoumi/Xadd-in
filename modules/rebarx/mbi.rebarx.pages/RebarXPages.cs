@@ -46,6 +46,7 @@ namespace mbi.rebarx.ui
         internal const string CagePage = RebarXSections.Cage;
         internal const string PilesPage = RebarXSections.Piles;
         internal const string PileCapsPage = RebarXSections.PileCaps;
+        internal const string TitleBlockPage = RebarXSections.TitleBlock;
         internal const string SchedulePage = RebarXSections.Schedule;
         // The web window alone offers this page. It owns no table.
         internal const string DrawingPage = "drawing";
@@ -70,6 +71,7 @@ namespace mbi.rebarx.ui
             new RebarXPage(CagePage, "Cage", InputSection, true, "Longitudinal", "Spiral", "Rings"),
             new RebarXPage(PilesPage, null, InputSection, true),
             new RebarXPage(PileCapsPage, null, InputSection, false),
+            new RebarXPage(TitleBlockPage, "Title block", InputSection, true, "Parties", "Revisions", "References"),
             // Calculate's output, read back, under Output (#1097): the concept's name for the page, which its first version gave
             // and v26 keeps (v1.html line 146), and its role (review-v26.html line 185).
             new RebarXPage(SchedulePage, "Bar schedule", OutputSection, false),

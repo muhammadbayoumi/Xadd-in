@@ -38,6 +38,9 @@ namespace mbi.rebarx.ui
                 if (page == RebarXPages.PileTypesPage && table == PileTables.Types)
                     return Type(read, index, row, numbers);
                 if (page == RebarXPages.PileCapsPage && table == PileTables.Caps) return Cap(read, row, numbers);
+                if (page == RebarXPages.TitleBlockPage && RebarXPages.SectionOf(table) == page)
+                    return Values(RebarXPages.CaptionOf(table), RebarXTables.Find(table).Columns
+                        .Where(c => !row[c.Header].IsBlank).Select(c => new Fact(c.Header, Typed(row[c.Header]))).ToList());
             }
             return new FactsBody(RebarXTabs.DetailsTitle, new FactSection[0], NoRow(page));
         }
@@ -49,7 +52,7 @@ namespace mbi.rebarx.ui
             if (page == RebarXPages.CagePage) return "Select a zone to see its properties.";
             if (page == RebarXPages.PilesPage) return "Select a pile to see its properties.";
             if (page == RebarXPages.PileCapsPage) return "Select a pile cap to see its properties.";
-            return "Select a row in Pile types, Cage, Piles, or Pile caps to see its properties.";
+            return "Select a row in Pile types, Cage, Piles, Pile caps, or Title block to see its properties.";
         }
 
         // A row's body: its values in one section, or the one line where it has none to show.
