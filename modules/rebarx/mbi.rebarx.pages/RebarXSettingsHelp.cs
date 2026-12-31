@@ -68,9 +68,7 @@ namespace mbi.rebarx.pages
             }
             if (header == "Longitudinal lap" || header == "Spiral lap" || header == "Ring lap")
             {
-                var grades = new LapGrades(PileInput.Text(values(RebarXTables.HeaderOf(PileTables.Settings, PileTables.SteelGrade))),
-                                           PileInput.Text(values(RebarXTables.HeaderOf(PileTables.Settings, PileTables.ConcreteGrade))));
-                facts.Add(new Fact("Project grades", FormattableString.Invariant($"Concrete {grades.Concrete:0.##} MPa · Steel {grades.Steel:0} MPa")));
+                facts.Add(new Fact("Project grades", RebarXLaps.Materials(RebarXLaps.Grades(values), NumberFormatInfo.InvariantInfo)));
             }
             if (header == "Warning choices")
             {

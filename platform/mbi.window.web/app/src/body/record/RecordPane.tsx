@@ -10,12 +10,15 @@ import { RecordRows } from './RecordRows';
 import './record.css';
 import { ChoiceGroups } from './ChoiceRows';
 import { CoverDetail } from './CoverDetail';
+import { LapDetail } from './LapDetail';
 
 function Pane({ state }: { state: ReturnType<typeof record> }) {
   const root = useRef<HTMLDivElement>(null);
   const topic = state?.record.topics.find(t => t.id === state.topic);
   const groups = state && filtering(state) ? results(state) : undefined;
   const cover = !groups && topic?.rows?.length === 4 && topic.rows.every(row => row.column) ? topic.cover : undefined;
+  const laps = !groups && topic?.rows?.length === 5 && topic.rows[4].control === 'words' ? topic.laps : undefined;
+  const guide = cover ?? laps;
   const rows = groups ? groups.flatMap(group => group.rows) : topic ? rowsOf(topic, state?.group) : [];
   useLayoutEffect(() => {
     function shortcut(event: KeyboardEvent) {
@@ -40,7 +43,7 @@ function Pane({ state }: { state: ReturnType<typeof record> }) {
     const title = pane.querySelector('header')!, heads = pane.querySelector('thead');
     const detail = pane.querySelector<HTMLElement>('.cover-detail');
     const frame = detail?.closest('.frame');
-    frame?.setAttribute('data-cover-settings', '');
+    frame?.setAttribute('data-illustrated-settings', '');
     const measure = () => {
       const height = title.offsetHeight, labels = heads?.offsetHeight ?? 0;
       const diagram = detail?.offsetHeight ?? 0;
@@ -64,13 +67,13 @@ function Pane({ state }: { state: ReturnType<typeof record> }) {
     if (heads) observer.observe(heads);
     return () => {
       observer.disconnect();
-      frame?.removeAttribute('data-cover-settings');
+      frame?.removeAttribute('data-illustrated-settings');
     };
-  }, [topic?.id, state?.group, !!rows.length, !!cover, !state?.data, state?.query, state?.changed]);
+  }, [topic?.id, state?.group, !!rows.length, !!guide, !state?.data, state?.query, state?.changed]);
 
   useLayoutEffect(() => {
     // Leave the diagram in view on entry. An explicit move still selects its field.
-    if (cover && !state?.focus) return;
+    if (guide && !state?.focus) return;
     const row = root.current?.querySelector<HTMLElement>('tr[aria-current=true]');
     const controls = row?.querySelectorAll<HTMLElement>('.record-value input, .record-value textarea, .record-value button');
     const field = controls?.[state?.column && row?.dataset.unit === state.column ? 1 : 0];
@@ -87,24 +90,27 @@ function Pane({ state }: { state: ReturnType<typeof record> }) {
   const heading = query.trim() ? 'Search results' : changed ? 'Project changes' : topic.title;
   return <>
     <TopicRow />
-    <div className="record" ref={root} data-cover={cover ? true : undefined}>
-      <header><h2 dir="auto" tabIndex={cover ? -1 : undefined}>{heading}</h2>
+    <div className="record" ref={root} data-illustrated={guide ? true : undefined}
+      data-cover={cover ? true : undefined} data-laps={laps ? true : undefined}>
+      <header><h2 dir="auto" tabIndex={guide ? -1 : undefined}>{heading}</h2>
         <div>
           {!readOnly && (['undo', 'redo'] as const).map(action => <button key={action} className="button" data-kind="icon"
             aria-label={action === 'undo' ? 'Undo' : 'Redo'} disabled={!record[action]} aria-disabled={!record[action]}
             onClick={() => post(action, { page: record.page, project: record.of.project, edit: nextEdit() })}>
             <Icon name={action + '-2'} />
           </button>)}
-          <button className="button" data-kind={cover ? 'quiet' : undefined} aria-pressed={changed} onClick={() => filter(query, !changed)}>
+          <button className="button" data-kind={guide ? 'quiet' : undefined} aria-pressed={changed} onClick={() => filter(query, !changed)}>
             <Icon name="list-filter" />{changed ? 'Show all' : 'Changed'}
           </button>
         </div>
       </header>
       {cover && topic.rows && <CoverDetail cover={cover} rows={topic.rows} chosen={state.chosen}
         cells={state.data.cells} draft={readOnly ? undefined : state.data.draft} />}
+      {laps && topic.rows && <LapDetail laps={laps} rows={topic.rows} chosen={state.chosen}
+        cells={state.data.cells} draft={readOnly ? undefined : state.data.draft} />}
       {readOnly && <div className="record-lock"><Icon name="lock" />{readOnly}</div>}
       {!groups && topic.choices && <ChoiceGroups choices={topic.choices} group={state.group} />}
-      {rows.length ? <RecordRows cover={cover} choices={choices} rows={rows} groups={groups}
+      {rows.length ? <RecordRows cover={cover} laps={laps} choices={choices} rows={rows} groups={groups}
         locked={!!readOnly} cells={state.data.cells} chosen={state.chosen} /> :
         groups && <div className="empty">
           <h2>No matching settings</h2>

@@ -1,5 +1,5 @@
 /* The page list and filtered results retain the standard navigation. */
-.frame[data-cover-settings] {
+.frame[data-illustrated-settings] {
   & .top { border-bottom: 1px solid var(--color-border); }
   & .top-side { border-color: transparent; background: transparent; }
   & .sidebar:has(> .topics) {
@@ -16,7 +16,7 @@
     & .topics .nav-row > svg:first-child { margin-inline-end: 10px; width: 18px; height: 18px; }
   }
 }
-.record[data-cover] {
+.record[data-illustrated] {
   --button-height: 28px;
   --input-height: 28px;
   --cover-inset: 16px;
@@ -182,28 +182,28 @@
   .cover-enlarged .side-plots svg { height: auto; aspect-ratio: 268 / 178; max-height: 54vh; }
 }
 @container record (max-width: 600px) {
-  .record[data-cover] .record-blank:has(.cover-draft) { padding-inline-end: 0; }
-  .record[data-cover] .cover-draft { position: static; transform: none; margin-top: 5px; }
+  .record[data-illustrated] .record-blank:has(.cover-draft) { padding-inline-end: 0; }
+  .record[data-illustrated] .cover-draft { position: static; transform: none; margin-top: 5px; }
 }
 @container record (max-width: 610px) {
-  .record[data-cover] :is(header, table, .cover-detail) { padding-inline: 12px; }
-  .record[data-cover] .record-blank > .button { position: static; transform: none; margin-left: 5px; height: 20px; }
-  .record[data-cover] .record-blank:has(.button) { padding: 0; }
-  .record[data-cover] .record-blank > span { font-size: 13px; }
+  .record[data-illustrated] :is(header, table, .cover-detail) { padding-inline: 12px; }
+  .record[data-illustrated] .record-blank > .button { position: static; transform: none; margin-left: 5px; height: 20px; }
+  .record[data-illustrated] .record-blank:has(.button) { padding: 0; }
+  .record[data-illustrated] .record-blank > span { font-size: 13px; }
   .cover-detail figcaption { font-size: 13px; padding: 7px 10px; }
   .cover-plots svg { height: min(37cqw, 158px); }
 }
 @container record (max-width: 470px) {
-  .record[data-cover] tr[tabindex] { grid-template-columns: 1fr; row-gap: 5px; }
-  .record[data-cover] tr[tabindex] td:nth-child(2) { grid-area: 3 / 1; }
-  .record[data-cover] .record-value .dropdown { flex: 1; }
+  .record[data-illustrated] tr[tabindex] { grid-template-columns: 1fr; row-gap: 5px; }
+  .record[data-illustrated] tr[tabindex] td:nth-child(2) { grid-area: 3 / 1; }
+  .record[data-illustrated] .record-value .dropdown { flex: 1; }
   .cover-tools { padding-inline: 6px; }
   .cover-tools .button { padding-inline: 5px; }
 }
 @media (max-height: 640px) {
-  .record[data-cover] header { min-height: 40px; }
-  .record[data-cover] tr.record-group, .record[data-cover] tr.record-group:first-child { margin-top: 14px; }
-  .record[data-cover] tr[tabindex] { padding-block: 8px; }
+  .record[data-illustrated] header { min-height: 40px; }
+  .record[data-illustrated] tr.record-group, .record[data-illustrated] tr.record-group:first-child { margin-top: 14px; }
+  .record[data-illustrated] tr[tabindex] { padding-block: 8px; }
   .cover-detail > figure .cover-plots svg { height: 119px; }
   .cover-detail > figure .cover-plots:not(.side-plots) svg text { font-size: 17px; }
   .cover-detail > figure .side-leaders text { font-size: 16px; }
@@ -215,7 +215,7 @@
 }
 
 /* Keep the measurement under its name and the blank rule under the value. */
-.record[data-cover] tr[data-defined] {
+.record[data-illustrated] tr[data-defined] {
   padding-block: 9px;
   row-gap: 2px;
   & td.record-value { grid-area: 1 / 2; }
@@ -233,7 +233,7 @@
   }
 }
 @container record (max-width: 470px) {
-  .record[data-cover] tr[tabindex][data-defined] {
+  .record[data-illustrated] tr[tabindex][data-defined] {
     grid-template-columns: auto minmax(0, 1fr);
     column-gap: 8px;
     & th[scope=row], & .cover-definition { grid-column: 1 / -1; }

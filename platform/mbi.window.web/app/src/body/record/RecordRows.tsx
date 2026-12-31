@@ -1,20 +1,22 @@
 import { Fragment, useId } from 'react';
 import { Icon } from '../../Icon';
-import type { CoverSettings, More, RecordChoices } from '../messages';
+import type { CoverSettings, LapSettings, More, RecordChoices } from '../messages';
 import { openTab } from '../messages';
 import { RecordField } from './RecordField';
+import { automaticLength } from './LapDetail';
 import { cancelField, choose, confirmRecord, leaveRow, record, recordCell, take, writeDraft } from './record';
 import { ChoiceRow } from './ChoiceRows';
 import type { results, Row } from './filter';
 
-type Props = { rows: Row[]; choices?: RecordChoices; groups?: ReturnType<typeof results>; cover?: CoverSettings;
+type Props = { rows: Row[]; choices?: RecordChoices; groups?: ReturnType<typeof results>; cover?: CoverSettings; laps?: LapSettings;
   cells: Map<string, More & { text: string }>; chosen?: string; locked: boolean };
 const words = (text?: string) => text === 'TRUE' ? 'On' : text === 'FALSE' ? 'Off' : text;
 
-export function RecordRows({ rows, groups, cells, chosen, choices, locked, cover }: Props) {
+export function RecordRows({ rows, groups, cells, chosen, choices, locked, cover, laps }: Props) {
   const prefix = useId();
   const faultsTab = record()?.record.faultsTab;
-  const draft = cover && !locked ? record()?.data?.draft : undefined;
+  const guide = cover ?? laps;
+  const draft = guide && !locked ? record()?.data?.draft : undefined;
   if (locked && !rows.some(row => row.id === chosen)) chosen = rows[0].id;
   const titles = new Map(groups?.map(group => [group.rows[0], group.title]));
   const mixed = choices && groups?.some(group => !group.choices);
@@ -44,12 +46,14 @@ export function RecordRows({ rows, groups, cells, chosen, choices, locked, cover
       const required = !!cover && i === 2;
       const editing = draft && draft.column === editable && draft.before !== draft.text;
       const value = fields[0];
-      const clearable = cover ? i < 2 && !!value?.text && value.state !== 'refused' && !editing : row.own;
+      const clearable = guide ? i < (laps ? 3 : 2) && !!value?.text && value.state !== 'refused' && !editing : row.own;
       const cleared = !value?.text && value?.state !== 'refused';
       const clearing = editing && draft.text === '' && i < 2;
-      const definition = cover?.definitions[i];
+      const definition = laps?.hints[i] ?? cover?.definitions[i];
       const rule = cover?.hints[i].replace('{default}', words(row.blank) ?? '');
-      const hint = cover && (clearing ? i === 0 ? cover.individual : 'Will use ' + words(row.blank) + '.' :
+      const hint = laps ? (i < 3 ? automaticLength(laps, i, !!(editing ? draft.text : value?.text)) :
+        i === 3 ? (cleared ? 'Using ' : 'Default · ') + row.blank : 'Read only') :
+        cover && (clearing ? i === 0 ? cover.individual : 'Will use ' + words(row.blank) + '.' :
         definition && (editing || value?.state === 'refused') ? rule :
         editing ? 'Enter to apply · Esc to cancel' :
         required && value?.state === 'refused' && value.held ? 'Kept ' + value.held + ' ' + suffix + '.' :
@@ -60,39 +64,42 @@ export function RecordRows({ rows, groups, cells, chosen, choices, locked, cover
         const refused = field?.state === 'refused';
         const column = at ? row.unitColumn : row.column;
         return { id: blank + '-' + at, column, tone: refused ? 'error' : field?.mark,
-          note: refused ? (cover && at === 0 && row.name !== column ?
+          note: refused ? (guide && at === 0 && row.name !== column ?
             field.reason?.replace("'" + column + "'", "'" + row.name + "'") : field.reason) : field?.note,
           tab: refused ? undefined : faultsTab };
       });
       const help = definition ? blank + '-definition ' + blank : blank;
       const described = (at: number) => faults[at].note ? help + ' ' + faults[at].id : help;
       return <Fragment key={row.id}>
-        {cover && (i === 0 || i === 2) && <tr className="record-group"><th colSpan={3}>
-          <h3>{cover.headings[i / 2]}</h3>
-          {i === 0 && <span className="cover-scope">{cover.scope}</span>}
+        {guide && (i === 0 || i === (laps ? 3 : 2)) && <tr className="record-group"><th colSpan={3}>
+          <h3>{guide.headings[i === 0 ? 0 : 1]}</h3>
+          {i === 0 && <span className="cover-scope">{guide.scope}{laps && ' Leave blank to use project grades.'}</span>}
         </th></tr>}
         {titles.has(row) && <tr className="record-group"><th colSpan={3} dir="auto">{titles.get(row)}</th></tr>}
-        <tr tabIndex={!editable && row.id === chosen ? 0 : -1} aria-current={row.id === chosen} data-unit={row.unitColumn}
+        <tr tabIndex={!editable && (row.id === chosen || (laps && !row.column)) ? 0 : -1} aria-current={row.id === chosen} data-unit={row.unitColumn}
           data-defined={definition ? true : undefined}
+          data-fixed={laps && !row.column ? true : undefined}
+          onFocus={laps && !editable ? () => choose(row, false) : undefined}
           onBlur={event => leaveRow(event, row.id)}
           onClick={event => { if (!(event.target as Element).closest('.record-value')) choose(row); }}
           onKeyDown={move}>
-          <th scope="row" dir="auto">{!cover && row.own && <span className="record-dot" role="img" aria-label="Project override" />}{row.name}
+          <th scope="row" dir="auto">{!guide && row.own && <span className="record-dot" role="img" aria-label="Project override" />}{row.name}
             {required && <small className="record-required">Required</small>}</th>
           {editable ? <td className="record-value" data-state={fields.some(field => field?.state === 'waiting') ? 'waiting' : undefined}>
-            <RecordField row={row} column={editable} description={described(0)} cover={cover} required={required} />
+            <RecordField row={row} column={editable} description={described(0)} decimal={cover?.side.decimal ?? laps?.decimal}
+              automatic={!!laps && i < 3} required={required} />
             {row.unitColumn && <RecordField row={row} column={row.unitColumn} description={described(1)} unit />}
-          </td> : <td dir="auto">{text || 'Blank'}{text && suffix && <span> {suffix}</span>}</td>}
+          </td> : <td dir="auto">{laps && !row.column && <Icon name="lock" />}{text || 'Blank'}{text && suffix && <span> {suffix}</span>}</td>}
           <td className="record-blank">
             {definition && <span className="cover-definition" id={blank + '-definition'}>{definition}</span>}
             <span id={blank} aria-live={definition ? 'polite' : undefined}>
-              {cover ? hint : <><strong>If blank · </strong>{words(row.blank)}</>}
+              {guide ? hint : <><strong>If blank · </strong>{words(row.blank)}</>}
             </span>
             {clearable && editable && <button className="button" data-kind="quiet"
-              aria-label={cover ? 'Clear ' + row.name : undefined} onClick={event => {
+              aria-label={guide ? 'Clear ' + row.name : undefined} onClick={event => {
               event.stopPropagation();
               choose(row);
-              if (cover) writeDraft(editable, value?.open ?? value?.text ?? '', '');
+              if (guide) writeDraft(editable, value?.open ?? value?.text ?? '', '');
               else take(editable, '', false, row.unitColumn);
             }}>Clear</button>}
             {editing && <div className="cover-draft">
@@ -105,13 +112,13 @@ export function RecordRows({ rows, groups, cells, chosen, choices, locked, cover
         </tr>
         {faults.map(({ id, tone, note, column, tab }) => note && <tr key={id} className="record-note"
           onClick={tab ? undefined : () => choose(row, true, column)}>
-          <td id={id} colSpan={3} data-tone={tone} role={cover && tone === 'error' ? 'alert' : undefined}>
+          <td id={id} colSpan={3} data-tone={tone} role={guide && tone === 'error' ? 'alert' : undefined}>
             <Icon name={tone === 'error' ? 'circle-x' : 'triangle-alert'} />
             {tab ? <div className="pane-notes"><button dir="auto" onClick={() => {
               choose(row, false, column, true);
               openTab(tab);
             }}>{note}</button></div> : note}
-            {cover && editable && fields[0]?.state === 'refused' && fields[0].held !== undefined &&
+            {guide && editable && fields[0]?.state === 'refused' && fields[0].held !== undefined &&
               <button type="button" className="button" data-kind="quiet" aria-label={'Restore ' + row.name} onClick={event => {
                 event.stopPropagation(); take(editable, fields[0]?.held ?? '', true); choose(row);
               }}>{fields[0].held ? 'Restore ' + fields[0].held + (suffix ? ' ' + suffix : '') : 'Restore blank'}</button>}

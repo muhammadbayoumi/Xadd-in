@@ -99,6 +99,8 @@ namespace mbi.window.web
                 var marks = headers.Where(h => h != null && shown.ContainsKey(h)).Select(h => shown[h].Mark).Where(m => m != null);
                 if (marks.Any()) json.Add("fault", marks.Any(m => m.Severity == Severity.Error) ? "error" : "warning");
                 if (topic.Cover != null) json.Add("cover", Cover(topic.Cover));
+                if (topic.Laps?.DefaultsOf(value, input.Numbers) is RecordLapDefaults defaults)
+                    json.Add("laps", Laps(topic.Laps, defaults));
                 if (choices == null) return json.Add("rows", cells.Lines(topic, value).Select(Row));
 
                 var words = choices.Words;
@@ -112,6 +114,23 @@ namespace mbi.window.web
                 .Add("undo", Edits.CanUndo).Add("redo", Edits.CanRedo).Add("topics", body.Topics.Select(Topic));
             if (body.FaultsTab != null) record.Add("faultsTab", body.FaultsTab);
             return record.ToString();
+        }
+
+        private JsonText Laps(RecordLaps laps, RecordLapDefaults defaults)
+        {
+            JsonText Range((int Small, int? Large) length)
+            {
+                var json = new JsonText().Add("small", length.Small);
+                if (length.Large.HasValue) json.Add("large", length.Large.Value);
+                return json;
+            }
+
+            return new JsonText().Add("headings", laps.Headings).Add("hints", laps.Hints).Add("scope", laps.Scope)
+                .Add("decimal", input.Numbers.NumberDecimalSeparator).Add("threshold", laps.Threshold)
+                .Add("materials", defaults.Materials).Add("defaults", defaults.Lengths.Select(Range))
+                .Add("stagger", laps.Stagger).Add("labels", laps.Labels).Add("captions", laps.Captions)
+                .Add("mark", laps.Mark).Add("lap", laps.Lap).Add("offset", laps.Offset)
+                .Add("below", laps.Below).Add("from", laps.From);
         }
 
         private JsonText Cover(RecordCover cover)

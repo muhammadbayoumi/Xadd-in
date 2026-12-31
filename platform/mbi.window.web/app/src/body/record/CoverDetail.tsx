@@ -1,11 +1,9 @@
-import { useRef, useState } from 'react';
-import type { CoverSettings, More, RecordRow } from '../messages';
-import { Icon } from '../../Icon';
+import type { CoverSettings } from '../messages';
+import { type DiagramData, previewNumber, SettingDiagram } from './SettingDiagram';
 import { CoverViews } from './CoverViews';
 import './cover-detail.css';
 
-type Props = { cover: CoverSettings; rows: RecordRow[]; chosen?: string; cells: Map<string, More & { text: string }>;
-  draft?: { column: string; before: string; text: string } };
+type Props = DiagramData & { cover: CoverSettings };
 const ink = 'var(--color-foreground)';
 
 // Constant diameter and reference span in both views. For the minimum, keep the clear
@@ -31,19 +29,9 @@ function Gap({ lap, pair, value }: { lap: boolean; pair: boolean; value: string 
 }
 
 export function CoverDetail({ cover, rows, chosen, cells, draft }: Props) {
-  const [hidden, hide] = useState(false);
-  const dialog = useRef<HTMLDialogElement>(null);
-  const group = useRef<HTMLDivElement>(null);
-  const previous = useRef<(() => void) | null>(null);
   const at = Math.max(0, rows.findIndex(row => row.id === chosen));
   const typed = draft && draft.column === rows[at].column && draft.text !== draft.before ? draft.text.trim() : undefined;
-  // Draft labels are provisional. Only the host accepts a number, rejects it or supplies a fallback.
-  // A separator in uncommitted text could be a group separator. Only project
-  // the host's own decimal format, leaving ambiguous input for the host.
-  const numeric = typed?.replace(cover.side.decimal, '.');
-  const unambiguous = !typed?.includes('.') || cover.side.decimal === '.';
-  const provisional = typed !== undefined && ((typed === '' && at !== 2) ||
-    (typed.length <= 9 && unambiguous && /^[0-9]+(\.[0-9]+)?$/.test(numeric ?? '')));
+  const provisional = typed !== undefined && ((typed === '' && at !== 2) || previewNumber(typed, cover.side.decimal));
   const read = rows.map(row => {
     if (provisional && row.column === draft?.column) return typed;
     const cell = cells.get(row.column!);
@@ -74,38 +62,5 @@ export function CoverDetail({ cover, rows, chosen, cells, draft }: Props) {
       <div>{title}</div>
     </div>)}
   </div>;
-  const words = <figcaption>{caption}</figcaption>;
-  function enlarge() {
-    const pane = group.current!.closest<HTMLElement>('.record')!;
-    const el = pane.querySelector<HTMLElement>('tr[aria-current=true] .record-value :is(input,button)') ?? document.activeElement;
-    const text = el instanceof HTMLInputElement ? el : null;
-    const start = text?.selectionStart, end = text?.selectionEnd, scroll = pane.scrollTop;
-    previous.current = () => {
-      if (el instanceof HTMLElement && el.isConnected) el.focus({ preventScroll: true });
-      if (text && start != null && end != null) text.setSelectionRange(start, end);
-      pane.scrollTop = scroll;
-    };
-    dialog.current?.showModal();
-  }
-  return <div className="cover-detail" ref={group}>
-    <figure>
-      <div className="cover-tools">
-        <span>{hidden ? 'Diagram' : <><b>{name}</b> · {state}Not to scale</>}</span>
-        <button className="button" data-kind="quiet" aria-expanded={!hidden} onPointerDown={e => e.preventDefault()}
-          onClick={() => hide(!hidden)}>{hidden ? 'Show diagram' : 'Hide diagram'}</button>
-        {!hidden && <button className="button" data-kind="quiet" onPointerDown={e => e.preventDefault()}
-          onClick={enlarge} aria-label="Enlarge diagram">
-          <Icon name="maximize-2" />Enlarge</button>}
-      </div>
-      {!hidden && <>{plots}{words}</>}
-    </figure>
-    <dialog ref={dialog} className="cover-enlarged" aria-label={name} onClose={() => {
-      previous.current?.(); previous.current = null;
-    }}>
-      <div className="cover-tools"><b>{name} · {display(at)}</b><span>{state}Not to scale</span>
-        <button className="button" onClick={() => dialog.current?.close()}>Close diagram</button>
-      </div>
-      <figure>{plots}{words}</figure>
-    </dialog>
-  </div>;
+  return <SettingDiagram name={name} value={display(at)} state={state} caption={caption}>{plots}</SettingDiagram>;
 }
