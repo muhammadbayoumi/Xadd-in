@@ -7,6 +7,13 @@ using System.Text;
 namespace mbi.platform.drawing.pdf
 {
     // Keep existing IPaperPage implementations source compatible.
+    /// <summary>Additional drawing support for a paper page that accepts images.</summary>
+    public interface IImagePage
+    {
+        /// <summary>Draw the full raster in paper millimetres under the current clip.</summary>
+        void Picture(ImageData data, Bounds bounds);
+    }
+
     internal interface IBoldPage
     {
         void ShowBold(double x, double y, double sizeMm, double angle, double width, string line, string typed, FontSubset subset);
@@ -223,6 +230,14 @@ namespace mbi.platform.drawing.pdf
             {
                 switch (primitive)
                 {
+                    case SceneImage image:
+                        if (font == null) return;
+                        SceneImage placed = image.OnPaper(paper);
+                        if (placed == null) return;
+                        if (!(content is IImagePage page))
+                            throw new NotSupportedException("A page drawing pictures must implement IImagePage.");
+                        page.Picture(image.Data, placed.FullBounds);
+                        return;
                     case Polyline line:
                         Lines(line.Points, line.Closed, line.Stroke, paper, window);
                         return;
