@@ -28,7 +28,7 @@ namespace RebarX.Core.Tests
                                             bool roundAsCode = true,
                                             BarsPastZoneChange past = BarsPastZoneChange.OneLap, double pastLength = double.NaN,
                                             double diameter = 1200,
-                                            double[] rings = null)
+                                            double[] rings = null, double lifted = Input.AnyCage)
         {
             zones = zones ?? Owners;
             rings = rings ?? new[] { 0, cage, 25, 1600 };       // from, to, bar, spacing
@@ -41,7 +41,7 @@ namespace RebarX.Core.Tests
                                                   roundAsCode, BarShapeReference.Bs8666Of2005, KeyPlanPiles.Type,
                                                   cover: 75, projection: projection, embedment: 75,
                                                   barsPastZoneChange: past, barsPastZoneChangeLength: pastLength,
-                                                  maxLiftedCageLength: Input.AnyCage, bottomCover: 75);      // one cage (#1222)
+                                                  maxLiftedCageLength: lifted, bottomCover: 75);
             var longitudinal = new List<LongitudinalZoneRow>();
             for (int i = 0; i < zones.Length / 4; i++)
                 longitudinal.Add(new LongitudinalZoneRow(i, "p", zones[4 * i], zones[4 * i + 1], zones[4 * i + 2], zones[4 * i + 3]));
@@ -300,6 +300,17 @@ namespace RebarX.Core.Tests
             Starts(half, "type", "p", "mark", "p-02", "length", "2000", "lap", "1500", "excess", "500", "bar", "25",
                    "run", "12500", "stock", "12000");
             Suggests(half, 20, 500, 9500, 11000, 1, -99.8, "20", "10", "23100", "2", CuttingKeys.ChangesSize, "2", "3");
+        }
+
+        [Fact]
+        public void A_lap_rise_that_needs_more_bars_to_reach_a_cage_joint_is_not_suggested()
+        {
+            // Raising the H25 lap by 1,000 moves the joint to 21,500. The two H20 lines added at 9,300
+            // then need two bars each to reach it. Their zone ends at 30,000 and cannot describe that run.
+            PileSchedule schedule = Example(cage: 40000, lifted: 23000, past: BarsPastZoneChange.None,
+                zones: new double[] { 0, 10500, 6, 25, 10500, 30000, 8, 20, 30000, 40000, 4, 16 });
+            Issue notice = Assert.Single(Notices(schedule, HalfLap), i => i.Data["bar"] == "25");
+            Assert.False(notice.Data.ContainsKey("rise"));
         }
 
         [Fact]

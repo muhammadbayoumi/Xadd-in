@@ -35,7 +35,7 @@ namespace RebarX.UI.Tests
                 new[] { new LongitudinalZoneRow(0, "P1", 0, 12000, 16, 16), new LongitudinalZoneRow(1, "P2", 0, 12000, 16, 20) },
                 new[] { new SpiralZoneRow(0, "P1", 0, 12000, 16, 150), new SpiralZoneRow(1, "P2", 0, 12000, 16, 150) },
                 new[] { new RingZoneRow(0, "P1", 0, 12000, 16, 2500), new RingZoneRow(1, "P2", 0, 12000, 16, 2500) });
-            Assert.Empty(Cutting.ButNotices(schedule.Issues));
+            Assert.Empty(schedule.Issues);
             List<ScheduleBar> bars = schedule.Types.SelectMany(t => t.Bars).ToList();
             double kg16 = Printed(bars.Where(b => b.Bar == 16)), kg20 = Printed(bars.Where(b => b.Bar == 20));
             Assert.Equal(2, bars.Where(b => b.Bar == 16).Select(b => b.Type).Distinct().Count());
@@ -116,7 +116,7 @@ namespace RebarX.UI.Tests
                 new[] { new LongitudinalZoneRow(0, "P1", 0, 12000, bars, size) },
                 new[] { new SpiralZoneRow(0, "P1", 0, 12000, spiral, 150) },
                 new[] { new RingZoneRow(0, "P1", 0, 12000, 16, 2500) });
-            Assert.Empty(Cutting.ButNotices(schedule.Issues));
+            Assert.Empty(schedule.Issues);
             PileTypeSchedule type = schedule.Types.Single();
             Assert.NotEqual(BbsSchedule.Kg(type.KgPerPile), BbsSchedule.Kg(Printed(type.Bars) / piles));
 
@@ -157,7 +157,7 @@ namespace RebarX.UI.Tests
                 new[] { new LongitudinalZoneRow(0, "P1", 0, 12000, 16, 16), new LongitudinalZoneRow(1, "P2", 0, 12000, 16, 16.000000000000004) },
                 new[] { new SpiralZoneRow(0, "P1", 0, 12000, 10, 150), new SpiralZoneRow(1, "P2", 0, 12000, 10, 150) },
                 new[] { new RingZoneRow(0, "P1", 0, 12000, 10, 2500), new RingZoneRow(1, "P2", 0, 12000, 10, 2500) });
-            Assert.Empty(Cutting.ButNotices(schedule.Issues));
+            Assert.Empty(schedule.Issues);
             double kg16 = Printed(schedule.Types.SelectMany(t => t.Bars).Where(b => b.Bar > 15));
 
             ResultTable table = BbsMasses.Of(BbsSchedule.Of(schedule)).BySize;
