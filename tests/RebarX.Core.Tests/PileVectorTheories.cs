@@ -94,7 +94,8 @@ namespace RebarX.Core.Tests
 
         private static string LapText(double from, double to, double bar, int lines)
         {
-            return string.Format(CultureInfo.InvariantCulture, "{0:0.###}-{1:0.###} by {2} x{3}", from, to,
+            // Adding zero turns the core's -0 at cut-off into the 0 the model writes.
+            return string.Format(CultureInfo.InvariantCulture, "{0:0.###}-{1:0.###} by {2} x{3}", from + 0.0, to + 0.0,
                                  double.IsNaN(bar) ? "-" : bar.ToString(CultureInfo.InvariantCulture), lines);
         }
 
@@ -544,6 +545,8 @@ namespace RebarX.Core.Tests
                 { "size-lap-past-line-stop", 225 },
                 { "size-lap-past-line-start-head", 227 },
                 { "size-lap-past-line-just-in", 224 },
+                { "size-lap-tie-above", 210 },
+                { "size-lap-tie-below", 212 },
                 { "ring-zone-short-EvenWithBothEnds", 196 },
                 { "ring-zone-short-FromTop", 189 },
                 { "ring-zone-short-FromTopWithBottomRing", 196 },
@@ -560,6 +563,7 @@ namespace RebarX.Core.Tests
                 { "cap-ties-zone", 89 },
                 { "cap-ties-900", 199 },
                 { "cap-ties-950", 200 },
+                { "cap-ties-shifted-ring", 223 },
                 { "cage-end-ring-even", 182 },
                 { "cage-end-ring-from-top", 181 },
                 { "cage-end-ring-half", 181 },
