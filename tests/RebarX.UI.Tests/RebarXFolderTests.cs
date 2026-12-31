@@ -13,6 +13,7 @@ using mbi.platform.editing;
 using mbi.platform.files;
 using mbi.platform.hosting;
 using mbi.rebarx.core;
+using mbi.rebarx.pages;
 using mbi.rebarx.ui;
 using mbi.rebarx.ui.drawing;
 using Xunit;
@@ -117,8 +118,8 @@ namespace RebarX.UI.Tests
         [Fact]
         public void SavedCount()
         {
-            Assert.Equal("Saved 1 file.", RebarXFolder.Saved(1));
-            Assert.Equal("Saved 123 files.", RebarXFolder.Saved(123));
+            Assert.Equal("Saved 1 file to Bridge.", SheetExport.Saved(1, RebarXFolder.NameOf(@"C:\Jobs\Bridge\")));
+            Assert.Equal("Saved 123 files to C:\\.", SheetExport.Saved(123, RebarXFolder.NameOf(@"C:\")));
         }
 
         /// <summary>System messages, including staging names, stay out of the dialog.</summary>
@@ -394,7 +395,7 @@ namespace RebarX.UI.Tests
                 }
                 Assert.True(task.IsCompleted);
                 Assert.Empty(dialogs.Errors);
-                Assert.Contains("Saved", task.GetAwaiter().GetResult());
+                Assert.True(task.GetAwaiter().GetResult().Saved > 0);
                 log.WriteLine($"Export run {i}: {watch.ElapsedMilliseconds} ms, peak private {peak} bytes, growth {peak-start}, UI {1000.0 * longest / Stopwatch.Frequency:F2} ms, {Directory.GetFiles(folder).Length} files.");
             }
         });
@@ -448,12 +449,13 @@ namespace RebarX.UI.Tests
             }
             else
             {
-                Assert.Contains("Saved", message);
+                Assert.Empty(message.Skipped);
                 using var pdf = UglyToad.PdfPig.PdfDocument.Open(path);
                 Assert.True(pdf.NumberOfPages >= 2);
                 int count = Directory.GetFiles(folder).Length;
                 Assert.Equal(count + " of " + count + " files", last);
-                Assert.Contains("Saved " + count + " files.", message);
+                Assert.Equal(count, message.Saved);
+                Assert.Empty(message.Kept);
                 Assert.DoesNotContain(Directory.GetFiles(folder), f => f.EndsWith(".tmp"));
             }
         });

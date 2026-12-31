@@ -22,7 +22,11 @@ namespace mbi.rebarx.ui
     /// <summary>One read's destinations and page order. Planning and file lookups run off the window thread.</summary>
     internal sealed class RebarXFolder
     {
-        internal static string Saved(int count) => "Saved " + mbi.platform.validation.Counts.Of(count, "file") + ".";
+        internal static string NameOf(string folder)
+        {
+            string name = Path.GetFileName(folder.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar));
+            return name.Length == 0 ? folder : name;
+        }
 
         internal static string Failure(string folder, Exception error)
         {

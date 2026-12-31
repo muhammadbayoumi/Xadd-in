@@ -67,8 +67,26 @@ namespace mbi.rebarx.pages
         IDisposable After(int milliseconds, Action action);
 
         /// <summary>Exports the read, all types for a null mark. Cancel when the project or window closes.</summary>
-        System.Threading.Tasks.Task<string> Folder(RebarXSheets sheets, string mark, string projectName, bool apart,
+        Task<FolderResult> Folder(RebarXSheets sheets, string mark, string projectName, bool apart,
             Action<string> progress, System.Threading.CancellationToken stop);
+    }
+
+    /// <summary>Results of a completed folder export, including one with no drawable types.</summary>
+    internal sealed class FolderResult
+    {
+        internal FolderResult(int saved, string folder, string skipped, string kept)
+        {
+            Saved = saved;
+            Folder = folder;
+            Skipped = skipped;
+            Kept = kept;
+        }
+
+        internal int Saved { get; }
+        /// <summary>The folder's own name, or its path where it has none, as a drive.</summary>
+        internal string Folder { get; }
+        internal string Skipped { get; }
+        internal string Kept { get; }
     }
 
     /// <summary>One project's split button and the folder job shared by all its Drawing views.</summary>
@@ -79,6 +97,19 @@ namespace mbi.rebarx.pages
         internal PageBanner Details { get; private set; }
         internal StatusItem Progress { get; private set; }
         internal StatusItem Stop { get; private set; }
+        internal void DismissDetails() => Details = null;
+
+        internal static string Saved(int count, string folder) => "Saved " + mbi.platform.validation.Counts.Of(count, "file") + " to " + folder + ".";
+
+        private string Report(FolderResult result)
+        {
+            if (result == null) return null;
+            string details = string.Join(Environment.NewLine, new[] { result.Skipped, result.Kept }.Where(s => !string.IsNullOrEmpty(s)));
+            if (details.Length > 0)
+                Details = new PageBanner(DetailsId, details, string.IsNullOrEmpty(result.Skipped) ? BannerKind.Info : BannerKind.Warning);
+            return result.Saved == 0 ? null : Saved(result.Saved, result.Folder);
+        }
+
         internal void Cancel() => _job?.Cancel();
 
         internal PageAction Menu(string mark, bool multiple, Func<bool> ready, Func<bool> can,
@@ -115,11 +146,11 @@ namespace mbi.rebarx.pages
                 Details = null;
                 Progress = new StatusItem("rebarx.progress", "Preparing files…");
                 Stop = new StatusItem("rebarx.stop", "Stop", action: new ButtonAction(job.Cancel, () => !job.IsCancellationRequested));
-                string saved = null;
+                FolderResult result = null;
                 try
                 {
                     status(null);
-                    saved = await writer.Folder(sheets, mark, name, RebarXTables.SeparatePdfs(sheets.Read.Input), text =>
+                    result = await writer.Folder(sheets, mark, name, RebarXTables.SeparatePdfs(sheets.Read.Input), text =>
                     {
                         if (_job != job || job.IsCancellationRequested) return;
                         Progress.Text = text;
@@ -130,22 +161,8 @@ namespace mbi.rebarx.pages
                 {
                     _job = null;
                     Progress = Stop = null;
-                    if (job.IsCancellationRequested) saved = null;
-                    if (saved != null)
-                    {
-                        int end = saved.IndexOf(Environment.NewLine, StringComparison.Ordinal);
-                        if (!saved.StartsWith("Saved ", StringComparison.Ordinal))
-                        {
-                            Details = new PageBanner(DetailsId, saved);
-                            saved = null;
-                        }
-                        else if (end >= 0)
-                        {
-                            Details = new PageBanner(DetailsId, saved.Substring(end + Environment.NewLine.Length));
-                            saved = saved.Substring(0, end);
-                        }
-                    }
-                    status(saved);
+                    // A Stop that came while the files were taking their places leaves the whole set written: say so.
+                    status(Report(result));
                 }
             }
         }

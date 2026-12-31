@@ -84,11 +84,11 @@ namespace RebarX.Pages.Tests
 
         private sealed class ExportProbe : mbi.rebarx.pages.ISheetExport
         {
-            public readonly TaskCompletionSource<string> Finish = new TaskCompletionSource<string>();
+            public readonly TaskCompletionSource<FolderResult> Finish = new TaskCompletionSource<FolderResult>();
             public System.Threading.CancellationToken Token;
             public int Calls;
             public bool Apart;
-            public Task<string> Folder(mbi.rebarx.ui.RebarXSheets sheets, string mark, string projectName, bool apart,
+            public Task<FolderResult> Folder(mbi.rebarx.ui.RebarXSheets sheets, string mark, string projectName, bool apart,
                 Action<string> progress, System.Threading.CancellationToken stop)
             {
                 Token = stop;
@@ -158,8 +158,8 @@ namespace RebarX.Pages.Tests
             Assert.True(SlotOf(export).Press());
             Assert.Equal("P1", _export.Mark);
             Assert.False(_export.Apart);
-            _export.Finish.SetResult("Saved 9 files.");
-            Assert.Equal("Saved 9 files.", _pages.Content.StatusItems.Last().Text);
+            _export.Finish.SetResult(new FolderResult(9, "Out", "", ""));
+            Assert.Equal("Saved 9 files to Out.", _pages.Content.StatusItems.Last().Text);
         }
 
         [Theory]
@@ -182,8 +182,9 @@ namespace RebarX.Pages.Tests
             if (close) _pages.Dispose();
             else Assert.True(_pages.Content.StatusItems.Single(i => i.Text == "Stop").Place.Press());
             Assert.True(_export.Token.IsCancellationRequested);
-            _export.Finish.SetResult("Saved 123 files.");
-            Assert.DoesNotContain(_pages.Content.StatusItems, i => i.Text == "Saved 123 files.");
+            _export.Finish.SetResult(new FolderResult(123, "Out", "", ""));
+            // Files that took their places before the Stop are told; a closed window is told nothing.
+            Assert.Equal(!close, _pages.Content.StatusItems.Any(i => i.Text == "Saved 123 files to Out."));
         }
 
         [Fact]
@@ -205,9 +206,9 @@ namespace RebarX.Pages.Tests
             Assert.True(talk.Show(other.Key));
             Assert.False(_export.Token.IsCancellationRequested);
             Assert.Same(original, _export.Written);
-            _export.Finish.SetResult("Saved 9 files.");
+            _export.Finish.SetResult(new FolderResult(9, "Out", "", ""));
             Assert.Null(pages.Content.Status("rebarx.saved"));
-            Assert.Equal("Saved 9 files.", _pages.Content.Status("rebarx.saved").Text);
+            Assert.Equal("Saved 9 files to Out.", _pages.Content.Status("rebarx.saved").Text);
         }
 
         [Fact]
@@ -230,10 +231,35 @@ namespace RebarX.Pages.Tests
             var page = _pages.Content.Page("drawing");
             Assert.True(SlotOf(page.Export).Press());
             const string details = "RebarX kept Bridge - P1 - Sheet 1.pdf.";
-            _export.Finish.SetResult("Saved 9 files." + Environment.NewLine + details);
-            Assert.Equal("Saved 9 files.", _pages.Content.Status("rebarx.saved").Text);
+            _export.Finish.SetResult(new FolderResult(9, "Out", "", details));
+            Assert.Equal("Saved 9 files to Out.", _pages.Content.Status("rebarx.saved").Text);
             Assert.Contains(page.Banners, b => b.Text == details);
             Assert.Equal(ButtonState.Active, SlotOf(page.Export).State);
+        }
+
+        [Theory]
+        [InlineData(9, false)]
+        [InlineData(9, true)]
+        [InlineData(0, true)]
+        public void Folder_notice_has_the_right_tone_and_stays_closed(int count, bool skip)
+        {
+            string skipped = skip ? "RebarX skipped P2." : "";
+            string kept = count > 0 ? "RebarX kept Bridge.pdf." : "";
+            string details = string.Join(Environment.NewLine, new[] { skipped, kept }.Where(s => s.Length > 0));
+            var result = new FolderResult(count, "Out", skipped, kept);
+            Open("12-three-types");
+            _ = Sheets;
+            WindowPage Page() => _pages.Content.Page("drawing");
+            Assert.True(SlotOf(Page().Export.Alternatives[1]).Press());
+            _export.Finish.SetResult(result);
+            Assert.Equal(count > 0 ? "Saved 9 files to Out." : null, _pages.Content.Status("rebarx.saved")?.Text);
+            var notice = Assert.Single(Page().Banners, b => b.Text == details);
+            Assert.Equal(skip ? BannerKind.Warning : BannerKind.Info, notice.Kind);
+            Assert.True(Page().Close(notice.Id));
+            _pages.Opened("piles");
+            _pages.Opened("drawing");
+            _ = Sheets;
+            Assert.DoesNotContain(Page().Banners, b => b.Id == notice.Id);
         }
 
         private ButtonSlot Pdf()

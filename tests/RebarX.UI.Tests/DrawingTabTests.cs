@@ -1,6 +1,8 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Threading.Tasks;
+using mbi.rebarx.pages;
 using System.Windows.Forms;
 using mbi.platform;
 using mbi.platform.editing;
@@ -26,6 +28,46 @@ namespace RebarX.UI.Tests
     /// </summary>
     public class DrawingTabTests
     {
+        private sealed class FolderProbe : ISheetExport
+        {
+            public FolderResult Result;
+            public bool Can(RebarXSheets sheets, string mark) => true;
+            public string WhyNot(RebarXSheets sheets, string mark) => null;
+            public string Run(bool cad, RebarXSheets sheets, string mark, string name, Func<bool> alive) => throw new NotSupportedException();
+            public IDisposable After(int ms, Action action) => throw new NotSupportedException();
+            public Task<FolderResult> Folder(RebarXSheets sheets, string mark, string name, bool apart, Action<string> progress,
+                System.Threading.CancellationToken stop) => Task.FromResult(Result);
+        }
+
+        [Theory]
+        [InlineData(9, false)]
+        [InlineData(9, true)]
+        [InlineData(0, true)]
+        public void Folder_notice_has_the_right_tone_and_stays_closed(int count, bool skip)
+        {
+            string skipped = skip ? "RebarX skipped P2." : "";
+            string kept = count > 0 ? "RebarX kept Bridge.pdf." : "";
+            string details = string.Join(Environment.NewLine, new[] { skipped, kept }.Where(s => s.Length > 0));
+            var result = new FolderResult(count, "Out", skipped, kept);
+            using var content = Content(new Context(), Reader.Of(TwoTypes()));
+            WindowPage Page() => content.Content.Page(RebarXContent.PilesPage);
+            void Export()
+            {
+                var sheets = RebarXSheets.Of(RebarXRead.Of(content.Reads, TextHasher.Instance));
+                content.Folder.Write(new FolderProbe { Result = result }, sheets, null, "Bridge", default,
+                    _ => RecognizeAgain(content), () => { }).GetAwaiter().GetResult();
+            }
+            Export();
+            var notice = Assert.Single(Page().Banners, b => b.Text == details);
+            Assert.Equal(skip ? BannerKind.Warning : BannerKind.Info, notice.Kind);
+            Assert.True(Page().Close(notice.Id));
+            RecognizeAgain(content);
+            Assert.DoesNotContain(Page().Banners, b => b.Id == notice.Id);
+            Assert.DoesNotContain(content.Content.Page(RebarXContent.CagePage).Banners, b => b.Id == notice.Id);
+            Export();
+            Assert.Contains(Page().Banners, b => b.Text == details);
+        }
+
         [Fact]
         public void Export_follows_the_selected_type()
         {
