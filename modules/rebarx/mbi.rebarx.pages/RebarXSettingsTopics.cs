@@ -11,7 +11,9 @@ namespace mbi.rebarx.pages
     /// <summary>The settings index in display order, with the sections' original rows and sources.</summary>
     internal static class RebarXSettingsTopics
     {
-        internal static IReadOnlyList<RecordTopic> Of()
+        internal static IReadOnlyList<RecordTopic> Of() => Of(null);
+
+        internal static IReadOnlyList<RecordTopic> Of(RebarXRead read)
         {
             const string setup = "Project setup";
             const string design = "Design";
@@ -77,6 +79,7 @@ namespace mbi.rebarx.pages
                 Column(KeyPlanPiles), Column(CageSections), Column(LapSections), Column(ZoneLengths), Column(VaryingLevels),
                 Column(TestPileTitle), Column(SettingOutPiles), Column(CoordinateGrid), Column(RebarXTables.Notes));
 
+            topics.Add(RebarXNotesTopic.Of(read));
             return topics.AsReadOnly();
         }
     }

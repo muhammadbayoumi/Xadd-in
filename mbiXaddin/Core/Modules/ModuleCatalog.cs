@@ -169,9 +169,14 @@ namespace mbiXaddin.Core.Modules
         /// </summary>
         public const string WindowPagesAssembly = "mbi.window.pages";
 
-        /// <summary>The platform's assemblies, the platform's first: every one ships with the add-in (G12).</summary>
-        public static readonly IReadOnlyList<string> PlatformAssemblies =
+        /// <summary>The assemblies that a platform dialog alone may load.</summary>
+        public static readonly IReadOnlyList<string> DialogAssemblies =
             Array.AsReadOnly(new[] { PlatformAssembly, WindowCoreAssembly, ProjectCoreAssembly, DrawingCoreAssembly, WindowPagesAssembly });
+
+        // The result workbook ships in Release too, but only an activated product can request it.
+        public const string ProjectFileAssembly = "mbi.project.file";
+        public static readonly IReadOnlyList<string> PlatformAssemblies =
+            new List<string>(DialogAssemblies) { ProjectFileAssembly }.AsReadOnly();
 
         /// <summary>
         /// The Module tab's name in the ribbon designer (design 2.5.1). The tab holds every module's group, and the

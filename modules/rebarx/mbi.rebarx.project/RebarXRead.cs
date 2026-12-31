@@ -37,6 +37,8 @@ namespace mbi.rebarx.ui
         private readonly ConcurrentDictionary<SheetSize, drawing.ProjectSheets> _numbers = new ConcurrentDictionary<SheetSize, drawing.ProjectSheets>();
         internal drawing.ProjectSheets Numbers(SheetSize size) => NumberSheets(size, drawing.RebarXListsSheet.ForProject);
 
+        internal drawing.ProjectSheets CachedNumbers(SheetSize size) => _numbers.TryGetValue(size, out var numbers) ? numbers : null;
+
         internal drawing.ProjectSheets NumberSheets(SheetSize size, drawing.ProjectSheets.FitType fit) =>
             _numbers.GetOrAdd(size, paper => new drawing.ProjectSheets(paper, Schedule, Input, fit));
 
