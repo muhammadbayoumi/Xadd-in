@@ -183,6 +183,7 @@ namespace mbi.rebarx.ui.drawing
             var sections = index < 0 ? null : Pages(size, type)[index];
             var heading = new RebarXSheet2.SheetTitle(index < 0 ? "PILE HEAD AND TOE DETAILS" : Shows(sections), first + 1 + page);
             var viewports = index < 0 ? Narrow(size, type).DetailViews(type, version).ToList() : sections.Viewports(type, version).ToList();
+            if (index < 0) viewports = NarrowSections.CentreEnds(size, viewports);
             var paper = RebarXSheet2.Paper(type, heading, titleBlock, notes, parties, revisions, references, keyPlan,
                                           sheets, version, size, projectWidth, viewports.Select(v => v.Scene), leftOut);
             viewports.Insert(0, Viewport.PaperSpace(RebarXSheet2.PaperId, paper, size));
@@ -229,8 +230,8 @@ namespace mbi.rebarx.ui.drawing
         private static IReadOnlyList<SectionsLayout> Plan(SheetSize size, PileTypeSchedule type)
         {
             var cuts = PileSections.CutsOf(type);
+            if (RebarXSheet2.Layout.NeedsStack(size)) return NarrowSections.Plan(size, type);
             var assigned = RebarXSheet2.Assign(cuts, type);
-            bool narrow = RebarXSheet2.Layout.NeedsStack(size);
             double moved = cuts.Count <= RebarXSheet2.MostSections ? MovedAt(size, type) : 0;
             string refusal = null;
             foreach (double ratio in SectionUnits.Ratios.Concat(SectionUnits.SmallerRatios))
@@ -239,7 +240,6 @@ namespace mbi.rebarx.ui.drawing
                 SectionsLayout Fit(IReadOnlyList<SectionCut> group, IReadOnlyList<IReadOnlyList<DetailItem>> rows)
                 {
                     var variants = RebarXSheet2.WithNotes(type, rows);
-                    if (narrow) variants = variants.Where(Separate);
                     foreach (var variant in variants)
                     {
                         var layout = Place(size, type, group, variant, ratio, out refusal, ratio > RebarXSheet2.CoarsestSectionRatio);
@@ -261,12 +261,10 @@ namespace mbi.rebarx.ui.drawing
 
                 var full = Fit(cuts, assigned);
                 if (full != null) return new[] { full };
-                // On narrow paper exhaust the common scales before splitting the group.
-                if (narrow && ratio != SectionUnits.SmallerRatios.Last()) continue;
                 // Keep the scale at which the section boxes fit. Grow the last page by
                 // whole cuts, taking the longest run that fits before starting another.
                 var empty = cuts.Select(c => (IReadOnlyList<DetailItem>)Array.Empty<DetailItem>()).ToArray();
-                if (!narrow && moved == 0 && (type.Cages.Count <= 1 || type.CageSections == CageSections.SameSteelOnce) &&
+                if (moved == 0 && (type.Cages.Count <= 1 || type.CageSections == CageSections.SameSteelOnce) &&
                     Place(size, type, cuts, empty, ratio, out _, ratio == SectionUnits.SmallerRatios.Last()) == null) continue;
                 var pages = new List<SectionsLayout>();
                 int start = 0;
@@ -395,8 +393,8 @@ namespace mbi.rebarx.ui.drawing
         // stays true of a type with no spiral or no ring detail, whose bars may have been left out (#1839).
         internal static string Shows(SectionsLayout sections)
         {
-            bool spiral = sections.Units.Any(u => u.Details.Any(d => d.Kind == DetailKind.Spiral));
-            bool ring = sections.Units.Any(u => u.Details.Any(d => d.Kind == DetailKind.Ring));
+            bool spiral = sections.AllDetails.Any(d => d.Kind == DetailKind.Spiral);
+            bool ring = sections.AllDetails.Any(d => d.Kind == DetailKind.Ring);
             if (spiral && ring) return "SECTIONS, SPIRAL AND RING DETAILS";
             if (spiral) return "SECTIONS AND SPIRAL DETAILS";
             return ring ? "SECTIONS AND RING DETAILS" : "SECTIONS";

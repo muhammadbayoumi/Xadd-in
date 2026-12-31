@@ -147,7 +147,7 @@ namespace mbi.rebarx.ui.drawing
         // (s11:358-360, «دا الحجم الى شكله طبيعى للخازوق اريد تعديل elevation ليناسب هذا الحجم», the owner on step 11's page,
         // 2026-12-18), so the cap's top stands TOP down and the cage's foot ROOM under it, whatever the type.
         private const double RoomTop = 30, RoomBottom = 20;
-        private static double Room(SheetSize size) => Inside(size).Height - RoomTop - RoomBottom;
+        private static double Room(SheetSize size) => Inside(size).Height - RoomTop - RoomBottom - (Layout.NeedsStack(size) ? 11 : 0);
 
         // The cap step 10 takes when the model holds none: its typed inputs, 1500 mm thick, 75 mm embedment (:78-79). So P1
         // without a cap is drawn as step 11 draws it: the cage 485.56 mm tall, the cut-off 68.44 mm down (s2:138, EL_TOP).
@@ -180,11 +180,16 @@ namespace mbi.rebarx.ui.drawing
             return RoomTop + Room(size) - cage * (1 + Math.Max(PileBottom.Depth(type, cage), PileBottom.SteelBelowCage(type)) / type.Row.CageLength);
         }
 
+        // Reserve one line above the upper level triangle. The main bars'
+        // heading must still fit the original allowance before using the top.
+        private static double CutOffDepth(SheetSize size, PileTypeSchedule type)
+            => AboveCutOffMm(size, type) + (Layout.NeedsStack(size) ? TextMm : 0);
+
         /// <summary>
         /// How far over the cut-off the frame's left centring mark stands on the elevation sheet, mm, negative under it. It is half the sheet's
         /// height up and ends 10 mm inside the frame (<see cref="SheetFrame"/>), where the first run's words are.
         /// </summary>
-        internal static double CentringMarkMm(SheetSize size, PileTypeSchedule type) => AboveCutOffMm(size, type) + Margin - size.Height / 2;
+        internal static double CentringMarkMm(SheetSize size, PileTypeSchedule type) => CutOffDepth(size, type) + Margin - size.Height / 2;
 
         // The widest a pile is drawn, mm: the elevation's box reaches 108.24 mm right of its axis, and a callout's
         // words start 8.97 mm out from the face. Allow 55 mm for a bar label or a lap such as
@@ -503,7 +508,7 @@ namespace mbi.rebarx.ui.drawing
             // the same level as the elevation's, so each bar stands level with the part of the pile it fills (s2:652-653).
             Bounds slot = layout.MainBars;
             viewports.Add(Holding(new Viewport(MainBarsSlot, MainBarsScene.Draw(size, type, version, exaggeration, layout.Heading),
-                                              Placed(slot, ratio, exaggeration, new Point2(MainBarsLeft, layout.CutOff.Y)))));
+                                              Placed(slot, ratio, exaggeration, new Point2(MainBarsLeft + (Layout.NeedsStack(size) ? 4 : 0), layout.CutOff.Y)))));
 
             if (!layout.EndsOnNext) viewports.AddRange(ends);
 
@@ -1051,7 +1056,7 @@ namespace mbi.rebarx.ui.drawing
                 if (CageHeight(size, type) < LeastCageMm) return null;
                 Bounds room = RebarXSheet3.Room(size);
                 double ratio = ElevationRatioOf(size, type);
-                double bars = MainBarsRight(size, type, true) + MainBarsGap / 2;
+                double bars = MainBarsRight(size, type, true) + MainBarsGap / 2 + 4;
                 double right = type.Row.Diameter / (2 * ratio) + ElevationScene.CalloutReachMm;
                 // Allow the toe leader to start past the centred NTS title.
                 double left = Math.Max(ElevationScene.LeftMm(size, type, ratio, right) + MiddleGap / 2,
@@ -1067,7 +1072,7 @@ namespace mbi.rebarx.ui.drawing
                     Heading = true,
                     Under = true
                 };
-                double x = edge + MiddleGap, end = room.MaxX - MiddleGap / 2;
+                double x = edge + MiddleGap, end = room.MaxX - 6;
                 // Keep the cuts here if a column under the two standard slots holds them.
                 double below = room.MaxY - SheetFrame.CentringMarkReachMm - HeadHeight - ToeHeight - 2 * DetailsClearMm;
                 if (x < end && below > room.MinY && PileSections.CutsOf(type).Count <= MostSections)
@@ -1085,11 +1090,11 @@ namespace mbi.rebarx.ui.drawing
                     layout.EndsOnNext = true;
                     edge = room.MaxX;
                     axis = (bars + edge) / 2;
-                    if (!layout.StackEnds(type, room.MinX + MiddleGap, room.MaxX - MiddleGap))
+                    if (!layout.StackEnds(type, room.MinX + 6, room.MaxX - 6))
                         throw NoFit("The head and toe do not fit the details sheet.");
                 }
                 layout.Elevation = new Bounds(bars, room.MinY, edge, room.MaxY);
-                layout.CutOff = new Point2(axis, size.Height - Margin - AboveCutOffMm(size, type));
+                layout.CutOff = new Point2(axis, size.Height - Margin - CutOffDepth(size, type));
                 return layout;
             }
 
@@ -1099,23 +1104,36 @@ namespace mbi.rebarx.ui.drawing
                 double across = ElevationRatioOf(_size, type);
                 if (width < HeadDetailScene.MinimumWidth(type, across)) return false;
                 Bounds room = RebarXSheet3.Room(_size);
-                double top = room.MaxY - SheetFrame.CentringMarkReachMm;
-                double bottom = floor ?? (room.MinY + SheetFrame.CentringMarkReachMm);
+                double top = room.MaxY - 12;
+                double bottom = floor ?? (room.MinY + 12);
                 double height = top - bottom - DetailsClearMm;
                 foreach (double ratio in DetailParts.Ratios.TakeWhile(r => r < across).Concat(new[] { across }))
                 {
                     if (width < HeadDetailScene.MinimumWidth(type, ratio)) continue;
-                    foreach (double tall in new[] { height / 2, height - ToeHeight, HeadHeight }.Distinct())
+                    IEnumerable<(Bounds Head, Bounds Toe)> Slots()
                     {
-                        var head = HeadDetailScene.ForStack(type, ratio, width, tall);
+                        if (EndsOnNext)
+                        {
+                            foreach (var w in new[] { (width - DetailsClearMm) / 2, HeadDetailScene.MinimumWidth(type, ratio), HeadDetailScene.OneLineWidth(type, ratio) })
+                                if (w >= HeadDetailScene.MinimumWidth(type, ratio) && w + DetailsClearMm < width)
+                                    yield return (new Bounds(x, bottom, x + w, top), new Bounds(x + w + DetailsClearMm, bottom, right, top));
+                        }
+                        var heights = new[] { height / 2, height - ToeHeight, HeadHeight }.AsEnumerable();
+                        if (EndsOnNext) heights = heights.Concat(Enumerable.Range(0, 21).Select(i => height / 2 + (i - 10) * 4));
+                        foreach (double tall in heights.Distinct())
+                            yield return (new Bounds(x, top - tall, right, top), new Bounds(x, bottom, right, bottom + height - tall));
+                    }
+                    foreach (var slot in Slots())
+                    {
+                        var head = HeadDetailScene.ForStack(type, ratio, slot.Head.Width, slot.Head.Height);
                         if (head == null) continue;
-                        var toe = ToeDetailScene.PlanAt(type, width, height - tall, ratio);
+                        var toe = ToeDetailScene.PlanAt(type, slot.Toe.Width, slot.Toe.Height, ratio);
                         if (toe == null) continue;
                         head.Ordered = toe.Ordered = true;
                         HeadPlan = head;
                         ToePlan = toe;
-                        HeadDetail = new Bounds(x, top - tall, right, top);
-                        ToeDetail = new Bounds(x, bottom, right, bottom + height - tall);
+                        HeadDetail = slot.Head;
+                        ToeDetail = slot.Toe;
                         try
                         {
                             if (DetailViews(type, "place").All(v => CentringMarks.Words(v).All(w => v.Paper.Contains(w)))) return true;
@@ -1136,7 +1154,7 @@ namespace mbi.rebarx.ui.drawing
                 string text = (cuts.Count == 1 ? "SECTION " + cuts[0].Letter : "SECTIONS " + cuts[0].Letter + " TO " + cuts.Last().Letter)
                     + (last == start ? ": SEE SHEET " : ": SEE SHEETS ") + start.ToString(CultureInfo.InvariantCulture)
                     + (last == start ? "" : "\u2013" + last.ToString(CultureInfo.InvariantCulture));
-                copy.SeeSections = new Label(default, new Point2(CutOff.X, Elevation.MaxY - 8), text, TextMm, SizeUnit.Paper,
+                copy.SeeSections = new Label(default, new Point2(CutOff.X, Elevation.MaxY - 10), text, TextMm, SizeUnit.Paper,
                     LabelAlignment.Centre, 0, SheetRoles.Text);
                 return copy;
             }

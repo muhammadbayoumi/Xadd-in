@@ -102,11 +102,11 @@ namespace RebarX.UI.Tests.Drawing
             string[] Warnings(params int[] previews)
             {
                 var sheets = RebarXSheets.Of(read, size: SheetSize.A3);
-                Assert.Equal(2, sheets.SectionPages("P2"));
+                Assert.Equal(3, sheets.SectionPages("P2"));
                 foreach (int page in previews) Assert.NotNull(sheets.SectionsSheetOf("P2", out _, page));
                 Assert.Empty(sheets.NoSheets());
                 int first = sheets.Numbers["P2"].Sections;
-                foreach (int number in new[] { first, first + 1 })
+                foreach (int number in Enumerable.Range(first, sheets.SectionPages("P2")))
                     Assert.Equal("The boxes need more height than the A3 column has. RebarX left out KEY PLAN (NTS), LEGEND, NOTES, REVISIONS on Sheet "
                         + number + ".", sheets.ColumnWarnings[number]);
                 Assert.Equal(sheets.Numbers.Total, sheets.Made);
@@ -117,6 +117,7 @@ namespace RebarX.UI.Tests.Drawing
             Assert.Equal(all, Warnings(1));
             Assert.Equal(all, Warnings(0, 1));
             Assert.Equal(all, Warnings(1, 0));
+            Assert.Equal(all, Warnings(2, 1, 0));
         }
 
         [Fact]

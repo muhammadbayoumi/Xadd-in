@@ -12,7 +12,7 @@ namespace RebarX.UI.Tests.Drawing
 {
     public class SheetWordsTests
     {
-        internal static void Clear(string key, Viewport view, List<string> problems)
+        internal static void Clear(string key, Viewport view, List<string> problems, SheetSize size = null)
         {
             var items = view.Scene.Layers.SelectMany(l => l.Primitives)
                 .SelectMany(p => p is Dimension d ? d.Parts(view.Transform.View) : p is ArcDimension arc ? arc.Parts(view.Transform.View) : new[] { p }).ToList();
@@ -61,6 +61,15 @@ namespace RebarX.UI.Tests.Drawing
                 var corners = new[] { new Point2(box.MinX, box.MinY), new Point2(box.MaxX, box.MinY), new Point2(box.MaxX, box.MaxY), new Point2(box.MinX, box.MaxY) }
                     .Select(q => Turn(q, slope)).ToArray();
                 if (!view.Paper.Contains(Bounds.Of(corners))) problems.Add(where + " outside " + box);
+                if (size != null)
+                {
+                    var b = Bounds.Of(corners);
+                    double reach = SheetFrame.DefaultMarginMm + SheetFrame.CentringMarkReachMm + CentringMarks.ClearMm;
+                    bool Straddles(double low, double high, double mark) => low < mark + CentringMarks.ClearMm && high > mark - CentringMarks.ClearMm;
+                    if ((b.MinY < reach || b.MaxY > size.Height - reach) && Straddles(b.MinX, b.MaxX, size.Width / 2)
+                        || (b.MinX < reach || b.MaxX > size.Width - reach) && Straddles(b.MinY, b.MaxY, size.Height / 2))
+                        problems.Add(where + " on centring mark " + b);
+                }
                 foreach (var prior in words)
                     if (Meet(corners, prior.Corners)) problems.Add(where + " meets " + prior.Text);
                 words.Add((label.Text, corners));

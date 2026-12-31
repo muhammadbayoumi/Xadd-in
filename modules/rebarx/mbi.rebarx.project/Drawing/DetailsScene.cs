@@ -143,7 +143,8 @@ namespace mbi.rebarx.ui.drawing
         /// A spiral zone has no spiral bar of its stretch, or the type no ring bar of a ring zone's size: the message names
         /// the zone.
         /// </exception>
-        internal static Scene Draw(PileTypeSchedule type, IReadOnlyList<DetailItem> items, double ratio, string version, bool row = false)
+        /// <param name="standalone">Allow notes to use the full width of a separately placed drawing.</param>
+        internal static Scene Draw(PileTypeSchedule type, IReadOnlyList<DetailItem> items, double ratio, string version, bool row = false, bool standalone = false)
         {
             Require(type, items, ratio);
             var paper = new Paper(ratio);
@@ -164,7 +165,7 @@ namespace mbi.rebarx.ui.drawing
                     if (item.Kind == DetailKind.Spiral)
                     {
                         var view = new SpiralDrawing(type, item, ratio);
-                        DrawSpiral(view, paper, top, pile, bars, dims, texts);
+                        DrawSpiral(view, paper, top, pile, bars, dims, texts, standalone);
                         height = view.Height;
                         middle = view.Middle;
                         title = view.Title;
@@ -172,11 +173,19 @@ namespace mbi.rebarx.ui.drawing
                     else
                     {
                         var rings = new RingDrawing(type, item, ratio);
-                        height = DrawRing(type, rings, paper, top, bars, dims, texts);
+                        height = DrawRing(type, rings, paper, top, bars, dims, texts, standalone);
                         title = rings.Title;
                         middle = RingCentre(rings.Bar, ratio, title);
                     }
                     double foot = i == column.Length - 1 ? bottom : top - height;
+                    if (standalone)
+                    {
+                        double last = texts.OfType<Label>().Min(l => l.Anchor.Y) / paper.Mm;
+                        // BottomLeft anchors include descent. Leave 3 mm of paper
+                        // from the last list baseline to the title's capitals.
+                        foot = last + Label.DescentPerEm * TextMm / Label.CapHeightPerEm
+                            - 3 - TitleMm - SectionUnits.CaptionFoot;
+                    }
                     texts.AddRange(SectionUnits.Caption(pile, paper.P(middle, foot + SectionUnits.CaptionFoot), title, ratio));
                     top -= height + Gap(column);
                 }
@@ -413,10 +422,10 @@ namespace mbi.rebarx.ui.drawing
         private static double DiameterRoom(string[] notes) => 5.5 + (notes.Length - 1) * NoteStep;
 
         private static void Diameter(ScheduleBar bar, Paper paper, EntityRef entity, double middle, double y,
-                                     double leftStart, double rightStart, List<Primitive> dims, List<Primitive> texts, bool besideTurns = false)
+                                     double leftStart, double rightStart, List<Primitive> dims, List<Primitive> texts, bool besideTurns = false, bool standalone = false)
         {
             double span = bar.A.Value / paper.Ratio;
-            var notes = DiameterNotes(bar, paper.Ratio);
+            var notes = standalone ? new[] { CentrelineWords(bar) } : DiameterNotes(bar, paper.Ratio);
             double left = middle - span / 2, right = middle + span / 2;
             // Very small diameters need a break in both witnesses beside the words.
             bool narrow = notes.Any(s => NoteWidth(s) + 1 > span);
@@ -639,7 +648,7 @@ namespace mbi.rebarx.ui.drawing
         }
 
         private static void DrawSpiral(SpiralDrawing view, Paper paper, double top, EntityRef pile,
-                                       List<Primitive> lines, List<Primitive> dims, List<Primitive> texts)
+                                       List<Primitive> lines, List<Primitive> dims, List<Primitive> texts, bool standalone)
         {
             ScheduleBar bar = view.Bar;
             double ratio = paper.Ratio, width = bar.Bar / ratio, w = bar.A.Value / ratio;
@@ -654,11 +663,14 @@ namespace mbi.rebarx.ui.drawing
                                        LabelAlignment.BottomCentre, 0, PileRoles.Annotation));
 
             double rise = view.Helix.Rise / ratio, lineX = left - view.RiseOffset;
-            for (int i = 0; i < view.Turns.Length; i++)
-                texts.Add(new Label(entity, paper.P(lineX + (view.Short ? 5.6 : 4.9) + i * NoteStep, bodyTop - rise / 2), view.Turns[i],
+            bool extend = standalone && view.Turns.Length > 1;
+            var turns = extend ? new[] { StockWords(bar) } : view.Turns;
+            if (extend) lineX = left - Math.Max(view.RiseOffset, 9 + (NoteWidth(CentrelineWords(bar)) - w) / 2);
+            for (int i = 0; i < turns.Length; i++)
+                texts.Add(new Label(entity, paper.P(lineX + (view.Short ? 5.6 : 4.9) + i * NoteStep, bodyTop - rise / 2), turns[i],
                                     NoteMm, SizeUnit.Paper, LabelAlignment.BottomCentre, Math.PI / 2, PileRoles.Annotation));
             double above = bodyTop + width / 2;
-            Diameter(bar, paper, entity, middle, above + DiameterRoom(DiameterNotes(bar, ratio)), above, above, dims, texts, view.Short);
+            Diameter(bar, paper, entity, middle, above + DiameterRoom(DiameterNotes(bar, ratio)), above, above, dims, texts, view.Short, standalone);
             if (!double.IsNaN(view.PitchStart))
             {
                 double y = bodyTop - view.PitchStart;
@@ -670,11 +682,11 @@ namespace mbi.rebarx.ui.drawing
                 Centred(PitchWords(bar), foot);
                 foot += LabelStepMm;
             }
-            double witness = view.Short ? lineX + 2 : left;
+            double witness = view.Short || extend ? lineX + 2 : left;
             dims.Add(new Dimension(entity, paper.P(witness, bodyTop), paper.P(witness, bodyTop - rise),
                                    (lineX - witness) * paper.Mm, view.Rise, TextMm, SizeUnit.Paper, null, PileRoles.Annotation,
                                    textGap: rise < SheetFont.PrintedMm(view.Rise) + 3 ? 2.1 : 0));
-            if (view.Short)
+            if (view.Short || extend)
                 foreach (double y in new[] { bodyTop, bodyTop - rise })
                     dims.Add(new Polyline(entity, new[] { paper.P(left - 1.8, y), paper.P(left - 0.5, y) }, false, DetailParts.Leader));
 
@@ -915,7 +927,7 @@ namespace mbi.rebarx.ui.drawing
             => Math.Max(RingShift(ring, ratio) + ring.A.Value / (2 * ratio), TextWidth(title, TitleMm) / 2);
 
         private static double DrawRing(PileTypeSchedule type, RingDrawing rings, Paper paper, double top,
-                                       List<Primitive> lines, List<Primitive> dims, List<Primitive> texts)
+                                       List<Primitive> lines, List<Primitive> dims, List<Primitive> texts, bool standalone)
         {
             ScheduleBar ring = rings.Bar;
             double a = ring.A.Value;
@@ -956,7 +968,7 @@ namespace mbi.rebarx.ui.drawing
 
             double clear = cy + r + (half > 0 ? LapPast(type, ring, paper.Ratio) : 0);
             Diameter(ring, paper, entity, left + r, clear + DiameterRoom(DiameterNotes(ring, paper.Ratio)),
-                     half > Math.PI / 2 ? clear : cy + r * 0.24, clear, dims, texts);
+                     half > Math.PI / 2 ? clear : cy + r * 0.24, clear, dims, texts, standalone: standalone);
 
             // s2:771-773, decision 4: a label a mark under the ring. The spacing stays on the elevation (#1976).
             double y = cy - r - RingLabelUnder(type, ring, paper.Ratio);
