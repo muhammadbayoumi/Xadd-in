@@ -33,11 +33,16 @@ namespace mbiXaddin.Core.Modules
                 if (string.IsNullOrEmpty(id)) continue;
                 expected.UnionWith(ModuleCatalog.PlatformAssemblies);
                 ModuleDescriptor module = ModuleCatalog.Find(id);
-                if (module != null) expected.UnionWith(module.Assemblies);
+                if (module != null)
+                {
+                    expected.UnionWith(module.Assemblies);
+                    // A product pressed before FinalizeStartup can request the result workbook.
+                    expected.Add("mbi.project.file");
+                }
 #if DEBUG
                 // New window records a RebarX press before loading the browser and the saved copy.
                 if (module == ModuleCatalog.RebarX)
-                    expected.UnionWith(new[] { "mbi.window.web", "mbi.window.webview", "mbi.project.file" });
+                    expected.UnionWith(new[] { "mbi.window.web", "mbi.window.webview" });
 #endif
             }
 
