@@ -125,7 +125,7 @@ namespace RebarX.UI.Tests.Drawing
                     if (source == "13" || source == "18")
                     {
                         Assert.Null(two);
-                        Assert.Equal("Sheet 2", sheets.ScheduleSheetView(mark));
+                        Assert.Equal("Sheet 3", sheets.ScheduleSheetView(mark));
                         CheckSheet(name + sheets.ScheduleSheetView(mark), sheets.ScheduleSheetOf(mark, out _));
                         schedules++;
                         continue;
@@ -167,9 +167,9 @@ namespace RebarX.UI.Tests.Drawing
             var sheets = RebarXSheets.Of(RebarXRead.Of(RebarXTables.All.ToDictionary(t => t,
                 t => ReadResult.Of(book.Tables[t.TableId])), TextHasher.Instance));
             var failures = new List<string>();
-            Assert.Equal("Sheet 120", sheets.ScheduleSheetView("P60"));
-            Check("119", sheets.SheetOf("P60", out _), failures);
-            Check("120", sheets.ScheduleSheetOf("P60", out _), failures);
+            Assert.Equal("Sheet 121", sheets.ScheduleSheetView("P60"));
+            Check("120", sheets.SheetOf("P60", out _), failures);
+            Check("121", sheets.ScheduleSheetOf("P60", out _), failures);
             Assert.Empty(failures);
         }
 

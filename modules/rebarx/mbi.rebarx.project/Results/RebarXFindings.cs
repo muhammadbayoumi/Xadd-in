@@ -45,7 +45,7 @@ namespace mbi.rebarx.ui.results
 
         /// <summary>The same findings from an input already read and its schedule, each with every issue it was made of.</summary>
         internal static IReadOnlyList<(Finding Finding, IReadOnlyList<Issue> Issues)> Of(PileInput input, PileSchedule schedule,
-            Func<IReadOnlyList<Finding>> letters = null, CancellationToken cancellation = default)
+            Func<IReadOnlyList<Finding>> letters = null, CancellationToken cancellation = default, PileLayout layout = null)
         {
             var findings = new List<(Finding Finding, Issue Issue)>();
             // Each finding's issues, by its place.
@@ -98,6 +98,8 @@ namespace mbi.rebarx.ui.results
             CellFaults.Join(findings, input, issues);
             KeyFaults.Join(findings, input, at => told.TryGetValue(at, out Told all) ? all.Details : null);
             var extra = CellFaults.UnreadFindings(input, schedule.Issues);
+            if (input.Project.Piles.Any(p => p.HasCoordinates))
+                extra = extra.Concat((layout ?? PileLayout.Fit(input, RebarXSheets.DefaultSize, "validation")).Warnings);
             if (input.Warnings.IsOn(WarningChoices.MissingLetters))
                 extra = extra.Concat(letters == null ? SheetFontWarnings.Of(input, schedule, RebarXSheets.DefaultSize, cancellation) : letters());
             return findings.Select((f, i) => (f.Finding, (IReadOnlyList<Issue>)issues[i]))

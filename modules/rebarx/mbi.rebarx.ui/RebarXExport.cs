@@ -127,6 +127,7 @@ namespace mbi.rebarx.ui
 
         internal static bool CanExport(RebarXSheets sheets, string mark)
         {
+            if (mark == null) return sheets?.LayoutPages.Any() == true;
             return sheets?.SheetOf(mark, out _) != null
                 && Enumerable.Range(0, sheets.SectionPages(mark)).All(index => sheets.SectionsSheetOf(mark, out _, index) != null)
                 && sheets.ScheduleSheetOf(mark, out _) != null
@@ -142,7 +143,7 @@ namespace mbi.rebarx.ui
         internal static string Refusal(RebarXSheets sheets, string mark)
         {
             if (sheets == null) return null;
-            if (mark == null) return NothingDrawnText;
+            if (mark == null) return sheets.LayoutPages.Any() ? null : NothingDrawnText;
             string noSheet;
             if (sheets.SheetOf(mark, out noSheet) == null) return noSheet;
             for (int page = 0; page < sheets.SectionPages(mark); page++)
@@ -151,9 +152,12 @@ namespace mbi.rebarx.ui
             return sheets.NeedsListsSheet(mark) && sheets.ListsSheetOf(mark, out noSheet) == null ? noSheet : null;
         }
 
-        internal static ProjectWarnings Warnings(RebarXSheets sheets, IReadOnlyDictionary<string, string> missing) =>
-            ProjectWarnings.Of(sheets.Size, sheets.Read, sheets.Drawings.LeftOut, missing,
+        internal static ProjectWarnings Warnings(RebarXSheets sheets, IReadOnlyDictionary<string, string> missing)
+        {
+            foreach (int n in sheets.LayoutPages) sheets.LayoutSheet(n);
+            return ProjectWarnings.Of(sheets.Size, sheets.Read, sheets.Drawings.LeftOut, missing,
                                sheets.ScaleWarnings, sheets.DetailsWarnings, sheets.ListWarnings, sheets.ColumnWarnings);
+        }
 
         /// <summary>
         /// An export: asks where to save, then writes the chosen type's sheet there, and beside it the project's warnings page
@@ -163,15 +167,16 @@ namespace mbi.rebarx.ui
         public string Run(bool cad, RebarXSheets sheets, string mark, string projectName, Func<bool> alive)
         {
             string title = cad ? ExportCadTitle : ExportPdfTitle;
-            Sheet sheet = sheets?.SheetOf(mark, out _);
+            bool layoutOnly = mark == null;
+            Sheet sheet = layoutOnly ? sheets?.LayoutPages.Select(sheets.LayoutSheet).FirstOrDefault() : sheets?.SheetOf(mark, out _);
             if (sheet == null) return null;
             // A type with a sections sheet writes it too, its own file beside the chosen one (#1521, the coordinator's ruling on
             // its Q5), as the DXF beside the DWG.
-            var sections = Enumerable.Range(0, sheets.SectionPages(mark)).Select(index => sheets.SectionsSheetOf(mark, out _, index)).ToArray();
+            var sections = Enumerable.Range(0, layoutOnly ? 0 : sheets.SectionPages(mark)).Select(index => sheets.SectionsSheetOf(mark, out _, index)).ToArray();
             if (sections.Any(s => s == null)) return null;
-            Sheet schedule = sheets.ScheduleSheetOf(mark, out _);
-            if (schedule == null) return null;
-            string listsView = sheets.ListsSheetView(mark);
+            Sheet schedule = layoutOnly ? null : sheets.ScheduleSheetOf(mark, out _);
+            if (!layoutOnly && schedule == null) return null;
+            string listsView = layoutOnly ? null : sheets.ListsSheetView(mark);
             Sheet lists = listsView == null ? null : sheets.ListsSheetOf(mark, out _);
             if (listsView != null && lists == null) return null;
             ProjectWarnings warnings = Warnings(sheets, sheets.NoSheets());
@@ -187,10 +192,12 @@ namespace mbi.rebarx.ui
             if (alive != null && !alive()) return null;
 
             var files = new List<KeyValuePair<string, Sheet>> { new KeyValuePair<string, Sheet>(path, sheet) };
-            string SheetPath(string file, string view) => Sibling(file, sheets.ElevationView(mark), view);
+            string SheetPath(string file, string view) => Sibling(file, layoutOnly ? sheets.LayoutView(1) : sheets.ElevationView(mark), view);
+            foreach (int number in sheets.LayoutPages.Skip(layoutOnly ? 1 : 0))
+                files.Insert(number - 1, new KeyValuePair<string, Sheet>(SheetPath(path, sheets.LayoutView(number)), sheets.LayoutSheet(number)));
             for (int index = 0; index < sections.Length; index++)
                 files.Add(new KeyValuePair<string, Sheet>(SheetPath(path, sheets.SectionsView(mark, index)), sections[index]));
-            files.Add(new KeyValuePair<string, Sheet>(SheetPath(path, sheets.ScheduleSheetView(mark)), schedule));
+            if (schedule != null) files.Add(new KeyValuePair<string, Sheet>(SheetPath(path, sheets.ScheduleSheetView(mark)), schedule));
             if (lists != null) files.Add(new KeyValuePair<string, Sheet>(SheetPath(path, listsView), lists));
             var targets = new List<KeyValuePair<string, Action<Stream>>>();
             // Segoe UI, which the host gives as it makes RebarX (#2486): read for the PDFs, and for the CAD's warnings page.
@@ -210,6 +217,14 @@ namespace mbi.rebarx.ui
                 foreach (KeyValuePair<string, Sheet> one in files)
                 {
                     Sheet drawn = one.Value;
+                    if (drawn.Viewports.Any(v => v.Id == PileLayout.PlanId))
+                    {
+                        var plan = LayoutPlan.Of(RebarXSheetSet.Build(new[] { RebarXSheetSet.LayoutPage(sheets, 1) }));
+                        targets.Add(new KeyValuePair<string, Action<Stream>>(one.Key, stream => LayoutCad.WriteDwg(stream, plan, complete: true)));
+                        targets.Add(new KeyValuePair<string, Action<Stream>>(Path.ChangeExtension(one.Key, ".dxf"),
+                            stream => LayoutCad.WriteDxf(stream, plan, complete: true)));
+                        continue;
+                    }
                     // FileSet opens these in order. Release each document before starting the next sheet.
                     Action<Stream> dxf = null;
                     targets.Add(new KeyValuePair<string, Action<Stream>>(one.Key, stream => dxf = SheetCad.WriteDwgWithDxf(stream, drawn)));
@@ -232,8 +247,8 @@ namespace mbi.rebarx.ui
                     }));
                 }
 
-                PileTypeSchedule type = sheets.Schedule.Types.First(t => PileMarks.Comparer.Equals(t.Mark, mark));
-                if (type.Bars.Count > 0)
+                PileTypeSchedule type = layoutOnly ? null : sheets.Schedule.Types.First(t => PileMarks.Comparer.Equals(t.Mark, mark));
+                if (type != null && type.Bars.Count > 0)
                 {
                     string bars = SheetPath(path, "Bar schedule");
                     if (bars.Length > MaxPdfPath) bars = SheetPath(path, "BBS");
@@ -268,7 +283,7 @@ namespace mbi.rebarx.ui
             }
             catch (Exception ex)
             {
-                _log?.Warning("RebarX could not write the sheets for " + sheets.LocationOf(mark) + " (" + ex.GetType().Name + ").");
+                _log?.Warning("RebarX could not write the sheets for " + (layoutOnly ? "pile layout" : sheets.LocationOf(mark)) + " (" + ex.GetType().Name + ").");
                 dialogs.Error(title, ex.Message);
                 return null;
             }
@@ -325,7 +340,7 @@ namespace mbi.rebarx.ui
         private static string FileBaseName(RebarXSheets sheets, string mark, string projectName)
         {
             string name = ProjectName(sheets, projectName);
-            return FileName((name == null ? "" : name + " - ") + mark + " - " + sheets.ElevationView(mark));
+            return FileName((name == null ? "" : name + " - ") + (mark == null ? sheets.LayoutView(1) : mark + " - " + sheets.ElevationView(mark)));
         }
 
         // The project's name typed in Settings, or else the one the window gives for what it opened; null for neither.

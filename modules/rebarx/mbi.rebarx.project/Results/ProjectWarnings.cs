@@ -180,6 +180,10 @@ namespace mbi.rebarx.ui.results
                 if (ofType[type.Mark].Count > 0)
                     types.Add(new TypeWarnings(type.Mark, true, state, Ordered(ofType[type.Mark])));
             }
+            if (columnWarnings != null)
+                foreach (var pair in columnWarnings.Where(p => p.Key <= read.Numbers(size).Layout.Count))
+                    ofProject.Add(new Finding("Sheet " + Counts.Number(pair.Key) + " column", Severity.Warning, pair.Value,
+                        ColumnAdvice(read.Input), null, null, null, null));
             if (ofProject.Count > 0) types.Add(new TypeWarnings(null, true, null, Ordered(ofProject)));
             return new ProjectWarnings(types.AsReadOnly(), read.TurnedOffFor(size));
         }
@@ -242,7 +246,8 @@ namespace mbi.rebarx.ui.results
                 TableFindings.Of(read.Snapshot, null).Select(f => (f, (IReadOnlyList<Issue>)new Issue[0])).ToList();
             var at = new Dictionary<string, int>(StringComparer.Ordinal);
             for (int i = 0; i < findings.Count; i++) at[findings[i].Finding.Key] = i;
-            foreach ((Finding Finding, IReadOnlyList<Issue> Issues) one in RebarXFindings.Of(read.Input, read.Schedule, () => read.Letters(size ?? RebarXSheets.DefaultSize)))
+            foreach ((Finding Finding, IReadOnlyList<Issue> Issues) one in RebarXFindings.Of(read.Input, read.Schedule, () => read.Letters(size ?? RebarXSheets.DefaultSize),
+                layout: read.Complete && read.Input.Project.Piles.Any(p => p.HasCoordinates) ? read.Numbers(size ?? RebarXSheets.DefaultSize).Layout : null))
             {
                 int i;
                 if (at.TryGetValue(one.Finding.Key, out i)) findings[i] = one;

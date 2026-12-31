@@ -32,7 +32,8 @@ namespace mbi.rebarx.ui.results
             // ProjectSheets reserves digits for all numbered pages. Without planning sections we know
             // each type has an elevation and schedule, and at most one sections page per cut (at least
             // one slot is reserved even with no cuts), plus a possible lists page.
-            int most = 0;
+            int layoutPages = PileLayout.Fit(input, size, "font").Count;
+            int most = layoutPages;
             foreach (var type in schedule.Types)
             {
                 cancellation.ThrowIfCancellationRequested();
@@ -41,7 +42,7 @@ namespace mbi.rebarx.ui.results
                 most += 4 + PileSections.CutsOf(type).Count;
             }
             if (marks.Count == 0) return Array.Empty<Finding>();
-            int leastDigits = (2 * marks.Count).ToString(CultureInfo.InvariantCulture).Length;
+            int leastDigits = (layoutPages + 2 * marks.Count).ToString(CultureInfo.InvariantCulture).Length;
             int mostDigits = most.ToString(CultureInfo.InvariantCulture).Length;
             foreach (var type in schedule.Types)
             {

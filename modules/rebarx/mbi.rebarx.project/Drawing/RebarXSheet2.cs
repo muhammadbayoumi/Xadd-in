@@ -775,14 +775,16 @@ namespace mbi.rebarx.ui.drawing
         /// <summary>What a sheet's title block names: what the sheet shows and its number among the project's sheets.</summary>
         internal readonly struct SheetTitle
         {
-            internal SheetTitle(string shows, int number)
+            internal SheetTitle(string shows, int number, PileLayout layout = null)
             {
+                Layout = layout;
                 Shows = shows;
                 Number = number;
             }
 
             /// <summary>What the sheet shows, the last part of the line under the title (blk:224).</summary>
             internal string Shows { get; }
+            internal PileLayout Layout { get; }
 
             /// <summary>The sheet's number among the project's sheets: the drawing number's and SHEET n OF m's.</summary>
             internal int Number { get; }
@@ -793,7 +795,7 @@ namespace mbi.rebarx.ui.drawing
 
         internal static SheetColumnLayout StackColumn(SheetSize size, TitleBlock titleBlock, IReadOnlyList<string> notes,
             IReadOnlyList<Party> parties, IReadOnlyList<Revision> revisions, IReadOnlyList<Reference> references,
-            IReadOnlyList<KeyPlanPile> keyPlan, int entries)
+            IReadOnlyList<KeyPlanPile> keyPlan, int entries, PileLayout layout = null)
         {
             bool Filled(string id)
             {
@@ -805,13 +807,16 @@ namespace mbi.rebarx.ui.drawing
                     case "references": return references.Count > 0;
                     case "notes": return notes.Any(n => !string.IsNullOrWhiteSpace(n));
                     case "legend": return entries > 0;
-                    case "keyplan": return keyPlan != null && keyPlan.Count > 0;
+                    case "keyplan": return layout != null || keyPlan != null && keyPlan.Count > 0;
                     default: return PartyRoles.TryGetValue(id, out PartyRole role) && parties.Any(p => p.Role == role);
                 }
             }
 
-            var blocks = Column(size, notes.Count, revisions, references.Count, keyPlan, out _, entries);
-            return new SheetColumn(blocks.Where(b => Filled(b.Id)).Reverse().ToArray()).Stack(BlocksColumn(size));
+            var blocks = Column(size, notes.Count, revisions, references.Count, keyPlan, out _, Math.Max(1, entries));
+            var filled = blocks.Where(b => Filled(b.Id)).ToList();
+            if (layout != null) layout.PlaceKey(filled, BlocksColumn(size).Height);
+            filled.Reverse();
+            return new SheetColumn(filled).Stack(BlocksColumn(size));
         }
 
         /// <summary>
@@ -825,8 +830,8 @@ namespace mbi.rebarx.ui.drawing
                                     IEnumerable<Scene> views, Action<IReadOnlyList<string>> leftOut, Action<SheetColumnLayout> column)
         {
             if (leftOut == null) throw new ArgumentNullException(nameof(leftOut));
-            var legend = SheetLegend.Of(type, views, notes);
-            var layout = StackColumn(size, titleBlock, notes, parties, revisions, references, keyPlan, legend.Count);
+            var legend = heading.Layout != null ? Array.Empty<SheetLegendEntry>() : SheetLegend.Of(type, views, notes);
+            var layout = StackColumn(size, titleBlock, notes, parties, revisions, references, keyPlan, legend.Count, heading.Layout);
             column?.Invoke(layout);
             if (layout.LeftOut.Count > 0) leftOut(layout.LeftOut);
             var layers = new List<Layer> { SheetFrame.Build(size, Margin), Frames(layout) };
@@ -925,6 +930,7 @@ namespace mbi.rebarx.ui.drawing
             switch (id)
             {
                 case "title":
+                    if (heading.Layout != null) return heading.Layout.Title(box, heading, sheets, projectWidth);
                     // blk:223-224: the title and the line under it, without a pile count where the one typed can't be used (#1839).
                     string subtitle = (type.PilesKnown() ? PileCount(type.Piles) + " \u00B7 " : "") + "DIAMETER " + Whole(type.Row.Diameter)
                                       + " \u00B7 " + heading.Shows;
@@ -947,7 +953,7 @@ namespace mbi.rebarx.ui.drawing
                 case "notes":
                     return SheetBlockContent.Notes(box, notes);
                 case "keyplan":
-                    return KeyPlan(box, type, keyPlan);
+                    return heading.Layout?.Key(box) ?? KeyPlan(box, type, keyPlan);
                 default:
                     // Print the first party of this role.
                     if (PartyRoles.TryGetValue(id, out PartyRole role) && parties.FirstOrDefault(p => p.Role == role) is Party party)

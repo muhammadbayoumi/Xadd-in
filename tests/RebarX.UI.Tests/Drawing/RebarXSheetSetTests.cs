@@ -84,9 +84,10 @@ namespace RebarX.UI.Tests.Drawing
                     }
                     Assert.Equal(views[i].Scene.VerticalExaggeration, view.Drawing.Scene.VerticalExaggeration);
                     Assert.Equal(views[i].Scene.Version, view.Drawing.Scene.Version);
-                    Assert.Equal(DrawingPlacement.Placed, view.Drawing.Placement);
+                    Assert.Equal(views[i].Id == "layout" ? DrawingPlacement.OwnCoordinates : DrawingPlacement.Placed, view.Drawing.Placement);
                 }
             }
+            foreach (int n in sheets.LayoutPages) Page(sheets.LayoutSheet(n), n);
             foreach (var type in sheets.Schedule.Types)
             {
                 var mark = type.Mark;
@@ -112,6 +113,7 @@ namespace RebarX.UI.Tests.Drawing
         public async Task Sample(int n)
         {
             var sheets = Sheets(await SheetTextFitTests.Book(n));
+            Assert.Equal(new[] { 1 }, sheets.LayoutPages);
             var set = Check(sheets);
             Assert.Equal(new[] { "CONTRACTOR", "PROJECT", "OWNER" }, Words(set.Frames["A1"], "sheet.blocks"));
             Assert.All(new[] { "contractor", "project", "owner" }, id => Assert.NotEmpty(Words(set.Frames["A1"], "block." + id)));
@@ -128,10 +130,10 @@ namespace RebarX.UI.Tests.Drawing
             var sheets = Sheets(await SheetTextFitTests.Book(13));
             Assert.Null(sheets.SheetOf(sheets.Schedule.Types.Single().Mark, out string why));
             var set = RebarXSheetSet.Of(sheets, out var skipped);
-            Assert.Equal(why, skipped[1]);
-            var schedule = Assert.Single(set.Pages);
-            Assert.StartsWith("2 - ", schedule.TabName);
-            Assert.Contains("2 OF 2", Words(schedule.Paper, "block.title"));
+            Assert.Equal(why, skipped[2]);
+            var schedule = Assert.Single(set.Pages.Skip(1));
+            Assert.StartsWith("3 - ", schedule.TabName);
+            Assert.Contains("3 OF 3", Words(schedule.Paper, "block.title"));
             Assert.Contains("REVISIONS", Words(schedule.Paper, "sheet.blocks"));
             Assert.NotEmpty(Words(schedule.Paper, "block.revisions"));
         }
@@ -141,8 +143,8 @@ namespace RebarX.UI.Tests.Drawing
         public void NoCage()
         {
             var sheets = Sheets(Example.Workbook(Sheet.Read(RebarXTables.PileTypes, Sheet.Row("P2", 1200, 75, 18000, 1))));
-            Assert.Equal(0, sheets.Numbers.Total);
-            Assert.Throws<InvalidOperationException>(() => RebarXSheetSet.Of(sheets, out _));
+            Assert.Equal(1, sheets.Numbers.Total);
+            Assert.Single(Check(sheets).Pages);
         }
 
         /// <summary>A refused type between two printable types takes no number.</summary>
@@ -159,8 +161,8 @@ namespace RebarX.UI.Tests.Drawing
                 Between(RebarXTables.SpiralZones, PileTables.Spiral, "P2", 1, 0.03, 10, 150)));
             Assert.Null(sheets.Numbers["P2"]);
             var set = Check(sheets);
-            Assert.Equal(4, set.Pages.Count);
-            Assert.Contains("PILE TYPE P3", Words(set.Pages[2].Paper, "block.title"));
+            Assert.Equal(5, set.Pages.Count);
+            Assert.Contains("PILE TYPE P3", Words(set.Pages[3].Paper, "block.title"));
         }
 
         /// <summary>Use the same paper for the frame, continuation pages and schedule.</summary>
@@ -186,7 +188,7 @@ namespace RebarX.UI.Tests.Drawing
             var head = elevation.Find(RebarXSheet2.HeadDetailSlot);
             var toe = elevation.Find(RebarXSheet2.ToeDetailSlot);
             var details = new PlatformSheet(sheets.Size, new[] { elevation.Find(RebarXSheet2.PaperId), head, toe }, elevation.Print);
-            var page = new RebarXSheetSet.Page("P1", 1, details, sheets.Columns[1]);
+            var page = new RebarXSheetSet.Page("P1", 1, details, sheets.Columns[2]);
             var views = Assert.Single(RebarXSheetSet.Build(new[] { page }).Pages).Views;
             Assert.Equal(new[] { head.Scene, toe.Scene }, views.Select(v => v.Drawing.Scene));
             Assert.Equal(new[] { head.Transform.Ratio, toe.Transform.Ratio }, views.Select(v => v.Drawing.Ratio));
@@ -202,7 +204,7 @@ namespace RebarX.UI.Tests.Drawing
                 Sheet.Read(RebarXTables.References, Enumerable.Range(1, 200).Select(i => Sheet.Row("GENERAL ARRANGEMENT", "GA-" + i)).ToArray())
             });
             var set = Check(Sheets(Example.Workbook(tables.ToArray())));
-            Assert.Equal(9, set.Pages.Count);
+            Assert.Equal(10, set.Pages.Count);
             var frame = set.Frames["A1"];
             Assert.Contains("OWNER", Words(frame, "sheet.blocks"));
             Assert.Contains("CONTRACTOR", Words(frame, "sheet.blocks"));
@@ -261,7 +263,7 @@ namespace RebarX.UI.Tests.Drawing
             var sheets = Sheets(Example.Workbook(Renamed(RebarXTables.PileTypes, PileTables.Types),
                 Renamed(RebarXTables.LongitudinalZones, PileTables.Longitudinal),
                 Renamed(RebarXTables.SpiralZones, PileTables.Spiral), Renamed(RebarXTables.RingZones, PileTables.Rings)));
-            Assert.All(Check(sheets).Pages, page =>
+            Assert.All(Check(sheets).Pages.Skip(1), page =>
                 Assert.Contains("PILE TYPE " + mark, Words(page.Paper, "block.title")));
         }
     }

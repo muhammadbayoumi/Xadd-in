@@ -14,6 +14,8 @@ namespace mbi.rebarx.ui.drawing
             var missing = new Dictionary<int, string>();
             skipped = missing;
             var pages = new List<Page>();
+            foreach (int number in sheets.LayoutPages)
+                pages.Add(LayoutPage(sheets, number));
             foreach (var type in sheets.Schedule.Types)
             {
                 string mark = type.Mark;
@@ -33,6 +35,9 @@ namespace mbi.rebarx.ui.drawing
             }
             return Build(pages);
         }
+
+        internal static Page LayoutPage(RebarXSheets sheets, int number) =>
+            new Page(number == 1 ? "PILE LAYOUT PLAN" : "PILE COORDINATES", number, sheets.LayoutSheet(number), sheets.Columns[number]);
 
         internal static SheetSet Build(IReadOnlyList<Page> pages)
         {
@@ -137,7 +142,8 @@ namespace mbi.rebarx.ui.drawing
             internal SheetPage Layout(HashSet<string> common, bool sharedMark)
             {
                 var views = Sheet.Viewports.Where(v => v.Id != RebarXSheet2.PaperId).Select(v =>
-                    new SheetView(new ModelDrawing(_id + "/" + v.Id, v.Scene, v.Transform.Ratio, DrawingPlacement.Placed),
+                    new SheetView(new ModelDrawing(_id + "/" + v.Id, v.Scene, v.Transform.Ratio,
+                        v.Id == PileLayout.PlanId ? DrawingPlacement.OwnCoordinates : DrawingPlacement.Placed),
                         v.Paper, v.Transform.WorldCentre)).ToArray();
                 return new SheetPage(_id, _tab, Sheet.Size, Part(common, sharedMark, false), views);
             }

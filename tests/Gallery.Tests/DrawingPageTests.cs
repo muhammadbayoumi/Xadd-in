@@ -164,7 +164,7 @@ namespace Gallery.Tests
                 See(p, "head");
                 p.Press("Home");
                 p.Click("document.querySelector('.page .pane-tools [value=\"Sections\"]')");
-                Until(() => p.Is("document.querySelector('.page .drawing').ariaLabel==='Sheet 2'"));
+                Until(() => p.Is("document.querySelector('.page .drawing').ariaLabel==='Sheet 3'"));
                 See(p, "three");
             }, theme);
             Run("01-simple-pile.xlsx", p =>
@@ -219,7 +219,7 @@ namespace Gallery.Tests
                 Until(() => Core(window) != null && p.Is("!!document.querySelector('.tables table')"));
                 p.Size(1100, 640);
                 Walk(p);
-                Until(() => Directory.GetFiles(root, "* - P2 - Sheet 3.pdf").Length == 1);
+                Until(() => Directory.GetFiles(root, "* - P2 - Sheet 4.pdf").Length == 1);
                 window.Close();
                 Assert.Empty(log.Lines);
             }
@@ -395,12 +395,12 @@ namespace Gallery.Tests
                         Assert.Equal(mark, body.Choice.Chosen);
                         output.WriteLine(id + " " + mark + " " + string.Join(",", body.Views.Select(v => v.Title + v.WhyNone)));
                         var dir = Directory.CreateDirectory(Path.Combine(root, id, mark)).FullName;
-                        Assert.Equal(id == "11" ? 3 : 2, body.Views.Count);
+                        Assert.Equal(id == "11" ? 4 : 3, body.Views.Count);
                         foreach (var view in body.Views)
                         {
                             if (view.Sheet == null)
                             {
-                                Assert.True((id == "13" || id == "18") && view.Title == "Sheet 1" && view.WhyNone.Contains("9 mm"));
+                                Assert.True((id == "13" || id == "18") && view.Title == "Sheet 2" && view.WhyNone.Contains("9 mm"));
                                 continue;
                             }
                             File.WriteAllText(Path.Combine(dir, view.Title + ".svg"), SheetSvg.Write(view.Sheet, font, "page"));

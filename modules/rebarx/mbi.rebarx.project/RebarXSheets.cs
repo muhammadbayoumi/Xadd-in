@@ -109,6 +109,20 @@ namespace mbi.rebarx.ui
         // What the core made of the tables, which the warnings page is made of (#1839).
         internal static SheetSize DefaultSize => SheetSize.A1;
         internal SheetSize Size { get; }
+        internal IEnumerable<int> LayoutPages => Enumerable.Range(1, Numbers.Layout.Count);
+        internal string LayoutView(int number) => View(number);
+        private readonly Dictionary<int, Sheet> _layout = new Dictionary<int, Sheet>();
+        internal Sheet LayoutSheet(int number)
+        {
+            if (!_layout.TryGetValue(number, out var page))
+            {
+                page = Numbers.Layout.Draw(number, Numbers.Total, column => Columns[number] = column,
+                    WarnOfColumn(null, number));
+                _layout.Add(number, page);
+            }
+            return page;
+        }
+
         internal ProjectSheets Numbers => Read.Numbers(Size);
         internal RebarXRead Read { get; }
         internal PileSchedule Schedule { get; }
@@ -136,7 +150,7 @@ namespace mbi.rebarx.ui
                 string warning = "The boxes need more height than the " + Size.Name + " column has. RebarX left out "
                     + string.Join(", ", names) + " on Sheet " + number.ToString(CultureInfo.InvariantCulture) + ".";
                 ColumnWarnings.Add(number, warning);
-                _log?.Warning(Location(type) + ". " + warning);
+                _log?.Warning((type == null ? "Pile layout" : Location(type)) + ". " + warning);
             };
         }
 

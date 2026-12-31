@@ -122,7 +122,7 @@ namespace mbi.rebarx.ui
                 progress?.Invoke(++done, sheets.Schedule.Types.Count);
             }
             stop.ThrowIfCancellationRequested();
-            if (plan._types.Count == 0)
+            if (plan._types.Count == 0 && !sheets.LayoutPages.Any())
             {
                 if (plan._skipped.Count == 0) plan._skipped.Add(RebarXExport.NothingDrawnText);
                 return plan;
@@ -163,6 +163,14 @@ namespace mbi.rebarx.ui
                 else _earlier.Add(Path.GetFileName(path));
             }
 
+            foreach (int number in Sheets.LayoutPages)
+            {
+                var item = new Item(Kind.Drawing, draw: () => Sheets.LayoutSheet(number));
+                string ending = " - " + Sheets.LayoutView(number);
+                Add(names.Take(project ?? "RebarX", ending + ".dwg"), item);
+                Add(names.Take(project ?? "RebarX", ending + ".dxf"), item);
+                Page(names.Take(project ?? "RebarX", ending + ".pdf"), item);
+            }
             foreach (var type in types)
             {
                 stop.ThrowIfCancellationRequested();
@@ -192,7 +200,7 @@ namespace mbi.rebarx.ui
             foreach (var form in names.Schedules(types, stop, project))
                 if (selected.Contains(form.Type) && form.Type.Bars.Count > 0)
                     Page(form.Path, new Item(Kind.Schedule, form.Type));
-            if (all || _types[0].Bars.Count > 0)
+            if (_types.Count > 0 && (all || _types[0].Bars.Count > 0))
                 Add(workbook, new Item(Kind.Workbook, all ? null : _types[0]));
             if (Warnings.IsEmpty) _earlier.Add(Path.GetFileName(warnings));
             else Add(warnings, new Item(Kind.Warnings));

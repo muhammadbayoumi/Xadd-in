@@ -83,6 +83,7 @@ namespace mbi.rebarx.ui
         private DrawingCanvas _sheetCanvas;
         // The views' group, and in it the sections sheet's view while the type shown has a sections sheet (#1521).
         private FlowLayoutPanel _views;
+        private readonly List<RadioButton> _layoutChoices = new List<RadioButton>();
         private readonly List<RadioButton> _moreSections = new List<RadioButton>();
         private RadioButton _sectionsChoice, _scheduleChoice, _listsChoice;
 
@@ -252,6 +253,7 @@ namespace mbi.rebarx.ui
                 _sheetChoice = null;
                 _sectionsChoice = null;
                 _moreSections.Clear();
+                _layoutChoices.Clear();
                 _scheduleChoice = null;
                 _listsChoice = null;
                 _views = null;
@@ -270,6 +272,13 @@ namespace mbi.rebarx.ui
                 // No type disappears without its reason (#310 -7736065657), drawn or not (#1357 fault a): the list stays above
                 // the empty state, which is in front so that it docks last and fills what the list leaves.
                 foreach (Label line in notDrawn) Stack(line);
+                var project = Current(reads);
+                if (project != null && project.LayoutPages.Any())
+                {
+                    foreach (int n in project.LayoutPages)
+                        Canvas(project.LayoutView(n), SheetHeightDip).Scene = SheetScene.Of(project.LayoutSheet(n));
+                    return;
+                }
                 // A table that the reads do not hold was not asked for, so it refused nothing.
                 string empty = drawings == null && reads != null
                     ? RebarXWords.Unread(schema => reads.TryGetValue(schema, out ReadResult read) ? read : ReadResult.Fail(WriteOutcome.Missing, null))
@@ -331,7 +340,7 @@ namespace mbi.rebarx.ui
         private bool HoldForPress(IReadOnlyDictionary<TableSchema, ReadResult> reads)
         {
             Control pressed = (Control.MouseButtons & MouseButtons.Left) == 0 ? null
-                : new Control[] { _drawingsChoice, _sheetChoice, _sectionsChoice, _scheduleChoice, _listsChoice }.Concat(_moreSections).Where(view => InBody(view?.Parent))
+                : new Control[] { _drawingsChoice, _sheetChoice, _sectionsChoice, _scheduleChoice, _listsChoice }.Concat(_moreSections).Concat(_layoutChoices).Where(view => InBody(view?.Parent))
                     .Concat(Canvases()).Concat(_notDrawn.Where(InBody))
                     .FirstOrDefault(control => control.Focused);
             if (pressed == null)
@@ -461,9 +470,10 @@ namespace mbi.rebarx.ui
         private void Picked(RadioButton picked)
         {
             if (!picked.Checked) return;
-            foreach (RadioButton other in new[] { _drawingsChoice, _sheetChoice, _sectionsChoice, _scheduleChoice, _listsChoice }.Concat(_moreSections))
+            foreach (RadioButton other in new[] { _drawingsChoice, _sheetChoice, _sectionsChoice, _scheduleChoice, _listsChoice }.Concat(_moreSections).Concat(_layoutChoices))
                 if (other != null && other != picked) other.Checked = false;
             ShowView();
+            if (_shownMark != null && !RebarXExport.CanExport(Current(ReadsShown()), _shownMark)) _context?.Redraw();
         }
 
         // The type chosen in the list, drawn. When the export can act on one type and not on the other, or is off for another
@@ -488,7 +498,8 @@ namespace mbi.rebarx.ui
             bool sections = page > 0 || _sectionsChoice != null && _sectionsChoice.Checked;
             bool schedule = _scheduleChoice?.Checked == true;
             bool lists = _listsChoice?.Checked == true;
-            bool sheet = _sheetChoice.Checked || sections || schedule || lists;
+            int layout = _layoutChoices.FindIndex(b => b.Checked) + 1;
+            bool sheet = layout > 0 || _sheetChoice.Checked || sections || schedule || lists;
             _elevation.Visible = !sheet;
             foreach (DrawingCanvas section in _sections) section.Visible = !sheet;
             if (!sheet)
@@ -496,15 +507,15 @@ namespace mbi.rebarx.ui
                 if (_sheetCanvas != null) _sheetCanvas.Visible = false;
                 return;
             }
-            string view = lists ? _listsChoice.Text : schedule ? _scheduleChoice.Text : page > 0 ? _moreSections[page - 1].Text : sections ? _sectionsChoice.Text : _sheetChoice.Text;
+            string view = layout > 0 ? _layoutChoices[layout - 1].Text : lists ? _listsChoice.Text : schedule ? _scheduleChoice.Text : page > 0 ? _moreSections[page - 1].Text : sections ? _sectionsChoice.Text : _sheetChoice.Text;
             string caption = view + ", " + _shownMark;
             if (_sheetCanvas == null) _sheetCanvas = Canvas(caption, SheetHeightDip);
             else if (_failed.Contains(_sheetCanvas)) _sheetCanvas = Remade(_sheetCanvas, SheetHeightDip);
             _sheetCanvas.MostScaleDipPerUnit = DrawingCanvas.MostScaleDipPerMillimetre;
             _sheetCanvas.AccessibleName = caption;
             _sheetCanvas.Visible = true;
-            string none;
-            Sheet shown = lists ? Current(ReadsShown()).ListsSheetOf(_shownMark, out none)
+            string none = null;
+            Sheet shown = layout > 0 ? Current(ReadsShown()).LayoutSheet(layout) : lists ? Current(ReadsShown()).ListsSheetOf(_shownMark, out none)
                 : schedule ? Current(ReadsShown()).ScheduleSheetOf(_shownMark, out none)
                 : page > 0 ? Current(ReadsShown()).SectionsSheetOf(_shownMark, out none, page)
                 : sections ? SectionsSheetOf(_shownMark, out none) : SheetOf(_shownMark, out none);
@@ -575,14 +586,32 @@ namespace mbi.rebarx.ui
                 RadioButton button = i < _moreSections.Count ? _moreSections[i] : null;
                 OptionalView(ref button, project.SectionsView(type.Mark, i + 1));
                 if (i == _moreSections.Count) _moreSections.Add(button);
-                _views.Controls.SetChildIndex(button, i + 3);
             }
             OptionalView(ref _scheduleChoice, project?.ScheduleSheetView(type.Mark));
             OptionalView(ref _listsChoice, project?.ListsSheetView(type.Mark));
             // A newly added sections view goes before the schedule, both on screen and for the keyboard.
-            if (_sectionsChoice != null) _views.Controls.SetChildIndex(_sectionsChoice, 2);
+            while (_layoutChoices.Count > (project?.Numbers.Layout.Count ?? 0))
+            {
+                var gone = _layoutChoices.Last();
+                _layoutChoices.RemoveAt(_layoutChoices.Count - 1);
+                OptionalView(ref gone, null);
+            }
+            if (project != null && _views != null)
+                foreach (int n in project.LayoutPages)
+                {
+                    RadioButton button = n <= _layoutChoices.Count ? _layoutChoices[n - 1] : null;
+                    OptionalView(ref button, project.LayoutView(n));
+                    if (n > _layoutChoices.Count) _layoutChoices.Add(button);
+                    _views.Controls.SetChildIndex(button, n);
+                }
             if (_views != null)
+            {
+                int index = 1 + _layoutChoices.Count;
+                _views.Controls.SetChildIndex(_sheetChoice, index++);
+                if (_sectionsChoice != null) _views.Controls.SetChildIndex(_sectionsChoice, index++);
+                foreach (var section in _moreSections) _views.Controls.SetChildIndex(section, index++);
                 for (int i = 0; i < _views.Controls.Count; i++) _views.Controls[i].TabIndex = i;
+            }
             ShowView();
         }
 
@@ -662,6 +691,8 @@ namespace mbi.rebarx.ui
         private string ChosenMark()
         {
             string picked = _picker != null && !_picker.IsDisposed ? _picker.SelectedItem as string : null;
+            if (picked != null && _layoutChoices.Any(b => b.Checked) && !RebarXExport.CanExport(Current(ReadsShown()), picked))
+                return null;
             if (picked != null) return picked;
             return Current(ReadsShown())?.FirstDrawn;
         }

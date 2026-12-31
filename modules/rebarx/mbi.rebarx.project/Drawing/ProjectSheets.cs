@@ -13,20 +13,24 @@ namespace mbi.rebarx.ui.drawing
         private readonly Dictionary<string, RebarXListsSheet> _fits = new Dictionary<string, RebarXListsSheet>(PileMarks.Comparer);
         private readonly Dictionary<string, Exception> _failures = new Dictionary<string, Exception>(PileMarks.Comparer);
 
+        internal PileLayout Layout { get; }
+
         internal Exception Failure(string mark) => _failures.TryGetValue(mark, out var error) ? error : null;
 
-        /// <summary>Count only drawings with a cage.</summary>
+        /// <summary>Count the coordinate pages and each type with a cage.</summary>
         public ProjectSheets(SheetSize size, PileSchedule schedule, PileInput input)
             : this(size, schedule, input, RebarXListsSheet.ForProject) { }
 
         internal delegate RebarXListsSheet FitType(SheetSize size, PileTypeSchedule type, PileSchedule schedule, PileInput input,
             Func<string, double> width, int first, int digits);
 
-        internal ProjectSheets(SheetSize size, PileSchedule schedule, PileInput input, FitType fitType)
+        internal ProjectSheets(SheetSize size, PileSchedule schedule, PileInput input, FitType fitType, string version = "project")
         {
             var font = SheetFont.Read(out _);
             var width = font == null ? null : SheetFont.Width(font);
-            int digits = schedule.Types.Sum(t => t.Zones.Count == 0 || PileScenes.Refusal(t) != null ? 0 : 3 + Math.Max(1, RebarXSheet3.Count(size, t))).ToString(CultureInfo.InvariantCulture).Length;
+            Layout = PileLayout.Fit(input, size, version);
+            Total = Layout.Count;
+            int digits = (Total + schedule.Types.Sum(t => t.Zones.Count == 0 || PileScenes.Refusal(t) != null ? 0 : 3 + Math.Max(1, RebarXSheet3.Count(size, t)))).ToString(CultureInfo.InvariantCulture).Length;
             foreach (var type in schedule.Types)
             {
                 if (type.Zones.Count == 0 || PileScenes.Refusal(type) != null) continue;
@@ -45,7 +49,7 @@ namespace mbi.rebarx.ui.drawing
             }
         }
 
-        /// <summary>Number of sheets across all pile types.</summary>
+        /// <summary>Number of sheets for the project, including coordinate pages.</summary>
         public int Total { get; }
 
         /// <summary>The type's sheets, or null when the type has none.</summary>

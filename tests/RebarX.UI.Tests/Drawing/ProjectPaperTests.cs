@@ -62,16 +62,16 @@ namespace RebarX.UI.Tests.Drawing
             var large = RebarXSheets.Of(read, size: SheetSize.A0);
             var small = RebarXSheets.Of(read, size: SheetSize.A3);
             var elevation = large.SheetOf("P1", out _);
-            Assert.Equal(3, large.Numbers.Total);
-            Check(elevation, SheetSize.A0, 1, 3);
-            Assert.Contains("SEE SHEET 3", Words(elevation));
+            Assert.Equal(4, large.Numbers.Total);
+            Check(elevation, SheetSize.A0, 2, 4);
+            Assert.Contains("SEE SHEET 4", Words(elevation));
             Assert.Null(small.SheetOf("P1", out var why));
             Assert.False(string.IsNullOrWhiteSpace(why));
-            Check(large.ScheduleSheetOf("P1", out _), SheetSize.A0, 2, large.Numbers.Total);
+            Check(large.ScheduleSheetOf("P1", out _), SheetSize.A0, 3, large.Numbers.Total);
             var fit = small.Numbers["P1"];
             Check(small.ScheduleSheetOf("P1", out _), SheetSize.A3, fit.Schedule, fit.Sheets);
             Check(small.ListsSheetOf("P1", out _), SheetSize.A3, fit.Sheets, fit.Sheets);
-            Check(large.ListsSheetOf("P1", out _), SheetSize.A0, 3, 3);
+            Check(large.ListsSheetOf("P1", out _), SheetSize.A0, 4, 4);
             Assert.Same(elevation, large.SheetOf("P1", out _));
         }
 
@@ -108,7 +108,7 @@ namespace RebarX.UI.Tests.Drawing
                 foreach (int number in new[] { first, first + 1 })
                     Assert.Equal("The boxes need more height than the A3 column has. RebarX left out KEY PLAN (NTS), LEGEND, NOTES, REVISIONS on Sheet "
                         + number + ".", sheets.ColumnWarnings[number]);
-                Assert.Equal(sheets.Numbers.Total, sheets.Made);
+                Assert.Equal(sheets.Numbers.Total - sheets.LayoutPages.Count(), sheets.Made);
                 return sheets.ColumnWarnings.Values.OrderBy(w => w).ToArray();
             }
             var all = Warnings();
@@ -127,8 +127,8 @@ namespace RebarX.UI.Tests.Drawing
             Assert.Equal(1, RebarXSheet3.Count(SheetSize.A2, type));
             Assert.Equal(2, RebarXSheet3.Count(SheetSize.A3, type));
             Assert.Equal(1, sheets.SectionPages(type.Mark));
-            Check(sheets.SectionsSheetOf(type.Mark, out _), SheetSize.A0, 2, 3);
-            Assert.Contains(Words(sheets.SheetOf(type.Mark, out _)), text => text.Contains("SEE SHEET 2"));
+            Check(sheets.SectionsSheetOf(type.Mark, out _), SheetSize.A0, 3, 4);
+            Assert.Contains(Words(sheets.SheetOf(type.Mark, out _)), text => text.Contains("SEE SHEET 3"));
             Assert.Equal(1, RebarXSheet3.Count(SheetSize.A2, type));
         }
 

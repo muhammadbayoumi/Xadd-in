@@ -38,7 +38,7 @@ namespace mbi.rebarx.ui
         internal drawing.ProjectSheets Numbers(SheetSize size) => NumberSheets(size, drawing.RebarXListsSheet.ForProject);
 
         internal drawing.ProjectSheets NumberSheets(SheetSize size, drawing.ProjectSheets.FitType fit) =>
-            _numbers.GetOrAdd(size, paper => new drawing.ProjectSheets(paper, Schedule, Input, fit));
+            _numbers.GetOrAdd(size, paper => new drawing.ProjectSheets(paper, Schedule, Input, fit, Snapshot.Fingerprint));
 
         private RebarXRead(IReadOnlyDictionary<TableSchema, ReadResult> reads, WorkbookSnapshot snapshot, PileInput input, PileSchedule schedule,
                            bool complete)

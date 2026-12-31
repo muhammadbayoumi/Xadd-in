@@ -64,6 +64,11 @@ namespace mbi.rebarx.pages
             PileDrawings drawings = sheets?.Drawings;
             var notes = pane && drawings != null
                 ? drawings.LeftOut.Select(t => NotDrawn(t, issues)).ToList() : new List<BodyNote>();
+            if (!pane && drawings != null && drawings.Types.Count == 0 && drawings.LeftOut.Count == 0 && sheets.LayoutPages.Any())
+            {
+                var pages = sheets.LayoutPages.Select(n => DrawingView.Of("Layout" + n, sheets.LayoutView(n), sheets.LayoutSheet(n))).ToList();
+                return new DrawingBody(pages, pages.Any(p => p.Id == view) ? view : pages[0].Id, show);
+            }
             if (drawings == null || (drawings.Types.Count == 0 && drawings.LeftOut.Count == 0))
             {
                 string words = whyNone ?? "Nothing to draw yet.";
@@ -86,7 +91,9 @@ namespace mbi.rebarx.pages
                 notes.Add(new BodyNote(reason, () => PagePlace.Of(RebarXPages.PileTypesPage, TableEntities.Row(PileTables.Types, chosen))));
                 AddWarnings(sheets, chosen, notes, false);
                 var empty = DrawingView.None(first, first, reason);
-                return new DrawingBody(new[] { empty }, empty.Id, choice: choice, notes: notes);
+                var pages = new[] { empty }.Concat(sheets.LayoutPages.Select(n =>
+                    DrawingView.Of("Layout" + n, sheets.LayoutView(n), sheets.LayoutSheet(n)))).ToList();
+                return new DrawingBody(pages, pages.Any(p => p.Id == view) ? view : empty.Id, show, choice, notes);
             }
 
             var type = drawings.Types.First(t => PileMarks.Comparer.Equals(t.Mark, chosen));
@@ -178,6 +185,8 @@ namespace mbi.rebarx.pages
             void Add(string id, string title, Sheet sheet, string reason) =>
                 views.Add(sheet == null ? DrawingView.None(id, title, reason) : DrawingView.Of(id, title, sheet));
 
+            foreach (int n in sheets.LayoutPages)
+                Add("Layout" + n, sheets.LayoutView(n), sheets.LayoutSheet(n), null);
             Add("Elevation", sheets.ElevationTitle(mark), sheets.SheetOf(mark, out string why), why);
             for (int page = 0; page < sheets.SectionPages(mark); page++)
                 Add(page == 0 ? "Sections" : "Sections" + (page + 1), sheets.SectionsView(mark, page), sheets.SectionsSheetOf(mark, out why, page), why);
