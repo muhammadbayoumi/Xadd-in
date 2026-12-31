@@ -21,6 +21,54 @@ namespace Platform.Tests.Files
         private void Only(params string[] names) =>
             Assert.Equal(names.Select(At).OrderBy(p => p), Directory.GetFileSystemEntries(_folder).OrderBy(p => p));
 
+        /// <summary>A new destination at any point remains the user's file.</summary>
+        [Theory]
+        [InlineData(0)]
+        [InlineData(1)]
+        [InlineData(2)]
+        public void ArrivalAfterQuestionRollsBack(int when)
+        {
+            var original = new byte[] { 0, 255, 42 };
+            var arrival = new byte[] { 5, 8, 13 };
+            File.WriteAllBytes(At("old"), original);
+            void Arrive() => File.WriteAllBytes(At("late.pdf"), arrival);
+            var files = new[] { Target("new"), Target("old"), Target("late.pdf", s =>
+            {
+                s.WriteByte(1);
+                if (when == 1) Arrive();
+            }) };
+            var approved = FileSet.Replaced(files);
+            if (when == 0) Arrive();
+            void Replace(string temp, string path, string backup)
+            {
+                File.Replace(temp, path, backup);
+                if (path == At("old")) Arrive();
+            }
+            var error = Assert.Throws<IOException>(() =>
+            {
+                if (when == 2) FileSet.Write("Sample", files, CancellationToken.None, Replace, approved: approved);
+                else FileSet.Write("Sample", files, approved, CancellationToken.None);
+            });
+            Assert.Equal("late.pdf appeared during export. Nothing changed. Export again.", error.Message);
+            Only("old", "late.pdf");
+            Assert.Equal(original, File.ReadAllBytes(At("old")));
+            Assert.Equal(arrival, File.ReadAllBytes(At("late.pdf")));
+        }
+
+        /// <summary>Approval names are absolute and case insensitive, and missing files can be created.</summary>
+        [Fact]
+        public void ApprovedPathsCanDisappear()
+        {
+            File.WriteAllText(At("a"), "old");
+            File.WriteAllText(At("b"), "gone");
+            var files = new[] { Target("a"), Target("b") };
+            var approved = FileSet.Replaced(files).Select(path => path.ToUpperInvariant()).ToArray();
+            File.Delete(At("b"));
+            FileSet.Write("Sample", files, approved, CancellationToken.None);
+            Only("a", "b");
+            foreach (var file in files) Assert.Equal(new byte[] { 1 }, File.ReadAllBytes(file.Key));
+        }
+
         [Fact]
         public void WriteAll_ALaterMoveFails_TheEarlierNewFileIsGone()
         {

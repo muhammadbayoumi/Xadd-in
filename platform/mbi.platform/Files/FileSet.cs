@@ -43,9 +43,14 @@ namespace mbi.platform.files
         public static void Write(string product, IReadOnlyList<Target> files, CancellationToken stop) =>
             Write(product, files, stop, File.Replace);
 
+        /// <summary>Replaces only the paths returned by Replaced that the caller approved.</summary>
+        public static void Write(string product, IReadOnlyList<Target> files, IReadOnlyList<string> approved, CancellationToken stop) =>
+            Write(product, files, stop, File.Replace, approved: approved ?? throw new ArgumentNullException(nameof(approved)));
+
         internal static void Write(string product, IReadOnlyList<Target> files, CancellationToken stop,
-            Action<string, string, string> replace, Func<string, string> backupName = null)
+            Action<string, string, string> replace, Func<string, string> backupName = null, IReadOnlyList<string> approved = null)
         {
+            var allowed = approved == null ? null : new HashSet<string>(approved.Select(Path.GetFullPath), StringComparer.OrdinalIgnoreCase);
             files = files.Select(file => new Target(Path.GetFullPath(file.Key), file.Value)).ToArray();
             var paths = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             foreach (Target file in files)
@@ -55,6 +60,7 @@ namespace mbi.platform.files
             // Each target a move began, with the backup of the file it replaced, or null where there was none.
             var moved = new List<Move>();
             bool replacementFailed = false;
+            string appeared = null;
             try
             {
                 foreach (Target target in files)
@@ -78,7 +84,9 @@ namespace mbi.platform.files
                 for (int i = 0; i < files.Count; i++)
                 {
                     string name = files[i].Key;
-                    if (File.Exists(name))
+                    // For an unapproved path only a no-overwrite move can win, even if it appears during the move.
+                    bool canReplace = allowed == null || allowed.Contains(name);
+                    if (canReplace && File.Exists(name))
                     {
                         string backup;
                         do { backup = backupName == null ? Beside(name, ".bak") : backupName(name); }
@@ -104,6 +112,8 @@ namespace mbi.platform.files
                         try { File.Move(temps[i], name); }
                         catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException)
                         {
+                            if (!canReplace && File.Exists(name))
+                                appeared = Path.GetFileName(name) + " appeared during export.";
                             throw Named(name, ex);
                         }
                         moved.Add(new Move(name, null));
@@ -113,6 +123,7 @@ namespace mbi.platform.files
             catch (Exception error)
             {
                 RollBack(moved, temps, error);
+                if (appeared != null) throw new IOException(appeared + " Nothing changed. Export again.", error);
                 if (replacementFailed) throw new IOException(error.Message + " Nothing was written.", error.InnerException);
                 throw;
             }
