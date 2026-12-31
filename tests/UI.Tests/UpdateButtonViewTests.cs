@@ -12,6 +12,7 @@ namespace UI.Tests
         [InlineData(UpdateButtonPhase.Synchronizing, "Checking Updates...")]
         [InlineData(UpdateButtonPhase.Installing, "Installing Update...")]
         [InlineData(UpdateButtonPhase.RestartRequired, "Restart Excel")]
+        [InlineData(UpdateButtonPhase.BackgroundReady, "Update Ready")]
         [InlineData(UpdateButtonPhase.Offline, "Updates Offline")]
         [InlineData(UpdateButtonPhase.Error, "Update Check Failed")]
         [InlineData(UpdateButtonPhase.CriticalUpdate, "Critical Update")]
@@ -24,6 +25,16 @@ namespace UI.Tests
         [Fact]
         public void UpdateAvailable_screentip_includes_new_version()
             => Assert.Contains("1.2.3", UpdateButtonView.From(UpdateButtonPhase.UpdateAvailable, "1.2.3", true).ScreenTip);
+
+        [Fact]
+        public void Staged_update_is_passive_even_if_the_caller_enables_the_button()
+        {
+            var view = UpdateButtonView.From(UpdateButtonPhase.BackgroundReady, "", enabled: true);
+            Assert.False(view.Enabled);
+            Assert.Contains("next time you open Excel", view.ScreenTip);
+            Assert.NotEqual(UpdateLabels.RestartExcel, view.Label);
+            Assert.True(UpdateButtonView.From(UpdateButtonPhase.RestartRequired, "", enabled: true).Enabled);
+        }
 
         [Fact]
         public void NotChecked_and_Offline_and_UpToDate_are_all_distinct()

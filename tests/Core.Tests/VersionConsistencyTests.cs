@@ -98,6 +98,17 @@ namespace Core.Tests
         }
 
         [Fact]
+        public void ReleaseManifest_DefaultsToAnOptionalUserInitiatedUpdate()
+        {
+            // The root version.json mirrors an earlier release. Check the generator that writes the next one.
+            var workflow = ReadRepoFile(".github", "workflows", "release.yml");
+            var manifest = Regex.Match(workflow, @"(?ms)^\s*\$manifest\s*=\s*\[ordered\]@\{(.*?)^\s*\}");
+            Assert.True(manifest.Success, "Could not find the release manifest in release.yml.");
+            Assert.Matches(@"(?m)^\s*isRequired\s*=\s*\$false\s*$", manifest.Groups[1].Value);
+            Assert.Matches(@"(?m)^\s*isBackground\s*=\s*\$false\s*$", manifest.Groups[1].Value);
+        }
+
+        [Fact]
         public void addinVersion_IsNotBelowThePublishedRelease()
         {
             // version.json is the manifest clients actually poll. Building a version at or below what is
