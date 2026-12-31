@@ -286,7 +286,7 @@ namespace RebarX.Pages.Tests
             Assert.Same(RebarXTables.Settings, record.Table.Schema);
             Assert.True(record.Table.FaultsInFindings);
             Assert.Equal(new[] { "codes", "materials", "warnings", "cover", "laps", "head", "concrete",
-                "zones", "ties", "joints", "stock", "title", "notes", "sheet-notes" }, record.Topics.Select(t => t.Id));
+                "zones", "ties", "joints", "stock", "title", "notes", "sheet-notes", "exported-files" }, record.Topics.Select(t => t.Id));
             var headers = record.Topics.SelectMany(t => t.Settings).Select(s => s.Row.Header);
             Assert.Contains("Legal owner", headers);
             Assert.Contains(record.Topics, t => t.Choices?.Header == "Warning choices");

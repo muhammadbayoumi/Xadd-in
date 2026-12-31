@@ -221,7 +221,16 @@ namespace mbi.window.core
         /// A2.3. It is given apart from the page's actions, as the empty state's action is, because its place is its own:
         /// A2.2 takes the main action by its emphasis, and A2.5 the rest.
         /// </summary>
-        public PageAction Export { get; }
+        public PageAction Export { get; private set; }
+
+        /// <summary>Refreshes the split button when the page selection changes.</summary>
+        public void SetExport(PageAction export)
+        {
+            var actions = new List<PageAction>(OtherActions);
+            if (MainAction != null) actions.Add(MainAction);
+            RequireExport(export ?? throw new ArgumentNullException(nameof(export)), actions, EmptyAction, EmptyChoice);
+            Export = export;
+        }
 
         /// <summary>The tab of the side pane the page opens with, or null where it opens with none.</summary>
         public string OpensWithTab { get; }

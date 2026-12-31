@@ -113,7 +113,7 @@ namespace mbi.rebarx.ui
             }
         }
 
-        internal enum Kind { Joined, Drawing, Schedule, Workbook, Warnings }
+        internal enum Kind { Joined, JoinedSchedules, Drawing, Schedule, Workbook, Warnings }
 
         internal sealed class Item
         {
@@ -151,7 +151,12 @@ namespace mbi.rebarx.ui
                     return SheetPdf.Content(part.Draw(), font, subset);
                 }) };
             }
-            return PdfPages.Write(item.Format == Kind.Joined ? Pages.SelectMany(Compose) : Compose(item), font);
+            if (item.Format == Kind.Joined || item.Format == Kind.JoinedSchedules)
+            {
+                var format = item.Format == Kind.Joined ? Kind.Drawing : Kind.Schedule;
+                return PdfPages.Write(Pages.Where(p => p.Format == format).SelectMany(Compose), font);
+            }
+            return PdfPages.Write(Compose(item), font);
         }
 
         internal IEnumerable<Target> Targets(IResultWorkbook writer, IContentHasher hasher, CancellationToken stop, Action<int, int> progress = null)
@@ -339,13 +344,14 @@ namespace mbi.rebarx.ui
             void Add(string path, Item item) => _files.Add(new KeyValuePair<string, Item>(path, item));
 
             // Reserve project files first, then every mark in schedule order, even when refused.
-            string joined = names.Take(project ?? "RebarX", ".pdf");
+            string joined = names.Take(project ?? "RebarX", " - Drawings.pdf");
+            string schedules = names.Take(project ?? "RebarX", " - Bar schedule.pdf");
             string workbook = names.Take(project ?? "RebarX", " - Bar schedule.xlsx");
             string warnings = project == null ? names.Take(WarningsPdf.Title, ".pdf") : names.Take(project, " - " + WarningsPdf.Title + ".pdf");
             foreach (var type in types)
             {
                 stop.ThrowIfCancellationRequested();
-                string pdf = names.Take(Prefix(type.Mark), ".pdf");
+                string pdf = names.Take(Prefix(type.Mark), " - Drawings.pdf");
                 string excel = names.Take(Prefix(type.Mark), " - Bar schedule.xlsx");
                 if (!all && selected.Contains(type)) { joined = pdf; workbook = excel; }
             }
@@ -408,8 +414,21 @@ namespace mbi.rebarx.ui
             foreach (var form in names.Schedules(types, stop, project))
             {
                 if (selected.Contains(form.Type) && form.Type.Bars.Count > 0)
-                    Page(form.Path, new Item(Kind.Schedule, form.Type));
+                {
+                    if (all) Page(form.Path, new Item(Kind.Schedule, form.Type));
+                    else
+                    {
+                        var item = new Item(Kind.Schedule, form.Type);
+                        _pages.Add(item);
+                        Add(form.Path, item);
+                    }
+                }
                 else if (all || selected.Contains(form.Type)) _earlier.Add(Path.GetFileName(form.Path));
+            }
+            if (all)
+            {
+                if (!apart && _pages.Any(p => p.Format == Kind.Schedule)) Add(schedules, new Item(Kind.JoinedSchedules));
+                else _earlier.Add(Path.GetFileName(schedules));
             }
             if (all || _types[0].Bars.Count > 0)
                 Add(workbook, new Item(Kind.Workbook, all ? null : _types[0]));

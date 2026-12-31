@@ -27,6 +27,20 @@ namespace RebarX.UI.Tests
     public class DrawingTabTests
     {
         [Fact]
+        public void Export_follows_the_selected_type()
+        {
+            using var content = Content(new Context(), Reader.Of(TwoTypes()));
+            using var body = Body(content);
+            PageAction Export() => content.Content.Groups.Single().Elements.Single().Pages
+                .First(page => page.OpensWithTab == RebarXDrawingTab.TabId).Export;
+            Assert.Equal("Export P1", Export().Label);
+            Picker(body).SelectedItem = "P2";
+            Assert.Equal("Export P2", Export().Label);
+            Assert.Equal(new[] { "Export P2", "Export all pile types", "Export PDF", "Export CAD (DWG + DXF)" },
+                Export().Alternatives.Select(a => a.Label));
+        }
+
+        [Fact]
         public void The_tree_has_the_Drawing_tab_and_the_input_pages_open_with_it()
         {
             using (var content = new RebarXContent(null, Reader.Of(RebarXTables.All.Select(t => Example.Table(t.TableId)))))
@@ -304,7 +318,7 @@ namespace RebarX.UI.Tests
                 Assert.Equal(before, Canvases(body));
                 Assert.Same(pickerBefore, Picker(body));
                 Assert.False(pickerBefore.IsDisposed);
-                Assert.Equal(1, context.Redraws);
+                Assert.Equal(2, context.Redraws); // The picker also changes the export label.
 
                 // A chosen type no longer drawn gives the first.
                 reader.Add(TwoTypes(p2RingSpacing: 16));

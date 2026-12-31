@@ -94,6 +94,7 @@ namespace Gallery.Tests
                     }
                 Assert.Equal("P1 isn't drawn: its bars run into each other. Issues says what to change.",
                     p.Read<string>("document.querySelector('.page .pane-none').innerText"));
+                Assert.True(p.Is("document.querySelector('.button-split button').getAttribute('aria-disabled') === 'true'"));
                 Assert.Equal("P1 has 1 error.", p.Read<string>("document.querySelector('.page .pane-notes').lastElementChild.innerText"));
             }, look);
         }
@@ -343,7 +344,7 @@ namespace Gallery.Tests
                     Assert.Null(((DrawingBody)pages.Body("drawing")).Range);
                     picker.Folder = Path.Combine(root.FullName, folder);
                     var split = pages.Content.Page("drawing").Export;
-                    foreach (var action in new[] { split, split.Alternatives.Single() })
+                    foreach (var action in split.Alternatives.Where(a => a.Id == "rebarx.export-pdf" || a.Id == "rebarx.export-cad"))
                         Assert.True(new ButtonSlot(ButtonScope.Fixed, action.Id, null, action.Action).Press());
                     return Directory.GetFiles(picker.Folder);
                 }
@@ -411,9 +412,9 @@ namespace Gallery.Tests
                         var read = project.Work.GetType().GetProperty("Read", hidden).GetValue(project.Work);
                         var sheets = pages.GetType().GetProperty("Sheets", hidden).PropertyType.GetMethod("Of", BindingFlags.NonPublic | BindingFlags.Static)
                             .Invoke(null, new[] { read, log, null });
-                        foreach (var action in new[] { split, split.Alternatives.Single() })
+                        foreach (var action in split.Alternatives.Where(a => a.Id == "rebarx.export-pdf" || a.Id == "rebarx.export-cad"))
                         {
-                            bool cad = action != split;
+                            bool cad = action.Id == "rebarx.export-cad";
                             picker.Folder = Path.Combine(dir, "web");
                             Assert.True(new ButtonSlot(ButtonScope.Fixed, action.Id, null, action.Action).Press());
                             picker.Folder = Path.Combine(dir, "tab");

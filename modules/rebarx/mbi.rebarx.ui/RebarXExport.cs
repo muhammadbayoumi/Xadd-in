@@ -182,11 +182,12 @@ namespace mbi.rebarx.ui
                     {
                         if (progress != null) ui.Post(_ =>
                         {
-                            if (!stop.IsCancellationRequested) progress(done + " of " + total);
+                            if (!stop.IsCancellationRequested) progress(done + " of " + total + " files");
                         }, null);
                     }
-                    var plan = RebarXFolder.Of(read, size, folder, projectName, mark, apart, stop, Report);
+                    var plan = RebarXFolder.Of(read, size, folder, projectName, mark, apart, stop, null);
                     if (plan.Files.Count == 0) return plan.Skipped;
+                    Report(0, plan.Files.Count);
                     string earlier = plan.EarlierFiles();
                     var targets = plan.Targets(_workbook, _hasher, stop, Report);
                     if (!await RebarXFolder.Write(targets, () => Ask(plan), stop).ConfigureAwait(false)) return null;

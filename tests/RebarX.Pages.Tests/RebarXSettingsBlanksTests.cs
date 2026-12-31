@@ -82,11 +82,25 @@ namespace RebarX.Pages.Tests
                 Check(column, pair.Value);
                 if (column == RebarXTables.LegalOwner)
                     Assert.Equal(input.LegalOwner, RebarXTables.LegalOwnerChoice(pair.Value));
+                else if (column == RebarXTables.PdfFiles)
+                    Assert.False(RebarXTables.SeparatePdfs(input));
                 else if (pair.Value.Kind == CellKind.Boolean)
                     Assert.Equal(Options.Of(prefs, column), Convert.ToInt32(pair.Value.Boolean));
                 else
                     Assert.Equal(Options.Of(prefs, column), RebarXTables.ChoiceNumber(Settings, column, pair.Value));
             });
+        }
+
+        [Theory]
+        [InlineData(null, false)]
+        [InlineData("One file", false)]
+        [InlineData("One file for each sheet", true)]
+        [InlineData("many", false)]
+        public void Pdf_choice(string text, bool apart)
+        {
+            var input = Read((RebarXTables.PdfFiles, text));
+            Assert.Equal(apart, RebarXTables.SeparatePdfs(input));
+            Assert.True(RebarXTables.Settings.FindColumn("PDF files").WarnOnInvalidChoice);
         }
 
         [Fact]

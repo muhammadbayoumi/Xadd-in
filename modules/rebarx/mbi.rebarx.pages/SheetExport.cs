@@ -1,4 +1,9 @@
 using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Threading;
+using System.Threading.Tasks;
+using mbi.window.core;
 using mbi.rebarx.ui;
 
 namespace mbi.rebarx.pages
@@ -66,16 +71,83 @@ namespace mbi.rebarx.pages
             Action<string> progress, System.Threading.CancellationToken stop);
     }
 
-    /// <summary>
-    /// The export's two buttons, «Export PDF ▾ Export CAD (DWG + DXF)» (#1191's core API; #1315): the split a page that opens
-    /// with the Drawing tab gives as its export. A window builds the split of them, off where <see cref="ISheetExport.Can"/> says
-    /// with <see cref="ISheetExport.WhyNot"/> as its reason, and asks the export in their press.
-    /// </summary>
-    internal static class SheetExport
+    /// <summary>One project's split button and the folder job shared by all its Drawing views.</summary>
+    internal sealed class SheetExport
     {
-        internal const string PdfAction = "rebarx.export-pdf";
-        internal const string PdfText = "Export PDF";
-        internal const string CadAction = "rebarx.export-cad";
-        internal const string CadText = "Export CAD (DWG + DXF)";
+        private CancellationTokenSource _job;
+        internal const string DetailsId = "rebarx.export-details";
+        internal PageBanner Details { get; private set; }
+        internal StatusItem Progress { get; private set; }
+        internal StatusItem Stop { get; private set; }
+        internal void Cancel() => _job?.Cancel();
+
+        internal PageAction Menu(string mark, bool multiple, Func<bool> ready, Func<bool> can,
+            Func<bool> any, Func<string> why, Action<bool> single, Func<bool, CancellationToken, Task> folder)
+        {
+            bool Idle() => _job == null && ready();
+            bool One() => Idle() && can();
+            bool All() => Idle() && any();
+            string Why() => Idle() ? why() : null;
+            string label = string.IsNullOrEmpty(mark) ? "Export" : "Export " + mark;
+            string shortLabel = label;
+            var letters = System.Globalization.StringInfo.ParseCombiningCharacters(label);
+            if (letters.Length > 20) shortLabel = label.Substring(0, letters[19]) + "…";
+            var current = new ButtonAction((token, _) => folder(false, token), One, Why);
+            var items = new List<PageAction> { new PageAction("rebarx.export-current", label, null, current) };
+            if (multiple)
+                items.Add(new PageAction("rebarx.export-all", "Export all pile types", null,
+                    new ButtonAction((token, _) => folder(true, token), All, Why)));
+            items.Add(new PageAction("rebarx.export-pdf", "Export PDF", null, new ButtonAction(() => single(false), One, Why)));
+            items.Add(new PageAction("rebarx.export-cad", "Export CAD (DWG + DXF)", null, new ButtonAction(() => single(true), One, Why)));
+            return new PageAction("rebarx.export-folder", shortLabel, null, current, items);
+        }
+
+        internal static bool Any(RebarXSheets sheets, Func<RebarXSheets, string, bool> can) =>
+            sheets != null && sheets.Drawings.Types.Any(type => can(sheets, type.Mark));
+
+        internal async Task Write(ISheetExport writer, RebarXSheets sheets, string mark, string name,
+            CancellationToken token, Action<string> status, Action refresh)
+        {
+            if (_job != null || sheets == null || (mark == null ? !Any(sheets, writer.Can) : !writer.Can(sheets, mark))) return;
+            using (var job = CancellationTokenSource.CreateLinkedTokenSource(token))
+            {
+                _job = job;
+                Details = null;
+                Progress = new StatusItem("rebarx.progress", "Preparing files…");
+                Stop = new StatusItem("rebarx.stop", "Stop", action: new ButtonAction(job.Cancel, () => !job.IsCancellationRequested));
+                string saved = null;
+                try
+                {
+                    status(null);
+                    saved = await writer.Folder(sheets, mark, name, RebarXTables.SeparatePdfs(sheets.Read.Input), text =>
+                    {
+                        if (_job != job || job.IsCancellationRequested) return;
+                        Progress.Text = text;
+                        refresh();
+                    }, job.Token);
+                }
+                finally
+                {
+                    _job = null;
+                    Progress = Stop = null;
+                    if (job.IsCancellationRequested) saved = null;
+                    if (saved != null)
+                    {
+                        int end = saved.IndexOf(Environment.NewLine, StringComparison.Ordinal);
+                        if (!saved.StartsWith("Saved ", StringComparison.Ordinal))
+                        {
+                            Details = new PageBanner(DetailsId, saved);
+                            saved = null;
+                        }
+                        else if (end >= 0)
+                        {
+                            Details = new PageBanner(DetailsId, saved.Substring(end + Environment.NewLine.Length));
+                            saved = saved.Substring(0, end);
+                        }
+                    }
+                    status(saved);
+                }
+            }
+        }
     }
 }

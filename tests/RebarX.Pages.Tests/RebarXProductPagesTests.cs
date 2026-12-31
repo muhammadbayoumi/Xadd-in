@@ -84,9 +84,21 @@ namespace RebarX.Pages.Tests
 
         private sealed class ExportProbe : mbi.rebarx.pages.ISheetExport
         {
-            /// <summary>The page has no folder action yet.</summary>
+            public readonly TaskCompletionSource<string> Finish = new TaskCompletionSource<string>();
+            public System.Threading.CancellationToken Token;
+            public int Calls;
+            public bool Apart;
             public Task<string> Folder(mbi.rebarx.ui.RebarXSheets sheets, string mark, string projectName, bool apart,
-                Action<string> progress, System.Threading.CancellationToken stop) => throw new NotSupportedException();
+                Action<string> progress, System.Threading.CancellationToken stop)
+            {
+                Token = stop;
+                Calls++;
+                Apart = apart;
+                Mark = mark;
+                Written = sheets;
+                progress("12 of 123 files");
+                return Finish.Task;
+            }
             public Action Expire;
             /// <summary>What happens while the dialog is open, and what was saved; null for a cancel.</summary>
             public Func<string> Dialog = () => "Saved example.pdf.";
@@ -133,12 +145,103 @@ namespace RebarX.Pages.Tests
             }
         }
 
+        private static ButtonSlot SlotOf(PageAction a) => new ButtonSlot(ButtonScope.PerProduct, a.Id, null, a.Action);
+
+        [Fact]
+        public void One_type_has_no_all_types_and_an_old_project_joins()
+        {
+            Open();
+            _ = Sheets;
+            var export = _pages.Content.Page("drawing").Export;
+            Assert.Equal("Export P1", export.Label);
+            Assert.Equal(new[] { "Export P1", "Export PDF", "Export CAD (DWG + DXF)" }, export.Alternatives.Select(a => a.Label));
+            Assert.True(SlotOf(export).Press());
+            Assert.Equal("P1", _export.Mark);
+            Assert.False(_export.Apart);
+            _export.Finish.SetResult("Saved 9 files.");
+            Assert.Equal("Saved 9 files.", _pages.Content.StatusItems.Last().Text);
+        }
+
+        [Theory]
+        [InlineData(true)]
+        [InlineData(false)]
+        public void Folder_blocks_repeat_presses_and_cancels_on_stop_or_disposal(bool close)
+        {
+            Open("12-three-types");
+            Sheets.Choice.Choose("P2");
+            _ = Sheets;
+            var export = _pages.Content.Page("drawing").Export;
+            Assert.Equal(new[] { "Export P2", "Export all pile types", "Export PDF", "Export CAD (DWG + DXF)" },
+                export.Alternatives.Select(a => a.Label));
+            Assert.True(SlotOf(export.Alternatives[1]).Press());
+            Assert.Null(_export.Mark);
+            Assert.False(SlotOf(export).Press());
+            Assert.All(export.Alternatives, a => Assert.False(SlotOf(a).Press()));
+            Assert.Equal(1, _export.Calls);
+            Assert.Contains(_pages.Content.StatusItems, i => i.Text == "12 of 123 files");
+            if (close) _pages.Dispose();
+            else Assert.True(_pages.Content.StatusItems.Single(i => i.Text == "Stop").Place.Press());
+            Assert.True(_export.Token.IsCancellationRequested);
+            _export.Finish.SetResult("Saved 123 files.");
+            Assert.DoesNotContain(_pages.Content.StatusItems, i => i.Text == "Saved 123 files.");
+        }
+
+        [Fact]
+        public void Calculate_and_switching_projects_keep_the_export_with_its_original_read()
+        {
+            Open("12-three-types");
+            Change("Settings", "PDF files", CellValue.FromText("One file for each sheet"));
+            using var talk = SettingsWindow(out var sent, out var say);
+            say(OpenPage("drawing"));
+            Assert.Contains("Export all pile types", sent.Last(m => m.StartsWith("{\"t\":\"frame\"")));
+            Assert.True(SlotOf(_pages.Content.Page("drawing").Export).Press());
+            Assert.True(_export.Apart);
+            var original = _export.Written;
+            Edit();
+            Assert.True(Calculate.Place.Press());
+            var other = _projects.New(_owner.Product);
+            using var pages = _owner.CreatePages(other, other.Work);
+            talk.Add(new mbi.window.web.FrameProject(other, pages, Array.Empty<string>()));
+            Assert.True(talk.Show(other.Key));
+            Assert.False(_export.Token.IsCancellationRequested);
+            Assert.Same(original, _export.Written);
+            _export.Finish.SetResult("Saved 9 files.");
+            Assert.Null(pages.Content.Status("rebarx.saved"));
+            Assert.Equal("Saved 9 files.", _pages.Content.Status("rebarx.saved").Text);
+        }
+
+        [Fact]
+        public void A_long_mark_is_short_only_on_the_button()
+        {
+            Open();
+            const string mark = "North foundation pile 123456789";
+            Change("PileTypes", "Type", CellValue.FromText(mark));
+            _ = Sheets;
+            var export = _pages.Content.Page("drawing").Export;
+            Assert.EndsWith("…", export.Label);
+            Assert.Equal("Export " + mark, export.Alternatives[0].Label);
+        }
+
+        [Fact]
+        public void Folder_details_are_readable_above_the_drawing()
+        {
+            Open();
+            _ = Sheets;
+            var page = _pages.Content.Page("drawing");
+            Assert.True(SlotOf(page.Export).Press());
+            const string details = "RebarX kept Bridge - P1 - Sheet 1.pdf.";
+            _export.Finish.SetResult("Saved 9 files." + Environment.NewLine + details);
+            Assert.Equal("Saved 9 files.", _pages.Content.Status("rebarx.saved").Text);
+            Assert.Contains(page.Banners, b => b.Text == details);
+            Assert.Equal(ButtonState.Active, SlotOf(page.Export).State);
+        }
+
         private ButtonSlot Pdf()
         {
-            var pdf = _pages.Content.Page("drawing").Export;
+            var pdf = _pages.Content.Page("drawing").Export.Alternatives.Single(a => a.Label == "Export PDF");
             Assert.NotNull(pdf);
             Assert.Equal("Export PDF", pdf.Label);
-            Assert.Equal("Export CAD (DWG + DXF)", Assert.Single(pdf.Alternatives).Label);
+            Assert.Equal("Export CAD (DWG + DXF)", _pages.Content.Page("drawing").Export.Alternatives.Last().Label);
             Assert.False(pdf.Action.RunsInBackground);
             return new ButtonSlot(ButtonScope.PerProduct, pdf.Id, "file", pdf.Action);
         }
@@ -161,7 +264,7 @@ namespace RebarX.Pages.Tests
 
         private ButtonSlot Cad()
         {
-            var cad = Assert.Single(_pages.Content.Page("drawing").Export.Alternatives);
+            var cad = _pages.Content.Page("drawing").Export.Alternatives.Last();
             return new ButtonSlot(ButtonScope.PerProduct, cad.Id, "file", cad.Action);
         }
 
@@ -254,6 +357,11 @@ namespace RebarX.Pages.Tests
             Assert.Equal(reason, Pdf().ReasonText);
             Assert.False(Pdf().Press());
             Assert.Null(_export.Written);
+            var export = _pages.Content.Page("drawing").Export;
+            Assert.Equal(reason, SlotOf(export).ReasonText);
+            Assert.True(SlotOf(export.Alternatives.Single(a => a.Label == "Export all pile types")).Press());
+            Assert.Null(_export.Mark);
+            _export.Finish.SetResult(null);
         }
 
         [Fact]
@@ -1086,9 +1194,9 @@ namespace RebarX.Pages.Tests
         }
 
         [Theory]
-        [InlineData("01-simple-pile", 33, 0)]
-        [InlineData("13-wrong-input", 35, 0)]
-        [InlineData("16-bundled-bars", 36, 3)]
+        [InlineData("01-simple-pile", 34, 0)]
+        [InlineData("13-wrong-input", 36, 0)]
+        [InlineData("16-bundled-bars", 37, 3)]
         public void Status_counts_only_errors_and_warnings_and_opens_issues(string file, int warnings, int infos)
         {
             Open(file, holdChecks: true);

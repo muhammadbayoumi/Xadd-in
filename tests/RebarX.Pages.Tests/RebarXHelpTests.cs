@@ -391,6 +391,14 @@ namespace RebarX.Pages.Tests
         }
 
         [Fact]
+        public void Pdf_help_gives_both_choices_and_the_blank()
+        {
+            var help = mbi.rebarx.pages.RebarXSettingsHelp.Of("PDF files", _ => CellValue.Empty, null);
+            Assert.Contains("bar schedules", help.Sections[0].Facts[0].Value);
+            Assert.Equal(new[] { "One file", "One file · One file for each sheet" }, help.Sections[1].Facts.Select(f => f.Value));
+        }
+
+        [Fact]
         public void RebarXHelpTests_words_for_each_input()
         {
             var parts = HelpParts();

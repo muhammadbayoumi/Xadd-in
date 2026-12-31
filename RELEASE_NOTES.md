@@ -202,6 +202,7 @@ asks for a release. A release fails when its top heading is not its version. The
 - On RebarX sheet 2, where the rings have more than one size, each callout now names one size on its own rings, such as (05) · 4 H20 @2000 and (06) · 2 H20 @2000.
 - On RebarX sheet 2, each spiral that starts lower down the pile, in a lower cage or where the pitch changes, now gives the level it starts at, such as TOP −13.000.
 - In RebarX, pasting a number back into its own cell keeps digits beyond the first 15. Settings now refuses a paste that would add another row.
+- In RebarX, export one pile type or all pile types from Drawing. The folder includes an A1 drawing PDF, an A4 bar schedule PDF, an Excel workbook of bar schedules, and DWG and DXF files. To save separate PDFs, choose **One file for each sheet** in **Settings** under **Exported files**.
 - On RebarX's sheets, each section now names its bars: every main bar mark, the spiral and the ring.
 - On RebarX sheet 2, each cage's rings now have their own count and spacing, and the level of the first ring in each lower cage, such as (07) · 4 H20 @2000, TOP −14.075.
 - In RebarX, Add pile type starts with the last type's values, but not its name.
