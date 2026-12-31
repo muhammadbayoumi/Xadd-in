@@ -75,14 +75,17 @@ namespace mbiXaddin.Infrastructure.Update
             UpdateAvailability policy, CancellationToken token, Action<string> warn)
         {
             string root = FindLocalManifest(localRoot, registration());
-            if (root == null || !File.Exists(root + ".pending")) return null;
             string updates = Path.Combine(localRoot, "Updates");
+            if (root == null || (!File.Exists(root + ".pending") && !File.Exists(Path.Combine(updates, ".installing"))))
+                return null;
             bool restoring = policy != null && UpdatePolicy.Decide(running, policy.Version, false).Kind == UpdateDecisionKind.UpToDate;
             try
             {
                 using (LockUpdates(localRoot))
                 {
-                    if (root != FindLocalManifest(localRoot, registration()) || !File.Exists(root + ".pending")) return null;
+                    if (root != FindLocalManifest(localRoot, registration())) return null;
+                    RecoverSilentInstall(updates, root, running, registration, localRoot, token);
+                    if (!File.Exists(root + ".pending")) return null;
                     var receipt = File.ReadAllLines(root + ".pending");
                     if (receipt.Length == 0 || !Version.TryParse(receipt[0], out var target))
                         throw new InvalidDataException("Invalid update receipt.");
@@ -124,6 +127,24 @@ namespace mbiXaddin.Infrastructure.Update
             return null;
         }
 
+        // Excel can exit after launching VSTOInstaller. A subsequent host actually running
+        // the signed target can finish its receipt without starting another installer.
+        private void RecoverSilentInstall(string updates, string root, string running, Func<string> registration,
+            string localRoot, CancellationToken token)
+        {
+            string active = Path.Combine(updates, ".installing");
+            if (!RegularFile(active) || InstallerRunning()) return;
+            var fields = File.ReadAllLines(active);
+            if (fields.Length != 7 || fields[0] != running || fields[2] != root || fields[3] != "False" ||
+                fields[5] != "False" || fields[6] != "False" || !HashVerification.IsValid(fields[1]) ||
+                !HashVerification.Matches(fields[4], FileHash(root)) ||
+                !HashVerification.Matches(_publisher, ReadLocalPublisher(root, running, token)) ||
+                root != FindLocalManifest(localRoot, registration())) return;
+            WriteAtomic(root + ".pending", fields);
+            File.Delete(active);
+            File.Delete(Path.Combine(updates, ".installer.pid"));
+        }
+
         private bool Busy(string updates, string root) => File.Exists(root + ".installing") ||
             File.Exists(Path.Combine(updates, ".installing")) || InstallerRunning();
 
@@ -133,6 +154,7 @@ namespace mbiXaddin.Infrastructure.Update
             var staged = ReadReceipt(root, running, token);
             string backup = root + ".previous";
             if (staged == null || Busy(updates, root) || OtherHostRunning() ||
+                (File.Exists(root + ".cached") && HashVerification.Matches(staged.ManifestHash, File.ReadAllText(root + ".cached").Trim())) ||
                 (File.Exists(root + ".activated") && HashVerification.Matches(staged.ManifestHash, File.ReadAllText(root + ".activated").Trim())) ||
                 !RegularFile(backup) || !HashVerification.Matches(_publisher, ReadLocalPublisher(backup, running, token)))
                 throw new InvalidDataException("No verified rollback to the running build is available.");

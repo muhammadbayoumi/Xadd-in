@@ -834,6 +834,16 @@ incoming certificate fails verification. Never approve a signer by editing `vers
 - For a registered source under `%LOCALAPPDATA%\MBI\mbiXaddin\Updates\<session>\<version>`,
   same-certificate updates keep the existing deployment URL and switch the root manifest atomically.
   The preceding manifest remains in `mbiXaddin.vsto.previous` beside the registered file.
+- For optional background updates on that managed source, the client runs the installed
+  [VSTO installer](https://learn.microsoft.com/en-us/visualstudio/vsto/deploying-an-office-solution-by-using-clickonce)
+  with `/Install "<registered manifest>" /Silent` while Excel is running. Both signatures
+  must match the pinned publisher. Office can prepare the ClickOnce cache before the next
+  startup. The version already running in Excel keeps serving open workbooks.
+  Manual and required updates keep their existing user-initiated flow.
+- A silent install cannot grant trust. On a known failure the client verifies and restores
+  the previous manifest, keeps the downloaded files for recovery and offers a manual update.
+  If the outcome or source is uncertain, check the registered location and let any installer
+  finish before attempting repair. Never change trust settings to suppress a prompt.
 - For recovery, a certificate change or a source outside this layout, the updater uses a new
   folder and starts VSTOInstaller only after confirmation.
   The updater waits for its exit code and verifies the registered URL and the files again.
@@ -845,7 +855,10 @@ incoming certificate fails verification. Never approve a signer by editing `vers
   Excel process before expecting unattended staging. Keep the original folder through this step.
 - No update uninstalls the add-in, clears ClickOnce or deletes other subscription folders.
 
-**Update Ready** means the release is staged. **Restart Excel** shows instructions. The user
+**Update Ready** appears after the silent installer exits successfully and the registered
+deployment passes verification. Only a new Excel process can confirm which version loaded.
+Existing clients may still show Office's progress window when first upgrading to a version
+with this feature. **Restart Excel** shows instructions. The user
 saves workbooks and closes Excel normally. ClickOnce checks the local manifest on the next load.
 The updater keeps the last publication policy in the Updates folder independently of the registered source.
 Offline startup reads it before enabling cached data. It cannot authorize installation.
@@ -880,7 +893,10 @@ release for manual recovery. Changing the flag alone cannot undo a completed swi
 Restore the complete feed for the last known-good release, including its original URL
 and digest. Turning off background staging only affects future transfers. Clients need to
 observe the withdrawal. A client that has already loaded the withdrawn build needs a
-higher corrected release. Do not reuse the withdrawn version for different bytes.
+higher corrected release. The same applies once VSTO has cached the new version, even
+before a restart. The client records the manifest hash in `.cached` and refuses to roll
+back that subscription by replacing the source manifest alone. The separate `.activated`
+record still requires a verified load. Do not reuse the withdrawn version for different bytes.
 
 The updater invalidates the archived offers above the restored version under the publication
 lock. This decision survives an inaccessible registration, another process holding the update

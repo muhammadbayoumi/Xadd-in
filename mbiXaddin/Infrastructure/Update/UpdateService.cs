@@ -33,7 +33,11 @@ namespace mbiXaddin.Infrastructure.Update
         {
             _http = http;
             _state = state;
-            var deployment = new BackgroundUpdateService { InstallerRunning = InstallerRunning };
+            var deployment = new BackgroundUpdateService
+            {
+                InstallerRunning = InstallerRunning,
+                InstallSilently = manifest => StartInstaller(manifest, silent: true)
+            };
             _hostLease = deployment.TrackHost(Paths.LocalRoot, message => logger.LogWarning(message, nameof(UpdateService)));
             using (var host = Process.GetCurrentProcess())
                 deployment.HostStartedUtc = host.StartTime.ToUniversalTime();
@@ -97,10 +101,12 @@ namespace mbiXaddin.Infrastructure.Update
             catch (InvalidOperationException) { return false; } // Exited while inspecting it.
         }
 
-        private static Task<int> InstallAsync(string manifest)
+        private static Task<int> InstallAsync(string manifest) => StartInstaller(manifest, silent: false);
+
+        private static Task<int> StartInstaller(string manifest, bool silent)
         {
-            // StageAsync runs on a worker. Keep the interprocess lock until the interactive
-            // installer actually exits, even if Excel starts shutting down during a prompt.
+            // VSTO refuses a silent install if a trust decision is needed. Never retry
+            // interactively here. Only a user-initiated installation may show that prompt.
             string installer = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonProgramFiles),
                 @"Microsoft Shared\VSTO\10.0\VSTOInstaller.exe");
             Process process;
@@ -108,7 +114,8 @@ namespace mbiXaddin.Infrastructure.Update
             {
                 if (!File.Exists(installer))
                     throw new FileNotFoundException("The Office add-in installer is missing. Repair the VSTO runtime.");
-                process = Process.Start(new ProcessStartInfo(installer, $"/Install \"{manifest}\"")
+                string arguments = $"/Install \"{manifest}\"" + (silent ? " /Silent" : "");
+                process = Process.Start(new ProcessStartInfo(installer, arguments)
                     { UseShellExecute = false });
                 if (process == null) throw new InvalidOperationException("Could not start the Office add-in installer.");
             }
