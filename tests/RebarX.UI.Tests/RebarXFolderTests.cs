@@ -141,7 +141,9 @@ namespace RebarX.UI.Tests
 
         /// <summary>When rollback cannot restore a file, the message leads to the original bytes.</summary>
         [Fact]
-        public void RecoveryNamesEarlierCopy()
+        public void RecoveryNamesEarlierCopy() => FailedRestore();
+
+        private IOException FailedRestore()
         {
             string path = Path.Combine(folder, "Bridge.pdf");
             File.WriteAllText(path, "earlier");
@@ -166,8 +168,50 @@ namespace RebarX.UI.Tests
                 Assert.Equal("earlier", File.ReadAllText(backup));
                 Assert.EndsWith("Bridge.pdf was not put back. Your earlier copy is here: " + backup,
                     RebarXFolder.Failure(folder, error));
+                return error;
             }
             finally { held?.Dispose(); }
+        }
+
+        private sealed class Interrupted : mbi.platform.validation.IValidationScheduler
+        {
+            internal Func<IOException> Failure;
+
+            /// <inheritdoc/>
+            public IDisposable After(TimeSpan delay, Action action) => throw new NotSupportedException();
+
+            /// <inheritdoc/>
+            public Task<T> Background<T>(Func<Task<T>> work) => Task.FromException<T>(Failure());
+        }
+
+        /// <summary>A concurrent stop must not hide the only path to the earlier copy.</summary>
+        [Fact]
+        public async Task RecoveryAfterStop()
+        {
+            using var stop = new CancellationTokenSource();
+            var dialogs = new RebarXExportTests.Dialogs { Folder = folder };
+            var scheduler = new Interrupted { Failure = () => { stop.Cancel(); return FailedRestore(); } };
+            var export = new RebarXExport(dialogs, null, () => scheduler, workbook: new mbi.project.file.ResultWorkbook(), hasher: new Hash());
+            Assert.Null(await export.Folder(Sheets(), null, "Bridge", false, null, stop.Token));
+            Assert.Contains(Assert.Single(Directory.GetFiles(folder, "*.bak")), Assert.Single(dialogs.Errors).Item2);
+        }
+
+        /// <summary>Give the remedy for the cause of a replacement failure.</summary>
+        [Fact]
+        public void ReplacementCause()
+        {
+            string Message(Exception cause) => RebarXFolder.Failure(folder, new IOException(
+                "RebarX could not replace Bridge.pdf. If it is open in another program, close it there, then export again. Nothing was written.", cause));
+            Assert.Contains("disk space", Message(new IOException("Full", unchecked((int)0x80070070))));
+            Assert.Contains("permissions", Message(new UnauthorizedAccessException()));
+        }
+
+        /// <summary>The lock's retry advice reaches the window.</summary>
+        [Fact]
+        public void BusyFolder()
+        {
+            string message = "Another export is writing to " + folder + ". Wait until it finishes, then export again.";
+            Assert.Equal(message, RebarXFolder.Failure(folder, new IOException(message)));
         }
 
         /// <summary>Preserve messages that already describe the problem and recovery.</summary>
@@ -531,7 +575,11 @@ namespace RebarX.UI.Tests
                 }
             }
             Assert.Equal(pdf.NumberOfPages, index);
-            Assert.True(index >= 6);
+            Assert.Equal(6, pdf.NumberOfPages);
+            for (int n = 1; n <= 4; n++)
+                Assert.Contains(n + "OF4", pdf.GetPage(n).Text.Replace(" ", ""));
+            Assert.Contains("MEMBER:PILETYPEP1", pdf.GetPage(5).Text.Replace(" ", ""));
+            Assert.Contains("MEMBER:PILETYPEP2", pdf.GetPage(6).Text.Replace(" ", ""));
         }
 
         /// <summary>The package contains only the requested schedules and no personal properties.</summary>
@@ -695,6 +743,9 @@ namespace RebarX.UI.Tests
             var plan = RebarXFolder.Of(page, folder, "Bridge", "P1", true, default);
             Assert.Equal(2, plan.Pages.Count);
             Assert.DoesNotContain(plan.Files, f => f.Key.Contains("Bar schedule"));
+            foreach (string ext in new[] { ".pdf", ".xlsx" })
+                File.WriteAllText(Path.Combine(folder, "Bridge - P1 - Bar schedule" + ext), "old");
+            Assert.Equal(new[] { "Bridge - P1 - Bar schedule.pdf", "Bridge - P1 - Bar schedule.xlsx" }, plan.Left());
             var warnings = plan.Files.Single(f => f.Value.Format == RebarXFolder.Kind.Warnings);
             using var pdf = UglyToad.PdfPig.PdfDocument.Open(plan.Pdf(warnings.Value, default));
             Assert.Contains("P1", string.Concat(pdf.GetPages().Select(p => p.Text)));
@@ -718,7 +769,12 @@ namespace RebarX.UI.Tests
             var files = plan.Files.Select(f => Path.GetFileName(f.Key)).ToArray();
             Assert.Equal(!refused, files.Contains("Bridge - A_1 - Bar schedule.pdf"));
             Assert.Contains("Bridge - A_1 - Bar schedule (2).pdf", files);
-            Assert.Contains("Bridge - A_1 - Sheet " + (refused ? 1 : 3) + ".dwg", files);
+            foreach (string ext in new[] { ".dwg", ".dxf", ".pdf" })
+            {
+                string sheet = "Bridge - A_1 - Sheet " + (refused ? 1 : 3);
+                Assert.Contains(sheet + " (2)" + ext, files);
+                if (refused) Assert.DoesNotContain(sheet + ext, files);
+            }
             Assert.Contains("Bridge - Warnings - Bar schedule.pdf", files);
             Assert.Equal(files.Length, files.Distinct(StringComparer.OrdinalIgnoreCase).Count());
             var second = RebarXFolder.Of(page, folder, "Bridge", "A:1", true, default);
@@ -849,6 +905,28 @@ namespace RebarX.UI.Tests
             File.WriteAllText(Path.Combine(folder, "Old Bridge - Warnings.pdf"), "another project's");
             var plan = RebarXFolder.Of(Sheets(), folder, "Bridge", "P1", false, default);
             Assert.Equal(new[] { "Bridge - P1 - Bar schedule.pdf", "Bridge - P1 - Sheet 1.pdf", "Bridge - Warnings.pdf" }, plan.Left());
+        }
+
+        /// <summary>Keep the reason in one sentence when a refusal includes a reminder about units.</summary>
+        [Fact]
+        public void RetainedShortCage() => Assert.Equal(
+            "RebarX left out the drawings for P1 (its Cage length, 9 mm, is too short to draw) but kept its bars in the Excel schedule.",
+            RebarXFolder.Reason("P1", "P1 has no Sheet 1: its Cage length, 9 mm, is too short to draw. Lengths are in mm.", true));
+
+        /// <summary>The BBS keeps calculated bars even when a collision prevents a drawing.</summary>
+        [Fact]
+        public void RetainedBars()
+        {
+            var tables = RebarXSheetsTests.Copies(2);
+            tables[2] = Sheet.Read(RebarXTables.SpiralZones, Sheet.Row("P1", 1, 18000, 12, 12),
+                Sheet.Row("P2", 1, 18000, 12, 150));
+            var page = Sheets(tables);
+            var plan = RebarXFolder.Of(page, folder, "Bridge", null, true, default);
+            var skipped = page.Schedule.Types.Single(t => t.Mark == "P1");
+            Assert.NotEmpty(skipped.Bars);
+            Assert.True(page.Read.IsWritten(skipped));
+            Assert.Contains(plan.Files, f => f.Value.Format == RebarXFolder.Kind.Workbook);
+            Assert.Equal("RebarX left out the drawings for P1 (bars run into each other) but kept its bars in the Excel schedule.", plan.Skipped);
         }
 
         /// <summary>A refused pile is identified even when no files can be made.</summary>

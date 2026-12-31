@@ -198,7 +198,7 @@ namespace mbi.rebarx.ui
             catch (Exception ex)
             {
                 _log?.Error("RebarX could not export the folder (" + ex.GetType().Name + ").", ex);
-                if (!stop.IsCancellationRequested) _dialogs.Error(title, RebarXFolder.Failure(folder, ex));
+                _dialogs.Error(title, RebarXFolder.Failure(folder, ex));
                 return null;
             }
         }

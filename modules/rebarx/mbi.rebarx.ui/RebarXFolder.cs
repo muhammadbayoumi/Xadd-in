@@ -33,8 +33,7 @@ namespace mbi.rebarx.ui
                 string message = error.Message;
                 if (message == FontProblem || message == LongPath ||
                     message.EndsWith(" appeared during export. Nothing changed. Export again.", StringComparison.Ordinal) ||
-                    message.StartsWith("RebarX could not replace ", StringComparison.Ordinal) &&
-                    message.EndsWith(" Nothing was written.", StringComparison.Ordinal)) return message;
+                    message.StartsWith("Another export is writing to ", StringComparison.Ordinal)) return message;
 
                 // FileSet can wrap a system message and append recovery paths. Keep the recovery advice.
                 if (error.InnerException != null && message.StartsWith(error.InnerException.Message + Environment.NewLine, StringComparison.Ordinal))
@@ -45,8 +44,11 @@ namespace mbi.rebarx.ui
                         return Failure(folder, error.InnerException) + recovery;
                 }
             }
+            string denied = "RebarX cannot write to " + folder + ". Check your permissions or choose another folder.";
             for (var cause = error; cause != null; cause = cause.InnerException)
             {
+                if (cause is UnauthorizedAccessException || cause is IOException && (cause.HResult & 65535) == 5)
+                    return denied;
                 if (cause is OutOfMemoryException)
                     return "There is not enough memory to export to " + folder + ". Close other programs and export again.";
                 if (cause is DirectoryNotFoundException || cause is DriveNotFoundException)
@@ -54,8 +56,9 @@ namespace mbi.rebarx.ui
                 if (cause is IOException && ((cause.HResult & 65535) == 112 || (cause.HResult & 65535) == 39))
                     return "There is not enough disk space to export to " + folder + ". Free up space or choose another drive.";
             }
-            if (error is IOException || error is UnauthorizedAccessException)
-                return "RebarX cannot write to " + folder + ". Check your permissions or choose another folder.";
+            if (error is IOException && error.Message.StartsWith("RebarX could not replace ", StringComparison.Ordinal) &&
+                error.Message.EndsWith(" Nothing was written.", StringComparison.Ordinal)) return error.Message;
+            if (error is IOException) return denied;
             return general;
         }
 
@@ -88,12 +91,14 @@ namespace mbi.rebarx.ui
             }
 
             // Keep the view, collision number and extension intact even at the path limit.
-            internal string Take(string stem, string ending)
+            internal string Take(string stem, string ending, int first = 1) => Take(stem, ending, out _, first);
+
+            internal string Take(string stem, string ending, out int number, int first = 1)
             {
                 string clean = RebarXExport.FileName(stem);
                 string extension = Path.GetExtension("x" + ending);
                 string view = ending.Substring(0, ending.Length - extension.Length);
-                for (int i = 1; ; i++)
+                for (int i = first; ; i++)
                 {
                     string suffix = view + (i == 1 ? "" : " (" + i.ToString(CultureInfo.InvariantCulture) + ")") + extension;
                     int room = RebarXExport.MaxPdfPath - Path.Combine(_folder, suffix).Length;
@@ -103,7 +108,7 @@ namespace mbi.rebarx.ui
                         RegexOptions.IgnoreCase | RegexOptions.CultureInvariant))
                         name = Cut("_" + name, room);
                     string path = Path.Combine(_folder, name + suffix);
-                    if (_taken.Add(path)) return path;
+                    if (_taken.Add(path)) { number = i; return path; }
                 }
             }
         }
@@ -227,11 +232,20 @@ namespace mbi.rebarx.ui
             }
         }
 
-        internal static string Reason(string mark, string why)
+        internal static string Reason(string mark, string why, bool retained = false)
         {
-            if (why.StartsWith(mark + " ", StringComparison.Ordinal)) return why;
+            if (why.StartsWith(mark + " ", StringComparison.Ordinal))
+            {
+                if (!retained) return why;
+                int colon = why.IndexOf(": ", mark.Length, StringComparison.Ordinal);
+                if (colon >= 0) why = why.Substring(colon + 2);
+                int end = why.IndexOf(". ", StringComparison.Ordinal);
+                if (end >= 0) why = why.Substring(0, end);
+            }
             if (why == nameof(PileLeftOutReason.Error)) why = "an error in the cage prevents drawing";
             if (why == nameof(PileLeftOutReason.Proportion)) why = "the cage is too long or too short to draw";
+            if (retained) return "RebarX left out the drawings for " + mark + " (" + why.TrimEnd(' ', '.') +
+                ") but kept its bars in the Excel schedule.";
             return "RebarX skipped " + mark + " (" + why.TrimEnd(' ', '.') + "). Check the pile type and export again.";
         }
 
@@ -295,14 +309,14 @@ namespace mbi.rebarx.ui
                 stop.ThrowIfCancellationRequested();
                 string why = RebarXExport.Refusal(sheets, type.Mark, stop);
                 if (why != null) missing[type.Mark] = why;
-                if (mark == null || PileMarks.Comparer.Equals(type.Mark, mark))
-                {
-                    if (why == null) plan._types.Add(type);
-                    else plan._skipped.Add(Reason(type.Mark, why));
-                }
+                if (why == null && (mark == null || PileMarks.Comparer.Equals(type.Mark, mark))) plan._types.Add(type);
                 progress?.Invoke(++done, sheets.Schedule.Types.Count);
             }
             stop.ThrowIfCancellationRequested();
+            foreach (var type in sheets.Schedule.Types)
+                if ((mark == null || PileMarks.Comparer.Equals(type.Mark, mark)) && missing.TryGetValue(type.Mark, out string why))
+                    plan._skipped.Add(Reason(type.Mark, why, mark == null && plan._types.Count > 0 &&
+                        type.Bars.Count > 0 && read.IsWritten(type)));
             if (plan._types.Count == 0)
             {
                 if (plan._skipped.Count == 0) plan._skipped.Add(RebarXExport.NothingDrawnText);
@@ -338,6 +352,25 @@ namespace mbi.rebarx.ui
             if (apart) _earlier.Add(Path.GetFileName(joined));
             else Add(joined, new Item(Kind.Joined));
 
+            // Reserve every mark for each sheet-number width, even when a type has no sheets.
+            // All three extensions leave the same room for the mark at the path limit.
+            var ranks = new Dictionary<int, Dictionary<PileTypeSchedule, int>>();
+            int Rank(PileTypeSchedule type, string ending)
+            {
+                if (!ranks.TryGetValue(ending.Length, out var order))
+                {
+                    var reserved = new Names(_folder);
+                    ranks[ending.Length] = order = new Dictionary<PileTypeSchedule, int>();
+                    foreach (var pile in types)
+                    {
+                        stop.ThrowIfCancellationRequested();
+                        reserved.Take(Prefix(pile.Mark), ending + ".dwg", out int number);
+                        order.Add(pile, number);
+                    }
+                }
+                return order[type];
+            }
+
             void Page(string path, Item item)
             {
                 _pages.Add(item);
@@ -354,9 +387,10 @@ namespace mbi.rebarx.ui
                 {
                     var item = new Item(Kind.Drawing, type, draw);
                     string ending = " - " + view;
-                    string dwg = names.Take(prefix, ending + ".dwg");
-                    string dxf = names.Take(prefix, ending + ".dxf");
-                    string pdf = names.Take(prefix, ending + ".pdf");
+                    int rank = Rank(type, ending);
+                    string dwg = names.Take(prefix, ending + ".dwg", rank);
+                    string dxf = names.Take(prefix, ending + ".dxf", rank);
+                    string pdf = names.Take(prefix, ending + ".pdf", rank);
                     if (!selected.Contains(type)) return;
                     Add(dwg, item);
                     Add(dxf, item);
@@ -372,10 +406,14 @@ namespace mbi.rebarx.ui
                 if (Sheets.NeedsListsSheet(mark)) Drawing(Sheets.ListsSheetView(mark), () => Sheets.ListsSheetOf(mark, out _));
             }
             foreach (var form in names.Schedules(types, stop, project))
+            {
                 if (selected.Contains(form.Type) && form.Type.Bars.Count > 0)
                     Page(form.Path, new Item(Kind.Schedule, form.Type));
+                else if (all || selected.Contains(form.Type)) _earlier.Add(Path.GetFileName(form.Path));
+            }
             if (all || _types[0].Bars.Count > 0)
                 Add(workbook, new Item(Kind.Workbook, all ? null : _types[0]));
+            else _earlier.Add(Path.GetFileName(workbook));
             if (Warnings.IsEmpty) _earlier.Add(Path.GetFileName(warnings));
             else Add(warnings, new Item(Kind.Warnings));
         }
