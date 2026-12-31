@@ -126,6 +126,8 @@ namespace mbi.rebarx.ui
         internal Dictionary<string, string> DetailsWarnings { get; } = new Dictionary<string, string>(PileMarks.Comparer);
         internal Dictionary<int, string> ColumnWarnings { get; } = new Dictionary<int, string>();
 
+        internal Dictionary<int, SheetColumnLayout> Columns { get; } = new Dictionary<int, SheetColumnLayout>();
+
         private Action<IReadOnlyList<string>> WarnOfColumn(PileTypeSchedule type, int number)
         {
             return names =>
@@ -217,7 +219,7 @@ namespace mbi.rebarx.ui
                 {
                     var fit = Fit(written);
                     return RebarXSheet2.Of(Size, written, Title, fit.Notes, Parties, Revisions, fit.References,
-                                           Schedule.KeyPlan(type), Numbers.Total, Version, WarnOfColumn(type, fit.First), ProjectWidth(), fit.First);
+                                           Schedule.KeyPlan(type), Numbers.Total, Version, WarnOfColumn(type, fit.First), ProjectWidth(), fit.First, column => Columns[fit.First] = column);
                 }
                 Sheet sheet;
                 string levels = null;
@@ -328,7 +330,7 @@ namespace mbi.rebarx.ui
             {
                 Made++;
                 Sheet sheet = RebarXSheet3.Of(Size, type, Title, fit.Notes, Parties, Revisions, fit.References,
-                                              Schedule.KeyPlan(type), Numbers.Total, Version, WarnOfColumn(type, fit.Sections + page), ProjectWidth(), fit.First, page);
+                                              Schedule.KeyPlan(type), Numbers.Total, Version, WarnOfColumn(type, fit.Sections + page), ProjectWidth(), fit.First, page, column => Columns[fit.Sections + page] = column);
                 WarnOfDetails(type);
                 return sheet;
             }
@@ -407,7 +409,7 @@ namespace mbi.rebarx.ui
                 var fit = Fit(type);
                 Made++;
                 return RebarXScheduleSheet.Of(Size, type, Title, fit.Notes, Parties, Revisions, fit.References,
-                                              Schedule.KeyPlan(type), Numbers.Total, Version, WarnOfColumn(type, fit.Schedule), ProjectWidth(), fit.First);
+                                              Schedule.KeyPlan(type), Numbers.Total, Version, WarnOfColumn(type, fit.Schedule), ProjectWidth(), fit.First, column => Columns[fit.Schedule] = column);
             }
             catch (Exception ex) when (ex is ArgumentException || ex is InvalidOperationException)
             {
@@ -448,7 +450,7 @@ namespace mbi.rebarx.ui
             try
             {
                 Made++;
-                var extra = RebarXListsSheet.Of(Size, fit, Title, Parties, Version, WarnOfColumn(type, fit.Sheets), ProjectWidth(), Numbers.Total);
+                var extra = RebarXListsSheet.Of(Size, fit, Title, Parties, Version, WarnOfColumn(type, fit.Sheets), ProjectWidth(), Numbers.Total, column => Columns[fit.Sheets] = column);
                 ListWarnings[type.Mark] = (fit.Sheets, results.ProjectWarnings.ListDetail(
                     fit.DocumentsLeft, References.Count, fit.ProjectNotesLeft, Notes.Count, fit.Sheets, extra.Unprinted, extra.UnprintedNotes));
                 return extra.Sheet;
