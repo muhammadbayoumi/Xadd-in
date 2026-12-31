@@ -2544,6 +2544,14 @@ namespace mbi.rebarx.core
         private List<Piece> FullLength(List<Piece> cages, List<Line> lines)
         {
             List<Piece> bars = lines.SelectMany(line => line.Runs.SelectMany((run, r) => CutRun(Turn(run), line.Groups[r].First))).ToList();
+            if (FromBottom && cages.Count > 0)
+            {
+                // Still turned over: the last foot is the pile head. Include the longest projection
+                // before assigning bars to cages so that its other end counts in the lift too.
+                int last = cages.Count - 1;
+                Piece head = cages[last];
+                cages = new List<Piece>(cages) { [last] = new Piece(head.From, bars.Max(bar => bar.To), head.Bar) };
+            }
             List<Piece> full = cages.Select((cage, c) => new Piece(
                 bars.Where(bar => bar.To <= cage.To + Tol && (c == 0 || bar.To > cages[c - 1].To + Tol)).Select(bar => bar.From)
                     .DefaultIfEmpty(cage.From).Min(), cage.To, cage.Bar)).ToList();

@@ -1036,6 +1036,8 @@ def full_length(cages, chains, s, zones, stock):
     lap_of = MainLaps(s, zones)
     bars = [p for chain in chains for a, b, d, _, first in chain for p in stock_pieces(a, b, stock, lap_of.on(d, a, b), first)]
     if CUT["bottom"]:       # turned over: the upper cage's bars end at two levels where their laps differ
+        if cages and bars:  # Include the longest projection when measuring the upper cage's foot.
+            cages = [(min(a for a, _ in bars), cages[0][1])] + cages[1:]
         tops = [top for top, _ in cages] + [math.inf]
         return [(top, max((b for a, b in bars if top - TOL <= a < below - TOL), default=foot)) for (top, foot), below in zip(cages, tops[1:])]
     feet = [float("-inf")] + [foot for _, foot in cages]
@@ -4387,6 +4389,13 @@ def cage_cases():
             ("gap-one", "The same with 20,000 typed: one cage, so the spiral is made.", dict(gap, preferences=dict(gap["preferences"], maxLiftedCageLength=20000.0)))):
         yield dict(id="cages-" + name, note="#1222: " + note, input=pile)
 
+
+    yield dict(id="cages-bottom-projection", note="The added H32 projects 1,280 above the head, making the upper lift 3,990.",
+               input=pile_1447(((0, 150, 1, 16), (150, 4000, 2, 32)), cage=4000, lifted=1500,
+                               lap_long=80, past_size="Smaller", full="FromBottom"))
+    yield dict(id="cages-bottom-projection-foot", note="The upper H32 reaches from -1,280 to 1,920, past the H25 foot at 50.",
+               input=pile_1447(((0, 50, 1, 25), (50, 150, 1, 16), (150, 4000, 2, 32)), cage=4000,
+                               lifted=1500, lap_long=80, past_size="Smaller", full="FromBottom"))
 
     paired = pile_1447(((0, 300, 6, 12), (300, 1950, 4, 16), (1950, 32000, 6, 32)),
                        cage=32000, lifted=3000, lap_long=100, past_size="Smaller",
