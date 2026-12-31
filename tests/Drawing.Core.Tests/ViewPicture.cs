@@ -140,6 +140,11 @@ namespace Platform.Tests.Drawing
                     return points.Count - 1;
                 case Marker marker when marker.Unit == SizeUnit.World:
                     return WorldMarker(svg, view, window, marker);
+                case SceneImage image:
+                    PointF corner = view.ToDevice(new Point2(image.Box.MinX, image.Box.MaxY));
+                    SvgPicture.ImageAt(svg, image, corner.X, corner.Y, image.Box.Width * view.Scale, image.Box.Height * view.ScaleUp);
+                    SvgPicture.Tail(svg, image);
+                    return 0;
                 case Marker marker:
                     PointF at = view.ToDevice(marker.Point);
                     SvgPicture.MarkerAt(svg, at.X, at.Y, view.DeviceLength(marker.Size, marker.Unit) / 2,

@@ -57,6 +57,8 @@ namespace mbi.platform.drawing
 
         private readonly DrawingPalette palette;
         private readonly Dictionary<(int, bool), Font> fonts = new Dictionary<(int, bool), Font>();
+        private readonly Dictionary<string, Bitmap> pictures = new Dictionary<string, Bitmap>();
+        private int cachedPixels;
         private readonly Bitmap measureSurface;
         private readonly Graphics measureGraphics;
         private bool disposed;
@@ -214,8 +216,30 @@ namespace mbi.platform.drawing
             disposed = true;
             foreach (Font font in fonts.Values) font.Dispose();
             fonts.Clear();
+            ClearPictures();
             measureGraphics.Dispose();
             measureSurface.Dispose();
+        }
+
+        private void ClearPictures()
+        {
+            foreach (Bitmap picture in pictures.Values) picture.Dispose();
+            pictures.Clear();
+            cachedPixels = 0;
+        }
+
+        // Keep decoded pixels across repaints, within one maximum-size image's pixel budget.
+        private Bitmap Picture(ImageData data)
+        {
+            if (pictures.TryGetValue(data.Key, out Bitmap picture)) return picture;
+            int pixels = data.Width * data.Height;
+            if (pictures.Count >= 64 || cachedPixels + pixels > ImageData.MaxPixels) ClearPictures();
+            using (var stream = new System.IO.MemoryStream(data.Encoded, false))
+            using (var decoded = Image.FromStream(stream))
+                picture = new Bitmap(decoded);
+            pictures.Add(data.Key, picture);
+            cachedPixels += pixels;
+            return picture;
         }
 
         private void Alive()
@@ -235,6 +259,25 @@ namespace mbi.platform.drawing
         {
             switch (primitive)
             {
+                case SceneImage image:
+                    PointF centre = view.ToDevice(image.Box.Centre);
+                    double scale = image.PixelScale(view);
+                    float w = (float)(scale * image.Data.Width), h = (float)(scale * image.Data.Height);
+                    var destination = new RectangleF(centre.X - w / 2, centre.Y - h / 2, w, h);
+                    if (image.Bounds == image.FullBounds) g.DrawImage(Picture(image.Data), destination);
+                    else
+                    {
+                        PointF start = view.ToDevice(new Point2(image.Bounds.MinX, image.Bounds.MaxY));
+                        PointF end = view.ToDevice(new Point2(image.Bounds.MaxX, image.Bounds.MinY));
+                        GraphicsState saved = g.Save();
+                        try
+                        {
+                            g.SetClip(RectangleF.FromLTRB(start.X, start.Y, end.X, end.Y), CombineMode.Intersect);
+                            g.DrawImage(Picture(image.Data), destination);
+                        }
+                        finally { g.Restore(saved); }
+                    }
+                    return;
                 case Polyline line:
                     foreach (IReadOnlyList<Point2> piece in Clipping.Polyline(line.Points, line.Closed, Reach(view, window, line.Stroke, widen)))
                     {

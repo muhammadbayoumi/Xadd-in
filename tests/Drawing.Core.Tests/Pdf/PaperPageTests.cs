@@ -49,6 +49,13 @@ namespace Platform.Tests.Drawing.Pdf
 
         private static Marker MarkerOf(MarkerKind kind, string role) => new Marker(default(EntityRef), new Point2(0, 0), kind, 2, SizeUnit.Paper, role);
 
+        [Fact]
+        public void Page_without_image_support_reports_the_missing_interface()
+        {
+            var image = new SceneImage(new Bounds(0, 0, 1, 1), new ImageData(KindSamples.Png(2, 2)));
+            Assert.Contains("IImagePage", Assert.Throws<NotSupportedException>(() => Draw(SheetOf(image))).Message);
+        }
+
         private static Recorder Draw(Sheet sheet)
         {
             var page = new Recorder();

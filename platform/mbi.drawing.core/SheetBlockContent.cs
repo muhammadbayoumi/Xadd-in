@@ -63,7 +63,7 @@ namespace mbi.platform.drawing
         public static double PartyHeightMm() => Band + 10 + 3 * 3.6 + 1.5;
 
         /// <summary>
-        /// A party's block: a band for its logos under the label band, left empty until a scene can hold an image, then
+        /// A party's block: a reserved band for its logos under the label band, then
         /// its English name, its Arabic name and its address, each centred, 13, 16.6 and 20.2 mm below the label band, at
         /// capital heights of 2.5, 2.5 and 1.8 mm. A blank line is left out.
         /// </summary>
@@ -71,10 +71,23 @@ namespace mbi.platform.drawing
         /// <exception cref="ArgumentOutOfRangeException"><paramref name="logoCount"/> is negative.</exception>
         public static IReadOnlyList<Primitive> Party(Bounds box, string englishName, string arabicName, string address, int logoCount,
                                                       Func<string, double> widthAtOne = null)
+            => Party(box, englishName, arabicName, address, PartyLogoSlots(box, logoCount), null, widthAtOne);
+
+        /// <summary>Draws the supplied logos in order above the party's names and address.</summary>
+        public static IReadOnlyList<Primitive> Party(Bounds box, string englishName, string arabicName, string address,
+                                                      IReadOnlyList<ImageData> logos, Func<string, double> widthAtOne = null)
         {
-            PartyLogoSlots(box, logoCount);
+            logos = Require.Items(logos, nameof(logos));
+            return Party(box, englishName, arabicName, address, PartyLogoSlots(box, logos.Count), logos, widthAtOne);
+        }
+
+        private static IReadOnlyList<Primitive> Party(Bounds box, string englishName, string arabicName, string address,
+            IReadOnlyList<Bounds> slots, IReadOnlyList<ImageData> logos, Func<string, double> widthAtOne)
+        {
             double top = box.MaxY - Band, cx = box.Centre.X;
             var primitives = new List<Primitive>();
+            if (logos != null)
+                for (int i = 0; i < logos.Count; i++) primitives.Add(new SceneImage(slots[i], logos[i]));
             SingleLine(primitives, new Point2(cx, top - 13), englishName, ValueCapMm, box.Width - 6, widthAtOne);
             AddText(primitives, cx, top - 16.6, arabicName, ValueCapMm / Label.CapHeightPerEm, LabelAlignment.BottomCentre, SheetRoles.Text);
             SingleLine(primitives, new Point2(cx, top - 20.2), address, NameCapMm, box.Width - 6, widthAtOne);
@@ -84,7 +97,7 @@ namespace mbi.platform.drawing
         /// <summary>
         /// Where a party's logos go: <paramref name="logoCount"/> boxes <see cref="LogoWidthMm"/> by
         /// <see cref="LogoHeightMm"/>, <see cref="LogoGapMm"/> apart, centred under the label band, left to right.
-        /// Nothing is drawn in them yet.
+        /// Each picture fits inside its own slot.
         /// </summary>
         /// <exception cref="ArgumentException">The box is empty, lower than <see cref="PartyHeightMm"/>, or narrower than the logos.</exception>
         /// <exception cref="ArgumentOutOfRangeException"><paramref name="logoCount"/> is negative.</exception>
