@@ -586,6 +586,29 @@ namespace Platform.Tests.ProjectList
             Assert.Contains(memory ? Rig.TowerA : older.Name, Assert.Single(_rig.Logged));
         }
 
+        // There is no callback between the two operations at which to stop the opening thread.
+        [Fact]
+        public void Publishing_a_project_and_releasing_its_path_share_one_lock()
+        {
+            var root = new System.IO.DirectoryInfo(AppContext.BaseDirectory);
+            while (root != null && !System.IO.File.Exists(System.IO.Path.Combine(root.FullName, "mbiXaddin.slnx"))) root = root.Parent;
+            Assert.NotNull(root);
+            string source = System.IO.File.ReadAllText(System.IO.Path.Combine(root.FullName, "platform", "mbi.project.core", "Projects", "Projects.cs"));
+            Assert.Matches(@"lock\s*\(_gate\)\s*\{(?=[^{}]*_opening\.Remove\(path\))[^{}]*_all\.Add\(end\.Project\)", source);
+        }
+
+        [Fact]
+        public async Task A_listener_that_runs_out_of_memory_does_not_hide_a_restored_project()
+        {
+            _project.Set("types", "P1", "Pitch", 160);
+            _rig.CopyTimePasses();
+            _rig = new Rig(_rig, _product);
+            _rig.Projects.Changed += () => throw new OutOfMemoryException();
+            var back = await _rig.Projects.BringBackAsync();
+            Assert.Same(Assert.Single(_rig.Projects.All), Assert.Single(back));
+            Assert.DoesNotContain(_rig.Logged, message => message.Contains("restore unsaved work"));
+        }
+
         [Fact]
         public async Task An_opening_that_runs_out_of_memory_releases_the_waiting_copy()
         {

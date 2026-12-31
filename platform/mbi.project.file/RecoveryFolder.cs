@@ -138,7 +138,18 @@ namespace mbi.project.file
         public async Task<IReadOnlyList<KeyValuePair<string, RecoveryCopy>>> TakeOverAsync()
         {
             var found = new List<KeyValuePair<string, RecoveryCopy>>();
-            var memory = new Dictionary<string, string>(StringComparer.Ordinal);
+            try { await Search(found).ConfigureAwait(false); }
+            catch (OutOfMemoryException)
+            {
+                // Even a retry or reporting a warning can run out of memory after files have moved.
+            }
+            return found;
+        }
+
+        private async Task Search(List<KeyValuePair<string, RecoveryCopy>> found)
+        {
+            // Only disk errors are retried. Keep the other warnings even if the folder changes hands.
+            var permanent = new Dictionary<string, string>(StringComparer.Ordinal);
             for (int i = 0; ; i++)
             {
                 var stay = new List<string>();
@@ -152,16 +163,16 @@ namespace mbi.project.file
                         try { folders = Directory.GetDirectories(_folder); }
                         catch (OutOfMemoryException)
                         {
-                            memory[_folder] = MemoryWarning(_folder);
+                            permanent[_folder] = MemoryWarning(_folder);
                             return null;
                         }
                         foreach (string other in folders)
                         {
-                            if (string.Equals(other, _mine, StringComparison.OrdinalIgnoreCase) || memory.ContainsKey(other)) continue;
-                            try { isHeld |= TakeOver(other, found, stay, memory); }
+                            if (string.Equals(other, _mine, StringComparison.OrdinalIgnoreCase) || permanent.ContainsKey(other)) continue;
+                            try { isHeld |= TakeOver(other, found, stay, permanent); }
                             catch (OutOfMemoryException)
                             {
-                                memory[other] = MemoryWarning(other);
+                                permanent[other] = MemoryWarning(other);
                             }
                             catch (Exception exception) when (DiskErrors.IsOfTheDisk(exception))
                             {
@@ -179,10 +190,10 @@ namespace mbi.project.file
                     continue;
                 }
                 if (reason != null) stay.Add("The copies of unsaved work could not all be looked for. " + reason);
-                stay.AddRange(memory.Values);
+                stay.AddRange(permanent.Values);
                 foreach (string said in stay) _log.Warning(said);
                 _warnings = stay.AsReadOnly();
-                return found;
+                return;
             }
         }
 
@@ -190,7 +201,7 @@ namespace mbi.project.file
             "There wasn't enough memory to check for unsaved work in '" + folder + "'. Close other apps and restart the program to try again.";
 
         // Under the lock. While this program holds the other folder's file, no third one takes the same copies. Whether a file is held just now.
-        private bool TakeOver(string other, List<KeyValuePair<string, RecoveryCopy>> found, List<string> stay, Dictionary<string, string> memory)
+        private bool TakeOver(string other, List<KeyValuePair<string, RecoveryCopy>> found, List<string> stay, Dictionary<string, string> permanent)
         {
             FileStream held;
             try
@@ -210,12 +221,11 @@ namespace mbi.project.file
                     string id = group.Key, path = group.First();
                     RecoveryCopy copy = null;
                     string cannot = null;
-                    bool outOfMemory = false;
                     string reason = Try(() =>
                     {
                         bool isGone = false;
                         List<string> files = group.OrderByDescending(NumberOf).ToList();
-                        if (files.Any(memory.ContainsKey)) return null;
+                        if (files.Any(permanent.ContainsKey)) return null;
                         int at = files.FindIndex(file =>
                         {
                             path = file;
@@ -229,7 +239,6 @@ namespace mbi.project.file
                             catch (OutOfMemoryException)
                             {
                                 // An older copy must never replace one that might be whole.
-                                outOfMemory = true;
                                 cannot = "There wasn't enough memory to read it.";
                             }
                             return isGone || copy != null || cannot != null;
@@ -273,7 +282,7 @@ namespace mbi.project.file
                     {
                         string project = copy == null ? "" : " for '" + (copy.Path ?? copy.Name) + "'";
                         string warning = "Couldn't restore unsaved work" + project + " from '" + path + "'. " + (reason ?? cannot) + " The copy stays where it is. Restart the program to try again.";
-                        if (outOfMemory) memory[path] = warning;
+                        if (cannot != null) permanent[path] = warning;
                         else stay.Add(warning);
                     }
                 }

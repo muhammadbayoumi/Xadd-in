@@ -190,6 +190,7 @@ namespace mbi.platform.projects
         private async Task FinishOpening(string path, Task[] saves, TaskCompletionSource<ProjectOpened> opened)
         {
             ProjectOpened end = null;
+            bool reserved = true;
             try
             {
                 end = await _scheduler.Background(async () =>
@@ -200,6 +201,8 @@ namespace mbi.platform.projects
                 bool late;
                 lock (_gate)
                 {
+                    _opening.Remove(path);
+                    reserved = false;
                     late = _disposed;
                     if (end.Project != null && !late) _all.Add(end.Project);
                 }
@@ -215,7 +218,8 @@ namespace mbi.platform.projects
             }
             finally
             {
-                lock (_gate) _opening.Remove(path);
+                // A later opening can already own this path.
+                if (reserved) lock (_gate) _opening.Remove(path);
                 try { Tell(); }
                 finally { opened.SetResult(end); }
             }
@@ -350,7 +354,9 @@ namespace mbi.platform.projects
                     // The user opens its file just now. Where that fails, the work comes back all the same.
                     await Task.WhenAny(onItsWay).ConfigureAwait(false);
                 }
-                Tell();
+                // The project is open even if a view runs out of memory while updating.
+                try { Tell(); }
+                catch (OutOfMemoryException) { }
                 return project;
             }
             catch (Exception exception) when (!(exception is OutOfMemoryException))

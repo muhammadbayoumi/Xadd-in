@@ -310,6 +310,54 @@ namespace Project.File.Tests
         }
 
         [Fact]
+        public async Task Running_out_of_memory_reporting_a_warning_keeps_the_copies_already_moved()
+        {
+            using (var program = Program())
+            {
+                await Kept(program, "a", Copy());
+                await Kept(program, "b", Copy());
+            }
+            _throwOnWarning = true;
+            using var next = new RecoveryFolder(_folder, this, WindowsDisk.Instance,
+                file => Path.GetFileName(file).StartsWith("b-") ? throw new OutOfMemoryException() : System.IO.File.ReadAllBytes(file));
+            Assert.Equal("a", Assert.Single(await next.TakeOverAsync()).Key);
+            Assert.Single(_logged);
+        }
+
+        [Theory]
+        [InlineData(true, false)]
+        [InlineData(false, false)]
+        [InlineData(false, true)]
+        public async Task A_retry_keeps_the_first_warning_and_skips_a_copy_that_needed_too_much_memory(bool taken, bool memory)
+        {
+            using (var program = Program())
+            {
+                await Kept(program, "a", Copy());
+                await Kept(program, "b", Copy());
+            }
+            int passes = 0, reads = 0;
+            string[] ListCopies(string folder) => ++passes > 1 && taken ? Array.Empty<string>() : Directory.GetFiles(folder, "*.copy");
+            byte[] Read(string file)
+            {
+                if (Path.GetFileName(file).StartsWith("a-"))
+                {
+                    reads++;
+                    if (memory) throw new OutOfMemoryException();
+                    return Array.Empty<byte>();
+                }
+                if (passes == 1) throw new IOException();
+                return System.IO.File.ReadAllBytes(file);
+            }
+            using var next = new RecoveryFolder(_folder, this, WindowsDisk.Instance, Read, ListCopies);
+            var found = await next.TakeOverAsync();
+            Assert.Equal(2, passes);
+            Assert.Equal(taken ? 0 : 1, found.Count);
+            if (memory) Assert.Equal(1, reads);
+            Assert.Contains("a-00000001.copy", Assert.Single(next.RecoveryWarnings));
+            Assert.Equal(next.RecoveryWarnings, _logged);
+        }
+
+        [Fact]
         public async Task A_folder_that_runs_out_of_memory_keeps_the_first_and_last_results()
         {
             foreach (string id in new[] { "a", "b", "c" })
@@ -417,7 +465,12 @@ namespace Project.File.Tests
         }
 
         void IModuleLog.Info(string message) => _logged.Add(message);
-        void IModuleLog.Warning(string message) => _logged.Add(message);
+        private bool _throwOnWarning;
+        void IModuleLog.Warning(string message)
+        {
+            _logged.Add(message);
+            if (_throwOnWarning) throw new OutOfMemoryException();
+        }
         void IModuleLog.Error(string message, Exception exception) => _logged.Add(message);
 
         public void Dispose()
