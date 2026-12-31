@@ -2,11 +2,11 @@ import { useEffectEvent, useLayoutEffect, useRef, useState } from 'react';
 import { putDropDownOn } from '../../controls/dropdown.js';
 import { SettingsDropdown } from '../../SettingsDropdown';
 import { Icon } from '../../Icon';
-import type { CoverSettings, RecordRow } from '../messages';
+import type { RecordRow } from '../messages';
 import { cancelField, choose, confirmRecord, record, recordCell, take, writeDraft } from './record';
 import '../../controls/checkbox.css';
 
-type Props = { row: RecordRow; column: string; description: string; unit?: boolean; cover?: CoverSettings; required?: boolean };
+type Props = { row: RecordRow; column: string; description: string; unit?: boolean; decimal?: string; automatic?: boolean; required?: boolean };
 
 export function List({ value, choices, blank, select, said }: {
   value: string; choices: string[]; blank: boolean; select: (text: string) => void;
@@ -27,7 +27,7 @@ export function List({ value, choices, blank, select, said }: {
   </>;
 }
 
-export function RecordField({ row, column, description, unit, cover, required }: Props) {
+export function RecordField({ row, column, description, unit, decimal, automatic, required }: Props) {
   const data = record()!.data!, head = data.columns.find(c => c.name === column);
   const cell = recordCell(column), refused = cell?.state === 'refused';
   const before = refused ? cell.text : cell?.open ?? cell?.text ?? '';
@@ -55,7 +55,7 @@ export function RecordField({ row, column, description, unit, cover, required }:
     const choices = head?.list ?? [];
     // A unit is never blank to the user: the first choice is the one in use until another is taken.
     const shown = unit ? value || choices[0] : value;
-    if (cover && !unit) return <SettingsDropdown title={row.name} value={shown} said={said}
+    if (decimal && !unit) return <SettingsDropdown title={row.name} value={shown} said={said}
       choices={[{ value: '', text: 'Use default' }, ...choices.map(text => ({ value: text, text }))]}
       select={text => take(column, text)} />;
     return <List value={shown} choices={choices} blank={!unit} said={said}
@@ -72,26 +72,26 @@ export function RecordField({ row, column, description, unit, cover, required }:
     'aria-required': required || undefined,
     onChange: (event: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => {
       const raw = event.currentTarget.value;
-      const text = cover ? raw.replace(/[٠-٩]/g, d => String(d.charCodeAt(0) - 1632))
-        .replace(/[۰-۹]/g, d => String(d.charCodeAt(0) - 1776)).replaceAll('٫', cover.side.decimal) : raw;
+      const text = decimal ? raw.replace(/[٠-٩]/g, d => String(d.charCodeAt(0) - 1632))
+        .replace(/[۰-۹]/g, d => String(d.charCodeAt(0) - 1776)).replaceAll('٫', decimal) : raw;
       writeDraft(column, before, text);
     },
     onFocus: (event: React.FocusEvent<HTMLInputElement | HTMLTextAreaElement>) => {
       setFocused(true);
       said.onFocus();
-      if (cover && data.draft?.column !== column) event.currentTarget.select();
+      if (decimal && data.draft?.column !== column) event.currentTarget.select();
     },
     onBlur: (event: React.FocusEvent) => {
       // When the window itself lost the keyboard, Edge still has this field as the active element: its text is not finished.
       if (document.activeElement === event.currentTarget) return;
-      if (cover && event.relatedTarget instanceof Element && event.relatedTarget.closest('.cover-detail, .cover-draft')) return;
+      if (decimal && event.relatedTarget instanceof Element && event.relatedTarget.closest('.cover-detail, .cover-draft')) return;
       setFocused(false);
       // The frame gives the focus back when the expanded pane closes.
       if (!event.currentTarget.closest('.frame[data-expanded]')) confirmRecord();
     },
     onKeyDown: (event: React.KeyboardEvent) => {
       said.onKeyDown(event);
-      const tab = cover && event.key === 'Tab' && !event.shiftKey && !event.altKey && !event.ctrlKey && !event.metaKey;
+      const tab = decimal && event.key === 'Tab' && !event.shiftKey && !event.altKey && !event.ctrlKey && !event.metaKey;
       if ((!tab && event.key !== 'Enter') || event.nativeEvent.isComposing || (lines && !event.ctrlKey)) return;
       event.preventDefault();
       confirmRecord();
@@ -104,9 +104,9 @@ export function RecordField({ row, column, description, unit, cover, required }:
       if (next instanceof HTMLInputElement) next.select();
     },
   };
-  return <label className="input" data-kind={cover ? 'quiet' : undefined}>
+  return <label className="input" data-kind={decimal ? 'quiet' : undefined}>
     {lines ? <textarea {...input} rows={3} dir="auto" /> :
-      <input {...input} dir="auto" inputMode={head?.side === 'right' ? 'decimal' : undefined} />}
-    {row.unit && !row.unitColumn && <span className="input-unit">{row.unit}</span>}
+      <input {...input} placeholder={automatic && !focused ? 'Automatic' : undefined} dir="auto" inputMode={head?.side === 'right' ? 'decimal' : undefined} />}
+    {row.unit && !row.unitColumn && (!automatic || focused || value) && <span className="input-unit">{row.unit}</span>}
   </label>;
 }

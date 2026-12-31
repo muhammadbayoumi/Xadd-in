@@ -396,7 +396,7 @@ namespace Gallery.Tests
                 void CheckNavigation()
                 {
                     Js("window.topicByName=n=>[...document.querySelectorAll('.topics button')].find(el=>el.innerText.includes(n)).click(); topicByName('Laps & bundles')");
-                    WaitFor("!q('.cover-detail') && q('.record h2').innerText==='Laps & bundles'");
+                    WaitFor("!q('.record[data-cover]') && q('.record h2').innerText==='Laps & bundles'");
                     Js("topicByName('Cover & spacing')");
                     WaitFor("!!q('.cover-detail') && field(1).value==='85'");
                     Js(@"window.searchFor=v=>{const input=q('.sidebar .record-find input');input.focus();

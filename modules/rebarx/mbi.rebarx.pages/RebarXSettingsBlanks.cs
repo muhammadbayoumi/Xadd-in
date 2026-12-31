@@ -83,13 +83,11 @@ namespace mbi.rebarx.pages
 
         private static RecordBlank Lap(Func<string, CellValue> row, BarRole role)
         {
-            var grades = new LapGrades(PileInput.Text(row(Header(PileTables.SteelGrade))),
-                                       PileInput.Text(row(Header(PileTables.ConcreteGrade))));
-            string Diameters(double bar) => grades.LapInBars(role, bar).ToString("0.##", CultureInfo.InvariantCulture) + "d";
+            var range = RebarXLaps.Range(RebarXLaps.Grades(row), role);
+            string Diameters(double length) => length.ToString("0.##", CultureInfo.InvariantCulture) + "d";
             const double from = PilePreferences.LargeBarFrom;
-            string small = Diameters(from - 1);
-            if (role == BarRole.Ring) return Words(small);
-            string large = Diameters(from);
+            string small = Diameters(range.Small);
+            string large = Diameters(range.Large);
             return Words(small == large ? small : small + " to " + Format(from - 1) + " mm, " + large + " from " + Format(from) + " mm");
         }
     }

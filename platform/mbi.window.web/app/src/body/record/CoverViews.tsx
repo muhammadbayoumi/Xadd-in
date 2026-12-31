@@ -1,5 +1,6 @@
 import { useId, useLayoutEffect, useRef, useState } from 'react';
 import type { CoverSettings } from '../messages';
+import { Callout } from './SettingDiagram';
 
 type Sample = CoverSettings['side'];
 const ink = 'var(--color-foreground)';
@@ -69,17 +70,6 @@ function Plan({ g }: { g: Geometry }) {
       strokeDasharray="12 3 2 3" strokeLinecap="butt" />
     <Section g={g} x={fullX} />
     <Callout x={x} cy={y} r={r} mark={g.sample.mark} />
-  </>;
-}
-
-function Callout({ x, cy, r, mark }: { x: number; cy: number; r: number; mark: string }) {
-  return <>
-    <g className="side-note" stroke={accent} strokeWidth="1.1">
-      <circle cx={x} cy={cy} r={r} strokeDasharray="4 3" />
-      <path d={`M${x + r * Math.SQRT1_2} ${cy - r * Math.SQRT1_2} L${x + 47} 34 H233`} />
-      <circle cx="245" cy="34" r="12" />
-    </g>
-    <text data-detail-mark="" x="245" y="39" fontSize="14" fill={accent}>{mark}</text>
   </>;
 }
 

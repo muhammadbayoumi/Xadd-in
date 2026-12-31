@@ -83,7 +83,9 @@ namespace RebarX.Pages.Tests
             return string.Join(Environment.NewLine, RebarXTables.Settings.Columns.Select(column =>
             {
                 var body = Help(column.Header);
-                Assert.Equal("About · " + (column.Header == "Cover" ? "Side cover" : column.Header), body.Title);
+                string label = column.Header == "Cover" ? "Side cover" :
+                    column.Header == "Stagger of the laps in a bundle" ? "Bundle lap stagger" : column.Header;
+                Assert.Equal("About · " + label, body.Title);
                 Assert.Equal(FactsLook.Words, body.Look);
                 Assert.True(body.Sections[0].Card);
                 Assert.Single(body.Sections[0].Facts);
