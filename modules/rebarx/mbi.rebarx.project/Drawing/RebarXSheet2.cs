@@ -917,9 +917,10 @@ namespace mbi.rebarx.ui.drawing
                     string subtitle = (type.PilesKnown() ? PileCount(type.Piles) + " \u00B7 " : "") + "DIAMETER " + Whole(type.Row.Diameter)
                                       + " \u00B7 " + heading.Shows;
                     Revision latest = revisions.LastOrDefault();
-                    return SheetBlockContent.IsoTitleBlock(box, titleBlock.LegalOwner, "REINFORCEMENT SHOP DRAWING",
-                        "PILE TYPE " + type.Mark, subtitle, titleBlock.DrawnBy, titleBlock.CheckedBy, titleBlock.ApprovedBy,
-                        "AS SHOWN", size.Name, "mm / m", heading.Number.ToString(CultureInfo.InvariantCulture) + " OF "
+                    string owner = titleBlock.PrintedOwner(text => SheetFont.Fits(text, projectWidth, 2));
+                    return SheetBlockContent.IsoTitleBlock(box, owner, titleBlock.DocumentType,
+                        titleBlock.DrawingTitle(type.Mark, text => SheetFont.Fits(text, projectWidth)), subtitle, titleBlock.DrawnBy, titleBlock.CheckedBy, titleBlock.ApprovedBy,
+                        titleBlock.Scale, size.Name, "mm / m", heading.Number.ToString(CultureInfo.InvariantCulture) + " OF "
                         + sheets.ToString(CultureInfo.InvariantCulture), titleBlock.DrawingNumber(type.Mark, heading.Number, latest?.Rev),
                         latest?.Rev, latest?.Date, projectWidth);
                 case "project":

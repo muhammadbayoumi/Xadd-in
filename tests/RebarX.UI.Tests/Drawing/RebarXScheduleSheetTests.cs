@@ -14,6 +14,7 @@ using mbi.rebarx.core;
 using mbi.rebarx.project;
 using mbi.rebarx.ui;
 using mbi.rebarx.ui.drawing;
+using mbi.rebarx.ui.results;
 using Xunit;
 using PlatformSheet = mbi.platform.drawing.Sheet;
 
@@ -22,13 +23,23 @@ namespace RebarX.UI.Tests.Drawing
     /// <summary>The schedule on its own paper, from the case workbooks.</summary>
     public class RebarXScheduleSheetTests
     {
-        private static RebarXSheets Case(string name)
+        private static RebarXSheets Case(string name, params string[] values)
         {
             var host = new NoHost();
             using var projects = new Projects(new[] { new RebarXProduct(() => DateTimeOffset.Now, SheetFontFile.Read) },
                 new ProjectFiles(), TextHasher.Instance, host, host, () => DateTimeOffset.Now, TimeSpan.Zero);
             string file = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "../../../../Project.File.Tests/Cases", name + ".xlsx");
-            var book = projects.OpenAsync(Path.GetFullPath(file)).Result.Project.Edits.Current;
+            var project = projects.OpenAsync(Path.GetFullPath(file)).Result.Project;
+            if (values.Length > 0)
+            {
+                var row = project.Edits.Current.Tables[PileTables.Settings].Rows.Single();
+                var edit = new EditBatch("Title block");
+                string[] headers = { "Drawing number prefix", "Document type", "Drawing title", "Scale" };
+                for (int i = 0; i < headers.Length; i++)
+                    edit.Set(PileTables.Settings, new RowRef(row.Key, row.SheetRow), headers[i], CellValue.FromText(values[i]));
+                Assert.Equal(EditStatus.Written, project.Edits.Submit(edit).Status);
+            }
+            var book = project.Edits.Current;
             return RebarXSheets.Of(RebarXRead.Of(RebarXTables.All.ToDictionary(s => s,
                 s => ReadResult.Of(book.Tables[s.TableId])), TextHasher.Instance));
         }
@@ -67,6 +78,78 @@ namespace RebarX.UI.Tests.Drawing
         private static Label CuttingLine(PlatformSheet sheet) =>
             Assert.Single(sheet.Viewports[0].Scene.Layers.Single(l => l.Id == "schedule.ink")
                 .Primitives.OfType<Label>(), l => l.Text.StartsWith("FOR CUTTING", StringComparison.Ordinal));
+
+        [Fact]
+        public void TitleWarningsBeforeAnyPreview()
+        {
+            string longText = new string('W', 200);
+            var sheets = Case("12-three-types", longText, longText, longText, longText);
+            string[] Export() => ProjectWarnings.Of(sheets.Size, sheets.Read, Array.Empty<PileLeftOut>())
+                .Types.SelectMany(t => t.Findings).Where(f => f.Title.Contains("too long for its box"))
+                .Select(f => f.Title + " " + f.Detail).ToArray();
+            var before = Export();
+            Assert.Equal(3, before.Length);
+            var issue = Assert.Single(RebarXFindings.Of(sheets.Read.Input, sheets.Schedule),
+                f => f.Finding.Title.Contains("Drawing title"));
+            Assert.Contains(issue.Finding.Title + " " + issue.Finding.Detail, before);
+            Assert.Equal(new[] { TableEntities.Cell("Settings", "", "Drawing title") }, issue.Finding.Subjects);
+            foreach (string mark in new[] { "P2", "P1", "P3" })
+            {
+                var printed = Assert.Single(Title(sheets.SheetOf(mark, out _)), t => t.EndsWith("… " + mark));
+                Assert.Contains(printed, issue.Finding.Detail);
+                Assert.Equal(before, Export());
+            }
+            Assert.All(before, line => Assert.Contains("Shorten", line));
+        }
+
+        [Fact]
+        public void ProjectTitleBlock()
+        {
+            void Picture(string name, PlatformSheet sheet)
+            {
+                string folder = Environment.GetEnvironmentVariable("MBI_WRITE_PICTURES");
+                if (folder == null) return;
+                Directory.CreateDirectory(folder);
+                var svg = mbi.platform.drawing.svg.SheetSvg.Write(sheet, SheetFont.Read(out _), "case12")
+                    .Replace("var(--drawing-ink)", "#000").Replace("var(--drawing-paper)", "#fff");
+                File.WriteAllText(Path.Combine(folder, name + ".svg"), svg);
+                var box = JoinedColumnTests.Frames(sheet.Viewports[0].Scene, sheet.Size).First();
+                string paper = FormattableString.Invariant($"viewBox=\"0 0 {sheet.Size.Width} {sheet.Size.Height}\"");
+                string crop = FormattableString.Invariant($"viewBox=\"{box.MinX - 1} {sheet.Size.Height - box.MaxY - 1} {box.Width + 2} {box.Height + 2}\"");
+                File.WriteAllText(Path.Combine(folder, name + "-title.svg"), svg.Replace(paper, crop));
+            }
+
+            const string file = "12-three-types";
+            var before = Case(file).SheetOf("P1", out _);
+            Picture("before", before);
+            Assert.Contains("PILE TYPE P1", Title(before));
+            Assert.Contains("01-A", Title(before));
+            var sheets = Case(file, " ABC-ST- ", "SHOP DRAWING", " TENSION PILES ", "1:50");
+            Picture("after", sheets.SheetOf("P1", out _));
+            foreach (var mark in new[] { "P1", "P2" })
+            {
+                var schedule = sheets.ScheduleSheetOf(mark, out _);
+                Assert.Contains("ABC-ST-", CuttingLine(schedule).Text);
+                foreach (var sheet in new[] { sheets.SheetOf(mark, out _), schedule })
+                {
+                    var words = Title(sheet);
+                    Assert.Contains("TENSION PILES " + mark, words);
+                    Assert.Contains("SHOP DRAWING", words);
+                    Assert.Contains("1:50", words);
+                    Assert.Contains(words, w => w.StartsWith("ABC-ST-0") && w.EndsWith("-A"));
+                }
+            }
+            var longTitle = Case(file, new string('W', 60), "SHOP DRAWING", new string('W', 200), "1:50").SheetOf("P1", out _);
+            Picture("long", longTitle);
+            Assert.Contains(new string('W', 60) + "-01-A", Title(longTitle));
+            var label = Assert.Single(longTitle.Viewports[0].Scene.Layers.Single(l => l.Id == "block.title")
+                .Primitives.OfType<Label>(), l => l.Text.EndsWith("… P1"));
+            Assert.True(label.Size >= SheetBlocks.LabelCapMm);
+            Assert.True(label.Size < before.Viewports[0].Scene.Layers.Single(l => l.Id == "block.title")
+                .Primitives.OfType<Label>().Single(l => l.Text == "PILE TYPE P1").Size);
+            var frame = JoinedColumnTests.Frames(longTitle.Viewports[0].Scene, longTitle.Size).First();
+            Assert.True(SheetFont.Width(SheetFont.Read(out _))(label.Text) * label.Em <= frame.Width - 2 * SheetBlocks.LabelInsetMm);
+        }
 
         /// <summary>Each schedule uses its own revision list, even when the project title is shared.</summary>
         [Fact]
@@ -202,8 +285,12 @@ namespace RebarX.UI.Tests.Drawing
         [InlineData(false)]
         public void PrintedText(bool dwg)
         {
-            var sheet = Case("01-simple-pile").ScheduleSheetOf("P1", out _);
+            var sheet = Case("01-simple-pile", "ABC-ST", "SHOP DRAWING", "TENSION PILES", "1:50").ScheduleSheetOf("P1", out _);
             var pdf = CadSheetText.FromPdf(SheetPdf.Write(sheet, SheetFont.Read(out _)));
+            Assert.Contains("ABC-ST-02-A", pdf);
+            Assert.Contains("SHOP DRAWING", pdf);
+            Assert.Contains("TENSION PILES P1", pdf);
+            Assert.Contains("1:50", pdf);
             Assert.Contains("P1-04", pdf);
             Assert.Contains("2800.0", pdf);
             using var stream = new MemoryStream();

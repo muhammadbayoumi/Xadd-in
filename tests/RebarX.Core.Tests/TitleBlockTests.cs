@@ -91,6 +91,8 @@ namespace RebarX.Core.Tests
             Assert.Equal("ABC-ST-04-A", title.DrawingNumber("P2", 4, " A "));
             Assert.Equal("ABC-ST-01", title.DrawingNumber("P1", 1, " "));
             Assert.Equal("01-A", Block("").DrawingNumber("P1", 1, "A"));
+            Assert.Equal("ABC-ST-01-A", Block(" ABC-ST- ").DrawingNumber("P1", 1, "A"));
+            Assert.Equal("ABC-ST-P2", Block("ABC-ST-").ScheduleNumber("P2", null));
         }
 
         [Fact]

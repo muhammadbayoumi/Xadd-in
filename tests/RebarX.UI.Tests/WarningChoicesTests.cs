@@ -27,8 +27,33 @@ namespace RebarX.UI.Tests
             object[] cells = Example.Rows()[PileTables.Settings][0];
             Array.Resize(ref cells, RebarXTables.Settings.Columns.Count);
             cells[RebarXTables.Settings.Columns.ToList().IndexOf(RebarXTables.LegalOwnerSpec)] = owner;
-            cells[cells.Length - 1] = value;
+            cells[RebarXTables.Settings.Columns.ToList().IndexOf(RebarXTables.Settings.FindColumn("Warning choices"))] = value;
             return Sheet.Read(RebarXTables.Settings, cells);
+        }
+
+        [Fact]
+        public void Numeric_prefix_and_error_in_title()
+        {
+            var cells = RebarXTables.Settings.Columns.Select(c => c.Header == "Drawing number prefix" ? (object)2912
+                : c.Header == "Drawing title" ? Sheet.Error(2042) : null).ToArray();
+            var settings = Sheet.Read(RebarXTables.Settings, cells);
+            Assert.Contains(settings.Problems, p => p.Header == "Drawing title");
+            var input = PileInput.Read(Example.Workbook(settings));
+            Assert.Equal("2912-01-A", RebarXSheets.TitleOf(input).DrawingNumber("P1", 1, "A"));
+            Assert.Equal("PILE TYPE P1", RebarXSheets.TitleOf(input).DrawingTitle("P1"));
+        }
+
+        [Fact]
+        public void Settings_before_the_title_fields_read_without_warnings()
+        {
+            var headers = RebarXTables.Settings.Columns.TakeWhile(c => c.Header != "Drawing number prefix")
+                .Select(c => (object)c.Header).ToArray();
+            var cells = Example.Rows()[PileTables.Settings][0];
+            Array.Resize(ref cells, headers.Length);
+            cells[headers.Length - 1] = "P-06 off";
+            var settings = Sheet.ReadUnder(RebarXTables.Settings, headers, cells);
+            Assert.Empty(settings.Problems);
+            Assert.Equal("P-06 off", PileInput.Read(Example.Workbook(settings)).Warnings.Text);
         }
 
         // With 15 equal gaps over 17,925 mm, the only warning is P1's typed count.
@@ -61,7 +86,7 @@ namespace RebarX.UI.Tests
             TableSnapshot settings = null;
             if (value == "missing")
             {
-                var headers = RebarXTables.Settings.Columns.Take(RebarXTables.Settings.Columns.Count - 1).Select(c => (object)c.Header).ToArray();
+                var headers = RebarXTables.Settings.Columns.TakeWhile(c => c.Header != "Warning choices").Select(c => (object)c.Header).ToArray();
                 settings = Sheet.ReadUnder(RebarXTables.Settings, headers, Example.Rows()[PileTables.Settings][0]);
                 Assert.Empty(settings.Problems);
             }
@@ -267,12 +292,22 @@ namespace RebarX.UI.Tests
                 var project = projects.New(product);
                 var row = project.Edits.Current.Tables[PileTables.Settings].Rows.Single();
                 Assert.True(row["Warning choices"].IsBlank);
-                Assert.Equal(EditStatus.Written, project.Edits.Submit(new EditBatch("Warnings")
-                    .Set(PileTables.Settings, new RowRef(row.Key, row.SheetRow), "Warning choices", CellValue.FromText("P-06 off"))).Status);
+                var edit = new EditBatch("Settings");
+                var values = new Dictionary<string, string>
+                {
+                    ["Warning choices"] = "P-06 off", ["Drawing number prefix"] = "ABC-ST",
+                    ["Document type"] = "رسم & تفاصيل", ["Drawing title"] = "TENSION & COMPRESSION", ["Scale"] = "1:50"
+                };
+                foreach (var pair in values)
+                    edit.Set(PileTables.Settings, new RowRef(row.Key, row.SheetRow), pair.Key, CellValue.FromText(pair.Value));
+                Assert.Equal(EditStatus.Written, project.Edits.Submit(edit).Status);
                 string saved = Path.Combine(folder, "saved.xlsx");
                 Assert.Equal(FileProblem.None, projects.SaveAsAsync(project, saved, false).Result.Problem);
                 projects.Close(project);
-                Assert.Equal("P-06 off", PileInput.Read(projects.OpenAsync(saved).Result.Project.Edits.Current).Warnings.Text);
+                var book = projects.OpenAsync(saved).Result.Project.Edits.Current;
+                Assert.Equal("P-06 off", PileInput.Read(book).Warnings.Text);
+                foreach (var pair in values)
+                    Assert.Equal(CellValue.FromText(pair.Value), book.Tables[PileTables.Settings].Rows.Single()[pair.Key]);
             }
             finally { Directory.Delete(folder, true); }
         }

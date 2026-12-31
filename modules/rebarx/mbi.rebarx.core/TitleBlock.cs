@@ -14,12 +14,23 @@ namespace mbi.rebarx.core
         /// <summary>The status a new project starts with (#1106 Q2, #755).</summary>
         public const string DefaultStatus = "FOR APPROVAL";
 
+        /// <summary>Document type printed when none is supplied.</summary>
+        public const string DefaultDocumentType = "REINFORCEMENT SHOP DRAWING";
+
+        /// <summary>Words before the type mark when no drawing title is supplied.</summary>
+        public const string DefaultDrawingTitle = "PILE TYPE";
+
+        /// <summary>Scale printed when none is supplied.</summary>
+        public const string DefaultScale = "AS SHOWN";
+
+        private readonly string _drawingTitle;
+
         /// <summary>The typed numbers, a pair per row of the pile types table, in the rows' order.</summary>
         private readonly KeyValuePair<string, string>[] _typedNumbers;
 
         /// <summary>
-        /// Creates the title block's values. Each string is kept trimmed, and a null as "": nothing else changes, so
-        /// the case is kept and a blank stays blank.
+        /// Creates the title block's values, trimming whitespace and preserving case. Blank document type,
+        /// drawing title and scale use the printing defaults.
         /// </summary>
         /// <param name="legalOwner">The legal owner the sheet names, ISO 7200's LEGAL OWNER.</param>
         /// <param name="project">The project's name.</param>
@@ -31,16 +42,20 @@ namespace mbi.rebarx.core
         /// The status the sheet prints, <see cref="DefaultStatus"/> for a new project; a blank is kept blank.
         /// </param>
         /// <param name="drawingNumberPrefix">
-        /// The prefix of a made drawing number (<see cref="DrawingNumber"/>); blank leaves it out.
+        /// The fixed part without its trailing separator (<see cref="DrawingNumber"/>). Blank leaves it out.
         /// </param>
         /// <param name="typedNumbers">
         /// One pair per row of the pile types table, in the rows' order: the key is the row's type mark, and the
         /// value the drawing number typed in that row. The pairs are copied, so a change to the caller's list changes
         /// nothing; null is the same as none.
         /// </param>
+        /// <param name="documentType">The kind of document printed on each sheet.</param>
+        /// <param name="drawingTitle">The words before the type mark.</param>
+        /// <param name="scale">The printed scale, independent of the views' scales.</param>
         public TitleBlock(string legalOwner, string project, string client, string drawnBy, string checkedBy,
                           string approvedBy, string status, string drawingNumberPrefix,
-                          IEnumerable<KeyValuePair<string, string>> typedNumbers)
+                          IEnumerable<KeyValuePair<string, string>> typedNumbers,
+                          string documentType = null, string drawingTitle = null, string scale = null)
         {
             LegalOwner = Trim(legalOwner);
             Project = Trim(project);
@@ -49,7 +64,11 @@ namespace mbi.rebarx.core
             CheckedBy = Trim(checkedBy);
             ApprovedBy = Trim(approvedBy);
             Status = Trim(status);
-            DrawingNumberPrefix = Trim(drawingNumberPrefix);
+            DrawingNumberPrefix = Trim(drawingNumberPrefix).TrimEnd('-').TrimEnd();
+            DocumentType = string.IsNullOrWhiteSpace(documentType) ? DefaultDocumentType : documentType.Trim();
+            UsesDefaultTitle = string.IsNullOrWhiteSpace(drawingTitle);
+            _drawingTitle = UsesDefaultTitle ? DefaultDrawingTitle : drawingTitle.Trim();
+            Scale = string.IsNullOrWhiteSpace(scale) ? DefaultScale : scale.Trim();
             _typedNumbers = (typedNumbers ?? Enumerable.Empty<KeyValuePair<string, string>>()).ToArray();
         }
 
@@ -81,6 +100,38 @@ namespace mbi.rebarx.core
         /// The prefix of a made drawing number (<see cref="DrawingNumber"/>); "" when blank, which leaves it out.
         /// </summary>
         public string DrawingNumberPrefix { get; }
+
+        /// <summary>Whether the sheet uses only the standard title words.</summary>
+        public bool UsesDefaultTitle { get; }
+
+        /// <summary>The document type printed on every sheet.</summary>
+        public string DocumentType { get; }
+
+        /// <summary>The scale printed on every sheet.</summary>
+        public string Scale { get; }
+
+        /// <summary>The project's title followed by the mark. If space runs out, shorten only the project's words.</summary>
+        public string DrawingTitle(string mark, Func<string, bool> fits = null)
+            => Fit(_drawingTitle, " " + mark, fits);
+
+        /// <summary>The legal owner's name as printed in the title block.</summary>
+        public string PrintedOwner(Func<string, bool> fits) => Fit(LegalOwner, "", fits);
+
+        private static string Fit(string words, string suffix, Func<string, bool> fits)
+        {
+            string title = words + suffix;
+            if (fits == null || fits(title)) return title;
+            int low = 0, high = words.Length;
+            while (high - low > 1)
+            {
+                int mid = (low + high) / 2;
+                if (fits(words.Substring(0, mid) + "…" + suffix)) low = mid;
+                else high = mid;
+            }
+            if (low > 0 && char.IsHighSurrogate(words[low - 1])) low--;
+            string start = words.Substring(0, low);
+            return (suffix.Length == 0 ? start : start.TrimEnd()) + "…" + suffix;
+        }
 
         /// <summary>The fixed part, project sheet number and the sheet's newest revision, omitting blank parts.</summary>
         public string DrawingNumber(string type, int sheet, string revision = null)

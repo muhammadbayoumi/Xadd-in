@@ -1667,10 +1667,11 @@ namespace mbi.rebarx.core
         /// <param name="piles">The piles.</param>
         /// <param name="caps">The pile caps; null, as a project without the table, is none.</param>
         /// <param name="projectNameFits">Whether the name fits its sheet block. Omit when unknown.</param>
+        /// <param name="titleOverflows">Cells that exceed their sheet boxes and any shortened text printed instead.</param>
         public PileProject(PilePreferences preferences, IEnumerable<PileTypeRow> types,
                            IEnumerable<LongitudinalZoneRow> longitudinal, IEnumerable<SpiralZoneRow> spiral,
                            IEnumerable<RingZoneRow> rings, IEnumerable<PileRow> piles, IEnumerable<PileCapRow> caps = null,
-                           bool projectNameFits = true)
+                           bool projectNameFits = true, IEnumerable<(SourceRef Cell, string Printed)> titleOverflows = null)
         {
             if (preferences == null) throw new ArgumentNullException(nameof(preferences));
             Preferences = preferences;
@@ -1681,7 +1682,10 @@ namespace mbi.rebarx.core
             Piles = Copy(piles);
             Caps = Copy(caps);
             ProjectNameFits = projectNameFits;
+            TitleOverflows = titleOverflows?.ToArray() ?? Array.Empty<(SourceRef, string)>();
         }
+
+        internal IReadOnlyList<(SourceRef Cell, string Printed)> TitleOverflows { get; }
 
         /// <summary>Whether the name fits its sheet block. True when the interface cannot measure it.</summary>
         public bool ProjectNameFits { get; }

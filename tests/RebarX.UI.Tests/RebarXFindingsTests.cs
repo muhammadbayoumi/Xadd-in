@@ -35,6 +35,53 @@ namespace RebarX.UI.Tests
             Assert.Equal("It prints past the block's edges. Shorten it in Settings.", warning.Detail);
         }
 
+        [Theory]
+        [InlineData("DrawnBy", "Drawn by")]
+        [InlineData("CheckedBy", "Checked by")]
+        [InlineData("ApprovedBy", "Approved by")]
+        [InlineData("Scale", "Scale")]
+        [InlineData("DocumentType", "Document type")]
+        public void TooWideForTitleCell(string column, string header)
+        {
+            FindingSet Read(int count) => RebarXFindings.Of(FindingWordsTests.Workbook(
+                FindingWordsTests.Put(PileTables.Settings, 0, column, new string('W', count))), CancellationToken.None);
+            Assert.DoesNotContain(Read(12).Findings, f => f.Title.Contains("too long for its box"));
+            var warning = Assert.Single(Read(200).Findings, f => f.Title.Contains("too long for its box"));
+            Assert.Equal(Severity.Warning, warning.Severity);
+            Assert.Contains(header, warning.Title);
+            Assert.Equal(new[] { TableEntities.Cell(PileTables.Settings, "", header) }, warning.Subjects);
+        }
+
+        [Fact]
+        public void OwnerWarningPointsToThePartyName()
+        {
+            var book = Example.Workbook(Sheet.Read(RebarXTables.Parties, Sheet.Row("Contractor", new string('W', 200))));
+            var warning = Assert.Single(RebarXFindings.Of(book, CancellationToken.None).Findings, f => f.Title.Contains("too long for its box"));
+            Assert.Contains("…", warning.Detail);
+            Assert.Equal(new[] { TableEntities.Cell(PileTables.Parties, "Contractor", "Name") }, warning.Subjects);
+        }
+
+        [Fact]
+        public void OnePartyWarningNamesBothCells()
+        {
+            string name = new string('W', 200);
+            var book = Example.Workbook(Sheet.Read(RebarXTables.Parties, Sheet.Row("Owner", name), Sheet.Row("Contractor", name)));
+            var warning = Assert.Single(RebarXFindings.Of(book, CancellationToken.None).Findings, f => f.Title.Contains("too long for its box"));
+            foreach (string role in new[] { "Owner", "Contractor" })
+                Assert.Contains(TableEntities.Cell(PileTables.Parties, role, "Name"), warning.Subjects);
+        }
+
+        [Fact]
+        public void TitleWarningOnlyNamesMarksThatDoNotFit()
+        {
+            var row = FindingWordsTests.Put(PileTables.Settings, 0, RebarXTables.DrawingTitle, new string('W', 57)).Value;
+            var book = Example.Workbook(Sheet.Read(RebarXTables.Settings, row),
+                Sheet.Read(RebarXTables.PileTypes, Sheet.Row("P1", 900, 75, 18000), Sheet.Row("LONGMARK", 900, 75, 18000)));
+            var warning = Assert.Single(RebarXFindings.Of(book, CancellationToken.None).Findings, f => f.Title.Contains("Drawing title"));
+            Assert.Contains("… LONGMARK", warning.Detail);
+            Assert.DoesNotContain("P1", warning.Detail);
+        }
+
         [Fact]
         public void Example_HasNoErrors()
         {

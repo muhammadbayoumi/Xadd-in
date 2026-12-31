@@ -116,6 +116,10 @@ namespace RebarX.UI.Tests
                     "Levels where cut-offs differ | Choice | optional |  | From highest to lowest; Levels at cut-off and toe only; Above or below the cut-off",
                     "Cage sections | Choice | optional |  | Every cage; Same steel once",
                     "Warning choices | Text | optional | ",
+                    "Drawing number prefix | Text | optional | ",
+                    "Document type | Text | optional | ",
+                    "Drawing title | Text | optional | ",
+                    "Scale | Text | optional | ",
                 },
                 [PileTables.Types] = new[]
                 {
@@ -199,6 +203,7 @@ namespace RebarX.UI.Tests
         {
             Assert.Equal(new[]
                          {
+                             "Settings Drawing number prefix", "Settings Scale",
                              "PileTypes Type", "LongitudinalZones Type", "SpiralZones Type", "RingZones Type", "Piles Pile", "Piles Type",
                              "Piles Cap", "PileCaps Cap", "Parties Name", "Revisions Rev", "Revisions Description", "References Type",
                              "References Document no.",
@@ -238,7 +243,8 @@ namespace RebarX.UI.Tests
                     + RebarXTables.HeaderOf(PileTables.Settings, RebarXTables.ProjectName) + ", Legal owner, "
                     + RebarXTables.HeaderOf(PileTables.Settings, RebarXTables.DrawnBy) + ", "
                     + RebarXTables.HeaderOf(PileTables.Settings, RebarXTables.CheckedBy) + " and "
-                    + RebarXTables.HeaderOf(PileTables.Settings, RebarXTables.ApprovedBy) + ". Each line of "
+                    + RebarXTables.HeaderOf(PileTables.Settings, RebarXTables.ApprovedBy)
+                    + ". Set Drawing number prefix, Document type, Drawing title and Scale here. Each line of "
                     + RebarXTables.HeaderOf(PileTables.Settings, RebarXTables.Notes)
                     + " prints as one note under the sheet's own notes. Maximum lifted cage length is the longest cage the crane "
                     + "lifts; a blank one takes the Stock length. Cage sections. Draw a section in every cage, or one for all cages with the same steel. "
@@ -300,6 +306,7 @@ namespace RebarX.UI.Tests
                 {
                     RebarXTables.Zone, RebarXTables.Length, RebarXTables.LegalOwner, RebarXTables.WarningChoices, RebarXTables.DrawnBy, RebarXTables.CheckedBy,
                     RebarXTables.ApprovedBy, RebarXTables.Notes, RebarXTables.BarSizes,
+                    RebarXTables.DrawingNumberPrefix, RebarXTables.DocumentType, RebarXTables.DrawingTitle, RebarXTables.Scale,
                 }));
             }
 
@@ -387,6 +394,7 @@ namespace RebarX.UI.Tests
                 CellValue.FromText("From highest to lowest"),   // the levels where cut-offs differ (#1739)
                 CellValue.FromText("Every cage"),
                 CellValue.Empty,   // Warning choices
+                CellValue.Empty, CellValue.Empty, CellValue.Empty, CellValue.Empty, // Title block
             }, RebarXTables.Settings.Columns.Select(c => row[c.Header]));
             Assert.Equal(12000, PilePreferences.DefaultStockLength);
             Assert.Equal(100, PilePreferences.DefaultMinClearSpacing);

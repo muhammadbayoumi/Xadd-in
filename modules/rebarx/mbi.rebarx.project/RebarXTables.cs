@@ -89,6 +89,18 @@ namespace mbi.rebarx.ui
         /// <summary>The rules the project turns off for reports.</summary>
         internal const string WarningChoices = "WarningChoices";
 
+        /// <summary>The fixed part of the drawing number.</summary>
+        public const string DrawingNumberPrefix = "DrawingNumberPrefix";
+
+        /// <summary>The document type in the title block.</summary>
+        public const string DocumentType = "DocumentType";
+
+        /// <summary>The title words before the pile type's mark.</summary>
+        public const string DrawingTitle = "DrawingTitle";
+
+        /// <summary>The scale printed in the title block.</summary>
+        public const string Scale = "Scale";
+
         /// <summary>
         /// The Settings column the project's bar sizes are typed in, a list separated by commas (#1301, part a): each entry
         /// checked by <see cref="CheckBarSizes"/> against the core's range (<see cref="PileTables.MinBar"/> to
@@ -263,7 +275,8 @@ namespace mbi.rebarx.ui
                                                       + Header(PileTables.Projection) + " above it, into the pile cap. Blank uses ACI 318-25 tension development length. Enter 0 for none. Every pile's head enters its cap by the "
                                                       + Header(PileTables.Embedment) + "; a blank one by none. The drawing sheets' title block prints "
                                                       + Header(ProjectName) + ", " + Words(LegalOwner) + ", " + Header(DrawnBy) + ", " + Header(CheckedBy) + " and "
-                                                      + Header(ApprovedBy) + ". Each line of " + Header(Notes) + " prints as one note under the sheet's own notes."
+                                                      + Header(ApprovedBy) + ". Set Drawing number prefix, Document type, Drawing title and Scale here. "
+                                                      + "Each line of " + Header(Notes) + " prints as one note under the sheet's own notes."
                                                       + " " + Header(PileTables.MaxLiftedCageLength) + " is the longest cage the crane lifts; a blank one takes the "
                                                       + Header(PileTables.StockLength) + "."
                                                       + " Cage sections. " + CageSectionsNote + " Lap sections. " + LapSectionsNote
@@ -360,7 +373,11 @@ namespace mbi.rebarx.ui
                 Option<ZoneLengths>(PileTables.ZoneLengths, ZoneLengthsName, header: "Zone lengths", warnOnInvalidChoice: true),
                 Option<VaryingLevels>(PileTables.VaryingLevels, VaryingLevelsName, header: "Levels where cut-offs differ", warnOnInvalidChoice: true),
                 Option<CageSections>(PileTables.CageSections, warnOnInvalidChoice: true),
-                new Column(WarningChoices, new ColumnSpec(Words(WarningChoices), ColumnType.Text, required: false, quietWhenMissing: true)),
+                OptionalText(WarningChoices),
+                OptionalText(DrawingNumberPrefix, keepsTyped: true),
+                OptionalText(DocumentType),
+                OptionalText(DrawingTitle),
+                OptionalText(Scale, keepsTyped: true),
             });
 
             PileTypes = Add(PileTables.Types, "One row for each pile type. Its " + Header(PileTables.Type) + " starts every bar mark, such as P1-04. A blank "
@@ -647,6 +664,10 @@ namespace mbi.rebarx.ui
         // A name, such as a pile's, which the sheet keeps as typed: Excel's General reads 1-01 as a date and 007 as 7 (#1768).
         private static Column Mark(string core, bool required = true)
             => new Column(core, new ColumnSpec(Header(core), ColumnType.Text, required, keepsTyped: true));
+
+        // Older workbooks lack these fields. Preserve leading zeroes and scales such as 1:50 in Excel.
+        private static Column OptionalText(string name, bool keepsTyped = false)
+            => new Column(name, new ColumnSpec(Words(name), ColumnType.Text, required: false, keepsTyped: keepsTyped, quietWhenMissing: true));
 
         private static Column Number(string core, CellValue start = default(CellValue), bool required = true, string format = null)
             => new Column(core, new ColumnSpec(Header(core), ColumnType.Number, required, Named[core].Unit, numberFormat: format), start);
