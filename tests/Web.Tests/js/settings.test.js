@@ -120,7 +120,7 @@ test('Row edges stay put across long and short sections', async () => {
 });
 
 test('Settings colours change only inside the card', async () => {
-  const { page, get, theme } = await openSettings();
+  const { page, get, all, theme } = await openSettings();
   const style = (selector, part) => page.getComputedStyle(get(selector), part);
   const paint = () => [
     style('.settings').backgroundColor, style('.settings h2').color, style('.settings-sections').backgroundColor,
@@ -135,6 +135,8 @@ test('Settings colours change only inside the card', async () => {
   const card = Object.fromEntries(keys.map((name, i) => ['--window-settings-' + name, colour(i + 1)]));
   theme('mbi.dark', { ...base, ...card });
   equal(paint(), [1, 2, 3, 4, 5, 5, 6, 7, 8].map(colour));
+  const labels = all('.settings-sections .nav-row .fade');
+  equal(labels.map(label => page.getComputedStyle(label).color), Array(settings.sections.length).fill(colour(2)));
   equal(style('.sidebar [aria-current=page]').backgroundColor, colour(12));
   // The same control outside Settings keeps the normal dark track and selection.
   const outside = get('.settings .choice').cloneNode(true);
