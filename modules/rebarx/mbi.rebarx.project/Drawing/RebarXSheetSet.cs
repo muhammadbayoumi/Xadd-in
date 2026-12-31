@@ -42,7 +42,9 @@ namespace mbi.rebarx.ui.drawing
             {
                 "project", "owner", "contractor", "contractor-designer", "owner-consultant", "owner-designer", "pmo"
             };
-            common.RemoveWhere(id => !pages.All(page => first.SameBox(page, id)));
+            common.IntersectWith(first.BoxIds);
+            foreach (var page in pages.Skip(1))
+                common.RemoveWhere(id => !first.SameBox(page, id));
             // The right centring mark can stop at the border to clear a line of text.
             bool sharedMark = pages.All(page => SameLine(first.Mark, page.Mark));
             var frames = new Dictionary<string, Scene> { [first.Sheet.Size.Name] = first.Part(common, sharedMark, true) };
@@ -74,8 +76,9 @@ namespace mbi.rebarx.ui.drawing
             private readonly string _tab;
             private readonly Scene _paper;
             internal readonly Polyline Mark;
-            private readonly Dictionary<string, (Bounds Frame, Polyline Line, Label Heading, Layer Content)> _boxes =
-                new Dictionary<string, (Bounds, Polyline, Label, Layer)>();
+            private readonly Dictionary<string, (Polyline Line, Label Heading, Layer Content)> _boxes =
+                new Dictionary<string, (Polyline, Label, Layer)>();
+            internal IEnumerable<string> BoxIds => _boxes.Keys;
 
             internal Page(string mark, int number, Sheet sheet, SheetColumnLayout column)
             {
@@ -97,14 +100,15 @@ namespace mbi.rebarx.ui.drawing
                     if (block.Id == "title") continue;
                     lines.TryGetValue(frame.MaxY, out var line);
                     layers.TryGetValue("block." + block.Id, out var content);
-                    _boxes.Add(block.Id, (frame, line, headings[index++], content));
+                    _boxes.Add(block.Id, (line, headings[index++], content));
                 }
             }
 
             internal bool SameBox(Page other, string id)
             {
                 if (!_boxes.TryGetValue(id, out var a) || !other._boxes.TryGetValue(id, out var b)) return false;
-                if (!a.Frame.Equals(b.Frame) || !SameLine(a.Line, b.Line) || !SameText(a.Heading, b.Heading)) return false;
+                // Each eligible kind has a fixed height in the same column. Its heading fixes its top.
+                if (!SameLine(a.Line, b.Line) || !SameText(a.Heading, b.Heading)) return false;
                 if (a.Content == null || b.Content == null) return a.Content == b.Content;
                 return a.Content.Primitives.Count == b.Content.Primitives.Count &&
                     a.Content.Primitives.Zip(b.Content.Primitives, SameText).All(equal => equal);

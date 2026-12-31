@@ -26,6 +26,7 @@ namespace RebarX.UI.Tests.Drawing
         private static SheetSet Check(RebarXSheets sheets)
         {
             var set = RebarXSheetSet.Of(sheets, out var skipped);
+            Assert.Equal(ModelUnit.Millimetres, set.Unit);
             var frame = Assert.Single(set.Frames).Value;
             Assert.Contains(frame.Layers, l => l.Id == "sheet.frame");
             Assert.Contains(frame.Layers, l => l.Id == "sheet.grid");
@@ -42,8 +43,18 @@ namespace RebarX.UI.Tests.Drawing
                 }
                 var page = set.Pages[index++];
                 Assert.Same(sheets.Size, page.Size);
+                Assert.StartsWith(number + " - ", page.TabName);
                 Assert.Contains(number + " OF " + sheets.Numbers.Total, Words(page.Paper, "block.title"));
                 var original = sheet.Find(RebarXSheet2.PaperId).Scene;
+                foreach (var (box, bounds) in sheets.Columns[number].Placed)
+                {
+                    if (!frame.Layers.Any(l => l.Id == "block." + box.Id)) continue;
+                    // The sheet border supplies the top edge when a box fills the column.
+                    if (bounds.MaxY == RebarXSheet2.BlocksColumn(page.Size).MaxY) continue;
+                    var rule = new Bounds(bounds.MinX, bounds.MaxY, bounds.MaxX, bounds.MaxY);
+                    Assert.Contains(rule, Rules(frame));
+                    Assert.DoesNotContain(rule, Rules(page.Paper));
+                }
                 var combined = frame.Layers.Concat(page.Paper.Layers).ToArray();
                 Assert.Equal(original.Layers.Select(l => l.Id).OrderBy(x => x),
                     combined.Select(l => l.Id).Distinct().OrderBy(x => x));
@@ -61,6 +72,16 @@ namespace RebarX.UI.Tests.Drawing
                     Assert.Equal(views[i].Paper, view.Paper);
                     Assert.Equal(views[i].Transform.WorldCentre, view.Centre);
                     Assert.Equal(views[i].Transform.Ratio, view.Drawing.Ratio);
+                    Assert.Equal(views[i].Scene.LocalOrigin, view.Drawing.Scene.LocalOrigin);
+                    var expected = views[i].Scene.Layers;
+                    var actual = view.Drawing.Scene.Layers;
+                    Assert.Equal(expected.Select(l => l.Id), actual.Select(l => l.Id));
+                    for (int j = 0; j < expected.Count; j++)
+                    {
+                        Assert.Equal(expected[j].Primitives.Count, actual[j].Primitives.Count);
+                        for (int k = 0; k < expected[j].Primitives.Count; k++)
+                            Assert.Equivalent(expected[j].Primitives[k], actual[j].Primitives[k], strict: true);
+                    }
                     Assert.Equal(views[i].Scene.VerticalExaggeration, view.Drawing.Scene.VerticalExaggeration);
                     Assert.Equal(views[i].Scene.Version, view.Drawing.Scene.Version);
                     Assert.Equal(DrawingPlacement.Placed, view.Drawing.Placement);
@@ -81,6 +102,9 @@ namespace RebarX.UI.Tests.Drawing
             Assert.Equal(sheets.Numbers.Total, index + skipped.Count);
             return set;
         }
+
+        private static IEnumerable<Bounds> Rules(Scene paper) => paper.Layers.Where(l => l.Id == "sheet.blocks")
+            .SelectMany(l => l.Primitives).OfType<Polyline>().Select(p => p.Bounds);
 
         /// <summary>All published case workbooks use their actual paper and numbering.</summary>
         [Theory]
@@ -105,7 +129,11 @@ namespace RebarX.UI.Tests.Drawing
             Assert.Null(sheets.SheetOf(sheets.Schedule.Types.Single().Mark, out string why));
             var set = RebarXSheetSet.Of(sheets, out var skipped);
             Assert.Equal(why, skipped[1]);
-            Assert.Contains("2 OF 2", Words(Assert.Single(set.Pages).Paper, "block.title"));
+            var schedule = Assert.Single(set.Pages);
+            Assert.StartsWith("2 - ", schedule.TabName);
+            Assert.Contains("2 OF 2", Words(schedule.Paper, "block.title"));
+            Assert.Contains("REVISIONS", Words(schedule.Paper, "sheet.blocks"));
+            Assert.NotEmpty(Words(schedule.Paper, "block.revisions"));
         }
 
         /// <summary>Types without a cage consume no numbers.</summary>
