@@ -409,6 +409,41 @@ namespace RebarX.UI.Tests.Drawing
                 Array.Empty<Party>(), Array.Empty<Revision>(), Array.Empty<Reference>(), null,
                 ProjectSheets.ScheduleOf(size, type), "v", _ => { }, zoneWarning: message => warning?.Invoke(message.Detail));
 
+        /// <summary>A clipped word can claim spare paper but cannot take a neighbouring viewport.</summary>
+        [Fact]
+        public void HoldInkRespectsNeighbour()
+        {
+            SheetFont.From(SheetFontFile.Read);
+            var origin = new Point2(0, 0);
+            var word = new Label(default, origin, "RISE", 3.5, SizeUnit.Paper, LabelAlignment.MiddleLeft, 0, SheetRoles.Text);
+            var scene = new Scene(origin, new[] { new Layer("text", SheetRoles.Text, new Primitive[] { word }, 0) }, 1, "v");
+            var left = new Viewport("left", scene, RebarXSheet2.Placed(new Bounds(30, 30, 60, 60), 10, 1, new Point2(59, 45)));
+            var right = new Viewport("right", scene, RebarXSheet2.Placed(new Bounds(62, 30, 92, 60), 10, 1, new Point2(65, 45)));
+            var alone = new List<Viewport> { left };
+            RebarXSheet2.HoldInk(SheetSize.A1, alone);
+            Assert.True(alone[0].Paper.Intersects(right.Paper));
+
+            var together = new List<Viewport> { left, right };
+            RebarXSheet2.HoldInk(SheetSize.A1, together);
+            Assert.Equal(left.Paper, together[0].Paper);
+            Assert.Equal(right.Paper, together[1].Paper);
+        }
+
+        /// <summary>The short spiral at D needs more room for its rise on the separate sections sheet.</summary>
+        [Fact]
+        public async System.Threading.Tasks.Task SectionsPageHoldsShortRise()
+        {
+            var sample = await SheetTextFitTests.Book(11);
+            var type = ProjectPaperTests.ChainType(sample, "SPIRAL", new[] { 0, 10000, 10500, 11000, 11500, 12000 }, true);
+            var size = SheetSize.A1;
+            int total = ProjectSheets.ScheduleOf(size, type);
+            var pages = Enumerable.Range(0, RebarXSheet3.Count(size, type)).Select(page =>
+                RebarXSheet3.Of(size, type, new TitleBlock("", "", "", "", "", "", "", "RX", null), Array.Empty<string>(),
+                    Array.Empty<Party>(), Array.Empty<Revision>(), Array.Empty<Reference>(), null, total, "v", _ => { }, page: page));
+            var detail = Assert.Single(pages.SelectMany(p => p.Viewports), v => v.Id == "details-D");
+            Assert.True(detail.Paper.Contains(NarrowSections.Ink(detail, printed: true)));
+        }
+
         /// <summary>A short rise uses main's diameter alignment on a shared details view.</summary>
         [Fact]
         public void ShortSpiralKeepsMainDiameterPosition()
@@ -447,6 +482,7 @@ namespace RebarX.UI.Tests.Drawing
             string warning = null;
             var sheet = Elevation(size, type, message => warning = message);
             Assert.Contains("Sheet 1", warning);
+            if (count == 60) Assert.Contains("55 repeated tie callouts", warning);
             var view = sheet.Find(RebarXSheet2.ElevationId);
             var errors = new List<string>();
             SheetWordsTests.Clear(size.Name, view, errors, size);
