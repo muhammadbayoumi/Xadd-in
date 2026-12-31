@@ -1183,7 +1183,7 @@ def continued_zones(zones, s):
     return laid
 
 
-def runs(zones, s, stock=None, step=1, with_ends=False, level=(), uncut=None, outside=None):
+def runs(zones, s, stock=None, step=1, with_ends=False, level=(), uncut=None, outside=None, short=None):
     """The longitudinal runs as [start, end, bar, lines, first], walked bar line by bar line: line i is present in
     every zone with more than i bars, and each stretch of zones it is present in is one run, or more where the bar size
     changes. Also each bar line's runs, top down, as (start, end, bar, place, first), one list for each line: a bar
@@ -1317,6 +1317,7 @@ def runs(zones, s, stock=None, step=1, with_ends=False, level=(), uncut=None, ou
             # The unsplit runs retain the first and last zones. Stock laps are not count changes, nor are size laps inside the line's zones.
             if outside is not None:
                 outside.clear()
+                reported = set()
                 for problem, j, i, k, chain in boundaries:
                     start, end = chains[i][k][:2]
                     if problem == "added":
@@ -1329,6 +1330,7 @@ def runs(zones, s, stock=None, step=1, with_ends=False, level=(), uncut=None, ou
                         if far and far[0] < min(typed, start) - TOL:
                             q = far[2]
                             outside.append(("lapAbove", j, far[0], far[1], zones[q]["to"], size_change_lap(s, lap_of, zones[q], zones[q + 1])))
+                            reported.add((i, q))
                     if problem == "past":
                         typed = entered[j]["to"]
                         if end > typed + TOL:
@@ -1338,6 +1340,27 @@ def runs(zones, s, stock=None, step=1, with_ends=False, level=(), uncut=None, ou
                         if far and far[0] > max(typed, end) + TOL:
                             q = far[2]
                             outside.append(("lapBelow", j, far[0], far[1], zones[q]["to"], size_change_lap(s, lap_of, zones[q], zones[q + 1])))
+                            reported.add((i, q))
+
+                if short is not None:
+                    short.clear()
+                    for i, line in enumerate(chains):
+                        for k, (upper, lower) in enumerate(zip(line, line[1:])):
+                            j = spans[i][k][2]
+                            if spans[i][k + 1][1] != j + 1 or (i, j) in reported:
+                                continue  # The line stopped, or Z-10 already names this lap.
+                            lap = size_change_lap(s, lap_of, zones[j], zones[j + 1])
+                            used = min(upper[1], lower[1]) - max(upper[0], lower[0])
+                            if used >= lap - TOL:
+                                continue
+                            down = runs_on(s, upper[2], lower[2]) == "upper"
+                            reason = ("head" if not down and lower[0] < -TOL else "cutOff" if not down and lower[0] <= TOL
+                                      else "toe" if down and upper[1] >= bottom - TOL
+                                      else "upper" if upper[0] > lower[0] + TOL else "lower")
+                            data = short.setdefault(j, dict(to=zones[j]["to"], lap=lap, used=lap, count=0))
+                            data["count"] += 1
+                            if used < data["used"]:
+                                data.update(used=used, reason=reason)
 
             bundled = any(bundle_of(z) > 1 for z in zones)
             walked = [list(line) for line in chains]
@@ -2510,14 +2533,14 @@ def schedule(case, suggest=True, rise=None):
 
         bars = []
         # S-01 at the laps reads the bars' arrangement as well, known here wherever the longitudinal bars are not blocked.
-        uncut, outside = [], []
+        uncut, outside, short = [], [], {}
         groups, chains, ends, cages = (runs(zones["longitudinal"], s, stock, step, with_ends=True,
-                                     level=level, uncut=uncut, outside=outside)
+                                     level=level, uncut=uncut, outside=outside, short=short)
                                 if "longitudinal" not in blocked else (None, None, None, []))
         if CUT["bottom"] and chains and s.get("projection") is None and laps_at_head(chains, stock, main):
             # The short bar on top laps at the cut-off: the longer projection of bars that lap there.
             zones["longitudinal"] = head_layout(zones["longitudinal"], s, lapped=True)
-            groups, chains, ends, cages = runs(zones["longitudinal"], s, stock, step, with_ends=True, level=level, uncut=uncut, outside=outside)
+            groups, chains, ends, cages = runs(zones["longitudinal"], s, stock, step, with_ends=True, level=level, uncut=uncut, outside=outside, short=short)
         if uncut:
             issues = [i for i in issues if not (i["rule"] == "K-01" and i["data"]["type"] == mark
                                                 and i["data"]["role"] == "longitudinal")]
@@ -2538,6 +2561,7 @@ def schedule(case, suggest=True, rise=None):
                     if not option:
                         data[f"bar{n}"], data[f"change{n}"], data[f"lap{n}"] = move[2:]
                 issues.append(issue("Z-10", "Warning", **data))
+            issues.extend(issue("Z-14", "Warning", type=mark, **data) for data in short.values())
             changed_places = any(change["data"]["problem"] == "places" for change in changes)
             aggregate = s.get("maxAggregateSize") or 0
             lap_limit = 80 if minimum == 100 and 0 < aggregate <= 20 else minimum
@@ -4535,6 +4559,16 @@ def projection_cases():
         yield dict(id="projection-head-" + name, note="Automatic Ld for all bars crossing cut-off.", input=p)
 
 
+def short_size_lap_cases():
+    """#3177: the H16 starts at -640 (40 x 16). The lap is 60 x 25 = 1,500, also for a typed lap in threes."""
+    for name, at, bundle, full, used in (("just-short", 859, 1, "FromTop", 1499), ("just-enough", 860, 1, "FromTop", 1500),
+                                         ("bottom", 500, 1, "FromBottom", 1140), ("three", 500, 3, "FromTop", 1140)):
+        pile = pile_1447(((0, at, 12, 25), (at, 12000, 12, 16)), cage=12000, past_size="Smaller", full=full)
+        for zone in pile["longitudinal"]:
+            zone["bundle"] = bundle
+        yield dict(id="short-size-lap-" + name, note=f"#3177: {at} + 640 = {used} mm of 1,500 mm.", input=pile)
+
+
 def size_lap_cases():
     """A size change's lap longer than the steel its bar line was typed with there (#2470): Z-10 names it."""
     for name, note, rows in [
@@ -4770,7 +4804,7 @@ def vectors():
     for case in list(cases()) + list(stopping_cases()) + list(bundle_cases()) + list(rounding_cases()) \
             + list(blank_lap_cases()) + list(bundle_lap_cases()) + list(spiral_lap_cases()) + list(size_change_cases()) \
             + list(warned_cases()) + list(raised_cases()) + list(cage_cases()) + list(short_zone_cases()) + list(projection_cases()) + list(added_spacing_cases()) + list(detailing_cases()) + list(cap_cases()) + list(head_lap_cases()) \
-            + list(rise_collides_cases()) + list(smaller_zone_cases()) + list(at_head_cases()) + list(size_lap_cases()) + list(short_ring_zone_cases()) + list(short_toe_cases()) + list(cage_end_ring_cases()):
+            + list(rise_collides_cases()) + list(smaller_zone_cases()) + list(at_head_cases()) + list(size_lap_cases()) + list(short_ring_zone_cases()) + list(short_toe_cases()) + list(cage_end_ring_cases()) + list(short_size_lap_cases()):
         given = case["input"]
         if not case["id"].startswith("cages-") and any(bundle_of(z) in (2, 3) for z in given["longitudinal"]):
             given["preferences"]["maxLiftedCageLength"] = 200000.0      # one cage: these are about the stagger (#1222)

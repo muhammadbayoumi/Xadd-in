@@ -6,6 +6,19 @@ import unittest
 from pile_model import MainLaps, lap_spacing, place_layouts, preferences, schedule, threes_pairs_singles
 
 
+class SizeLapTests(unittest.TestCase):
+    def test_size_laps(self):
+        from pile_model import pile_1447
+        for at, bundle, full, used in [(859, 1, "FromTop", 1499), (860, 1, "FromTop", None),
+                                      (500, 1, "FromBottom", 1140), (500, 3, "FromTop", 1140)]:
+            with self.subTest(at=at, bundle=bundle, full=full):
+                pile = pile_1447(((0, at, 12, 25), (at, 12000, 12, 16)), cage=12000, past_size="Smaller", full=full)
+                for zone in pile["longitudinal"]:
+                    zone["bundle"] = bundle
+                found = [i["data"] for i in schedule(pile)["issues"] if i["rule"] == "Z-14"]
+                self.assertEqual([] if used is None else [(1500, used)], [(d["lap"], d["used"]) for d in found])
+
+
 class ReturningBarTests(unittest.TestCase):
     def test_longer_projection_also_sets_the_upper_cages_foot(self):
         from pile_model import pile_1447
