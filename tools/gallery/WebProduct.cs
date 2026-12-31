@@ -56,8 +56,25 @@ namespace mbi.gallery
             void IDialogs.Inform(string title, string message) => throw new NotSupportedException();
             void IDialogs.Warn(string title, string message) => throw new NotSupportedException();
             void IDialogs.Success(string title, string message) => throw new NotSupportedException();
-            bool IDialogs.Confirm(string title, string message, string label) => throw new NotSupportedException();
-            bool IDialogs.Confirm(string title, string message, string label, ButtonEmphasis emphasis) => throw new NotSupportedException();
+
+            /// <inheritdoc/>
+            public string ChooseFolder(string title) => FolderDialog.Show(title, Form.ActiveForm?.Handle ?? IntPtr.Zero);
+
+            /// <inheritdoc/>
+            public bool Confirm(string title, string message, string label) => Confirm(title, message, label, ButtonEmphasis.Primary);
+
+            /// <inheritdoc/>
+            public bool Confirm(string title, string message, string label, ButtonEmphasis emphasis)
+            {
+                Form owner = Form.ActiveForm;
+                int dpi = owner == null ? DpiScale.Default : NativeShellWindowApi.Instance.DpiOf(owner.Handle);
+                AlertCard.CheckConfirmLabel(label, dpi);
+                var signals = new ThemeSignalSource(ReadUserValue, () => SystemInformation.HighContrast,
+                    (warning, problem) => System.Diagnostics.Trace.TraceWarning(warning));
+                return AlertCard.ShowAlone(owner, dpi, signals.ThemeFor(WindowSettings.Install), NativeWindowFrameApi.Instance,
+                    NativeDpiApi.Instance, title, message, label,
+                    emphasis == ButtonEmphasis.Destructive ? emphasis : ButtonEmphasis.Primary, null) == DialogResult.OK;
+            }
         }
 
         internal static Projects ProjectsFor(IPagedProduct owner, IModuleLog log, IRecoveryCopies copies = null) =>

@@ -50,5 +50,8 @@ namespace mbi.platform
         /// <param name="fileName">The file name the dialog starts with, its extension included.</param>
         /// <param name="filter">The kinds of file the dialog offers, as a WinForms filter ("PDF files (*.pdf)|*.pdf").</param>
         string SaveFile(string title, string fileName, string filter);
+
+        /// <summary>Asks for a folder and returns its full file system path, or null on cancellation.</summary>
+        string ChooseFolder(string title);
     }
 }
