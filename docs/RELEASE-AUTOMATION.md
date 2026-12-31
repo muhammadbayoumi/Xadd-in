@@ -843,6 +843,8 @@ Offline startup reads it before enabling cached data. It cannot authorize instal
 Before switching the registered manifest, the updater checks for a changed publication
 under the same lock that records the feed. A decision about an inaccessible source survives
 a later feed change. Withdrawing a newer requirement also releases the earlier receipt's lock.
+If the feed reverts to the running version, the old receipt no longer requests a restart
+or blocks the ribbon, including on offline startup. This keeps both sets of files in place.
 For a new source, the updater records the candidate both in Updates and beside the new
 manifest before VSTOInstaller starts, so a missing registration cannot start a second install.
 If the result is unknown, finish the installer and reopen Excel to confirm activation. The updater

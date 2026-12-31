@@ -122,11 +122,22 @@ namespace mbiXaddin.Infrastructure.Update
                 {
                     if (decision.Kind == UpdateDecisionKind.Invalid)
                     {
-                        offline = BackgroundUpdateService.OfflinePolicy(_localRoot, _runningVersion, out manualPolicy);
-                        if (offline?.IsRequired == true) mandatory = offline;
+                        offline = BackgroundUpdateService.OfflinePolicy(_localRoot, out manualPolicy);
+                        if (offline != null)
+                        {
+                            var cached = UpdatePolicy.Decide(_runningVersion, offline.Version, offline.IsRequired);
+                            if (cached.Kind == UpdateDecisionKind.UpToDate) return null;
+                            if (cached.IsRequired) mandatory = offline;
+                        }
                     }
                     else
+                    {
                         BackgroundUpdateService.RecordPublication(_localRoot, publication, manualPolicy);
+                        // A rollback to the running release withdraws the offer. A pending
+                        // receipt or busy installer cannot reinstate it, even on a later boot.
+                        // Preserve the source in case the same release is published again.
+                        if (decision.Kind == UpdateDecisionKind.UpToDate) return null;
+                    }
                     return _deployment.ReadPending(_localRoot, _registration, _runningVersion, published, token);
                 }, token).ConfigureAwait(false);
                 token.ThrowIfCancellationRequested();
@@ -261,10 +272,17 @@ namespace mbiXaddin.Infrastructure.Update
             catch (Exception ex)
             {
                 _warn(ex.Message);
-                if (ex is BackgroundUpdateService.PublicationChangedException changed &&
-                    UpdatePolicy.Decide(_runningVersion, changed.Current.Version, changed.Current.IsRequired).Kind
-                        == UpdateDecisionKind.UpdateAvailable)
-                    _state.SetUpdateResult(changed.Current, UpdateStatus.Error);
+                if (ex is BackgroundUpdateService.PublicationChangedException changed)
+                {
+                    var current = UpdatePolicy.Decide(_runningVersion, changed.Current.Version, changed.Current.IsRequired);
+                    if (current.Kind == UpdateDecisionKind.UpToDate)
+                    {
+                        _state.SetUpdateStatus(UpdateStatus.UpToDate);
+                        return null;
+                    }
+                    if (current.Kind == UpdateDecisionKind.UpdateAvailable)
+                        _state.SetUpdateResult(changed.Current, UpdateStatus.Error);
+                }
                 // A busy deployment or changed registration is not permission to install.
                 if (!manual && ex is HttpRequestException)
                 {

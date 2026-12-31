@@ -1130,6 +1130,38 @@ namespace Update.Tests
             Assert.Equal(registration, _registration);
         }
 
+        [Theory]
+        [InlineData(false)]
+        [InlineData(true)]
+        public async Task A_full_withdrawal_unlocks_the_running_release_without_reviving_the_receipt_offline(bool busy)
+        {
+            var hash = Prepare();
+            Feed(hash, false, true);
+            var session = Session();
+            await session.InstallAsync(await session.CheckAsync(), Download);
+            Assert.True((await session.CheckAsync()).IsRequired);
+            Feed(new string('a', 64), false, false, Old);
+            using (busy ? new FileStream(Path.Combine(_root, "Updates", ".update.lock"),
+                FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None) : null)
+            {
+                var withdrawn = await session.CheckAsync();
+                Assert.Null(withdrawn.ErrorMessage);
+                Assert.False(withdrawn.IsRequired);
+                Assert.False(withdrawn.PendingRestart);
+                Assert.Equal(UpdateStatus.UpToDate, _state.Status);
+            }
+            var cold = new State();
+            var offline = await Session(state: cold).CheckOfflineAsync();
+            Assert.False(offline.PendingRestart);
+            Assert.False(offline.IsRequired);
+            Assert.Null(cold.Offer);
+            Assert.Equal(_nextManifest, File.ReadAllBytes(_manifest));
+            Assert.Equal(_original, File.ReadAllBytes(_manifest + ".previous"));
+            Feed(hash, false, true);
+            Assert.True((await session.CheckAsync()).PendingRestart);
+            Assert.Equal(1, _downloads);
+        }
+
         [Fact]
         public async Task Withdrawing_a_newer_mandate_also_unlocks_the_earlier_prepared_update_offline()
         {
@@ -1191,18 +1223,20 @@ namespace Update.Tests
             Assert.True((await Session().CheckAsync()).PendingRestart);
         }
 
-        [Fact]
-        public async Task Withdrawing_the_offer_during_consent_invalidates_the_old_click()
+        [Theory]
+        [InlineData(false)]
+        [InlineData(true)]
+        public async Task Withdrawing_the_offer_during_consent_invalidates_the_old_click(bool required)
         {
             var hash = Prepare();
-            Feed(hash, false);
+            Feed(hash, false, required);
             var check = Session();
             var stale = await check.CheckAsync();
             Feed(hash, false, false, Old);
             Assert.False((await Session().CheckAsync()).IsUpdateAvailable);
             Assert.Equal(UpdateStatus.UpToDate, _state.Status);
-            await Assert.ThrowsAsync<BackgroundUpdateService.PublicationChangedException>(
-                () => check.InstallAsync(stale, Download));
+            await check.InstallAsync(stale, Download);
+            Assert.Equal(UpdateStatus.UpToDate, _state.Status);
             Assert.Equal(0, _downloads);
             Assert.Equal(0, _launches);
             Assert.Equal(_original, File.ReadAllBytes(_manifest));

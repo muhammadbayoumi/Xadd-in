@@ -227,7 +227,7 @@ namespace mbiXaddin.Infrastructure.Update
             }
         }
 
-        internal static UpdateAvailability OfflinePolicy(string localRoot, string runningVersion, out bool manual)
+        internal static UpdateAvailability OfflinePolicy(string localRoot, out bool manual)
         {
             manual = false;
             string folder = Path.Combine(localRoot, "Updates");
@@ -235,11 +235,7 @@ namespace mbiXaddin.Infrastructure.Update
             if (!File.Exists(path)) return null;
             RequireDirectory(folder);
             using (LockPublication(folder))
-            {
-                var policy = ReadPublication(path, out manual);
-                return policy != null && UpdatePolicy.Decide(runningVersion, policy.Version, policy.IsRequired).Kind
-                    == UpdateDecisionKind.UpdateAvailable ? policy : null;
-            }
+                return ReadPublication(path, out manual);
         }
 
         private static UpdateAvailability ReadPublication(string path, out bool manual)
