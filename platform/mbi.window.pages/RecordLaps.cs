@@ -35,7 +35,7 @@ namespace mbi.window.pages
         /// <summary>Supplies the annotations in settings order and the rule that reads the current material cells.</summary>
         public RecordLaps(IEnumerable<string> headings, IEnumerable<string> hints, string scope, int threshold,
             string below, string from, IEnumerable<string> stagger, IEnumerable<string> labels, IEnumerable<string> captions,
-            string mark, string lap, string offset, Func<Func<string, CellValue>, NumberFormatInfo, RecordLapDefaults> defaults)
+            string lap, string offset, Func<Func<string, CellValue>, NumberFormatInfo, RecordLapDefaults> defaults)
         {
             Headings = Words(headings, 2);
             Hints = Words(hints, 5);
@@ -47,7 +47,6 @@ namespace mbi.window.pages
             Stagger = Words(stagger, 2);
             Labels = Words(labels, 5);
             Captions = Words(captions, 5);
-            Mark = Required(mark);
             Lap = Required(lap);
             Offset = Required(offset);
             this.defaults = defaults ?? throw new ArgumentNullException(nameof(defaults));
@@ -81,12 +80,10 @@ namespace mbi.window.pages
         public string From { get; }
         /// <summary>Stagger choices in the product's order.</summary>
         public IReadOnlyList<string> Stagger { get; }
-        /// <summary>Overview titles in settings order.</summary>
+        /// <summary>Drawing titles in settings order.</summary>
         public IReadOnlyList<string> Labels { get; }
         /// <summary>Drawing captions in settings order.</summary>
         public IReadOnlyList<string> Captions { get; }
-        /// <summary>Identifier for the enlarged detail.</summary>
-        public string Mark { get; }
         /// <summary>Label on the lap dimension.</summary>
         public string Lap { get; }
         /// <summary>Label on the stagger dimension.</summary>

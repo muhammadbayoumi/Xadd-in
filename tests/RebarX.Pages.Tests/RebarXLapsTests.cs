@@ -29,7 +29,6 @@ namespace RebarX.Pages.Tests
             Assert.Equal(new[] { "1.3 laps", "One lap" }, topic.Laps.Stagger);
             Assert.Equal(topic.Laps.Stagger[0], topic.Settings[3].BlankOf(_ => CellValue.Empty).Value.Text);
             Assert.Equal((int)PilePreferences.LargeBarFrom, topic.Laps.Threshold);
-            Assert.Equal("M", topic.Laps.Mark);
             Assert.Null(RebarXLaps.For(topic.Settings.Take(4).ToArray()));
             var wrong = topic.Settings.ToArray();
             (wrong[0], wrong[1]) = (wrong[1], wrong[0]);
@@ -92,6 +91,7 @@ namespace RebarX.Pages.Tests
             var initial = ReadTopic();
             Assert.Equal("laps", (string)initial.Element("id"));
             var guide = initial.Element("laps");
+            Assert.Null(guide.Element("mark"));
             Assert.Equal(",", (string)guide.Element("decimal"));
             Assert.Equal("Concrete 30 MPa · Steel 500 MPa", (string)guide.Element("materials"));
             Assert.Equal(20, (int)guide.Element("threshold"));

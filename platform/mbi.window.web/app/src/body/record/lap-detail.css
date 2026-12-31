@@ -16,8 +16,21 @@
   & .input input::placeholder { font-size: 13px; color: var(--color-muted-foreground); }
   & .record-blank [aria-live] { font-variant-numeric: tabular-nums; }
 }
-.lap-plots .lap-values text { font-size: 14px; font-variant-numeric: tabular-nums; }
-.lap-plots .lap-values text[fill] { font-size: 18px; }
+.cover-detail .lap-plots { display: block; }
+.cover-detail .lap-plots svg { width: 100%; height: clamp(132px, 21vh, 202px); }
+.cover-detail .lap-plots svg .lap-values text {
+  fill: var(--color-brand-link);
+  font-size: 18px;
+  font-variant-numeric: tabular-nums;
+}
+.cover-detail .lap-plots svg :is(.lap-range, .lap-legend, .lap-legend text) {
+  font-weight: 400; font-size: 14px; fill: var(--color-muted-foreground);
+}
+.lap-plots [data-lap-measure] > * { vector-effect: non-scaling-stroke; }
+.cover-detail .cover-enlarged .lap-plots svg { height: auto; max-height: 60vh; }
+@media (max-height: 640px) {
+  .cover-detail > figure .lap-plots svg { height: 120px; }
+}
 .lap-materials { display: none; }
 .cover-enlarged .lap-materials {
   display: block; text-align: center; margin-top: 14px; font-size: 13px;

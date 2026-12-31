@@ -141,7 +141,7 @@ export interface CoverSettings {
 export interface LapSettings {
   headings: string[]; hints: string[]; scope: string; decimal: string; threshold: number;
   materials: string; defaults: { small: number; large?: number }[]; stagger: string[];
-  labels: string[]; captions: string[]; lap: string; offset: string; below: string; from: string; mark: string;
+  labels: string[]; captions: string[]; lap: string; offset: string; below: string; from: string;
 }
 
 export interface RecordTopic {

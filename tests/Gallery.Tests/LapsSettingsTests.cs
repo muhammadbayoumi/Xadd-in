@@ -90,7 +90,8 @@ namespace Gallery.Tests
             void View(int i)
             {
                 WaitFor($"row({i}).getAttribute('aria-current')==='true' && view()?.dataset.lapView==='{i}'");
-                WaitFor("view().querySelectorAll('svg').length===2 && [...view().querySelectorAll('svg')].every(s=>s.getBoundingClientRect().width>0)");
+                WaitFor("view().querySelectorAll('svg').length===1 && !view().querySelector('[data-detail-mark]')");
+                WaitFor("view().querySelector('svg').getBoundingClientRect().width>view().clientWidth*.85");
             }
             void Automatic(LapGrades grades, int i, BarRole role)
             {
@@ -128,7 +129,13 @@ namespace Gallery.Tests
             Automatic(original, 2, BarRole.Ring);
             Assert.All(new[] { longitudinal, spiral, ring }, column => Assert.True(Stored(column).IsBlank));
             WaitFor("q('.record').scrollHeight<=q('.record').clientHeight+1");
-            WaitFor("view().querySelector('[data-detail-mark]').textContent==='M'");
+            WaitFor(@"!!view().querySelector('[data-splice]') && (() => {
+                const drawing=view().querySelector('svg'), dim=drawing.querySelector('[data-lap-measure] line');
+                const [left,right]=drawing.querySelectorAll('[data-splice] rect');
+                return left && right && Math.abs(dim.x1.baseVal.value-right.x.baseVal.value)<.01 &&
+                  Math.abs(dim.x2.baseVal.value-left.x.baseVal.value-left.width.baseVal.value)<.01 &&
+                  left.y.baseVal.value+left.height.baseVal.value===right.y.baseVal.value;
+            })()");
             page.Read("window.minimumY=row(4).offsetTop");
             if (light)
             {
@@ -220,12 +227,12 @@ namespace Gallery.Tests
             WaitFor("field(3).matches('[data-kind=plain][role=combobox]') && field(3).ariaLabel==='Bundle lap stagger'");
             Picture("laps-stagger");
             page.Read(@"window.staggerRatio=()=>{
-                const svg=view().querySelectorAll('svg')[1], ends=svg.querySelectorAll('[data-splice] rect:last-child');
+                const svg=view().querySelector('svg'), ends=svg.querySelectorAll('[data-splice] [data-overlap]');
                 const line=svg.querySelector('[data-lap-measure] line');
                 if(ends.length!==2 || !line)return 0;
-                const [low,high]=[...ends].map(e=>e.y.baseVal.value+e.height.baseVal.value);
-                if(Math.abs(line.y1.baseVal.value-high)>.01 || Math.abs(line.y2.baseVal.value-low)>.01)return 0;
-                return (low-high)/ends[0].height.baseVal.value;
+                const [first,second]=[...ends].map(e=>e.x.baseVal.value);
+                if(Math.abs(line.x1.baseVal.value-first)>.01 || Math.abs(line.x2.baseVal.value-second)>.01)return 0;
+                return (second-first)/ends[0].width.baseVal.value;
             };0");
             WaitFor("Math.abs(staggerRatio()-1.3)<.001");
             page.Press("ArrowDown");

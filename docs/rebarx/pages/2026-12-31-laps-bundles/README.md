@@ -6,11 +6,19 @@ Open **Settings → Laps & bundles**. The three lap lengths start blank. The aut
 
 ## Try an override
 
-Enter 72 for **Longitudinal lap**. Detail M follows the draft in diameters. **Enlarge** keeps the selection and draft intact. **Apply** saves the override to the project, and **Clear** followed by **Apply** restores the automatic values. Changing grades leaves an explicit override in place.
+Enter 72 for **Longitudinal lap**. One wide view shows the two ends, with the dimension over their shared length. **Enlarge** shows that same drawing and keeps the selection and draft intact. **Apply** saves the override to the project, and **Clear** followed by **Apply** restores the automatic values. Changing grades leaves an explicit override in place.
 
 | [Edit a lap](shots/laps-edit.png) | [Change the grades with an override](shots/laps-override.png) |
 | --- | --- |
 | ![Preview 72d before applying](shots/laps-edit.png) | ![The typed override remains while automatic values change](shots/laps-override.png) |
+
+## Follow the steel
+
+The spiral highlights the shared part of a front turn. The ring shows both ends of a continuous loop.
+
+| [Spiral lap](shots/laps-spiral.png) | [Ring lap](shots/laps-ring.png) |
+| --- | --- |
+| ![Overlapping spiral turns](shots/laps-spiral.png) | ![Shared arc of the ring](shots/laps-ring.png) |
 
 ## Compare the stagger options
 

@@ -88,13 +88,13 @@ namespace mbi.rebarx.pages
                 labels: new[] { "Longitudinal bars", "Spiral", "Lapped ring", "Bundled bars", "Minimum lap" },
                 captions: new[]
                 {
-                    "Leave blank to use the material grades and bar diameter.",
+                    "Measure the overlap between the two ends. Clear the value to follow project grades.",
                     $"Automatic spiral laps are at least {PilePreferences.LeastLapSpiral:0}d.",
                     "A welded ring uses its weld length instead.",
                     $"Three-bar bundles add {(PilePreferences.BundleOfThreeLap - 1) * 100:0}% to automatic longitudinal laps only.",
                     "Automatic laps are raised to the minimum. Shorter typed laps are rejected."
                 },
-                mark: RebarXCover.DetailMark(0), lap: "Lap length", offset: "Stagger", defaults: Defaults);
+                lap: "Lap length", offset: "Stagger", defaults: Defaults);
         }
     }
 }

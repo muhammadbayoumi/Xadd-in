@@ -129,7 +129,7 @@ namespace mbi.window.web
                 .Add("decimal", input.Numbers.NumberDecimalSeparator).Add("threshold", laps.Threshold)
                 .Add("materials", defaults.Materials).Add("defaults", defaults.Lengths.Select(Range))
                 .Add("stagger", laps.Stagger).Add("labels", laps.Labels).Add("captions", laps.Captions)
-                .Add("mark", laps.Mark).Add("lap", laps.Lap).Add("offset", laps.Offset)
+                .Add("lap", laps.Lap).Add("offset", laps.Offset)
                 .Add("below", laps.Below).Add("from", laps.From);
         }
 
