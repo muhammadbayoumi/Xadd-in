@@ -4,16 +4,25 @@ using System.Linq;
 using mbi.platform.editing;
 using mbi.platform.modules;
 using mbi.platform.projects;
+using mbi.ratex.core;
 
 namespace mbi.ratex.project
 {
     // Starting inputs only. The source is never the destination of a new project's Save.
     public static class WelcomeInputs
     {
-        public static void QuickPrice(OpenProject project)
+        public static void StartQuick(OpenProject project, PricingDraft draft)
         {
-            string problem = project.Work.Calculate();
-            if (problem != null) throw new InvalidOperationException(problem);
+            if (!draft.Ready) throw new InvalidOperationException(draft.AvailabilityError ?? draft.WorkError ?? "Confirm the national average.");
+            var batch = EmptyBill(project);
+            batch.InsertRow(PricingInputs.Schema.TableId, 0, PricingInputs.Cells(draft));
+            var table = QuickPriceProduct.Inputs.TableId;
+            var row = project.Edits.Current.Tables[table].Rows.Single();
+            var key = new RowRef(row.Key, row.SheetRow);
+            batch.Set(table, key, QuickPriceProduct.Hours, QuickPriceProduct.Value(draft.HoursPerDay));
+            foreach (var field in new[] { QuickPriceProduct.Hire, QuickPriceProduct.Diesel, QuickPriceProduct.Wage })
+                batch.Set(table, key, field, QuickPriceProduct.Value((decimal)row[field].Number * draft.SampleFactor));
+            Submit(project, batch);
         }
 
         public static void Blank(OpenProject project) => Submit(project, EmptyBill(project));
@@ -41,7 +50,7 @@ namespace mbi.ratex.project
 
         private static void Check(ProjectFileRead file, string required)
         {
-            if (file.Outcome != FileOutcome.Read || file.Missing.Count != 0) throw new InvalidOperationException(required);
+            if (file.Outcome != FileOutcome.Read || file.Missing.Any(id => id != PricingInputs.Schema.TableId)) throw new InvalidOperationException(required);
             if (file.ReadOnlyReason != null) throw new InvalidOperationException(file.ReadOnlyReason);
             if (file.Unread.Count != 0 || file.Formulas.Count != 0)
                 throw new InvalidOperationException("Use a workbook with values in all input cells. Check for formulas and unreadable cells.");
@@ -57,6 +66,7 @@ namespace mbi.ratex.project
             Check(file, "Choose a saved RateX project with excavation inputs and items.");
             var inputs = Rows(file.Tables.Single(t => t.TableId == QuickPriceProduct.Inputs.TableId)).Single();
             var items = Rows(file.Tables.Single(t => t.TableId == ItemBook.Schema.TableId)).ToArray();
+            var pricing = Rows(file.Tables.Single(t => t.TableId == PricingInputs.Schema.TableId)).SingleOrDefault();
             return project =>
             {
                 var batch = EmptyBill(project);
@@ -64,6 +74,7 @@ namespace mbi.ratex.project
                 foreach (var column in QuickPriceProduct.Inputs.Columns)
                     batch.Set(QuickPriceProduct.Inputs.TableId, new RowRef(row.Key, row.SheetRow), column.Header, inputs[column.Header]);
                 foreach (var item in items) batch.InsertRow(ItemBook.Schema.TableId, 0, item);
+                if (pricing != null) batch.InsertRow(PricingInputs.Schema.TableId, 0, pricing);
                 Submit(project, batch);
             };
         }

@@ -73,17 +73,23 @@ namespace mbi.ratex.project
         private static BillLine WithMaster(BillLine line) => new BillLine(line.Id, line.Code, line.Description,
             line.Unit, line.Method, line.Cost, line.Search, master: line.Code, source: "RateX");
 
-        public IReadOnlyList<BillLine> Library(ExcavationPrice price) => new[] {
-            Excavator(price),
-            new BillLine("FIL-0001", "FIL-0001", "Fill and compaction", "m³", "Spread and compact in layers",
-                new ItemCost(120, 1300, 600, 350, 50), "backfill embankment ردم دمك"),
-            new BillLine("BAS-0001", "BAS-0001", "Aggregate base course", "m³", "Grade and roll aggregate",
-                new ItemCost(680, 1500, 300, 200, 50), "crushed stone basecourse طبقة أساس اساس سن"),
-            new BillLine("PRI-0001", "PRI-0001", "Bituminous prime coat", "m²", "Spray with distributor",
-                new ItemCost(45, 1000, 300, 200, 500), "bitumen MC1 رش تشريب بيتومين"),
-            new BillLine("ASP-0001", "ASP-0001", "Asphalt wearing course", "m²", "Pave and compact hot mix",
-                new ItemCost(348, 6000, 1800, 600, 200), "surface asphalt اسفلت أسفلت سطحية")
-        }.Select(WithMaster).ToArray();
+        public IReadOnlyList<BillLine> Library(ExcavationPrice price)
+        {
+            var factor = PricingInputs.Read(_project.Edits.Current).Factor;
+            ItemCost Quote(decimal material, decimal equipment, decimal fuel, decimal labour, decimal output) =>
+                new ItemCost(material * factor, equipment * factor, fuel * factor, labour * factor, output);
+            return new[] {
+                Excavator(price),
+                new BillLine("FIL-0001", "FIL-0001", "Fill and compaction", "m³", "Spread and compact in layers",
+                    Quote(120, 1300, 600, 350, 50), "backfill embankment ردم دمك"),
+                new BillLine("BAS-0001", "BAS-0001", "Aggregate base course", "m³", "Grade and roll aggregate",
+                    Quote(680, 1500, 300, 200, 50), "crushed stone basecourse طبقة أساس اساس سن"),
+                new BillLine("PRI-0001", "PRI-0001", "Bituminous prime coat", "m²", "Spray with distributor",
+                    Quote(45, 1000, 300, 200, 500), "bitumen MC1 رش تشريب بيتومين"),
+                new BillLine("ASP-0001", "ASP-0001", "Asphalt wearing course", "m²", "Pave and compact hot mix",
+                    Quote(348, 6000, 1800, 600, 200), "surface asphalt اسفلت أسفلت سطحية")
+            }.Select(WithMaster).ToArray();
+        }
 
         // Resolve each approved wording against the same local pricing method. A source cannot supply cost inputs.
         private Dictionary<string, BillLine> Options(ExcavationPrice price)

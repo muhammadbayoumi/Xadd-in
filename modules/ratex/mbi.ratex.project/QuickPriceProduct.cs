@@ -31,11 +31,12 @@ namespace mbi.ratex.project
             Bucket = "Bucket capacity", Fill = "Bucket fill", Cycle = "Cycle time", Efficiency = "Job efficiency",
             Swell = "Loose / bank volume", Hours = "Hours per day";
 
-        public static readonly TableSchema Inputs = new TableSchema("excavation", "RateX_Excavation", Array.Empty<string>(),
+        public static readonly TableSchema Inputs = InputSchema("EGP");
+        public static TableSchema InputSchema(string currency) => new TableSchema("excavation", "RateX_Excavation", Array.Empty<string>(),
             new[] {
-                Number(Quantity, "m³"), Number(Output, "m³/h", false), Number(Hire, "EGP/h"),
-                Number(Litres, "L/h"), Number(Diesel, "EGP/L"), new ColumnSpec(Workers, ColumnType.Integer, true),
-                Number(Wage, "EGP/h"), Number(Bucket, "m³"), Number(Fill, "%"), Number(Cycle, "s"),
+                Number(Quantity, "m³"), Number(Output, "m³/h", false), Number(Hire, currency + "/h"),
+                Number(Litres, "L/h"), Number(Diesel, currency + "/L"), new ColumnSpec(Workers, ColumnType.Integer, true),
+                Number(Wage, currency + "/h"), Number(Bucket, "m³"), Number(Fill, "%"), Number(Cycle, "s"),
                 Number(Efficiency, "%"), Number(Swell, null), Number(Hours, "h")
             }, new TableSheetLayout("Excavation inputs"));
 
@@ -62,7 +63,7 @@ namespace mbi.ratex.project
                 [Efficiency] = Value(initial.Efficiency), [Swell] = Value(initial.Swell), [Hours] = Value(initial.Hours),
                 [Output] = initial.Override.HasValue ? Value(initial.Override.Value) : CellValue.Empty
             };
-            Format = new ProjectFormat(Name, 1, new[] { Inputs, ItemBook.Schema },
+            Format = new ProjectFormat(Name, 2, new[] { Inputs, ItemBook.Schema, PricingInputs.Schema },
                 new Dictionary<string, IReadOnlyList<IReadOnlyDictionary<string, CellValue>>> { [Inputs.TableId] = new[] { row }, [ItemBook.Schema.TableId] = new[] { ItemBook.First(initial) } });
         }
 
@@ -129,9 +130,10 @@ namespace mbi.ratex.project
             var snapshot = _project.Edits.Current;
             string issue = QuickPriceProduct.Read(snapshot, out var price, out _);
             if (issue != null) return issue;
+            var pricing = PricingInputs.Read(snapshot);
             var stamp = new ResultStamp("RateX Quick Price", _clock(), typeof(Excavation).Assembly.GetName().Version.ToString(),
-                1, _project.Name, "Egypt · EGP · Example inputs. Direct cost only.");
-            var sheets = new ResultSheetSet(stamp, new[] { new ResultSheet("Quick Price", PriceSheet.Blocks(price)) });
+                2, _project.Name, pricing.Label + " · Example inputs. Direct cost only.");
+            var sheets = new ResultSheetSet(stamp, new[] { new ResultSheet("Quick Price", PriceSheet.Blocks(price, pricing)) });
             _project.WriteResults(sheets, snapshot.Fingerprint);
             return null;
         }

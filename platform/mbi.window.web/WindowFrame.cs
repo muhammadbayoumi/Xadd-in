@@ -304,6 +304,19 @@ namespace mbi.window.web
         {
             switch (message.Name)
             {
+                case WebMessages.ProjectSetup:
+                    if (busy || !BringUpToDate() || !OnProjects || !onWelcome || Question != null ||
+                        !(text.Welcome?.Setup is ProjectSetup setup) || setup.Session != message.Text("session"))
+                        return FrameAnswer.Dropped;
+                    switch (message.Text("action"))
+                    {
+                        case "change": setup.Change(message.Text("field"), message.Text("value")); break;
+                        case "cancel": text.Welcome.Setup = null; break;
+                        case "continue": if (setup.Accept()) text.Welcome.Setup = null; break;
+                        default: return FrameAnswer.Dropped;
+                    }
+                    Changed();
+                    return FrameAnswer.Done;
                 case WebMessages.Pin:
                     return Pin(message) ? FrameAnswer.Done : FrameAnswer.Dropped;
                 case WebMessages.Press:

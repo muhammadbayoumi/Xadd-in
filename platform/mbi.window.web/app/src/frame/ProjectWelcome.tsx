@@ -1,4 +1,5 @@
 import { Icon } from '../Icon';
+import { PricingSetup } from './PricingSetup';
 import { WithMenu } from './MenuRows';
 import type { FrameButton, FrameToPage } from './messages';
 import { kindOf, PressButton } from './PressButton';
@@ -13,23 +14,26 @@ export function ProjectWelcome({ start }: { start: Start }) {
   const groups = [0, ...breaks].map((index, i) => ({ buttons: choice.items.slice(index, breaks[i]) }));
   const off = choice.items.every(item => !item.on) ? choice.items[0] : undefined;
   const file: FrameButton = { ...open, glyph: 'folder' };
-  return <div className="empty project-welcome">
-    <RoadMap />
-    <h2 dir="auto">{title}</h2>
-    <div className="welcome-actions">
-      <span className="welcome-open">
-        <PressButton button={open} />
-        <WithMenu name="Recent projects" label="Recent projects" groups={[{ buttons: recent }, { buttons: [file] }]}
-          className="button" placing={() => ({ line: 'start' })}>
-          <Icon name="chevron-down" />
+  return <>
+    {start.setup?.layout === 'pricing' && <PricingSetup key={start.setup.session} form={start.setup} />}
+    <div className="empty project-welcome">
+      <RoadMap />
+      <h2 dir="auto">{title}</h2>
+      <div className="welcome-actions">
+        <span className="welcome-open">
+          <PressButton button={open} />
+          <WithMenu name="Recent projects" label="Recent projects" groups={[{ buttons: recent }, { buttons: [file] }]}
+            className="button" placing={() => ({ line: 'start' })}>
+            <Icon name="chevron-down" />
+          </WithMenu>
+        </span>
+        <WithMenu name={choice.label} groups={groups} className="button" kind={kindOf[choice.emphasis]} off={off}
+          placing={() => ({ line: 'end' })}>
+          {choice.glyph && <Icon name={choice.glyph} />}<span dir="auto">{choice.label}</span><Icon name="chevron-down" />
         </WithMenu>
-      </span>
-      <WithMenu name={choice.label} groups={groups} className="button" kind={kindOf[choice.emphasis]} off={off}
-        placing={() => ({ line: 'end' })}>
-        {choice.glyph && <Icon name={choice.glyph} />}<span dir="auto">{choice.label}</span><Icon name="chevron-down" />
-      </WithMenu>
+      </div>
     </div>
-  </div>;
+  </>;
 }
 
 function RoadMap() {

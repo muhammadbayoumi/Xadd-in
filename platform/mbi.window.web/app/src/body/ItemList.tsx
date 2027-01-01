@@ -23,6 +23,7 @@ export interface Line {
 export interface ListData {
   catalogue: Entry[];
   pricing: string;
+  preferredSource?: string;
   page: string;
   caption: string;
   items: Line[];

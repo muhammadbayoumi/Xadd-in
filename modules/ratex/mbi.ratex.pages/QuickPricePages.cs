@@ -89,10 +89,12 @@ namespace mbi.ratex.pages
         public PagePlace PlaceOf(string tableId, RowSnapshot row) =>
             tableId == Inputs.TableId ? PagePlace.Of(_issue != null ? _problemPage : ItemsPage) : null;
 
+        private PricingInputs Pricing => PricingInputs.Read(_project.Edits.Current);
+
         public PageData Body(string id)
         {
             if (id == ItemsPage) return _items.Body(_price);
-            if (id == ResourcesPage) return QuickPriceTables.Resources();
+            if (id == ResourcesPage) return QuickPriceTables.Resources(Pricing);
             if (id == ProductionPage) return QuickPriceTables.Production();
             if (id == PricePage)
             {
@@ -105,10 +107,10 @@ namespace mbi.ratex.pages
             if (Content.Tab(id) == null) throw new ArgumentException("Unknown RateX page.", nameof(id));
             if (_current.Id == ItemsPage) return _items.Side(id, _price);
             var column = _current.Selection.Current?.Column;
-            if (id == "help") return PriceInspector.Help(_current.Id, column);
-            if (id == "sources") return PriceInspector.Sources(_current.Id, column, _price);
+            if (id == "help") return PriceInspector.Help(_current.Id, column, Pricing.Currency);
+            if (id == "sources") return PriceInspector.Sources(_current.Id, column, _price, Pricing.Label);
             if (_issue != null) return new FactsBody("Check " + Content.Page(_problemPage).Title, null, _issue);
-            return PriceInspector.Details(_current.Id, column, _price, _work.IsCurrent, _project.Results);
+            return PriceInspector.Details(_current.Id, column, _price, _work.IsCurrent, _project.Results, Pricing.Currency);
         }
 
         private void Calculate()
@@ -131,7 +133,7 @@ namespace mbi.ratex.pages
                     page.Show(new PageBanner("bad-value", _issue, BannerKind.Warning, stays: true));
             }
             _run.Text = _work.IsCurrent ? "RateX · calculated" : _project.Results == null ? "RateX" : "RateX · inputs changed";
-            _state.Text = _issue != null ? "Check " + Content.Page(_problemPage).Title : "Direct cost · EGP";
+            _state.Text = _issue != null ? "Check " + Content.Page(_problemPage).Title : "Direct cost · " + Pricing.Currency;
             _state.Tone = _issue != null ? StatusTone.Error : _work.IsCurrent ? StatusTone.Success : StatusTone.Neutral;
             StatusChanged?.Invoke();
             BodyChanged?.Invoke(ItemsPage);

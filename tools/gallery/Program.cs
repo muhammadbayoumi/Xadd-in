@@ -41,6 +41,8 @@ namespace mbi.gallery
         {
             Projects projects = null;
             string root = Path.Combine(GalleryFolder, "RateX", "QuickPrice");
+            string preferences = Path.Combine(root, "pricing-defaults.json");
+            IReadOnlyDictionary<string, string> changed = null;
             try
             {
                 return ShowWeb((engine, store, log) =>
@@ -60,11 +62,39 @@ namespace mbi.gallery
                         using (var stream = File.Open(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete))
                             return ProjectFileReader.Read(stream, format);
                     }
+                    var defaults = ReadPricingDefaults(preferences, log);
                     return WebProduct.OpenProjects(null, engine, store, log, owner, projects,
-                        welcome: places => mbi.ratex.pages.RateXWelcome.Create(places, owner.Product.Format, Read)).Window;
+                        welcome: places => mbi.ratex.pages.RateXWelcome.Create(places, owner.Product.Format, Read,
+                            defaults, values => changed = values)).Window;
                 }, root);
             }
-            finally { if (projects != null) WebProduct.End(projects); }
+            finally
+            {
+                if (projects != null) WebProduct.End(projects);
+                // No file I/O on Continue. Only a successful project contributes new defaults on exit.
+                if (changed != null)
+                {
+                    try { File.WriteAllText(preferences, Newtonsoft.Json.JsonConvert.SerializeObject(changed)); }
+                    catch (Exception error) when (error is IOException || error is UnauthorizedAccessException)
+                    {
+                        MessageBox.Show("Could not save pricing preferences.", "RateX", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                    }
+                }
+            }
+        }
+
+        private static IReadOnlyDictionary<string, string> ReadPricingDefaults(string path, IModuleLog log)
+        {
+            try
+            {
+                if (File.Exists(path) && new FileInfo(path).Length <= 8192)
+                    return Newtonsoft.Json.JsonConvert.DeserializeObject<Dictionary<string, string>>(File.ReadAllText(path));
+            }
+            catch (Exception error) when (error is IOException || error is UnauthorizedAccessException || error is Newtonsoft.Json.JsonException)
+            {
+                log.Warning("Could not load pricing preferences. Using the example defaults.");
+            }
+            return null;
         }
 
         private static int ShowProjects(GalleryArguments args)

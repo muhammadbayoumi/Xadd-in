@@ -7,6 +7,7 @@ using mbi.platform.modules;
 using mbi.platform.projects;
 using mbi.platform.validation;
 using mbi.project.file;
+using mbi.ratex.core;
 using mbi.ratex.pages;
 using mbi.ratex.project;
 using mbi.window.core;
@@ -35,6 +36,95 @@ namespace RateX.Tests
             string table = QuickPriceProduct.Inputs.TableId;
             var row = project.Edits.Current.Tables[table].Rows.Single();
             project.Edits.Submit(new EditBatch("Change " + name).Set(table, new RowRef(row.Key, row.SheetRow), name, CellValue.FromNumber(number)));
+        }
+
+        [Fact]
+        public void Pricing_setup_requires_consent_for_each_missing_city_and_checks_dates_and_shifts()
+        {
+            var today = new DateTime(2027, 1, 1);
+            var setup = new PricingDraft(today);
+            Assert.True(setup.Ready);
+            setup.Change("country", "Saudi Arabia");
+            Assert.Equal("SAR", setup["currency"]);
+            setup.Change("location", "Dammam");
+            Assert.True(setup.NeedsConsent);
+            Assert.False(setup.Ready);
+            setup.Change("consent", "yes");
+            setup.Change("source", "Egypt");
+            Assert.True(setup.Ready);
+            setup.Change("currency", "USD");
+            Assert.False(setup.Ready);
+            setup.Change("location", "Riyadh");
+            Assert.True(setup.Ready);
+            Assert.Equal(3.75m, setup.Fx);
+            setup.Change("hours", "13");
+            setup.Change("shifts", "2");
+            Assert.False(setup.Ready);
+            setup.Change("hours", "10");
+            setup.Change("mode", "Specific date");
+            setup.Change("date", "2027-01-02");
+            Assert.False(setup.Ready);
+            setup.Change("date", "2025-09-01");
+            Assert.False(setup.Ready);
+            setup.Change("date", "2026-12-31");
+            Assert.True(setup.Ready);
+            var next = new PricingDraft(today.AddDays(1), setup.Preferences());
+            Assert.Equal("2027-01-02", next["date"]);
+            Assert.Equal("Today", next["mode"]);
+            Assert.Equal("USD", next["currency"]);
+            Assert.Equal("Egypt", next["source"]);
+            Assert.Equal(20, next.HoursPerDay);
+            next.Change("country", "UAE");
+            Assert.DoesNotContain("National average", next.Locations);
+            next.Change("location", "Al Ain");
+            next.Change("consent", "yes");
+            Assert.False(next.Ready);
+        }
+
+        [Fact]
+        public async Task Pricing_setup_starts_empty_and_round_trips_the_chosen_market_and_source()
+        {
+            var owner = Product();
+            var path = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N") + ".xlsx");
+            try
+            {
+                using (var projects = Open(owner))
+                {
+                    var project = projects.New(owner.Product);
+                    var setup = new PricingDraft(new DateTime(2027, 1, 1));
+                    setup.Change("country", "Saudi Arabia");
+                    setup.Change("location", "Dammam");
+                    setup.Change("currency", "USD");
+                    Assert.Throws<InvalidOperationException>(() => WelcomeInputs.StartQuick(project, setup));
+                    setup.Change("consent", "yes");
+                    setup.Change("profit", "5.25");
+                    setup.Change("source", "Egypt");
+                    WelcomeInputs.StartQuick(project, setup);
+                    Assert.Null(project.Path);
+                    Assert.Null(project.Results);
+                    using var pages = owner.CreatePages(project, project.Work);
+                    var body = Assert.IsType<ItemListBody>(pages.Body("items"));
+                    Assert.Empty(body.Items);
+                    Assert.Contains("Dammam", body.Caption);
+                    Assert.Contains("National average", body.Caption);
+                    Assert.Equal("Egypt", body.Picker.PreferredSource);
+                    Assert.Null(body.Apply("add", "", _ => "EXC-0001@Egypt@2026|EXC-0001@Saudi Arabia@2025"));
+                    Assert.Equal(FileProblem.None, (await projects.SaveAsAsync(project, path, false)).Problem);
+                }
+                using (var projects = Open(owner))
+                {
+                    var opened = await projects.OpenAsync(path);
+                    Assert.True(opened.Project != null, opened.Reason);
+                    var project = opened.Project;
+                    using var pages = owner.CreatePages(project, project.Work);
+                    var body = Assert.IsType<ItemListBody>(pages.Body("items"));
+                    Assert.Contains("USD", body.Caption);
+                    Assert.Equal("Egypt", body.Picker.PreferredSource);
+                    Assert.Equal(new[] { "4.00", "4.00" }, body.Items.Select(i => i.Rate));
+                    Assert.Equal("5.25", PricingInputs.Read(project.Edits.Current)["profit"]);
+                }
+            }
+            finally { if (File.Exists(path)) File.Delete(path); }
         }
 
         [Fact]

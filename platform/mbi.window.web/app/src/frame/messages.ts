@@ -4,6 +4,7 @@ import type { Choice } from '../pane/messages';
 // The fields of what stands round the page, by the names of their messages. A field that the page sends is one text, one whole number or one flag:
 // the window refuses a list, an object, and a message over 100,000 characters.
 export interface FrameToWindow {
+  projectSetup: { session: string } & ({ action: 'cancel' | 'continue' } | { action: 'change'; field: string; value: string });
   detach: { project: string; tab: string };
   pin: { project: string; tab: string; action: 'show' | 'return' | 'page' };
   // The row action asks for the cursor's values by key or menu.
@@ -76,6 +77,7 @@ interface FramePage {
   // close is the number that a press on its close sends; null for a stop, which stays.
   banners: { id: string; text: string; kind: 'info' | 'warning' | 'stop'; actions: FrameButton[]; close: number | null }[];
   start: {
+    setup?: { session: string; layout: string; values: Record<string, string>; choices: Record<string, string[]> };
     recent?: FrameButton[];
     breaks?: number[];
     title: string | null;

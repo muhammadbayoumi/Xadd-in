@@ -14,7 +14,7 @@ namespace Window.Web.Tests
             Assert.Equal(new[]
             {
                 "ready", "failed", "picked",
-                "press", "open", "topic", "drag", "setting", "select", "draft", "typed", "switch", "add", "delete", "paste", "fill", "clear", "undo", "redo", "choose", "finished", "detach", "pin", "itemCommand"
+                "press", "open", "topic", "drag", "setting", "select", "draft", "typed", "switch", "add", "delete", "paste", "fill", "clear", "undo", "redo", "choose", "finished", "detach", "pin", "itemCommand", "projectSetup"
             }, WebMessages.ToWindow);
             Assert.Equal(new[]
             {

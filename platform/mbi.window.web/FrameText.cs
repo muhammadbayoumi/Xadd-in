@@ -22,6 +22,7 @@ namespace mbi.window.web
         private int answer;
 
         private ProjectWelcome welcome;
+        internal ProjectWelcome Welcome => welcome;
 
         internal void Follow(ProjectPlaces projects, Action show, bool hasMenu, ProjectWelcome start = null, Action begin = null)
         {
@@ -181,6 +182,15 @@ namespace mbi.window.web
                     .Add("actions", Actions(new[] { places.Open })).Object("choice", Choice(welcome.Create))
                     .Add("breaks", welcome.Breaks)
                     .Add("recent", Actions(places.Recent));
+                if (welcome.Setup is ProjectSetup setup)
+                {
+                    var values = new JsonText();
+                    var choices = new JsonText();
+                    foreach (var pair in setup.Values) values.Add(pair.Key, pair.Value);
+                    foreach (var pair in setup.Choices) choices.Add(pair.Key, pair.Value);
+                    start.Add("setup", new JsonText().Add("session", setup.Session).Add("layout", setup.Layout)
+                        .Add("values", values).Add("choices", choices));
+                }
                 return new JsonText().Add("state", "content").AddNull("main").Add("more", Array.Empty<JsonText>())
                     .AddNull("export").Add("banners", Banners("", null, places.Banners, places.Dismiss))
                     .Object("start", start).AddNull("choice").AddNull("projects");

@@ -23,6 +23,8 @@ namespace mbi.window.pages
         public string Title { get; }
         /// <summary>The different ways to start.</summary>
         public PageChoice Create { get; }
+        /// <summary>Optional starting inputs. The product opens a new instance on each request.</summary>
+        public ProjectSetup Setup { get; set; }
         /// <summary>Indexes of choices that follow a divider.</summary>
         public IReadOnlyList<int> Breaks { get; }
     }

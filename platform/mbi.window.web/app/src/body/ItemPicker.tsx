@@ -70,7 +70,7 @@ export function ItemPicker({ data, favorites, close, send }: {
   const dialog = useRef<HTMLDialogElement>(null);
   const input = useRef<HTMLInputElement>(null);
   const results = useRef<HTMLDivElement>(null);
-  const [filters, setFilters] = useState(emptyFilters);
+  const [filters, setFilters] = useState(() => ({ ...emptyFilters, source: data.preferredSource ?? '' }));
   const [tab, setTab] = useState<Tab>(favorites ? 'Favorites' : 'All items');
   const [panel, setPanel] = useState<'tree' | 'filters' | ''>('');
   const [focus, setFocus] = useState('');

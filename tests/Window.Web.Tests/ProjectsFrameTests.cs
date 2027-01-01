@@ -109,6 +109,58 @@ namespace Window.Web.Tests
             Assert.Contains("Start or open a project", message);
         }
 
+        private sealed class StartingForm : ProjectSetup
+        {
+            public override string Layout => "pricing";
+            public override IReadOnlyDictionary<string, string> Values => new Dictionary<string, string> { ["market"] = Market };
+            public override IReadOnlyDictionary<string, IReadOnlyList<string>> Choices =>
+                new Dictionary<string, IReadOnlyList<string>> { ["market"] = new[] { "Local", "National" } };
+            public string Market { get; private set; } = "";
+            public int Accepted { get; private set; }
+            public override void Change(string field, string value) { if (field == "market") Market = value; }
+            public override bool Accept()
+            {
+                if (Market == "") return false;
+                Accepted++;
+                return true;
+            }
+        }
+
+        [Fact]
+        public void Setup_never_accepts_a_stale_cancelled_invalid_or_repeated_request()
+        {
+            ProjectWelcome welcome = null;
+            var pick = new PageAction("begin.quick", "Quick start", null, new ButtonAction(() => welcome.Setup = new StartingForm()));
+            welcome = new ProjectWelcome("Sample", new PageChoice("begin", "New project", "plus", new[] { pick }));
+            Start(welcome: welcome);
+            FrameAnswer Send(ProjectSetup form, string action)
+            {
+                var answer = frame.Receive(PageMessage.Read(WebMessages.Message("projectSetup").Add("session", form.Session)
+                    .Add("action", action).Add("field", "market").Add("value", "Local").ToString()));
+                Run();
+                return answer;
+            }
+            Press(Button("begin.quick"));
+            var old = Assert.IsType<StartingForm>(welcome.Setup);
+            Assert.Contains(old.Session, message);
+            Assert.Equal(FrameAnswer.Done, Send(old, "change"));
+            Assert.Equal(FrameAnswer.Done, Send(old, "cancel"));
+            Assert.Null(welcome.Setup);
+            Assert.DoesNotContain(old.Session, message);
+            Press(Button("begin.quick"));
+            var current = Assert.IsType<StartingForm>(welcome.Setup);
+            Assert.Equal(FrameAnswer.Dropped, Send(old, "continue"));
+            Assert.Equal(FrameAnswer.Done, Send(current, "continue"));
+            Assert.Same(current, welcome.Setup);
+            Assert.Equal(FrameAnswer.Done, Send(current, "change"));
+            Assert.Equal("Local", current.Market);
+            Assert.Equal(FrameAnswer.Done, Send(current, "continue"));
+            Assert.Null(welcome.Setup);
+            Assert.Equal(FrameAnswer.Dropped, Send(current, "continue"));
+            Assert.Equal(1, current.Accepted);
+            Assert.Empty(projects.All);
+        }
+
         private void Run()
         {
             while (later.TryDequeue(out var action)) action();

@@ -8,6 +8,7 @@ namespace mbi.window.web
         internal static string Message(string page, ItemListBody body) =>
             WebMessages.Message(WebMessages.ItemList).Add("page", page).Add("caption", body.Caption)
                 .Add("pricing", body.Picker?.Pricing ?? "")
+                .Add("preferredSource", body.Picker?.PreferredSource ?? "")
                 .Add("catalogue", body.Picker?.Entries.Select(Entry) ?? Enumerable.Empty<JsonText>())
                 .Add("items", body.Items.Select(Line)).Add("library", body.Library.Select(Line))
                 .Add("favorites", body.Favorites.Select(Line)).Add("fields", body.Fields)

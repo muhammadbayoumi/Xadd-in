@@ -45,6 +45,8 @@ namespace mbi.window.web
 
         /// <summary>One command for the visible catalogue page.</summary>
         public const string ItemCommand = "itemCommand";
+        /// <summary>A field change or decision in the optional form before starting a project.</summary>
+        public const string ProjectSetup = "projectSetup";
 
         /// <summary>The active catalogue page and its rows.</summary>
         public const string ItemList = "itemList";
@@ -164,7 +166,7 @@ namespace mbi.window.web
         public static readonly IReadOnlyList<string> ToWindow = Array.AsReadOnly(new[]
         {
             Ready, Failed, Picked, Press, Open, Topic, Drag, Setting, Select,
-            Draft, Typed, Switch, Add, Delete, Paste, Fill, Clear, Undo, Redo, Choose, Finished, Detach, Pin, ItemCommand
+            Draft, Typed, Switch, Add, Delete, Paste, Fill, Clear, Undo, Redo, Choose, Finished, Detach, Pin, ItemCommand, ProjectSetup
         });
 
         /// <summary>Message names the window sends to the page.</summary>

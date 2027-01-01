@@ -7,13 +7,16 @@ namespace mbi.window.pages
     {
         /// <summary>Project pricing context.</summary>
         public string Pricing { get; }
+        /// <summary>Initial search filter. An empty value searches all sources.</summary>
+        public string PreferredSource { get; }
         /// <summary>Distinct engineering scopes.</summary>
         public IReadOnlyList<CatalogueEntry> Entries { get; }
 
         /// <summary>Offers the expanded item picker on an item list.</summary>
-        public ItemPicker(string pricing, IReadOnlyList<CatalogueEntry> entries)
+        public ItemPicker(string pricing, IReadOnlyList<CatalogueEntry> entries, string preferredSource = "")
         {
             Pricing = pricing;
+            PreferredSource = preferredSource;
             Entries = entries;
         }
     }
