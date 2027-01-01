@@ -10,6 +10,7 @@ export function openTab(tab: string) {
 // The fields of the page in the middle, by the names of their messages. A field that the page sends is one text, one whole number or one flag:
 // the window refuses a list, an object, and a message over 100,000 characters. A name whose task has not come has no field yet.
 export interface BodyToWindow {
+  itemCommand: { page: string; command: string; key: string; [key: string]: string };
   topic: { page: string; table: string; topic: string };
   finished: { turn: number };
   /** Where the cursor is: the page as `table` gave it, the table, the row (negative on the new-row line) and the column's name, empty when there is no cell. */
@@ -147,6 +148,7 @@ export interface RecordChoices {
 }
 
 export interface BodyToPage {
+  itemList: import('./ItemList').ListData | {page: string; error: string};
   sketch: { sketch: null | { caption: string; says: string; svg: string;
     links: { entity: string; table: string; row: number; column: string }[] } };
   topic: { page: string; topic: string };

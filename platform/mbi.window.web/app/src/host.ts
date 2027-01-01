@@ -18,11 +18,11 @@ declare global {
 export const protocol = 1;
 export const toWindow = [
   'ready', 'failed', 'picked', 'press', 'open', 'topic', 'drag', 'setting', 'select', 'draft',
-  'typed', 'switch', 'add', 'delete', 'paste', 'fill', 'clear', 'undo', 'redo', 'choose', 'finished', 'detach', 'pin',
+  'typed', 'switch', 'add', 'delete', 'paste', 'fill', 'clear', 'undo', 'redo', 'choose', 'finished', 'detach', 'pin', 'itemCommand',
 ] as const;
 export const toPage = [
   'theme', 'drawing', 'words', 'frame', 'widths', 'settings', 'record', 'topic', 'table', 'rows', 'answer',
-  'go', 'pane', 'marked', 'caption', 'finish', 'findings', 'facts', 'pressed', 'standalone', 'pageBar', 'sketch',
+  'go', 'pane', 'marked', 'caption', 'finish', 'findings', 'facts', 'pressed', 'standalone', 'pageBar', 'sketch', 'itemList',
 ] as const;
 // Each lane writes the fields of its own messages in its own folder.
 export interface ToWindow extends FrameToWindow, BodyToWindow, PaneToWindow {

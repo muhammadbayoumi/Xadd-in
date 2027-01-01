@@ -7,10 +7,13 @@ import { dropKeys } from './rowPress';
 import { recordCells, recordTable, takeRecord, takeTopic } from './record/record';
 import { RecordPane } from './record/RecordPane';
 import { TablesPane, tableOf } from './TablesPane';
+import { ItemList, type ListData } from './ItemList';
+import { showLine } from '../frame/PageRoom';
 import './body.css';
 
 // What the page shows. The words go in as text, never as markup.
 interface View {
+  items?: ListData | null;
   open: ToPage['frame']['open'];
   pane: ToPage['pane'] | null;
   parts: ToPage['drawing']['parts'];
@@ -19,8 +22,9 @@ interface View {
   tables: { page: string; ids: string[]; record?: boolean } | null;
 }
 
-function Body({ words, tables, pane, parts, open }: View) {
+function Body({ words, tables, pane, parts, open, items }: View) {
   if (pane) return <DrawingBody pane={pane} parts={parts} open={open} />;
+  if (items) return <ItemList key={items.page} data={items} />;
   if (tables?.record) return <RecordPane key={tables.page} />;
   // The paragraph stays while the words are empty: a screen reader speaks only a change of a status that it already knows.
   return <div className="body">
@@ -32,7 +36,13 @@ function Body({ words, tables, pane, parts, open }: View) {
 export const [PageBody, show] = place<View>({ words: '', tables: null, open: null, pane: null, parts: [] }, Body);
 
 // The text goes in as text, never as markup.
-on('words', ({ text }) => { if (text) dropKeys(); showingBody(); show({ pane: null, parts: [], words: text, tables: null }); });
+on('words', ({ text }) => { if (text) dropKeys(); showingBody(); show({ items: null, pane: null, parts: [], words: text, tables: null }); });
+
+on('itemList', data => {
+  if ('error' in data) return showLine(data.error);
+  showingBody();
+  show({ items: data, pane: null, parts: [], words: '', tables: null });
+});
 
 on('record', takeRecord);
 on('topic', takeTopic);
@@ -41,7 +51,7 @@ on('topic', takeTopic);
 on('table', (table) => {
   showingBody();
   const record = recordTable(table);
-  show({ pane: null, parts: [], words: '', tables: { page: table.page, ids: table.tables, record } });
+  show({ items: null, pane: null, parts: [], words: '', tables: { page: table.page, ids: table.tables, record } });
   if (record) return;
   tableOf(table.id)?.show(table);
 });

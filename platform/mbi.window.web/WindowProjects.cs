@@ -1,5 +1,6 @@
 using System;
 using mbi.platform.projects;
+using mbi.window.pages;
 
 namespace mbi.window.web
 {
@@ -13,6 +14,9 @@ namespace mbi.window.web
             Make = make ?? throw new ArgumentNullException(nameof(make));
             Program = program;
         }
+
+        /// <summary>Optional product-specific entry point. Without it the window opens on Projects as usual.</summary>
+        public Func<ProjectPlaces, ProjectWelcome> Welcome { get; set; }
 
         internal Projects Projects { get; }
         internal Func<OpenProject, FrameProject> Make { get; }

@@ -8,6 +8,7 @@ import { OpenMenu } from './OpenMenu';
 import type { FrameToPage } from './messages';
 import { kindOf, PressButton, sameButton } from './PressButton';
 import { ProjectsList } from './ProjectsList';
+import { ProjectWelcome } from './ProjectWelcome';
 
 // What stands in the page beside its body: the banners over it, and the start page or the loading lines in its place. Each is a
 // place of its own and none is round the body, so one that fails to draw takes nothing from it.
@@ -190,6 +191,7 @@ function Fill(shown: Filled) {
     cover(shown);
     filled = shown;
   });
+  if (shown.start?.recent) return <ProjectWelcome key={shown.page} start={shown.start} />;
   if (shown.start !== null) return <StartPage key={shown.page} start={shown.start} openLines={shown.openLines} />;
   if (shown.projects) return <div className="tables projects"><ProjectsList projects={shown.projects} title={shown.title} /></div>;
   return shown.lines && <div className="loading" role="status" aria-live="off" aria-label="Loading">{Array.from({ length: 6 }, (_, at) => <i key={at} />)}</div>;

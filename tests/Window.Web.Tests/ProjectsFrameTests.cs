@@ -78,12 +78,35 @@ namespace Window.Web.Tests
             }
         }
 
-        private void Start(ISpreadsheet program = null)
+        private void Start(ISpreadsheet program = null, ProjectWelcome welcome = null)
         {
             places = new ProjectPlaces(projects, this, program);
-            frame.Follow(places);
+            frame.Follow(places, welcome);
             frame.Ready();
             Run();
+        }
+
+        [Fact]
+        public void Optional_welcome_owns_no_project_and_does_not_replace_the_projects_list()
+        {
+            int runs = 0;
+            var pick = new PageAction("begin.quick", "Quick start", null, new ButtonAction(() => { runs++; }));
+            Start(welcome: new ProjectWelcome("Welcome to the sample", new PageChoice("begin", "New project", "plus",
+                new[] { pick }, ButtonEmphasis.Primary)));
+            Assert.Empty(projects.All);
+            Assert.Contains("Welcome to the sample", message);
+            Assert.Contains("\"page\":\"welcome\"", message);
+            Assert.Contains("\"id\":\"projects.open\"", message);
+            Press(Button("begin.quick"));
+            Assert.Equal(1, runs);
+            Press(Button(WindowButtons.ProjectsId));
+            Assert.DoesNotContain("Welcome to the sample", message);
+            Assert.Contains("Start or open a project", message);
+            Press(Button(WindowButtons.NewId));
+            Assert.Contains("Welcome to the sample", message);
+            Assert.Empty(projects.All);
+            Press(Button(NavigationButtons.BackId));
+            Assert.Contains("Start or open a project", message);
         }
 
         private void Run()
@@ -102,6 +125,37 @@ namespace Window.Web.Tests
             Assert.Equal(FrameAnswer.Done, frame.Receive(PageMessage.Read(
                 "{\"t\":\"press\",\"v\":1,\"button\":" + number + ",\"confirmed\":false}")));
             Run();
+        }
+
+        [Fact]
+        public void Welcome_can_show_a_recent_project_and_return_without_creating_any_more()
+        {
+            var pick = new PageAction("start.one", "Blank", null, new ButtonAction(() =>
+                places.StartNew(project => { })));
+            Start(welcome: new ProjectWelcome("Welcome", new PageChoice("start", "New project", "plus", new[] { pick })));
+            Press(Button("start.one"));
+            var project = Assert.Single(projects.All);
+            Press(Button("recent." + project.Key));
+            Assert.Equal(project.Key, frame.ProjectKey);
+            Press(Button(WindowButtons.NewId));
+            Assert.Null(frame.ProjectKey);
+            Assert.Contains("\"page\":\"welcome\"", message);
+            Assert.Single(projects.All);
+            Assert.Contains("Project 1", message);
+        }
+
+        [Fact]
+        public void Welcome_failure_leaves_existing_work_in_place_and_reports_the_reason()
+        {
+            var pick = new PageAction("start.broken", "Copy", null, new ButtonAction(() =>
+                places.StartNew(project => throw new InvalidOperationException("Check the input rows."))));
+            Start(welcome: new ProjectWelcome("Welcome", new PageChoice("start", "New project", "plus", new[] { pick })));
+            var original = projects.New(projects.Products[0]);
+            Run();
+            Press(Button("start.broken"));
+            Assert.Same(original, Assert.Single(projects.All));
+            Assert.Contains("Check the input rows.", message);
+            Assert.Contains("\"page\":\"welcome\"", message);
         }
 
         [Fact]

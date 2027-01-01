@@ -67,11 +67,11 @@ namespace Window.Pages.Tests
         }
 
         [Fact]
-        public void The_kinds_are_these_seven_and_no_other_assembly_adds_one()
+        public void The_kinds_are_these_eight_and_no_other_assembly_adds_one()
         {
             Type[] kinds = typeof(PageData).Assembly.GetTypes().Where(t => t.IsSubclassOf(typeof(PageData))).ToArray();
 
-            Assert.Equal(new[] { nameof(DrawingBody), nameof(FactsBody), nameof(FindingsBody), nameof(RecordBody), nameof(ResultsBody), nameof(StartBody), nameof(TablesBody) },
+            Assert.Equal(new[] { nameof(DrawingBody), nameof(FactsBody), nameof(FindingsBody), nameof(ItemListBody), nameof(RecordBody), nameof(ResultsBody), nameof(StartBody), nameof(TablesBody) },
                          kinds.Select(t => t.Name).OrderBy(n => n, StringComparer.Ordinal));
             Assert.All(kinds, kind => Assert.True(kind.IsSealed, kind.Name + " can be inherited."));
             Assert.All(typeof(PageData).GetConstructors(System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Public),

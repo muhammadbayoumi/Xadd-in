@@ -76,6 +76,8 @@ interface FramePage {
   // close is the number that a press on its close sends; null for a stop, which stays.
   banners: { id: string; text: string; kind: 'info' | 'warning' | 'stop'; actions: FrameButton[]; close: number | null }[];
   start: {
+    recent?: FrameButton[];
+    breaks?: number[];
     title: string | null;
     text: string | null;
     notice: string | null;

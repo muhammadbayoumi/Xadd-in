@@ -33,7 +33,7 @@ namespace mbi.window.web
             Places = new ProjectPlaces(source.Projects, this, source.Program);
             Places.Changed += Sync;
             tables.TypingChanged += frame.Changed;
-            frame.Follow(Places);
+            frame.Follow(Places, source.Welcome?.Invoke(Places));
             Sync();
         }
 

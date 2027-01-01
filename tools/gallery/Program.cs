@@ -7,6 +7,7 @@ using mbi.platform.modules;
 using mbi.platform.projects;
 using mbi.project.file;
 using mbi.testing;
+using mbi.window.core;
 using mbi.window.webview;
 using mbiXaddin.PlatformBridge;
 
@@ -27,12 +28,44 @@ namespace mbi.gallery
                 return 0;
             }
             if (parsed.Command == GalleryCommand.Web) return ShowWeb((engine, store, log) => WebRun.Open(RebarXScenarios.SampleSheets(parsed.Look, parsed.Type, log), engine, store, log));
+            if (parsed.Command == GalleryCommand.RateX) return ShowRateX();
             if (parsed.Command == GalleryCommand.WebPages) return ShowPages(parsed);
             if (parsed.Command == GalleryCommand.WebProjects) return ShowProjects(parsed);
             return RunCommand(parsed, ScenarioCatalog.All, Console.Error);
         }
 
         private static string GalleryFolder => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "mbi.gallery");
+
+        // A real product window with a private gallery store. Do not change Excel's preferences or another product's recovery folder.
+        private static int ShowRateX()
+        {
+            Projects projects = null;
+            string root = Path.Combine(GalleryFolder, "RateX", "QuickPrice");
+            try
+            {
+                return ShowWeb((engine, store, log) =>
+                {
+                    if (store.ReadWindowSettings() == null)
+                    {
+                        store.ChangeWindowSettings(old => old.WithSidebarAtStart(true).WithSidePaneAtStart(true).WithLook(WindowLook.Mint));
+                        store.ChangeParts(old => new KeptParts(null, 370, PaneDock.Right, null));
+                    }
+                    var example = new mbi.ratex.core.Excavation(1, 1800, 20, 15, 2, 75, 1.5m, 90, 36, 80, 1.2m, 8, null);
+                    var owner = new mbi.ratex.pages.QuickPricePagesProduct(example, () => DateTimeOffset.Now);
+                    projects = WebProduct.ProjectsFor(owner, log, new RecoveryFolder(Path.Combine(root, "projects"), log));
+                    // Restore into the project list. Opening the window is not a request to make or select a project.
+                    projects.BringBackAsync().GetAwaiter().GetResult();
+                    ProjectFileRead Read(string path, ProjectFormat format)
+                    {
+                        using (var stream = File.Open(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete))
+                            return ProjectFileReader.Read(stream, format);
+                    }
+                    return WebProduct.OpenProjects(null, engine, store, log, owner, projects,
+                        welcome: places => mbi.ratex.pages.RateXWelcome.Create(places, owner.Product.Format, Read)).Window;
+                }, root);
+            }
+            finally { if (projects != null) WebProduct.End(projects); }
+        }
 
         private static int ShowProjects(GalleryArguments args)
         {
@@ -69,9 +102,9 @@ namespace mbi.gallery
         }
 
         /// <summary>--web, --web-pages and --web-projects: shows the window and waits until it is closed, then 0; or 1 when it could not be opened, with the reason in a dialog.</summary>
-        private static int ShowWeb(Func<WebEngine, IShellSettingsStore, IModuleLog, WebWindow> open)
+        private static int ShowWeb(Func<WebEngine, IShellSettingsStore, IModuleLog, WebWindow> open, string folder = null)
         {
-            string root = GalleryFolder;
+            string root = folder ?? GalleryFolder;
             try
             {
                 string problem = WebRuntime.Problem();

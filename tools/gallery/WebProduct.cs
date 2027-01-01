@@ -103,7 +103,8 @@ namespace mbi.gallery
         /// <param name="first">The project of <see cref="OpenFile"/>, which shows first; null for none.</param>
         /// <param name="host">Asks for the names of files; null for Windows' own dialogs.</param>
         internal static ProductWindow OpenProjects(string look, WebEngine engine, IShellSettingsStore store, IModuleLog log,
-                                                   IPagedProduct owner, Projects projects, OpenProject first = null, IWindowHost host = null)
+                                                   IPagedProduct owner, Projects projects, OpenProject first = null, IWindowHost host = null,
+                                                   Func<ProjectPlaces, ProjectWelcome> welcome = null)
         {
             var shown = MakeWindow(look, engine, store, log, owner);
             shown.Follow(new WindowProjects(projects, open =>
@@ -115,7 +116,7 @@ namespace mbi.gallery
                     try { pages.Dispose(); }
                     finally { project.Dispose(); }
                 });
-            }), host);
+            }) { Welcome = welcome }, host);
             if (first != null) shown.Show(first.Key);
             shown.Open();
             return shown;

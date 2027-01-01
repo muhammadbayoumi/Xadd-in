@@ -11,8 +11,8 @@ using mbi.window.core;
 namespace mbi.window.pages
 {
     /// <summary>
-    /// What a page or a side tab holds, as data: one of seven kinds, and no other (#1956, section 5). A window draws each kind once,
-    /// for every product. The seven are <see cref="TablesBody"/>, <see cref="RecordBody"/>, <see cref="DrawingBody"/>,
+    /// What a page or a side tab holds, as data: one of eight kinds, and no other (#1956, section 5). A window draws each kind once,
+    /// for every product. The eight are <see cref="ItemListBody"/>, <see cref="TablesBody"/>, <see cref="RecordBody"/>, <see cref="DrawingBody"/>,
     /// <see cref="ResultsBody"/>, <see cref="FindingsBody"/>, <see cref="FactsBody"/> and <see cref="StartBody"/>.
     /// </summary>
     public abstract class PageData

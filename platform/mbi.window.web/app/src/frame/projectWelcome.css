@@ -1,0 +1,69 @@
+.empty.project-welcome {
+  gap: 0;
+  padding-block-end: clamp(24px, 14vh, 108px);
+  container-type: inline-size;
+}
+
+.project-welcome .road-map {
+  width: min(274px, 82cqw);
+  height: auto;
+  margin-bottom: 17px;
+  color: var(--color-brand-link);
+}
+
+.project-welcome .survey { stroke: currentColor; opacity: .27; }
+.project-welcome .road { fill: var(--color-brand-default); fill-opacity: .18; }
+.project-welcome .pen { stroke: currentColor; }
+
+.empty.project-welcome h2 {
+  margin: 0 0 22px;
+  font: 400 clamp(28px, 5.5cqw, 40px)/1.14 Georgia, 'Times New Roman', serif;
+  letter-spacing: -.046em;
+}
+
+.project-welcome .welcome-actions {
+  --button-corner: 6px;
+  --button-height: 33px;
+  font-size: 14px;
+}
+
+.welcome-actions .welcome-open {
+  display: inline-flex;
+  align-items: center;
+  border-radius: var(--button-corner);
+  background: var(--color-card);
+  box-shadow: inset 0 0 0 1px var(--button-edge, var(--color-muted-foreground));
+}
+
+.welcome-actions .welcome-open > .button {
+  padding-inline: 12px 3px;
+  border-color: transparent;
+  background-color: transparent;
+}
+
+.welcome-actions .welcome-open > .button[aria-haspopup] {
+  padding-inline: 4px 9px;
+}
+
+.welcome-actions .welcome-open > .button:is(:hover, [aria-expanded=true]) {
+  background: var(--color-accent);
+}
+
+.welcome-actions .button[aria-expanded=true] > svg:last-child { transform: rotate(180deg); }
+.welcome-actions > .button:focus-visible { outline: 2px solid var(--color-foreground); outline-offset: 2px; }
+
+@media (max-height: 460px) {
+  .empty.project-welcome { padding-block: 16px 40px; }
+  .project-welcome .road-map { width: min(214px, 75cqw); margin-bottom: 12px; }
+  .empty.project-welcome h2 { margin-bottom: 16px; }
+}
+
+@media (pointer: coarse) {
+  .project-welcome .welcome-actions { --button-height: 44px; }
+  .welcome-actions .welcome-open > .button[aria-haspopup] { min-width: 44px; }
+}
+
+@media (forced-colors: active) {
+  .welcome-actions .welcome-open { outline: 1px solid ButtonText; }
+  .project-welcome .road-map { color: CanvasText; forced-color-adjust: none; }
+}
