@@ -18,3 +18,4 @@ export const choices = { RateX: ['tag', 'bill', 'calculator'], StationX: ['bridg
 export const shots = [];
 for (const [name, all] of Object.entries(choices)) for (const look of ['clay.light', 'clay.dark']) for (const m of all) shots.push([`mark-${m}-${look}`, look, start(name, m, lines[name][0])], [`side-${m}-${look}`, look, open(name, m)]);
 for (const [name, all] of Object.entries(lines)) all.forEach((line, at) => shots.push([`line-${name}-${at + 1}`, 'clay.light', start(name, choices[name][0], line)]));
+for (const look of ['clay.light', 'clay.dark']) shots.push([`side-small-${look}`, look, open('RateX', 'small')]);

@@ -1,6 +1,24 @@
 # RateX's and StationX's marks and one-line texts
 
-Four questions for the owner, 2 January 2027, for the shared start page (https://github.com/muhammadbayoumi/Xadd-in/issues/3248). **Nothing is chosen, and nothing of it is built.** `index.html` is the page for the owner, in Arabic, also at https://claude.ai/artifact/DJY1o65VtP4iJH7qeqY5fJ (private).
+Four questions for the owner, 2 January 2027, for the shared start page (https://github.com/muhammadbayoumi/Xadd-in/issues/3248). **The owner has answered all four. Nothing of it is built yet.** `index.html` is the page for the owner, in Arabic, also at https://claude.ai/artifact/DJY1o65VtP4iJH7qeqY5fJ (private).
+
+## The answers
+
+| Question | The owner's answer, 2 January 2027 | What is built |
+|---|---|---|
+| RateX's mark | «الآلة الحاسبة» | The calculator, with a simpler form for the small sizes |
+| RateX's line | «تحليل وتسعير (موصى به)» | "Rates and prices for bills of quantities" |
+| StationX's mark | «محور طريق عليه محطات» | The road's axis with its stations |
+| StationX's line | Neither of the two: «هو هيكون للطريق كامل الطريق دا هيكون فيه اجزاء كبارىى اجزاء انافق اجزء بيعدى من تحت culvert لذلك لا يجب ربطه ب bridges فقط». Asked again with three lines made for that: «الطريق ومنشآته (موصى به)» | "Geometry of roads and their structures" |
+
+The other two lines of the second question were "Road geometry with bridges, tunnels and culverts" and "Road geometry from start to end". The coordinator asked, and passed the answers on.
+
+- **StationX is for the whole road,** with its bridges, tunnels and culverts, and not for bridges alone. The new line takes the place of `ModuleCatalog.cs`'s phrase "for bridge geometry along a road" when StationX's definition is built. The line keeps one source.
+- **The small calculator** is `small` in `draw/marks.mjs`: the same body, the display as one line, four keys in place of ten. In `small-calculator.png` the full form is on the left and the small one on the right, enlarged twice. The coordinator asked for it, and has still to say whether it reads well enough.
+
+What follows is the study as it was when the owner answered.
+
+## The study
 
 A mark stands in three places: the product's button in Excel, the start page, and small beside a project's name in the sidebar. Each is drawn in light and dark beside RebarX's built mark.
 
