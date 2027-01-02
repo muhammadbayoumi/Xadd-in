@@ -185,7 +185,7 @@ namespace mbi.rebarx.ui
                                 {
                                     var sheet = item.Draw();
                                     stop.ThrowIfCancellationRequested();
-                                    dxf = mbi.cad.SheetCad.WriteDwgWithDxf(cad, sheet);
+                                    dxf = RebarXExport.WriteCad(cad, sheet, Sheets);
                                 }
                                 else { dxf(cad); dxf = null; }
                                 cad.TryGetBuffer(out var data);
@@ -325,11 +325,13 @@ namespace mbi.rebarx.ui
                 progress?.Invoke(++done, sheets.Schedule.Types.Count);
             }
             stop.ThrowIfCancellationRequested();
+            // The layout sheet can be exported though no type is drawn.
+            bool drawn = plan._types.Count > 0 || sheets.LayoutPages.Any();
             foreach (var type in sheets.Schedule.Types)
                 if ((mark == null || PileMarks.Comparer.Equals(type.Mark, mark)) && missing.TryGetValue(type.Mark, out string why))
-                    plan._skipped.Add(Reason(type.Mark, why, mark == null && plan._types.Count > 0 &&
+                    plan._skipped.Add(Reason(type.Mark, why, mark == null && drawn &&
                         type.Bars.Count > 0));
-            if (plan._types.Count == 0)
+            if (!drawn)
             {
                 if (plan._skipped.Count == 0) plan._skipped.Add(RebarXExport.NothingDrawnText);
                 return plan;
@@ -337,7 +339,7 @@ namespace mbi.rebarx.ui
             plan.Warnings = RebarXExport.Warnings(sheets, missing);
             string project = RebarXExport.ProjectName(sheets, projectName);
             plan._project = project;
-            plan.List(project, mark == null, apart, stop);
+            plan.List(project, mark == null, apart || (mark != null && plan._types.Count == 0), stop);
             stop.ThrowIfCancellationRequested();
             return plan;
         }
@@ -356,7 +358,7 @@ namespace mbi.rebarx.ui
             string workbook = names.Take(project ?? "RebarX", " - Bar schedule.xlsx");
             string warnings = project == null ? names.Take(WarningsPdf.Title, ".pdf") : names.Take(project, " - " + WarningsPdf.Title + ".pdf");
             // The project's own files hold an older copy of the one type exported.
-            if (!all)
+            if (!all && _types.Count > 0)
             {
                 _joined = new[] { joined, schedules, workbook }.Select(Path.GetFileName).ToArray();
                 if (types.Count > 1) _mark = _types[0].Mark;
@@ -368,8 +370,9 @@ namespace mbi.rebarx.ui
                 string excel = names.Take(Prefix(type.Mark), " - Bar schedule.xlsx");
                 if (!all && selected.Contains(type)) { joined = pdf; workbook = excel; }
             }
-            if (apart) _earlier.Add(Path.GetFileName(joined));
-            else Add(joined, new Item(Kind.Joined));
+            if (!apart) Add(joined, new Item(Kind.Joined));
+            // A refused type's export holds the layout alone, and replaces no file of the project.
+            else if (all || _types.Count > 0) _earlier.Add(Path.GetFileName(joined));
 
             // Reserve every mark for each sheet-number width, even when a type has no sheets.
             // All three extensions leave the same room for the mark at the path limit.
@@ -400,7 +403,8 @@ namespace mbi.rebarx.ui
                     + (rank == 1 ? "" : @" \(" + rank.ToString(CultureInfo.InvariantCulture) + @"\)");
             }
             const RegexOptions options = RegexOptions.IgnoreCase | RegexOptions.CultureInvariant;
-            var former = (all ? types : _types).Select(Former);
+            // The pile layout has no type in its name, and a shorter one leaves its last sheets behind.
+            var former = (all ? types : _types).Select(Former).Concat(new[] { Regex.Escape(RebarXExport.FileName(project ?? "RebarX")) + " - Sheet [0-9]+" });
             _former = new Regex("^(" + string.Join("|", former) + @")\.(dwg|dxf|pdf|xlsx)$", options);
             // An unknown prefix may belong to another project. Only a single mark before a numbered sheet is identifiable.
             if (all && project != null)
@@ -414,6 +418,14 @@ namespace mbi.rebarx.ui
                 else _earlier.Add(Path.GetFileName(path));
             }
 
+            foreach (int number in Sheets.LayoutPages)
+            {
+                var item = new Item(Kind.Drawing, draw: () => Sheets.LayoutSheet(number));
+                string ending = " - " + Sheets.LayoutView(number);
+                Add(names.Take(project ?? "RebarX", ending + ".dwg"), item);
+                Add(names.Take(project ?? "RebarX", ending + ".dxf"), item);
+                Page(names.Take(project ?? "RebarX", ending + ".pdf"), item);
+            }
             foreach (var type in types)
             {
                 stop.ThrowIfCancellationRequested();
@@ -460,9 +472,9 @@ namespace mbi.rebarx.ui
                 if (!apart && _pages.Any(p => p.Format == Kind.Schedule)) Add(schedules, new Item(Kind.JoinedSchedules));
                 else _earlier.Add(Path.GetFileName(schedules));
             }
-            if (all || _types[0].Bars.Count > 0)
+            if (all ? _types.Count > 0 || types.Any(t => t.Bars.Count > 0) : _types.Count > 0 && _types[0].Bars.Count > 0)
                 Add(workbook, new Item(Kind.Workbook, all ? null : _types[0]));
-            else _earlier.Add(Path.GetFileName(workbook));
+            else if (all || _types.Count > 0) _earlier.Add(Path.GetFileName(workbook));
             if (Warnings.IsEmpty) _earlier.Add(Path.GetFileName(warnings));
             else Add(warnings, new Item(Kind.Warnings));
         }
@@ -474,7 +486,16 @@ namespace mbi.rebarx.ui
             if (_joined.Contains(name, StringComparer.OrdinalIgnoreCase))
                 return _mark == null ? Earlier.Certain : Earlier.Joined;
             if (_earlier.Contains(name) || _former?.IsMatch(name) == true) return Earlier.Certain;
-            return _missing?.IsMatch(name) == true ? Earlier.Missing : Earlier.Other;
+            return _missing?.IsMatch(name) == true && !IsProject(name) ? Earlier.Missing : Earlier.Other;
+        }
+
+        // "Bridge - North - Sheet 1" is the pile layout of a project named Bridge - North where that name has types' files too.
+        private bool IsProject(string sheet)
+        {
+            string prefix = sheet.Substring(0, sheet.LastIndexOf(" - Sheet ", StringComparison.OrdinalIgnoreCase)) + " - ";
+            return Directory.EnumerateFiles(_folder).Select(Path.GetFileName).Any(name =>
+                name.StartsWith(prefix, StringComparison.OrdinalIgnoreCase) &&
+                Regex.IsMatch(name.Substring(prefix.Length), "^.+ - (Sheet [0-9]+|Drawings|Bar schedule)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant));
         }
 
         private ILookup<Earlier, string> Groups() => FileSet.Left(_folder, "", new[] { "" }, Destinations).ToLookup(Classify);

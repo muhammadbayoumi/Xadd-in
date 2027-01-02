@@ -56,7 +56,7 @@ namespace RebarX.UI.Tests
         {
             var book = Example.Workbook(RebarXSheetsTests.Copies(2));
             var sheets = Sheets(book);
-            byte[][] Pages() => new[] { 3, 4 }.Select(n => File.ReadAllBytes(Path.Combine(_folder, "Bridge - P2 - Sheet " + n + ".pdf"))).ToArray();
+            byte[][] Pages() => new[] { 1, 4, 5 }.Select(n => File.ReadAllBytes(Path.Combine(_folder, "Bridge - P2 - Sheet " + n + ".pdf"))).ToArray();
             Assert.NotNull(_export.Run(false, sheets, "P2", "Bridge", null));
             var alone = Pages();
             foreach (string file in Directory.GetFiles(_folder)) File.Delete(file);
@@ -113,7 +113,7 @@ namespace RebarX.UI.Tests
             Assert.NotNull(_export.Run(false, sheets, "P1", "Bridge", () => true));
             Assert.Empty(_dialogs.Errors);
             var schedule = sheets.Read.Schedule;
-            byte[] Pdf(ScheduleIssues issues) => BarSchedulePdf.Write(SheetSize.A1, schedule.Types.Single(), schedule.Preferences, sheets.Title, sheets.Revisions, SheetFont.Read(out _), issues);
+            byte[] Pdf(ScheduleIssues issues) => BarSchedulePdf.Write(SheetSize.A1, schedule.Types.Single(), schedule.Preferences, sheets.Title, sheets.Revisions, SheetFont.Read(out _), issues, sheets.Numbers["P1"].Schedule);
             byte[] saved = File.ReadAllBytes(Assert.Single(Directory.GetFiles(_folder, "*Bar schedule.pdf")));
             Assert.Equal(Pdf(kept), saved);
             Assert.NotEqual(Pdf(null), saved);
@@ -126,7 +126,7 @@ namespace RebarX.UI.Tests
         public void ADotInTheProjectsNameStays(string name)
         {
             Assert.NotNull(_export.Run(false, Sheets(Example.Workbook(RoundedPitch())), "P1", name, () => true));
-            Assert.StartsWith(name + " - P1 - Sheet 1", Assert.Single(_dialogs.Asked));
+            Assert.StartsWith(name + " - P1 - Sheet 2", Assert.Single(_dialogs.Asked));
             Assert.Contains(name + " - Warnings.pdf", Directory.GetFiles(_folder).Select(Path.GetFileName));
         }
 
@@ -300,9 +300,9 @@ namespace RebarX.UI.Tests
             var tables = new[] { Sheet.Read(RebarXTables.LongitudinalZones, Sheet.Row("P1", 1, 4500, 12, 25), Sheet.Row("P1", 2, 4500, 6, 25)), book.Tables[PileTables.Spiral],
                 Sheet.Read(RebarXTables.RingZones, Sheet.Row("P1", 1, 9000, 20, 1275)) };
             var sheets = Sheets(Example.Workbook(tables.Concat(ExportTests.CaseTables(false, false)).ToArray()));
-            _dialogs.Answer = name => Path.Combine(_folder, "chosen - Sheet 1.pdf");
-            Assert.Equal("Saved chosen - Sheet 1.pdf.", _export.Run(false, sheets, "P1", null, () => true));
-            Assert.Equal(new[] { "chosen - Bar schedule.pdf", "chosen - Sheet 1.pdf", "chosen - Sheet 2.pdf", "chosen - Sheet 3.pdf" },
+            _dialogs.Answer = name => Path.Combine(_folder, "chosen - Sheet 2.pdf");
+            Assert.Equal("Saved chosen - Sheet 2.pdf.", _export.Run(false, sheets, "P1", null, () => true));
+            Assert.Equal(new[] { "chosen - Bar schedule.pdf", "chosen - Sheet 1.pdf", "chosen - Sheet 2.pdf", "chosen - Sheet 3.pdf", "chosen - Sheet 4.pdf" },
                 Directory.GetFiles(_folder).Select(Path.GetFileName).OrderBy(n => n));
         }
 
@@ -314,10 +314,61 @@ namespace RebarX.UI.Tests
             Assert.Null(_export.WhyNot(null, null));
         }
 
+        /// <summary>Both CAD files reopen at the typed site coordinates in model millimetres.</summary>
+        [Fact]
+        public void LayoutCadPositions()
+        {
+            var sheets = Sheets(Example.Workbook(Sheet.Read(RebarXTables.Piles, Sheet.Row("S", "P1", 456702.125, 2345602.875))));
+            Assert.NotNull(_export.Run(true, sheets, null, "Bridge", null));
+            string path = Path.Combine(_folder, "Bridge - Sheet 1");
+            foreach (var doc in new[] { ACadSharp.IO.DwgReader.Read(path + ".dwg", null), ACadSharp.IO.DxfReader.Read(path + ".dxf", null) })
+            {
+                var pile = Assert.Single(doc.Entities.OfType<ACadSharp.Entities.Circle>());
+                Assert.Equal(456702125, pile.Center.X, 3);
+                Assert.Equal(2345602875, pile.Center.Y, 3);
+                Assert.Equal(600, pile.Radius, 3);
+            }
+        }
+
+        /// <summary>Every nameless project continuation has its own file and no key circle in model space.</summary>
+        [Theory]
+        [InlineData(true)]
+        [InlineData(false)]
+        public void LayoutAlone(bool cad)
+        {
+            var rows = Enumerable.Range(0, 500).Select(i => Sheet.Row("S" + i, "P1", i % 25 * 4, i / 25 * 4, -1, -19)).ToArray();
+            var sheets = Sheets(Example.Workbook(Sheet.Read(RebarXTables.Piles, rows)));
+            Assert.True(sheets.LayoutPages.Count() > 1);
+            Assert.NotNull(_export.Run(cad, sheets, null, null, null));
+            foreach (int n in sheets.LayoutPages)
+            {
+                string path = Path.Combine(_folder, "Sheet " + n);
+                if (cad)
+                {
+                    foreach (var doc in new[] { ACadSharp.IO.DwgReader.Read(path + ".dwg", null), ACadSharp.IO.DxfReader.Read(path + ".dxf", null) })
+                        Assert.Equal(n == 1 ? 500 : 0, doc.Entities.OfType<ACadSharp.Entities.Circle>().Count());
+                }
+                else
+                {
+                    using var pdf = PdfDocument.Open(path + ".pdf");
+                    Assert.Equal(1, pdf.NumberOfPages);
+                }
+            }
+        }
+
+        /// <summary>The survey can be exported before types are detailed.</summary>
+        [Fact]
+        public void PositionsWithoutTypes()
+        {
+            var sheets = Sheets(Example.Workbook(Sheet.Read(RebarXTables.PileTypes)));
+            Assert.NotNull(_export.Run(false, sheets, null, "Bridge", null));
+            Assert.True(File.Exists(Path.Combine(_folder, "Bridge - Sheet 1.pdf")));
+        }
+
         [Fact]
         public void NoTypeDrawn()
         {
-            var sheets = Sheets(Example.Workbook(Sheet.Read(RebarXTables.PileTypes)));
+            var sheets = Sheets(Example.Workbook(Sheet.Read(RebarXTables.PileTypes), Sheet.Read(RebarXTables.Piles)));
             Assert.Null(sheets.FirstDrawn);
             Assert.False(_export.Can(sheets, null));
             Assert.Equal("No pile type is drawn, so there's no sheet to export.", _export.WhyNot(sheets, null));
@@ -369,7 +420,7 @@ namespace RebarX.UI.Tests
             Assert.NotNull(_export.Run(false, Sheets(Example.Workbook(RoundedPitch())), "P1", "Bridge", () => true));
             string page = Path.Combine(_folder, "Bridge - Warnings.pdf");
             byte[] earlier = File.ReadAllBytes(page);
-            Assert.Equal("Saved Bridge - P1 - Sheet 1.pdf. No warnings now: Bridge - Warnings.pdf is from an earlier export.",
+            Assert.Equal("Saved Bridge - P1 - Sheet 2.pdf. No warnings now: Bridge - Warnings.pdf is from an earlier export.",
                 _export.Run(false, Sheets(Example.Workbook()), "P1", "Bridge", () => true));
             Assert.Equal(earlier, File.ReadAllBytes(page));
         }
@@ -430,10 +481,10 @@ namespace RebarX.UI.Tests
             }
             Assert.Equal(room, deep.Length);
             Directory.CreateDirectory(deep);
-            _dialogs.Answer = name => Path.Combine(deep, stem + " - Sheet 1.pdf");
+            _dialogs.Answer = name => Path.Combine(deep, stem + " - Sheet 2.pdf");
             Assert.NotNull(_export.Run(false, Sheets(Example.Workbook()), "P1", "Bridge", () => true));
             Assert.Empty(_dialogs.Errors);
-            Assert.Equal(new[] { stem + " - " + view + ".pdf", stem + " - Sheet 1.pdf", stem + " - Sheet 2.pdf" },
+            Assert.Equal(new[] { stem + " - " + view + ".pdf", stem + " - Sheet 1.pdf", stem + " - Sheet 2.pdf", stem + " - Sheet 3.pdf" },
                 Directory.GetFiles(deep, stem + "*").Select(Path.GetFileName).OrderBy(n => n));
         }
 
@@ -444,8 +495,8 @@ namespace RebarX.UI.Tests
             string deep = Directory.CreateDirectory(Path.Combine(_folder, new string('a', 223 - _folder.Length))).FullName;
             _dialogs.Answer = name => Path.Combine(deep, "s.pdf");
             Assert.NotNull(_export.Run(false, sheets, "P1", "Bridge", () => true));
-            Assert.Equal("East_West - P1 - Sheet 1.pdf", Assert.Single(_dialogs.Asked));
-            Assert.Equal(new[] { "s - BBS.pdf", "s - Sheet 2.pdf", "s.pdf", "Warnings.pdf" },
+            Assert.Equal("East_West - P1 - Sheet 2.pdf", Assert.Single(_dialogs.Asked));
+            Assert.Equal(new[] { "s - BBS.pdf", "s - Sheet 1.pdf", "s - Sheet 3.pdf", "s.pdf", "Warnings.pdf" },
                 Directory.GetFiles(deep).Select(Path.GetFileName).OrderBy(n => n, StringComparer.OrdinalIgnoreCase));
         }
 

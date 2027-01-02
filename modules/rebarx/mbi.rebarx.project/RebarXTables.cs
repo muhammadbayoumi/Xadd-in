@@ -127,7 +127,7 @@ namespace mbi.rebarx.ui
         /// The one switch over #1132's inputs that no output reads yet (the owner's answer of 2026-12-23, «Developer build first
         /// (Recommended)», #1132 -7983077358): a Developer build shows them, and a release leaves their columns out of the
         /// tables, the window and the reading. The first output that reads them removes the switch and <see cref="Unread"/>.
-        /// Steel grade and Concrete grade are not under it: the blank laps read both (#1132 -7987883567). The build decides it;
+        /// The blank laps read both grades and the pile layout reads Coordinate grid, so all three stay. The build decides it;
         /// <see cref="UnreadInputsSwitch"/> set before RebarX is first used decides in its place, for the tests of both sides.
         /// </summary>
         internal static readonly bool ShowsUnreadInputs =
@@ -143,7 +143,7 @@ namespace mbi.rebarx.ui
         internal const bool ShowsUnreadInputsByBuild = false;
 #endif
 
-        // The inputs under the switch, by table: sixteen of #1132's eighteen.
+        // The inputs under the switch, by table: fifteen of #1132's eighteen.
         private static readonly Dictionary<string, HashSet<string>> Unread = new Dictionary<string, HashSet<string>>(StringComparer.Ordinal)
         {
             [PileTables.Settings] = new HashSet<string>(StringComparer.Ordinal)
@@ -151,7 +151,6 @@ namespace mbi.rebarx.ui
                 PileTables.CslTubeDiameter, PileTables.CslAboveCutOff, PileTables.SpacerFewest, PileTables.SpacerSpacing,
                 PileTables.OverCasting, PileTables.PositionTolerance, PileTables.VerticalityTolerance, PileTables.Slump,
                 PileTables.ConcreteMethod, PileTables.ConcreteTests, PileTables.TestPileTitle, PileTables.SettingOutPiles,
-                PileTables.CoordinateGrid,
             },
             [PileTables.Types] = new HashSet<string>(StringComparer.Ordinal) { PileTables.CslTubes, PileTables.TestPile },
             [PileTables.Piles] = new HashSet<string>(StringComparer.Ordinal) { PileTables.Platform },
@@ -349,7 +348,7 @@ namespace mbi.rebarx.ui
                 // -7955087371). Appended last, so every column before it keeps its place.
                 Option<BundleLapStagger>(PileTables.BundleLapStagger, StaggerName, header: "Stagger of the laps in a bundle"),
                 // #1132's inputs, in the core's order, appended last, so every column before them keeps its place. A number
-                // starts with the core's default, which a blank one takes too; the switch leaves all but the grades out of a
+                // starts with the core's default, which a blank one takes too; the switch leaves all but the grades and Coordinate grid out of a
                 // release (ShowsUnreadInputs).
                 Number(PileTables.CslTubeDiameter, CellValue.FromNumber(CslTubes.DefaultTubeDiameter), required: false),
                 Number(PileTables.CslAboveCutOff, CellValue.FromNumber(CslTubes.DefaultAboveCutOff), required: false),

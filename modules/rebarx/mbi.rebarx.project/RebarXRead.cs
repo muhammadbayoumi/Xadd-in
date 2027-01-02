@@ -36,13 +36,18 @@ namespace mbi.rebarx.ui
         // The project's findings Checks counts or tells, each with its issues and types; read at the first count.
         private List<(Finding Finding, IReadOnlyList<Issue> Issues, ISet<string> Types)> _told;
 
+        // Font checks need the layout without fitting the types. Share it with numbering on this read.
+        private readonly ConcurrentDictionary<SheetSize, drawing.PileLayout> _layouts = new ConcurrentDictionary<SheetSize, drawing.PileLayout>();
+        internal drawing.PileLayout Layout(SheetSize size) => _layouts.GetOrAdd(size, paper =>
+            drawing.PileLayout.Fit(Input, paper, Snapshot.Fingerprint, schedule: Schedule));
+
         private readonly ConcurrentDictionary<SheetSize, drawing.ProjectSheets> _numbers = new ConcurrentDictionary<SheetSize, drawing.ProjectSheets>();
         internal drawing.ProjectSheets Numbers(SheetSize size) => NumberSheets(size, drawing.RebarXListsSheet.ForProject);
 
         internal drawing.ProjectSheets CachedNumbers(SheetSize size) => _numbers.TryGetValue(size, out var numbers) ? numbers : null;
 
         internal drawing.ProjectSheets NumberSheets(SheetSize size, drawing.ProjectSheets.FitType fit, System.Threading.CancellationToken stop = default) =>
-            _numbers.GetOrAdd(size, paper => new drawing.ProjectSheets(paper, Schedule, Input, fit, stop));
+            _numbers.GetOrAdd(size, paper => new drawing.ProjectSheets(paper, Schedule, Input, fit, Layout(paper), stop));
 
         private RebarXRead(IReadOnlyDictionary<TableSchema, ReadResult> reads, WorkbookSnapshot snapshot, PileInput input, PileSchedule schedule,
                            bool complete)
@@ -90,7 +95,7 @@ namespace mbi.rebarx.ui
 
         /// <summary>The characters the sheets of this size cannot print. Nothing is kept while the font cannot be read, so the next call asks again.</summary>
         internal IReadOnlyList<Finding> Letters(SheetSize size) => !Complete || drawing.SheetFont.Read(out _) == null
-            ? Array.Empty<Finding>() : _letters.GetOrAdd(size, paper => SheetFontWarnings.Of(Input, Schedule, paper));
+            ? Array.Empty<Finding>() : _letters.GetOrAdd(size, paper => SheetFontWarnings.Of(Input, Schedule, paper, getLayout: () => Layout(paper)));
 
         internal int TurnedOffFor(SheetSize size) => Input.Warnings.TurnedOff(Schedule.Issues) +
             (!Input.Warnings.IsOn(WarningChoices.MissingLetters) && Letters(size).Count != 0 ? 1 : 0);

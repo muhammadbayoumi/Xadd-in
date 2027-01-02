@@ -87,7 +87,7 @@ namespace RebarX.UI.Tests
 
         /// <summary>The same key plan is printed on A1 and omitted on A3.</summary>
         [Fact]
-        public async System.Threading.Tasks.Task HiddenKeyPlanHasNoMissingLetter()
+        public async System.Threading.Tasks.Task LayoutTablePrintsLettersEvenWhenKeyPlanHidden()
         {
             var sample = await Drawing.ProjectPaperTests.TwoTypes();
             var piles = Sheet.Read(RebarXTables.Piles, Sheet.Row("P\U0001D11E", "P1", 1000, 2000, -2, -11.1, null, "PC1"),
@@ -101,8 +101,29 @@ namespace RebarX.UI.Tests
                 bool visible = sheets.Columns.Values.Any(c => c.Placed.Any(p => p.Box.Id == "keyplan"));
                 Assert.Equal(size == SheetSize.A1, visible);
                 var warnings = ProjectWarnings.Of(size, read, sheets.Drawings.LeftOut);
-                Assert.Equal(visible, warnings.Types.SelectMany(t => t.Findings).Any(f => f.RuleId == "V-08"));
+                Assert.Contains(warnings.Types.SelectMany(t => t.Findings), f => f.RuleId == "V-08");
             }
+        }
+
+        /// <summary>Turning off P-04 leaves the layout disclosure in place.</summary>
+        [Fact]
+        public void LayoutWhenCountOff()
+        {
+            var read = Read("P-04 off", piles: Sheet.Read(RebarXTables.Piles,
+                Sheet.Row("A", "P1", 1, 2), Sheet.Row("B", "P1")));
+            var shown = RebarXFindings.Of(read.Input, read.Schedule);
+            Assert.DoesNotContain(shown, w => w.Finding.RuleId == "P-04");
+            Assert.Contains(shown, w => w.Finding.RuleId == "Layout position" && w.Finding.Title.Contains("B"));
+        }
+
+        /// <summary>An invalid diameter is already explained by the core rule on that cell.</summary>
+        [Fact]
+        public void DiameterReportedOnce()
+        {
+            var read = Read(null, types: Sheet.Read(RebarXTables.PileTypes, Sheet.Row("P1", -1, 75, 18000, 3)));
+            var shown = RebarXFindings.Of(read.Input, read.Schedule);
+            Assert.Contains(shown, w => w.Finding.RuleId == PileRules.ValueImpossible);
+            Assert.DoesNotContain(shown, w => w.Finding.RuleId == "Layout diameter");
         }
 
         private static ProjectWarnings Page(RebarXRead read) => ProjectWarnings.Of(SheetSize.A1, read, Array.Empty<PileLeftOut>());

@@ -118,6 +118,45 @@ namespace RebarX.UI.Tests
             }
         }
 
+        // #3188: the pile layout plan does not miss the place of a pile still being typed; a wrong place, and other piles, are told.
+        [Fact]
+        public void The_layout_plan_does_not_miss_a_pile_still_being_typed()
+        {
+            object[] Pile(string name, object type, object x, object y)
+            {
+                var columns = RebarXTables.Find(PileTables.Piles).Columns.ToList();
+                var row = new object[columns.Count];
+                void Put(string header, object value) => row[columns.FindIndex(c => c.Header == RebarXTables.HeaderOf(PileTables.Piles, header))] = value;
+                Put(PileTables.Pile, name); Put(PileTables.Type, type); Put(PileTables.X, x); Put(PileTables.Y, y);
+                return row;
+            }
+            // The new pile has no Type yet: with one, P-04 tells its missing place instead ("P1 has 2 piles, but only 1 has ...").
+            var type = new KeyValuePair<string, object[][]>(PileTables.Types, new[] { Sheet.Row("P1", 1200, 75, 18000) });
+            string[] Told(bool typing, params object[][] piles) =>
+                Shown(FindingWordsTests.Workbook(type, new KeyValuePair<string, object[][]>(PileTables.Piles, piles)), typing ? new TypedRow(PileTables.Piles, 4 + piles.Length) : null)
+                    .Where(f => f.Severity == Severity.Warning && f.RuleId.StartsWith("Layout ", StringComparison.Ordinal)).Select(f => f.Title).ToArray();
+            object[] first = Pile("A1", "P1", 0, 0);
+
+            foreach (var (row, words) in new[]
+            {
+                (Pile("New", null, null, null), "Not on the pile layout plan: New."),
+                (Pile("New", null, 10, null), "Not on the pile layout plan: New."),
+                (Pile(null, null, 10, null), "Not on the pile layout plan: row 6."),
+            })
+            {
+                Assert.Equal(new[] { words }, Told(false, first, row));
+                Assert.Empty(Told(true, first, row));
+            }
+            // The first pile of all, with its Easting typed and its Northing not.
+            Assert.Equal(new[] { "No pile layout plan: New." }, Told(false, Pile("New", "P1", 10, null)));
+            Assert.Empty(Told(true, Pile("New", "P1", 10, null)));
+            // A wrong place, and another pile with none.
+            Assert.Equal(new[] { "Not on the pile layout plan: New." }, Told(true, first, Pile("New", null, 2e8, null)));
+            Assert.Equal(new[] { "Not on the pile layout plan: New." }, Told(true, first, Pile("New", null, "abc", null)));
+            Assert.Equal(new[] { "Not on the pile layout plan: A2." }, Told(true, first, Pile("A2", null, null, null), Pile("New", null, null, null)));
+            Assert.Equal(new[] { "Not on the pile layout plan: A2, New." }, Told(false, first, Pile("A2", null, null, null), Pile("New", null, null, null)));
+        }
+
         private static TypedRow Typed(int row) => new TypedRow(PileTables.Types, row);
 
         private static WorkbookSnapshot Types(params object[][] added)

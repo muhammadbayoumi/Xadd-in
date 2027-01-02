@@ -187,6 +187,8 @@ namespace mbi.rebarx.pages
             _canExportAll = _canExport || _folder.Any(Sheets, _export.Can);
             var body = _bodies.Sheets(Sheets, _cage.CageType, _view, type => Choose(type),
                 view => { _view = view; BodyChanged?.Invoke(RebarXPages.DrawingPage); }, why, cell, OnCage, _canExport);
+            if (!_canExport && body.Shown.Id.StartsWith("Layout", StringComparison.Ordinal))
+                _canExport = _export.Can(Sheets, null);
             _whyNot = _canExport ? null : omitted != null ? body.Shown.WhyNone : _export.WhyNot(Sheets, _cage.CageType) ?? why;
             bool multiple = Sheets?.Schedule.Types.Count > 1;
             if (_exportMark != _cage.CageType || _multiple != multiple)
@@ -204,7 +206,6 @@ namespace mbi.rebarx.pages
             {
                 Prepare(_work.Read);
                 string mark = _cage.CageType;
-                if (!all && mark == null) return System.Threading.Tasks.Task.CompletedTask;
                 _savedTimer?.Dispose();
                 return _folder.Write(_export, Sheets, all ? null : mark, _project.Name, token, text =>
                     {
@@ -222,6 +223,7 @@ namespace mbi.rebarx.pages
             // Ending the typed row can change the read before the frame asks for the body again.
             Prepare(_work.Read);
             string mark = _cage.CageType;
+            if (_view?.StartsWith("Layout", StringComparison.Ordinal) == true && !_export.Can(Sheets, mark)) mark = null;
             if (!_export.Can(Sheets, mark)) return;
             _exporting = true;
             string saved;

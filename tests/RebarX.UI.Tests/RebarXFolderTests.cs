@@ -359,7 +359,7 @@ namespace RebarX.UI.Tests
                 return RebarXListsSheet.ForProject(size, type, schedule, input, width, first, digits);
             }, stop.Token));
             Assert.Equal(1, calls);
-            Assert.Equal(4, page.Numbers.Total);
+            Assert.Equal(5, page.Numbers.Total);
         }
 
         /// <summary>The count includes only the files written.</summary>
@@ -734,6 +734,55 @@ namespace RebarX.UI.Tests
         public void ReasonPunctuation() => Assert.Equal("RebarX skipped P1 (bars run into each other). Check the pile type and export again.",
             RebarXFolder.Reason("P1", "bars run into each other."));
 
+        /// <summary>Reopen each layout pair, including a plan followed by continuation tables.</summary>
+        [Theory]
+        [InlineData(0)]
+        [InlineData(500)]
+        public void SurveyPairs(int extra)
+        {
+            var rows = new[] { Sheet.Row("A", "P1", 310000.125, 2530000.875), Sheet.Row("B", "P1", 310004.125, 2530003.875) }
+                .Concat(Enumerable.Range(0, extra).Select(i => Sheet.Row("C" + i, "P1"))).ToArray();
+            var plan = RebarXFolder.Of(Sheets(Sheet.Read(RebarXTables.Piles, rows)), folder, "Bridge", null, false, default);
+            Assert.Equal(extra > 0, plan.Sheets.LayoutPages.Count() > 1);
+            int files = 0;
+            foreach (var file in plan.Targets(new mbi.project.file.ResultWorkbook(), new Hash(), default))
+            {
+                if (!file.Key.EndsWith(".dwg") && !file.Key.EndsWith(".dxf")) continue;
+                if (!plan.Sheets.LayoutPages.Any(n => Path.GetFileNameWithoutExtension(file.Key) == "Bridge - Sheet " + n)) continue;
+                using var bytes = new MemoryStream();
+                file.Value(bytes);
+                bytes.Position = 0;
+                var doc = file.Key.EndsWith(".dwg") ? ACadSharp.IO.DwgReader.Read(bytes, null) : ACadSharp.IO.DxfReader.Read(bytes, null);
+                var circles = doc.Entities.OfType<ACadSharp.Entities.Circle>().OrderBy(c => c.Center.X).ToArray();
+                if (files < 2)
+                {
+                    Assert.Equal(2, circles.Length);
+                    Assert.Equal(310000125, circles[0].Center.X, 3);
+                    Assert.Equal(2530000875, circles[0].Center.Y, 3);
+                    Assert.Equal(310004125, circles[1].Center.X, 3);
+                    Assert.Equal(2530003875, circles[1].Center.Y, 3);
+                    Assert.All(circles, c => Assert.Equal(600, c.Radius, 3));
+                }
+                else Assert.Empty(circles);
+                files++;
+            }
+            Assert.Equal(2 * plan.Sheets.LayoutPages.Count(), files);
+        }
+
+        /// <summary>Duplicate row keys cannot produce duplicate finding subjects.</summary>
+        [Fact]
+        public void DuplicateSubjects()
+        {
+            var sheets = Sheets(Sheet.Read(RebarXTables.Piles, Sheet.Row("A", "P1", 1, 2), Sheet.Row("B", "P1"), Sheet.Row("B", "P1")));
+            var findings = mbi.rebarx.ui.results.RebarXFindings.Of(sheets.Read.Input, sheets.Schedule);
+            var subjects = findings.Single(f => f.Finding.RuleId == PileRules.PileCountDiffers).Finding.Subjects;
+            Assert.Equal(subjects.Count, subjects.Distinct().Count());
+            var plan = RebarXFolder.Of(sheets, folder, "Bridge", null, false, default);
+            var warnings = Assert.Single(plan.Files, f => f.Value.Format == RebarXFolder.Kind.Warnings);
+            using var pdf = UglyToad.PdfPig.PdfDocument.Open(plan.Pdf(warnings.Value, default));
+            Assert.Contains("B,B", string.Concat(pdf.GetPages().Select(p => p.Text)).Replace(" ", ""));
+        }
+
         /// <summary>Every CAD pair reopens and has drawing entities.</summary>
         [Fact]
         public void CadPairs()
@@ -750,7 +799,7 @@ namespace RebarX.UI.Tests
                     : ACadSharp.IO.DxfReader.Read(bytes, null)).Entities);
                 count++;
             }
-            Assert.Equal(4, count);
+            Assert.Equal(6, count);
         }
 
         /// <summary>Failure while making any file, or replacing the last, keeps the original set.</summary>
@@ -832,13 +881,13 @@ namespace RebarX.UI.Tests
                 }
             }
             Assert.Equal(pdf.NumberOfPages, index);
-            Assert.Equal(4, pdf.NumberOfPages);
+            Assert.Equal(5, pdf.NumberOfPages);
             var schedules = plan.Files.Single(f => f.Key.EndsWith("Bridge - Bar schedule.pdf"));
             using var bars = UglyToad.PdfPig.PdfDocument.Open(plan.Pdf(schedules.Value, default));
             Assert.Equal(2, bars.NumberOfPages);
             Assert.All(bars.GetPages(), p => Assert.InRange((double)p.Width, 594, 596));
-            for (int n = 1; n <= 4; n++)
-                Assert.Contains(n + "OF4", pdf.GetPage(n).Text.Replace(" ", ""));
+            for (int n = 1; n <= 5; n++)
+                Assert.Contains(n + "OF5", pdf.GetPage(n).Text.Replace(" ", ""));
             Assert.Contains("MEMBER:PILETYPEP1", bars.GetPage(1).Text.Replace(" ", ""));
             Assert.Contains("MEMBER:PILETYPEP2", bars.GetPage(2).Text.Replace(" ", ""));
         }
@@ -963,7 +1012,7 @@ namespace RebarX.UI.Tests
             var plan = RebarXFolder.Of(page, folder, "Bridge", null, false, default, (_, _) => Sample());
             Sample();
             log.WriteLine($"Planning {last} ms, longest interval {gap} ms, sampled managed growth {peak - before} bytes.");
-            Assert.Equal(60, plan.Pages.Count(p => p.Format == RebarXFolder.Kind.Drawing));
+            Assert.Equal(61, plan.Pages.Count(p => p.Format == RebarXFolder.Kind.Drawing));
             Assert.Equal(30, plan.Pages.Count(p => p.Format == RebarXFolder.Kind.Schedule));
         }
 
@@ -982,13 +1031,17 @@ namespace RebarX.UI.Tests
             var apart = RebarXFolder.Of(page, folder, "Bridge", null, true, default);
             if (number == 13)
             {
-                Assert.Empty(joined.Files);
-                Assert.Empty(apart.Files);
-                Assert.Equal("P1 has no Sheet 1: its Cage length, 9 mm, is too short to draw. Lengths are in mm.", joined.Skipped);
+                // The pile layout, and the bars of the type that is too short to draw.
+                foreach (var plan in new[] { joined, apart })
+                    Assert.Equal(new[] { (RebarXFolder.Kind.Drawing, null), (RebarXFolder.Kind.Schedule, "P1") }, plan.Pages.Select(p => (p.Format, p.Type?.Mark)));
+                const string project = "RebarX cases_ 13 wrong input";
+                Assert.Contains(project + " - Sheet 1.pdf", apart.Files.Select(f => Path.GetFileName(f.Key)));
+                Assert.Contains(joined.Files, f => Path.GetFileName(f.Key) == project + " - Drawings.pdf");
+                Assert.Equal("RebarX left out the drawings for P1 (its Cage length, 9 mm, is too short to draw) but kept its bars in the PDF and Excel bar schedules.", joined.Skipped);
                 return;
             }
             Assert.NotEmpty(joined.Pages);
-            Assert.Equal(joined.Pages.Select(p => (p.Format, p.Type.Mark)), apart.Pages.Select(p => (p.Format, p.Type.Mark)));
+            Assert.Equal(joined.Pages.Select(p => (p.Format, p.Type?.Mark)), apart.Pages.Select(p => (p.Format, p.Type?.Mark)));
             Assert.Equal(apart.Pages, apart.Files.Where(f => f.Key.EndsWith(".pdf") && f.Value.Format != RebarXFolder.Kind.Warnings)
                 .Select(f => f.Value));
             var drawings = apart.Pages.TakeWhile(p => p.Draw != null).ToArray();
@@ -1004,7 +1057,7 @@ namespace RebarX.UI.Tests
             var page = Sheets(Sheet.Read(RebarXTables.LongitudinalZones, Sheet.Row("P1", 1, 18000, 12, null)),
                 Sheet.Read(RebarXTables.SpiralZones), Sheet.Read(RebarXTables.RingZones));
             var plan = RebarXFolder.Of(page, folder, "Bridge", "P1", true, default);
-            Assert.Equal(2, plan.Pages.Count);
+            Assert.Equal(3, plan.Pages.Count);
             Assert.DoesNotContain(plan.Files, f => f.Key.Contains("Bar schedule"));
             foreach (string ext in new[] { ".pdf", ".xlsx" })
                 File.WriteAllText(Path.Combine(folder, "Bridge - P1 - Bar schedule" + ext), "old");
@@ -1034,7 +1087,7 @@ namespace RebarX.UI.Tests
             Assert.Contains("Bridge - A_1 - Bar schedule (2).pdf", files);
             foreach (string ext in new[] { ".dwg", ".dxf", ".pdf" })
             {
-                string sheet = "Bridge - A_1 - Sheet " + (refused ? 1 : 3);
+                string sheet = "Bridge - A_1 - Sheet " + (refused ? 2 : 4);
                 Assert.Contains(sheet + " (2)" + ext, files);
                 if (refused) Assert.DoesNotContain(sheet + ext, files);
             }
@@ -1049,8 +1102,9 @@ namespace RebarX.UI.Tests
             var joined = RebarXFolder.Of(page, folder, "Bridge", "A:1", false, default);
             Assert.Contains(joined.Files, f => f.Key.EndsWith("A_1 - Drawings (2).pdf"));
             Assert.Contains(joined.Files, f => f.Key.EndsWith("A_1 - Bar schedule (2).xlsx"));
-            Assert.Empty(joined.Left());
-            Assert.Empty(joined.Approved((_, _, _) => throw new InvalidOperationException()));
+            Assert.Equal(new[] { "Bridge - Sheet 1.pdf" }, joined.Left());
+            Assert.Equal(new[] { "Bridge - Sheet 1.dwg", "Bridge - Sheet 1.dxf" },
+                joined.Approved((_, _, _) => true).Select(Path.GetFileName).OrderBy(n => n));
         }
 
         /// <summary>Windows treats superscript device numbers as digits.</summary>
@@ -1104,20 +1158,20 @@ namespace RebarX.UI.Tests
             var apart = RebarXFolder.Of(page, folder, "Bridge", null, true, default);
             foreach (var file in apart.Files) File.WriteAllText(file.Key, "old");
             var joined = RebarXFolder.Of(page, folder, "Bridge", null, false, default);
-            Assert.Equal(6, joined.Left().Length);
+            Assert.Equal(7, joined.Left().Length);
             foreach (var file in joined.Files) File.WriteAllText(file.Key, "new");
             Assert.Contains("Bridge - Bar schedule.pdf", apart.Left());
             Assert.Contains("Bridge - Drawings.pdf", apart.Left());
-            Assert.Equal("6 files from an earlier export are still in the folder: Bridge - P1 - Bar schedule.pdf, Bridge - P1 - Sheet 1.pdf, " +
-                "Bridge - P1 - Sheet 2.pdf and 3 more. Delete them if you no longer need them.", joined.EarlierFiles());
+            Assert.Equal("7 files from an earlier export are still in the folder: Bridge - P1 - Bar schedule.pdf, Bridge - P1 - Sheet 2.pdf, " +
+                "Bridge - P1 - Sheet 3.pdf and 4 more. Delete them if you no longer need them.", joined.EarlierFiles());
         }
 
         /// <summary>One type retains its project numbers.</summary>
         [Theory]
-        [InlineData(null, false, 15)]
-        [InlineData(null, true, 22)]
-        [InlineData("P2", false, 7)]
-        [InlineData("P2", true, 8)]
+        [InlineData(null, false, 17)]
+        [InlineData(null, true, 25)]
+        [InlineData("P2", false, 9)]
+        [InlineData("P2", true, 11)]
         public void FileList(string mark, bool apart, int count)
         {
             var plan = RebarXFolder.Of(Sheets(RebarXSheetsTests.Copies(3)), folder, "Bridge", mark, apart, default);
@@ -1134,7 +1188,7 @@ namespace RebarX.UI.Tests
             {
                 string type = "Bridge - P" + i + " - ";
                 if (apart) Assert.Contains(type + "Bar schedule.pdf", names);
-                foreach (int n in new[] { 2 * i - 1, 2 * i })
+                foreach (int n in new[] { 2 * i, 2 * i + 1 })
                 {
                     string sheet = type + "Sheet " + n;
                     Assert.Contains(sheet + ".dwg", names);
@@ -1200,6 +1254,20 @@ namespace RebarX.UI.Tests
             Assert.Equal(new[] { "P1 - Sheet 9.dwg" }, RebarXFolder.Of(Sheets(), folder, null, null, false, default).Left());
         }
 
+        /// <summary>A longer pile layout's last sheets are named, by either export and after the layout is gone; another project's are not.</summary>
+        [Theory]
+        [InlineData(null)]
+        [InlineData("P1")]
+        public void EarlierLayoutSheets(string mark)
+        {
+            foreach (string name in new[] { "Bridge - Sheet 2.dwg", "Bridge - Sheet 3.pdf", "Old Bridge - Sheet 2.dwg", "Bridge - Sheet A.dwg" })
+                File.WriteAllText(Path.Combine(folder, name), "old");
+            Assert.Equal(new[] { "Bridge - Sheet 2.dwg", "Bridge - Sheet 3.pdf" }, RebarXFolder.Of(Sheets(), folder, "Bridge", mark, false, default).Left());
+            var unplaced = Sheets(Sheet.Read(RebarXTables.Piles, Sheet.Row("A", "P1")));
+            Assert.Empty(unplaced.LayoutPages);
+            Assert.Equal(new[] { "Bridge - Sheet 2.dwg", "Bridge - Sheet 3.pdf" }, RebarXFolder.Of(unplaced, folder, "Bridge", mark, false, default).Left());
+        }
+
         /// <summary>One earlier file is told in the singular.</summary>
         [Fact]
         public void OneEarlierFile()
@@ -1236,8 +1304,8 @@ namespace RebarX.UI.Tests
             Assert.Equal(apart ? 1 : 2, pdf.NumberOfPages);
             foreach (string ext in new[] { ".dwg", ".dxf", ".pdf" })
                 Assert.DoesNotContain(byName.Keys, n => n.StartsWith("Bridge - P1 - Sheet ") && n.EndsWith(ext));
-            Assert.All(plan.Pages.Where(p => p.Draw != null), p => Assert.Equal("P2", p.Type.Mark));
-            Assert.Contains(apart ? "Bridge - P2 - Sheet 1.pdf" : "Bridge - Drawings.pdf", byName.Keys);
+            Assert.Equal(new[] { null, "P2" }, plan.Pages.Where(p => p.Draw != null).Select(p => p.Type?.Mark).Distinct());
+            Assert.Contains(apart ? "Bridge - P2 - Sheet 2.pdf" : "Bridge - Drawings.pdf", byName.Keys);
             var workbook = plan.Excel(byName["Bridge - Bar schedule.xlsx"], new ResultWorkbook(), new Hash(), default);
             using var zip = new System.IO.Compression.ZipArchive(new MemoryStream(workbook));
             using var reader = new StreamReader(zip.GetEntry("xl/workbook.xml").Open());
@@ -1250,6 +1318,18 @@ namespace RebarX.UI.Tests
             Assert.Equal("RebarX left out the drawings for P1 (bars run into each other) but kept its bars in the PDF and Excel bar schedules.", plan.Skipped);
         }
 
+        /// <summary>A selected drawable type gets the layout, type drawings and schedule under its own name.</summary>
+        [Fact]
+        public void SelectedJoined()
+        {
+            var plan = RebarXFolder.Of(Sheets(), folder, "Bridge", "P1", false, default);
+            var joined = Assert.Single(plan.Files, f => f.Value.Format == RebarXFolder.Kind.Joined);
+            Assert.Equal("Bridge - P1 - Drawings.pdf", Path.GetFileName(joined.Key));
+            Assert.Equal(new[] { null, "P1", "P1", "P1" }, plan.Pages.Select(p => p.Type?.Mark));
+            Assert.NotNull(plan.Pages.First().Draw().Find("layout"));
+            Assert.Equal(RebarXFolder.Kind.Schedule, plan.Pages.Last().Format);
+        }
+
         /// <summary>A refused pile is identified even when no files can be made.</summary>
         [Theory]
         [InlineData(null)]
@@ -1260,7 +1340,10 @@ namespace RebarX.UI.Tests
             var plan = RebarXFolder.Of(sheets, folder, "Bridge", mark, false, default);
             Assert.Contains("P4", plan.Skipped);
             Assert.Contains(Assert.Single(sheets.Drawings.LeftOut).Why, plan.Skipped);
-            Assert.Equal(mark != null, plan.Files.Count == 0);
+            Assert.NotEmpty(plan.Files);
+            Assert.Equal(mark != null, plan.Pages.Count == 1);
+            Assert.Contains(plan.Files, f => Path.GetFileName(f.Key) == (mark == null ? "Bridge - Drawings.pdf" : "Bridge - Sheet 1.pdf"));
+            if (mark != null) Assert.DoesNotContain(plan.Files, f => Path.GetFileName(f.Key) == "Bridge - Drawings.pdf");
         }
     }
 }

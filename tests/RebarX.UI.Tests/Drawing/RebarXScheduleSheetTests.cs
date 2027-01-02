@@ -52,7 +52,7 @@ namespace RebarX.UI.Tests.Drawing
             Assert.Empty(input.NoteChoices.Text);
             var fit = sheets.Numbers["P1"];
             var type = sheets.Schedule.Types.First();
-            var expected = SheetNotes.Lines(type, sheets.Schedule.Preferences, input.ProjectNotes, fit.Schedule);
+            var expected = SheetNotes.Lines(type, sheets.Schedule.Preferences, input.ProjectNotes, fit.Schedule, fit.First);
             Assert.Equal(string.Join(" ", expected.Select(s => s.Trim())), string.Join(" ", fit.Notes.Select(s => s.Trim())));
         }
 
@@ -61,13 +61,13 @@ namespace RebarX.UI.Tests.Drawing
 
         /// <summary>The drawing number follows the sections where present.</summary>
         [Theory]
-        [InlineData("01-simple-pile", 2, "02", "2 OF 2")]
-        [InlineData("11-four-sections", 3, "03", "3 OF 3")]
+        [InlineData("01-simple-pile", 3, "03", "3 OF 3")]
+        [InlineData("11-four-sections", 4, "04", "4 OF 4")]
         public void NumberAndTitle(string name, int number, string drawing, string count)
         {
             var sheets = Case(name);
             var type = sheets.Schedule.Types.Single();
-            Assert.Equal(number, RebarXScheduleSheet.NumberOf(SheetSize.A1, type));
+            Assert.Equal(number - 1, RebarXScheduleSheet.NumberOf(SheetSize.A1, type));
             Assert.Equal("Sheet " + number, sheets.ScheduleSheetView("P1"));
             var sheet = sheets.ScheduleSheetOf("P1", out var why);
             Assert.Null(why);
@@ -79,12 +79,12 @@ namespace RebarX.UI.Tests.Drawing
             string cutting = "FOR CUTTING AND BENDING: THE A4 SCHEDULE, " + drawing + " 01";
             Assert.Equal(cutting + " A.", CuttingLine(sheet).Text);
             var original = RebarXScheduleSheet.Of(SheetSize.A1, type, sheets.Title, sheets.Notes, sheets.Parties,
-                Array.Empty<Revision>(), sheets.References, null, number, sheets.Version, new List<string>().AddRange);
+                Array.Empty<Revision>(), sheets.References, null, number, sheets.Version, new List<string>().AddRange, first: 2);
             Assert.Contains(drawing, Title(original));
             Assert.Equal(cutting + ".", CuttingLine(original).Text);
-            if (number == 3) Assert.Contains("2 OF 3", Title(sheets.SectionsSheetOf("P1", out _)));
+            if (number == 4) Assert.Contains("3 OF 4", Title(sheets.SectionsSheetOf("P1", out _)));
             Assert.Throws<ArgumentOutOfRangeException>(() => RebarXScheduleSheet.Of(SheetSize.A1, type, sheets.Title, sheets.Notes,
-                sheets.Parties, sheets.Revisions, sheets.References, null, number - 1, sheets.Version, new List<string>().AddRange));
+                sheets.Parties, sheets.Revisions, sheets.References, null, number - 1, sheets.Version, new List<string>().AddRange, first: 2));
         }
 
         private static Label CuttingLine(PlatformSheet sheet) =>
@@ -123,11 +123,11 @@ namespace RebarX.UI.Tests.Drawing
             var drawing = CadSheetText.FromPdf(SheetPdf.Write(schedule, font));
             Assert.Contains("0012", drawing);
             Assert.Contains("0012 P1", drawing);
-            Assert.Contains("ABC  ST-02-A", drawing);
-            const string reference = "ABC  ST-02 01 A";
+            Assert.Contains("ABC  ST-03-A", drawing);
+            const string reference = "ABC  ST-03 01 A";
             Assert.Contains(drawing, line => line.Contains(reference));
             var a4 = BarSchedulePdf.Write(sheets.Size, sheets.Schedule.Types.First(), sheets.Schedule.Preferences,
-                sheets.Title, sheets.Revisions, font, number: 2);
+                sheets.Title, sheets.Revisions, font, number: 3);
             Assert.Contains(reference, CadSheetText.FromPdf(a4));
         }
 
@@ -137,8 +137,8 @@ namespace RebarX.UI.Tests.Drawing
             var sheets = Case("12-three-types", "ABC  ST", "0012", "0012", new string('W', 50));
             var font = SheetFont.Read(out _);
             var warnings = ProjectWarnings.Of(sheets.Size, sheets.Read, Array.Empty<PileLeftOut>());
-            var pdf = WarningsPdf.Write(warnings, "", _ => "ABC  ST-02-A", font);
-            Assert.Contains(CadSheetText.FromPdf(pdf), line => line.Contains("ABC  ST-02-A"));
+            var pdf = WarningsPdf.Write(warnings, "", _ => "ABC  ST-03-A", font);
+            Assert.Contains(CadSheetText.FromPdf(pdf), line => line.Contains("ABC  ST-03-A"));
         }
 
         [Fact]
@@ -162,9 +162,9 @@ namespace RebarX.UI.Tests.Drawing
             var before = Case(file).SheetOf("P1", out _);
             Picture("before", before);
             Assert.Contains("PILE TYPE P1", Title(before));
-            Assert.Contains("01-A", Title(before));
+            Assert.Contains("02-A", Title(before));
             var sheets = Case(file, " ABC-ST- ", "SHOP DRAWING", " TENSION PILES ", "1:50");
-            int number = 0;
+            int number = 1;
             Picture("after", sheets.SheetOf("P1", out _));
             foreach (var mark in new[] { "P1", "P2" })
             {
@@ -181,7 +181,7 @@ namespace RebarX.UI.Tests.Drawing
             }
             var longTitle = Case(file, new string('W', 60), "SHOP DRAWING", new string('W', 200), "1:50").SheetOf("P1", out _);
             Picture("long", longTitle);
-            Assert.Contains(new string('W', 60) + "-01-A", Title(longTitle));
+            Assert.Contains(new string('W', 60) + "-02-A", Title(longTitle));
             var label = Assert.Single(longTitle.Viewports[0].Scene.Layers.Single(l => l.Id == "block.title")
                 .Primitives.OfType<Label>(), l => l.Text.EndsWith("… P1"));
             Assert.True(label.Size >= SheetBlocks.LabelCapMm);
@@ -327,7 +327,7 @@ namespace RebarX.UI.Tests.Drawing
         {
             var sheet = Case("01-simple-pile", "ABC-ST", "SHOP DRAWING", "TENSION PILES", "1:50").ScheduleSheetOf("P1", out _);
             var pdf = CadSheetText.FromPdf(SheetPdf.Write(sheet, SheetFont.Read(out _)));
-            Assert.Contains("ABC-ST-02-A", pdf);
+            Assert.Contains("ABC-ST-03-A", pdf);
             Assert.Contains("SHOP DRAWING", pdf);
             Assert.Contains("TENSION PILES P1", pdf);
             Assert.Contains("1:50", pdf);

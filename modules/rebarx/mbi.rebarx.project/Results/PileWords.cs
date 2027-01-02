@@ -46,7 +46,13 @@ namespace mbi.rebarx.ui.results
                     int piles = data.Count("count"), placed = data.Count("coordinates");
                     title = data.Text("type") + " has " + Of(piles, "pile") + ", but " + (placed < piles ? "only " : "") + Whole(placed)
                             + (placed == 1 ? " has" : " have") + " an Easting and a Northing.";
-                    detail = "A pile without both is counted, but left off the key plan. Correct Easting and Northing in Piles.";
+                    var missing = project?.Piles.Where(p => !p.HasCoordinates &&
+                        PileMarks.Comparer.Equals(PileMarks.Normalize(p.Type ?? ""), data.Text("type"))).ToList();
+                    string who = missing == null || missing.Count == 0 ? "A pile without both" :
+                        string.Join(", ", missing.Take(3).Select(p => string.IsNullOrWhiteSpace(p.Mark) ? "an unnamed pile" : p.Mark))
+                        + (missing.Count > 3 ? " and " + Whole(missing.Count - 3) + " more" : "");
+                    detail = who + (missing?.Count > 1 ? " are" : " is") +
+                        " counted, but left off the key plan and the pile layout plan. Correct Easting and Northing in Piles.";
                     return true;
                 }
                 case PileRules.LevelsDoNotHoldCage:

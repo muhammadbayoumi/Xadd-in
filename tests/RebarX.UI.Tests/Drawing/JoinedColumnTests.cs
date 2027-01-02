@@ -143,6 +143,15 @@ namespace RebarX.UI.Tests.Drawing
             return RebarXSheets.Of(read, size: size);
         }
 
+        /// <summary>Optional lists cannot displace north from a full column.</summary>
+        [Fact]
+        public void LayoutKeepsNorthOnFullColumn()
+        {
+            var sheet = FullProject(SheetSize.A3).LayoutSheet(1);
+            Assert.Single(sheet.Find(RebarXSheet2.PaperId).Scene.Layers.SelectMany(l => l.Primitives)
+                .OfType<Symbol>(), s => s.Kind == SymbolKind.NorthArrow);
+        }
+
         [Fact]
         public void WarningsNameEveryMissingBox()
         {

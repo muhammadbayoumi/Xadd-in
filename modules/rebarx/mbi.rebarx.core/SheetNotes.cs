@@ -19,6 +19,9 @@ namespace mbi.rebarx.core
         // Stored in project files. Never renumber or reuse these identifiers.
         /// <summary>Identifier for units and levels.</summary>
         public const string Units = "N-01";
+
+        /// <summary>Units common to the layout and the type drawings.</summary>
+        public const string UnitsText = "ALL DIMENSIONS ARE IN mm AND LEVELS IN m. DO NOT SCALE.";
         /// <summary>Identifier for shape codes.</summary>
         public const string Shapes = "N-02";
         /// <summary>Identifier for steel grades.</summary>
@@ -119,7 +122,7 @@ namespace mbi.rebarx.core
                 foreach (string line in words) Add(name, line);
             }
 
-            Add(Units, "ALL DIMENSIONS ARE IN mm AND LEVELS IN m. DO NOT SCALE.");
+            Add(Units, UnitsText);
             if (!type.CutOff.HasValue && type.CutOffs != null && type.VaryingLevels == VaryingLevels.FromCutOff)
                 Add(Units, " LEVELS ARE FROM EACH PILE'S CUT-OFF, \u00B10.000: + ABOVE IT, \u2212 BELOW IT.");
             Add(Shapes, "SHAPE CODES AND STEEL NOTATION TO " + BarShapes.Name(type.ShapeReference) + ".");

@@ -102,7 +102,7 @@ namespace mbi.rebarx.ui.drawing
             return "Not on the plan: " + names + " (" + ReasonText(group.Key) + ")";
         }
 
-        private static string ReasonText(PlanLeftOutReason reason)
+        internal static string ReasonText(PlanLeftOutReason reason)
         {
             switch (reason)
             {
@@ -124,8 +124,15 @@ namespace mbi.rebarx.ui.drawing
             if (string.IsNullOrWhiteSpace(version))
                 throw new ArgumentException("The version is null, empty or white space.", nameof(version));
 
+            var piles = Locate(input, out var leftOut, out var origin, out var places);
+            return new SitePlan(SceneOf(piles, version, origin, places), leftOut);
+        }
+
+        internal static List<(PileRow Row, EntityRef Entity)> Locate(PileInput input, out List<PlanLeftOut> leftOut,
+            out Point2 origin, out List<Point2> places)
+        {
             var piles = new List<(PileRow Row, EntityRef Entity)>();
-            var leftOut = new List<PlanLeftOut>();
+            leftOut = new List<PlanLeftOut>();
             foreach (PileRow pile in input.Project.Piles)
             {
                 PlanLeftOutReason? reason = ReasonOf(pile);
@@ -133,7 +140,13 @@ namespace mbi.rebarx.ui.drawing
                 else if (IsPile(pile)) leftOut.Add(new PlanLeftOut(pile, EntityOf(input, pile), reason.Value));
             }
 
-            return new SitePlan(SceneOf(piles, version), leftOut);
+            // Every place is taken from the origin in double before anything draws it: as a float, 2 731 118.450 is off by
+            // up to 0.125 m.
+            origin = piles.Count == 0 ? default : new Point2(piles.Min(p => p.Row.X.Value), piles.Min(p => p.Row.Y.Value));
+            var start = origin;
+            places = piles.Select(p => new Point2(p.Row.X.Value, p.Row.Y.Value).RelativeTo(start)).ToList();
+
+            return piles;
         }
 
         private static PlanLeftOutReason? ReasonOf(PileRow pile)
@@ -155,14 +168,9 @@ namespace mbi.rebarx.ui.drawing
             return string.IsNullOrEmpty(key) ? default(EntityRef) : TableEntities.Row(PileTables.Piles, key);
         }
 
-        private static Scene SceneOf(List<(PileRow Row, EntityRef Entity)> piles, string version)
+        private static Scene SceneOf(List<(PileRow Row, EntityRef Entity)> piles, string version, Point2 origin, List<Point2> places)
         {
             if (piles.Count == 0) return new Scene(new Point2(0, 0), new Layer[0], 1, version);
-
-            // Every place is taken from the origin in double before anything draws it: as a float, 2 731 118.450 is off by
-            // up to 0.125 m.
-            var origin = new Point2(piles.Min(p => p.Row.X.Value), piles.Min(p => p.Row.Y.Value));
-            List<Point2> places = piles.Select(p => new Point2(p.Row.X.Value, p.Row.Y.Value).RelativeTo(origin)).ToList();
 
             var marks = new List<Primitive>();
             for (int i = 0; i < piles.Count; i++)

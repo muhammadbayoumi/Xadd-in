@@ -32,12 +32,39 @@ namespace RebarX.UI.Tests
         {
             public void OnWindow(Action action) => action();
             public FolderResult Result;
-            public bool Can(RebarXSheets sheets, string mark) => true;
+            public Func<RebarXSheets, string, bool> Allowed = (_, _) => true;
+            public readonly List<string> Asked = new();
+            public bool Can(RebarXSheets sheets, string mark) => Allowed(sheets, mark);
             public string WhyNot(RebarXSheets sheets, string mark) => null;
             public string Run(bool cad, RebarXSheets sheets, string mark, string name, Func<bool> alive) => throw new NotSupportedException();
             public IDisposable After(int ms, Action action) => throw new NotSupportedException();
             public Task<FolderResult> Folder(RebarXSheets sheets, string mark, string name, bool apart, Action<string> progress,
-                System.Threading.CancellationToken stop) => Task.FromResult(Result);
+                System.Threading.CancellationToken stop)
+            {
+                Asked.Add(mark);
+                return Task.FromResult(Result);
+            }
+        }
+
+        /// <summary>A type with no drawing still exports the pile layout sheet, alone or with the project; with no layout either, nothing runs.</summary>
+        [Fact]
+        public void The_folder_export_runs_for_the_layout_sheet_alone()
+        {
+            RebarXSheets Site(params object[][] piles)
+            {
+                var book = Example.Workbook(Sheet.Read(RebarXTables.PileTypes, Sheet.Row("P4", 1200, 75, null, 4)), Sheet.Read(RebarXTables.Piles, piles));
+                return RebarXSheets.Of(RebarXRead.Of(RebarXTables.All.ToDictionary(t => t, t => ReadResult.Of(book.Tables[t.TableId])), TextHasher.Instance));
+            }
+            string[] Asked(RebarXSheets sheets)
+            {
+                var probe = new FolderProbe { Allowed = RebarXExport.CanExport };
+                foreach (string mark in new[] { "P4", null })
+                    new mbi.rebarx.pages.SheetExport().Write(probe, sheets, mark, "Bridge", default, _ => { }, () => { }).GetAwaiter().GetResult();
+                return probe.Asked.ToArray();
+            }
+            Assert.False(RebarXExport.CanExport(Site(Sheet.Row("A", "P4", 1, 2)), "P4"));
+            Assert.Equal(new[] { "P4", null }, Asked(Site(Sheet.Row("A", "P4", 1, 2))));
+            Assert.Empty(Asked(Site(Sheet.Row("A", "P4"))));
         }
 
         [Theory]
@@ -251,7 +278,7 @@ namespace RebarX.UI.Tests
         public void No_type_drawn_draws_nothing_and_says_so()
         {
             // Every table is there, but Pile types holds no row.
-            var reader = Reader.Of(RebarXTables.All.Select(t => t == RebarXTables.PileTypes ? Sheet.Read(t) : Example.Table(t.TableId)));
+            var reader = Reader.Of(RebarXTables.All.Select(t => t == RebarXTables.PileTypes || t == RebarXTables.Piles ? Sheet.Read(t) : Example.Table(t.TableId)));
             using (var content = Content(new Context(), reader))
             using (Panel body = Body(content))
                 AssertNothingDrawn(body);
@@ -270,10 +297,8 @@ namespace RebarX.UI.Tests
             using (var content = Content(new Context(), Reader.Of(tables)))
             using (Panel body = Body(content))
             {
-                Label[] shown = Shown(body).Cast<Label>().ToArray();
-                Assert.Equal(new[] { "Not drawn: P1 (bars run into each other)", DrawingCanvas.EmptyText }, shown.Select(l => l.Text));
-                // The list above, the empty state filling the rest.
-                Assert.Equal((DockStyle.Top, DockStyle.Fill), (shown[0].Dock, shown[1].Dock));
+                Assert.Equal("Not drawn: P1 (bars run into each other)", Assert.Single(Shown(body).OfType<Label>()).Text);
+                Assert.Equal("Sheet 1", Assert.Single(Canvases(body)).AccessibleName);
                 Assert.Empty(body.Controls.OfType<ComboBox>());
             }
         }
@@ -393,7 +418,7 @@ namespace RebarX.UI.Tests
             {
                 ComboBox picker = Picker(body);
                 RadioButton[] views = Views(body);
-                views[1].Checked = true;
+                views[2].Checked = true;
                 DrawingCanvas[] canvases = body.Controls.OfType<DrawingCanvas>().ToArray();
 
                 // P2's cage is cut shorter; both types are drawn still.
@@ -406,7 +431,7 @@ namespace RebarX.UI.Tests
                 Assert.Same(picker, Picker(body));
                 Assert.Equal(views, Views(body));
                 Assert.All(views, v => Assert.False(v.IsDisposed));
-                Assert.Equal((false, true), (views[0].Checked, views[1].Checked));
+                Assert.Equal((false, true), (views[0].Checked, views[2].Checked));
                 Assert.Equal(new[] { "P1", "P2" }, picker.Items.Cast<string>());
                 // Top to bottom as before: the list, the views, then the canvases.
                 Assert.Equal(new Control[] { picker, views[0].Parent }, Shown(body).Take(2));
@@ -419,7 +444,7 @@ namespace RebarX.UI.Tests
                 Assert.Equal("P1", picker.SelectedItem);
                 Assert.Equal("Not drawn: P2 (bars run into each other)", Assert.IsType<Label>(Shown(body)[1]).Text);
                 Assert.Same(views[0].Parent, Shown(body)[2]);
-                Assert.True(views[1].Checked);
+                Assert.True(views[2].Checked);
             }
         }
 
@@ -434,10 +459,10 @@ namespace RebarX.UI.Tests
             {
                 ComboBox picker = Picker(body);
                 RadioButton[] views = Views(body);
-                views[1].Checked = true;
+                views[2].Checked = true;
 
                 // Pile types holds no row.
-                reader.Add(new[] { Sheet.Read(RebarXTables.PileTypes) });
+                reader.Add(new[] { Sheet.Read(RebarXTables.PileTypes), Sheet.Read(RebarXTables.Piles) });
                 RecognizeAgain(content);
                 AssertNothingDrawn(body);
                 Assert.True(picker.IsDisposed);
@@ -446,7 +471,7 @@ namespace RebarX.UI.Tests
                 reader.Add(TwoTypes());
                 RecognizeAgain(content);
                 Assert.NotSame(picker, Picker(body));
-                Assert.Equal((true, false), (Views(body)[0].Checked, Views(body)[1].Checked));
+                Assert.Equal((true, false), (Views(body)[0].Checked, Views(body)[2].Checked));
                 Assert.Equal(new[] { "P1", "P2" }, Picker(body).Items.Cast<string>());
             }
         }
@@ -469,7 +494,7 @@ namespace RebarX.UI.Tests
                 form.Show();
                 ComboBox picker = Picker(body);
                 picker.SelectedItem = "P2";
-                RadioButton sheet = Views(body)[1];
+                RadioButton sheet = Views(body)[2];
                 PageAction export = content.Content.Groups.Single().Elements.Single().Pages
                     .First(page => page.OpensWithTab == RebarXDrawingTab.TabId).Export;
                 try
@@ -518,8 +543,8 @@ namespace RebarX.UI.Tests
                 form.Show();
                 ComboBox picker = Picker(body);
                 picker.SelectedItem = "P2";
-                RadioButton view = Views(body)[pressed];
-                Assert.Equal(pressed == 2 ? "Sheet 4" : "Sheet 5", view.Text);
+                RadioButton view = Views(body)[pressed + 1];
+                Assert.Equal(pressed == 2 ? "Sheet 5" : "Sheet 6", view.Text);
                 try
                 {
                     LeftButton(down: true);
@@ -542,7 +567,7 @@ namespace RebarX.UI.Tests
                 Assert.Empty(context.Warnings);
                 Assert.Equal(new[] { "P1" }, picker.Items.Cast<string>());
                 Assert.Equal(pressed == 2, view.IsDisposed);
-                Assert.Equal(new[] { false, pressed == 2, pressed == 3 }, Views(body).Select(v => v.Checked));
+                Assert.Equal(new[] { false, false, pressed == 2, pressed == 3 }, Views(body).Select(v => v.Checked));
             }
         });
 
@@ -564,7 +589,7 @@ namespace RebarX.UI.Tests
                 form.Show();
                 ComboBox picker = Picker(body);
                 picker.SelectedItem = "P2";
-                RadioButton sections = Views(body)[2];
+                RadioButton sections = Views(body)[3];
                 try
                 {
                     LeftButton(down: true);
@@ -584,8 +609,8 @@ namespace RebarX.UI.Tests
 
                 Assert.Empty(context.Warnings);
                 Assert.Equal(new[] { "P1", "P2" }, picker.Items.Cast<string>());
-                Assert.Same(sections, Views(body)[2]);
-                Assert.Equal(new[] { false, false, true, false }, Views(body).Select(view => view.Checked));
+                Assert.Same(sections, Views(body)[3]);
+                Assert.Equal(new[] { false, false, false, true, false }, Views(body).Select(view => view.Checked));
                 AssertSame(Sheet3OfP2(changed), Sheet3Shown(body));
             }
         });
@@ -606,7 +631,7 @@ namespace RebarX.UI.Tests
                 form.Show();
                 ComboBox picker = Picker(body);
                 picker.SelectedItem = "P2";
-                RadioButton sections = Views(body)[2];
+                RadioButton sections = Views(body)[3];
                 sections.Checked = true;
                 AssertSame(Sheet3OfP2(TwoTypes(fourCuts: true)), Sheet3Shown(body));
 
@@ -616,8 +641,8 @@ namespace RebarX.UI.Tests
 
                 Assert.Empty(context.Warnings);
                 Assert.Equal(new[] { "P1", "P2" }, picker.Items.Cast<string>());
-                Assert.Same(sections, Views(body)[2]);
-                Assert.Equal(new[] { false, false, true, false }, Views(body).Select(view => view.Checked));
+                Assert.Same(sections, Views(body)[3]);
+                Assert.Equal(new[] { false, false, false, true, false }, Views(body).Select(view => view.Checked));
                 AssertSame(Sheet3OfP2(changed), Sheet3Shown(body));
             }
         });
@@ -635,7 +660,7 @@ namespace RebarX.UI.Tests
                 Panel body = Body(content);
                 form.Controls.Add(body);
                 form.Show();
-                RadioButton sheet = Views(body)[1];
+                RadioButton sheet = Views(body)[2];
                 int made;
                 try
                 {
@@ -681,7 +706,7 @@ namespace RebarX.UI.Tests
                 {
                     LeftButton(down: true);
                     Assert.True(section.Focus());
-                    reader.Add(nothingDrawn ? new[] { Sheet.Read(RebarXTables.PileTypes) } : TwoTypes());
+                    reader.Add(nothingDrawn ? new[] { Sheet.Read(RebarXTables.PileTypes), Sheet.Read(RebarXTables.Piles) } : TwoTypes());
                     RecognizeAgain(content);
                     Assert.False(section.IsDisposed);
                     Assert.Equal(before, Canvases(body).Length);
@@ -740,7 +765,7 @@ namespace RebarX.UI.Tests
                 Panel body = Body(content);
                 form.Controls.Add(body);
                 form.Show();
-                RadioButton sheet = Views(body)[1];
+                RadioButton sheet = Views(body)[2];
                 try
                 {
                     LeftButton(down: true);
@@ -966,7 +991,7 @@ namespace RebarX.UI.Tests
 
         private static ComboBox Picker(Panel body) => Assert.Single(body.Controls.OfType<ComboBox>());
 
-        // The views, «Elevation and sections» then the elevation sheet, and the sections sheet after them while the type shown has a sections sheet.
+        // The views, «Elevation and sections» then the layout, the elevation sheet, and the sections sheet after them while the type shown has a sections sheet.
         private static RadioButton[] Views(Panel body) =>
             body.Controls.Cast<Control>().Single(c => c.AccessibleName == "View").Controls.OfType<RadioButton>().ToArray();
 
@@ -1003,7 +1028,7 @@ namespace RebarX.UI.Tests
         }
 
         // The sections sheet the body shows: the canvas of the sections sheet of P2.
-        private static Scene Sheet3Shown(Panel body) => Canvases(body).Single(c => c.AccessibleName == "Sheet 4, P2").Scene;
+        private static Scene Sheet3Shown(Panel body) => Canvases(body).Single(c => c.AccessibleName == "Sheet 5, P2").Scene;
 
         // The sections sheet of P2 as a tab of its own draws it from these reads, with the sections sheet chosen.
         private static Scene Sheet3OfP2(IEnumerable<TableSnapshot> tables)
@@ -1012,7 +1037,7 @@ namespace RebarX.UI.Tests
             using (Panel body = Body(content))
             {
                 Picker(body).SelectedItem = "P2";
-                Views(body)[2].Checked = true;
+                Views(body)[3].Checked = true;
                 return Sheet3Shown(body);
             }
         }

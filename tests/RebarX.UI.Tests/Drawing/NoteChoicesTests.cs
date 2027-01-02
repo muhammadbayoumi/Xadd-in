@@ -51,7 +51,9 @@ namespace RebarX.UI.Tests.Drawing
         {
             var empty = Sheets(AllOff);
             Assert.Empty(Box(empty));
-            Assert.DoesNotContain(empty.Columns[1].Placed, p => p.Box.Id == "notes");
+            Assert.DoesNotContain(empty.Numbers.Layout.Notes(), s => s.StartsWith("ALL DIMENSIONS"));
+            Assert.Contains(empty.Numbers.Layout.Notes(), s => s.StartsWith("EASTINGS"));
+            Assert.DoesNotContain(empty.Columns[empty.Numbers["P1"].First].Placed, p => p.Box.Id == "notes");
             foreach (var size in new[] { SheetSize.A0, SheetSize.A1, SheetSize.A2, SheetSize.A3 })
                 Assert.Empty(empty.Read.Numbers(size)["P1"].Notes);
             var typed = Sheets(AllOff, "Check levels.\nCheck marks.");
@@ -73,7 +75,12 @@ namespace RebarX.UI.Tests.Drawing
             Assert.Contains("LONGER RUNS ARE LAPPED.", string.Join(" ", box));
             var set = RebarXSheetSet.Of(sheets, out var skipped);
             Assert.Empty(skipped);
-            Assert.All(set.Pages, page => Assert.Equal(box, page.Paper.Layers.Where(l => l.Id == "block.notes")
+            var notes = sheets.Numbers.Layout.Notes();
+            Assert.Contains(notes, n => n.StartsWith("ALL DIMENSIONS"));
+            Assert.Contains(notes, n => n.StartsWith("EASTINGS"));
+            var layout = set.Pages.First().Paper.Layers.Single(l => l.Id == "block.notes").Primitives.OfType<Label>().Select(l => l.Text);
+            Assert.All(notes, n => Assert.Contains(n, layout));
+            Assert.All(set.Pages.Skip(sheets.LayoutPages.Count()), page => Assert.Equal(box, page.Paper.Layers.Where(l => l.Id == "block.notes")
                 .SelectMany(l => l.Primitives).OfType<Label>().Select(l => l.Text)));
             var sheet = sheets.SheetOf("P1", out _);
             var pdf = CadSheetText.FromPdf(SheetPdf.Write(sheet, SheetFont.Read(out _)));

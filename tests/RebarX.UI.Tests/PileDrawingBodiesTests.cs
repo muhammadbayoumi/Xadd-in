@@ -254,13 +254,13 @@ namespace RebarX.UI.Tests
             var simple = Sheets();
             var trial = Sheets(ExportTests.CaseTables(true, false));
             var body = _bodies.Sheets(simple, "P1", "Schedule", _ => { }, _ => { });
-            Assert.Equal("Sheet 2", body.Shown.Title);
-            body = _bodies.Sheets(trial, "P1", body.Shown.Id, _ => { }, _ => { });
             Assert.Equal("Sheet 3", body.Shown.Title);
+            body = _bodies.Sheets(trial, "P1", body.Shown.Id, _ => { }, _ => { });
+            Assert.Equal("Sheet 4", body.Shown.Title);
             Assert.Same(trial.ScheduleSheetOf("P1", out _), body.Shown.Sheet);
             var empty = Sheets(Sheet.Read(RebarXTables.PileTypes, Sheet.Row("P2", 1200, 75, 18000, 4)));
             body = _bodies.Sheets(empty, "P2", body.Shown.Id, _ => { }, _ => { });
-            Assert.Equal("Elevation sheet", Assert.Single(body.Views).Title);
+            Assert.Equal(new[] { "Sheet 1", "Elevation sheet" }, body.Views.Select(v => v.Title));
             Assert.NotNull(body.Shown.WhyNone);
         }
 
@@ -307,7 +307,7 @@ namespace RebarX.UI.Tests
             var simple = Sheets(ExportTests.CaseTables(false, true));
             var trial = Sheets(ExportTests.CaseTables(true, true));
             var body = _bodies.Sheets(simple, "P1", null, _ => { }, _ => { });
-            Assert.Equal(new[] { "Sheet 1", "Sheet 2", "Sheet 3" }, body.Views.Select(v => v.Title));
+            Assert.Equal(new[] { "Sheet 1", "Sheet 2", "Sheet 3", "Sheet 4" }, body.Views.Select(v => v.Title));
             Assert.Contains(body.Notes, n => n.Text.Contains(simple.ListWarnings["P1"].Detail) && n.GoTo == null);
             Assert.Equal("P1 has 1 warning. The export adds a page that lists it.", body.Notes.First().Text);
             Assert.Null(body.Notes.First().GoTo); // The sheet's own warning is in no cell of Pile types' Checks.
@@ -316,13 +316,13 @@ namespace RebarX.UI.Tests
             body = _bodies.Sheets(simple, "P1", simpleViewId, _ => { }, _ => { });
             Assert.Same(simple.ListsSheetOf("P1", out _), body.Shown.Sheet);
             body = _bodies.Sheets(trial, "P1", body.Shown.Id, _ => { }, _ => { });
-            Assert.Equal(new[] { "Sheet 1", "Sheet 2", "Sheet 3", "Sheet 4" }, body.Views.Select(v => v.Title));
-            Assert.Equal("Sheet 4", body.Shown.Title);
+            Assert.Equal(new[] { "Sheet 1", "Sheet 2", "Sheet 3", "Sheet 4", "Sheet 5" }, body.Views.Select(v => v.Title));
+            Assert.Equal("Sheet 5", body.Shown.Title);
             Assert.Equal(simpleViewId, body.Shown.Id);
             Assert.Same(trial.ListsSheetOf("P1", out _), body.Shown.Sheet);
             body = _bodies.Sheets(Sheets(ExportTests.CaseTables(true, false)), "P1", body.Shown.Id, _ => { }, _ => { });
-            Assert.Equal(new[] { "Sheet 1", "Sheet 2", "Sheet 3" }, body.Views.Select(v => v.Title));
-            Assert.Equal("Sheet 1", body.Shown.Title);
+            Assert.Equal(new[] { "Sheet 1", "Sheet 2", "Sheet 3", "Sheet 4" }, body.Views.Select(v => v.Title));
+            Assert.Equal("Sheet 2", body.Shown.Title);
         }
 
         [Fact]
@@ -364,17 +364,17 @@ namespace RebarX.UI.Tests
             var body = _bodies.Sheets(sheets, "P1", null, _ => { }, _ => { });
             Assert.Equal(3, sheets.Made);
             Assert.Same(sheets.SheetOf("P1", out _), body.Shown.Sheet);
-            Assert.Equal(3, body.Views.Count);
-            Assert.True(body.Views[1].IsMade);
-            body = _bodies.Sheets(sheets, "P1", body.Views[1].Id, _ => { }, _ => { });
+            Assert.Equal(4, body.Views.Count);
+            Assert.True(body.Views[2].IsMade);
+            body = _bodies.Sheets(sheets, "P1", body.Views[2].Id, _ => { }, _ => { });
             Assert.All(body.Views, v => Assert.True(v.IsMade));
-            Assert.Equal("Sheet 2", body.Shown.Title);
+            Assert.Equal("Sheet 3", body.Shown.Title);
             Assert.NotNull(body.Shown.Sheet);
             Assert.Same(sheets.SectionsSheetOf("P1", out _), body.Shown.Sheet);
 
             // A type without that sheet keeps showing a sheet.
             body = _bodies.Sheets(Sheets(), "P1", body.Shown.Id, _ => { }, _ => { });
-            Assert.Equal("Sheet 1", body.Shown.Title);
+            Assert.Equal("Sheet 2", body.Shown.Title);
         }
 
         [Fact]

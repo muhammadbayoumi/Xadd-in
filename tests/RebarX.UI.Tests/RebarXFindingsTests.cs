@@ -151,14 +151,14 @@ namespace RebarX.UI.Tests
             Assert.Contains(TableEntities.Cell(PileTables.Piles, x, "Pile"), cells);
         }
 
-        /// <summary>P4 has no zones and so no sheet. Its pile's mark is printed nowhere.</summary>
+        /// <summary>P4 has no zones but the coordinate table still prints its pile.</summary>
         [Fact]
-        public void PilesOfATypeWithoutSheetsAreQuiet()
+        public void LayoutAlsoNamesPilesOfATypeWithoutSheets()
         {
             WorkbookSnapshot Book(string type) => Example.Workbook(
                 Sheet.Read(RebarXTables.PileTypes, Sheet.Row("P4", 1200, 75, null, 4), Example.Rows()[PileTables.Types][0]),
                 Sheet.Read(RebarXTables.Piles, Sheet.Row("A\U0001D11E", type, 10, 20, -2.5, -20.575)));
-            Assert.Empty(Missing(Book("P4")));
+            Assert.Single(Missing(Book("P4")));
             Assert.Single(Missing(Book("P1")));
         }
 

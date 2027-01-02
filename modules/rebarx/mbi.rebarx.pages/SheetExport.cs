@@ -160,7 +160,8 @@ namespace mbi.rebarx.pages
             if (sheets == null) return false;
             if (sheets != _checked)
             {
-                _any = sheets.Drawings.Types.Any(type => can(sheets, type.Mark));
+                // A null mark asks for the pile layout sheet, which needs no drawn type.
+                _any = can(sheets, null) || sheets.Drawings.Types.Any(type => can(sheets, type.Mark));
                 _checked = sheets;
             }
             return _any;
@@ -169,7 +170,7 @@ namespace mbi.rebarx.pages
         internal async Task Write(ISheetExport writer, RebarXSheets sheets, string mark, string name,
             CancellationToken token, Action<string> status, Action refresh)
         {
-            if (_job != null || sheets == null || (mark == null ? !Any(sheets, writer.Can) : !writer.Can(sheets, mark))) return;
+            if (_job != null || sheets == null || (mark == null ? !Any(sheets, writer.Can) : !writer.Can(sheets, mark) && !writer.Can(sheets, null))) return;
             var job = CancellationTokenSource.CreateLinkedTokenSource(token);
             _job = job;
             Progress = new StatusItem("rebarx.progress", "Preparing files…");

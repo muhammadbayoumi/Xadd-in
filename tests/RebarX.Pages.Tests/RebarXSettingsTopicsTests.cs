@@ -178,7 +178,7 @@ namespace RebarX.Pages.Tests
             AppContext.SetSwitch(RebarXTables.UnreadInputsSwitch, false);
             var topics = Of();
             Assert.DoesNotContain(topics, t => t.Id == "concrete");
-            Assert.Equal(new[] { "Key plan piles", "Cage sections", "Lap sections", "Zone lengths", "Levels where cut-offs differ", "Project notes" },
+            Assert.Equal(new[] { "Key plan piles", "Cage sections", "Lap sections", "Zone lengths", "Levels where cut-offs differ", "Coordinate grid", "Project notes" },
                 topics.Single(t => t.Id == "notes").Settings.Select(s => s.Row.Header));
             Assert.Equal(2, topics.Single(t => t.Id == "ties").Settings.Count);
             var tests = new RebarXSettingsTopicsTests();
