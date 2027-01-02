@@ -395,8 +395,18 @@ namespace mbiXaddin.PlatformBridge
         internal static WriteResult NoRoom(string header, string sheetName) => WriteResult.Fail(WriteOutcome.NoColumn,
             "The column '" + header + "' has no room on the sheet '" + sheetName + "': something stands to the right of the table, or the sheet ends there. Make room, then try again.");
 
-        /// <summary>Whether Excel takes a plan's rows under a filter (#2697, seen in Excel on 2026-12-29): none out, and in at the table's end only.</summary>
-        internal static bool TakesRows(TableWritePlan plan) => plan.Deletes.Count == 0 && plan.Inserts.All(insert => insert.AtEnd);
+        /// <summary>
+        /// Whether Excel takes a plan's rows now. Under the table's own filter it takes none out, and lets them in at the table's end only (#2697, seen in Excel on 2026-12-29).
+        /// Under any other filter on the sheet it takes ours out, and the rows at the same height out of a table beside it too, without a word (#3209, seen on 2026-12-30).
+        /// </summary>
+        /// <param name="plan">What is to go in.</param>
+        /// <param name="isTableFiltered">Whether the table's own filter hides rows. Asked only where it decides.</param>
+        /// <param name="isSheetFiltered">Whether any filter on the sheet hides rows, the table's own among them. Asked only where it decides.</param>
+        internal static bool TakesRows(TableWritePlan plan, Func<bool> isTableFiltered, Func<bool> isSheetFiltered)
+        {
+            if (plan.Deletes.Count > 0) return !isSheetFiltered();
+            return plan.Inserts.All(insert => insert.AtEnd) || !isTableFiltered();
+        }
 
         /// <summary>
         /// A filter is on, and what was asked for would not go in right (#2697): cells of several rows at once, some hidden and some not, a row to delete, or one to add

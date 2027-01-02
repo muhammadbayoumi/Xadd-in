@@ -17,6 +17,7 @@ asks for a release. A release fails when its top heading is not its version. The
 ## Unreleased
 
 - RebarX has a Title block page for the parties, revisions and references that the sheets print.
+- Deleting rows of a RebarX table now asks you to clear every filter on its Excel sheet first. With another table on that sheet filtered, Excel also deleted that table's rows at the same height. If you deleted rows beside a filtered table, check that table.
 
 ## 1.0.1.91
 
