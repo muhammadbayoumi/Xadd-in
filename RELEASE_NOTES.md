@@ -14,6 +14,10 @@ asks for a release. A release fails when its top heading is not its version. The
 
 ---
 
+## Unreleased
+
+- RebarX has a Title block page for the parties, revisions and references that the sheets print.
+
 ## 1.0.1.91
 
 - After this upgrade, eligible optional updates can install quietly while you work. Once Update Ready appears, save your work and reopen Excel when convenient. A change of publisher still needs your approval.
