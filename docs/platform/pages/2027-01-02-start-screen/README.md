@@ -1,10 +1,21 @@
 # One start screen for RebarX, RateX and StationX: three options
 
-What the user sees the moment they press a product's button. 2 January 2027, for the owner's choice. **Nothing of it is built.**
+What the user sees the moment they press a product's button. 2 January 2027. **The owner chose option 2, the same page in all three.** Nothing of it is built yet.
 
 The owner, 2 January 2027: «عاوزين جلسة توحد مفهوم welcome screen الخاص بكل RateX , RebarX , StationX».
 
 `index.html` is the page for the owner, in Arabic, also at https://claude.ai/artifact/T43PYvQKksdA3879yYQNcC (private). The pictures are the window's own page (`platform/mbi.window.web/app` at `0ad7fc583`, with `draw/mock.patch`) at 860 × 560 and 150 %. All projects, prices and dates are invented. RateX's and StationX's marks are stand-ins from Lucide (`tag`, `route`); neither is chosen.
+
+## The owner's answer, 2 January 2027
+
+They pressed «نفس الصفحة بالظبط», whose text read: «مفيش أي حاجة خاصة بأي برنامج، وأبسط في البناء. في RateX هتدوس New project الأول وبعدها تكتب البند: ضغطة زيادة كل مرة.» The other two choices shown were «واحدة وفيها مكان للبرنامج (موصى به)» and «آخر المشاريع في النص». The coordinator asked, and passed the answer on.
+
+- Name, mark, one line, Open…, New project and the last five projects at the left are the same everywhere. **A product has no place of its own on the page,** and its definition keeps no unused slot for one.
+- **The line with the date of RateX's newest price goes too.** Option 2's picture still shows it, but the chosen words say that no product has anything of its own.
+- RateX's own screen begins after New project.
+- It also answers RateX's three first-screen options, and question 10 of #679: Recent stands in the sidebar.
+
+What follows is the study as it was when the owner chose.
 
 ## What is there today
 
