@@ -16,6 +16,7 @@ namespace mbi.rebarx.ui
         internal const string Cage = "cage";
         internal const string Piles = "piles";
         internal const string PileCaps = "pile-caps";
+        internal const string TitleBlock = "title-block";
         internal const string Schedule = "schedule";
         internal const string Settings = "settings";
 
@@ -25,6 +26,7 @@ namespace mbi.rebarx.ui
             (Cage, new[] { RebarXTables.LongitudinalZones, RebarXTables.SpiralZones, RebarXTables.RingZones }),
             (Piles, new[] { RebarXTables.Piles }),
             (PileCaps, new[] { RebarXTables.PileCaps }),
+            (TitleBlock, new[] { RebarXTables.Parties, RebarXTables.Revisions, RebarXTables.References }),
             (Schedule, new[] { BbsTable.Schema }),
             (Settings, new[] { RebarXTables.Settings }),
         };

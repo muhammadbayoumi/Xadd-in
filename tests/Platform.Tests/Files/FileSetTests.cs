@@ -15,6 +15,64 @@ namespace Platform.Tests.Files
         public void Dispose() => Directory.Delete(_folder, true);
 
         private string At(string name) => Path.Combine(_folder, name);
+
+        /// <summary>Stop after choosing the backup still precedes the first move.</summary>
+        [Fact]
+        public void StopAtFirstMove()
+        {
+            File.WriteAllText(At("old"), "before");
+            using var stop = new CancellationTokenSource();
+            Assert.Throws<OperationCanceledException>(() => FileSet.Write("Sample", new[] { Target("old") },
+                stop.Token, File.Replace, _ => { stop.Cancel(); return At("backup"); }));
+            Assert.Equal("before", File.ReadAllText(At("old")));
+            Only("old");
+        }
+
+        /// <summary>Once a move starts, finish the set even if the window closes.</summary>
+        [Fact]
+        public void StopAfterFirstMove()
+        {
+            File.WriteAllText(At("a"), "before");
+            using var stop = new CancellationTokenSource();
+            FileSet.Write("Sample", new[] { Target("a"), Target("b") }, stop.Token, (temp, name, backup) =>
+            {
+                File.Replace(temp, name, backup);
+                stop.Cancel();
+            });
+            Only("a", "b");
+            Assert.Equal(File.ReadAllBytes(At("a")), File.ReadAllBytes(At("b")));
+        }
+
+        /// <summary>Hold the first writer between moves. Another folder is independent, and rollback releases the lock.</summary>
+        [Fact]
+        public async System.Threading.Tasks.Task ConcurrentCommits()
+        {
+            File.WriteAllText(At("old"), "before");
+            var other = Directory.CreateDirectory(At("other")).FullName;
+            using var entered = new ManualResetEventSlim();
+            using var resume = new ManualResetEventSlim();
+            var first = System.Threading.Tasks.Task.Run(() => Assert.Throws<IOException>(() =>
+                FileSet.Write("Sample", new[] { Target("new"), Target("old") }, CancellationToken.None, (_, _, _) =>
+                {
+                    entered.Set();
+                    if (!resume.Wait(TimeSpan.FromSeconds(15))) throw new TimeoutException();
+                    throw new IOException("Interrupted");
+                })));
+            var second = new[] { Target("new", s => s.WriteByte(2)) };
+            try
+            {
+                Assert.True(entered.Wait(TimeSpan.FromSeconds(15)));
+                FileSet.Write("Sample", new[] { Target(Path.Combine(other, "new")) }, CancellationToken.None);
+                Assert.True(File.Exists(Path.Combine(other, "new")));
+                var error = Assert.Throws<IOException>(() => FileSet.Write("Sample", second, FileSet.Replaced(second), CancellationToken.None));
+                Assert.Equal("Another export is writing to " + _folder + ". Wait until it finishes, then export again.", error.Message);
+            }
+            finally { resume.Set(); await first; }
+            Assert.False(File.Exists(At("new")));
+            FileSet.Write("Sample", second, CancellationToken.None);
+            Assert.Equal(new byte[] { 2 }, File.ReadAllBytes(At("new")));
+            Assert.Equal("before", File.ReadAllText(At("old")));
+        }
         private KeyValuePair<string, Action<Stream>> Target(string name, Action<Stream> write = null) =>
             new(At(name), write ?? (stream => stream.WriteByte(1)));
 
@@ -39,16 +97,16 @@ namespace Platform.Tests.Files
             }) };
             var approved = FileSet.Replaced(files);
             if (when == 0) Arrive();
+            bool replaced = false;
             void Replace(string temp, string path, string backup)
             {
                 File.Replace(temp, path, backup);
-                if (path == At("old")) Arrive();
+                replaced = true;
+                if (when == 2 && path == At("old")) Arrive();
             }
             var error = Assert.Throws<IOException>(() =>
-            {
-                if (when == 2) FileSet.Write("Sample", files, CancellationToken.None, Replace, approved: approved);
-                else FileSet.Write("Sample", files, approved, CancellationToken.None);
-            });
+                FileSet.Write("Sample", files, CancellationToken.None, Replace, approved: approved));
+            Assert.Equal(when == 2, replaced);
             Assert.Equal("late.pdf appeared during export. Nothing changed. Export again.", error.Message);
             Only("old", "late.pdf");
             Assert.Equal(original, File.ReadAllBytes(At("old")));

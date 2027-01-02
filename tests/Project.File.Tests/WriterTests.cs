@@ -71,6 +71,52 @@ namespace Project.File.Tests
             Assert.NotNull(ProjectFileWriter.Refusal(Format, new ProjectFileContent(tables, projectData: broken.ProjectData)));
         }
 
+        // Another program numbers the parts its own way, spells the XML again and adds parts of its own. ECMA-376 part 1, 15.2.5, allows any
+        // number of custom XML parts at any name: the relationship and the namespace find ours.
+        [Theory]
+        [InlineData("../customXml/item3.xml")]
+        [InlineData("/customXml/item3.xml")]
+        public void ProjectDataIsFoundAfterAnotherProgramWroteTheFile(string target)
+        {
+            const string xml = "<data xmlns=\"urn:mbi:project\" version=\"1\"><png role=\"Owner\">AAAA</png></data>";
+            byte[] bytes = ProjectFileWriter.Write(Format, new ProjectFileContent(new[] { Ducts(Own), Settings }, projectData: xml));
+            using var theirs = new MemoryStream();
+            using (var from = new ZipArchive(new MemoryStream(bytes)))
+            using (var to = new ZipArchive(theirs, ZipArchiveMode.Create, true))
+            {
+                void Put(string name, string text)
+                {
+                    using var writer = new StreamWriter(to.CreateEntry(name).Open(), new UTF8Encoding(true));
+                    writer.Write(text);
+                }
+                foreach (var entry in from.Entries)
+                {
+                    using var reader = new StreamReader(entry.Open());
+                    string text = reader.ReadToEnd();
+                    if (entry.FullName == "xl/_rels/workbook.xml.rels")
+                    {
+                        Assert.Contains("\"../customXml/item1.xml\"", text);
+                        text = text.Replace("\"../customXml/item1.xml\"", "\"" + target + "\"").Replace("</Relationships>",
+                            "<Relationship Id=\"other\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/customXml\" Target=\"../customXml/item1.xml\"/></Relationships>");
+                    }
+                    if (entry.FullName == "customXml/item1.xml")
+                    {
+                        Put("customXml/item3.xml", "<?xml version=\"1.0\" encoding=\"utf-8\" standalone=\"no\"?>\r\n" +
+                            "<p:data version='1' xmlns:p='urn:mbi:project'><p:png role='Owner'>AAAA</p:png></p:data>");
+                        text = "<FormTemplates xmlns=\"http://schemas.microsoft.com/sharepoint/v3/contenttype/forms\"/>";
+                    }
+                    Put(entry.FullName, text);
+                }
+            }
+            theirs.Position = 0;
+            var read = ProjectFileReader.Read(theirs, Format);
+            Assert.Equal(FileOutcome.Read, read.Outcome);
+            var root = XDocument.Parse(read.ProjectData).Root;
+            Assert.Equal(XName.Get("data", ProjectDocument.Namespace), root.Name);
+            Assert.Equal("AAAA", root.Element(XName.Get("png", ProjectDocument.Namespace)).Value);
+            Assert.Null(ProjectFileWriter.Refusal(Format, new ProjectFileContent(new[] { Ducts(Own), Settings }, projectData: read.ProjectData)));
+        }
+
         private static CellValue T(string text) => CellValue.FromText(text);
 
         private static CellValue N(double number) => CellValue.FromNumber(number);

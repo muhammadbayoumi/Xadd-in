@@ -436,6 +436,7 @@
     <Compile Include="Infrastructure\Update\UpdateService.cs" />
     <Compile Include="Infrastructure\Update\UpdateSession.cs" />
     <Compile Include="Infrastructure\Update\BackgroundUpdateService.cs" />
+    <Compile Include="Infrastructure\Update\DeploymentMaintenance.cs" />
     <Compile Include="UI\TaskPane\Views\UpdateRequiredView.cs">
       <SubType>UserControl</SubType>
     </Compile>

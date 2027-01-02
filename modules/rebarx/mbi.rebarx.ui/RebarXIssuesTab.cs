@@ -158,7 +158,7 @@ namespace mbi.rebarx.ui
             string words;
             try
             {
-                words = _issues.WordsOf(_goTo(finding.Subjects[0]), finding);
+                words = _issues.WordsOf(_goTo(RebarXIssues.Destination(finding)), finding);
             }
             catch (Exception ex)
             {

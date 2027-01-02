@@ -31,6 +31,22 @@ namespace Platform.Tests.Cad
         [InlineData(true, ModelUnit.Millimetres)]
         public void PlateExportSharesOneDwgPerSize(bool dwg, ModelUnit unit)
         {
+            // The assembly check must see only the export under test. Other tests in
+            // the same process can load the workbook writer before or during export.
+            var domain = AppDomain.CreateDomain("plate-export", null, AppDomain.CurrentDomain.SetupInformation);
+            try
+            {
+                domain.SetData("dwg", dwg);
+                domain.SetData("unit", unit);
+                domain.DoCallBack(CheckPlateExport);
+            }
+            finally { AppDomain.Unload(domain); }
+        }
+
+        private static void CheckPlateExport()
+        {
+            bool dwg = (bool)AppDomain.CurrentDomain.GetData("dwg");
+            var unit = (ModelUnit)AppDomain.CurrentDomain.GetData("unit");
             var plan = TwoSizes(unit);
             using var drawing = new MemoryStream();
             using var largeFrame = new MemoryStream();

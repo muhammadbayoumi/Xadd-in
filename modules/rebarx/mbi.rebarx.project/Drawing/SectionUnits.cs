@@ -240,17 +240,25 @@ namespace mbi.rebarx.ui.drawing
             new System.Runtime.CompilerServices.ConditionalWeakTable<PileTypeSchedule, MeasureCache>();
 
         private static (double Left, double Right, double Extra) Room(PileTypeSchedule type, double ratio)
+            => MeasureCuts(type, null, ratio, null);
+
+        internal static (double Left, double Right, double Extra) MeasureCuts(PileTypeSchedule type,
+            IReadOnlyList<SectionCut> cuts, double ratio, IReadOnlyList<Scene> scenes)
             => Sizes.GetOrCreateValue(type).GetOrAdd(ratio, scale =>
             {
                 double r = Radius(type, scale);
                 double left = r + (type.Cover > 0 ? CoverOut + DetailParts.Width(DetailParts.Length(type.Cover)) : Edge);
                 double right = r + Edge, extra = 0;
                 if (!PileScenes.Drawable(type)) return (left,right,extra);
-                foreach (var cut in PileSections.CutsOf(type))
+                var all = cuts ?? PileSections.CutsOf(type);
+                for (int i = 0; i < all.Count; i++)
                 {
+                    var cut = all[i];
                     var rows = SectionScene.Description(type, cut, scale);
                     extra = Math.Max(extra, (rows.Count - 1) * SectionScene.NoteStep);
-                    foreach (var label in SectionScene.Names(type, cut, scale))
+                    var labels = scenes == null ? SectionScene.Names(type, cut, scale)
+                        : scenes[i].Layers.Single(l => l.Id == "callouts").Primitives.OfType<Label>();
+                    foreach (var label in labels)
                     {
                         double reach = Math.Abs(label.Anchor.X) * 1000 / scale + SheetFont.PrintedMm(label.Text) + 1.1;
                         if (label.Anchor.X < 0) left = Math.Max(left, reach);
@@ -275,6 +283,7 @@ namespace mbi.rebarx.ui.drawing
     /// </summary>
     internal sealed class SectionsLayout
     {
+        internal IReadOnlyList<Viewport> Measured;
         private readonly List<Unit> _units = new List<Unit>();
 
         /// <summary>Starts an empty layout at 1:<paramref name="ratio"/>, on the type's sheet of the number given.</summary>
@@ -333,6 +342,12 @@ namespace mbi.rebarx.ui.drawing
         /// <exception cref="InvalidOperationException">A drawing passes its box, or a detail's zone has no bar to draw.</exception>
         internal IEnumerable<Viewport> Viewports(PileTypeSchedule type, string version)
         {
+            if (Measured != null)
+            {
+                foreach (var v in Measured)
+                    yield return new Viewport(v.Id, new Scene(v.Scene.LocalOrigin, v.Scene.Layers, 1, version), v.Transform);
+                yield break;
+            }
             foreach (Unit u in _units)
             {
                 double extraBelow = u.Section.Height - SectionUnits.Height(type, Ratio);

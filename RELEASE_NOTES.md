@@ -16,6 +16,19 @@ asks for a release. A release fails when its top heading is not its version. The
 
 ## Unreleased
 
+- RebarX has a Title block page for the parties, revisions and references that the sheets print.
+
+## 1.0.1.91
+
+- After this upgrade, eligible optional updates can install quietly while you work. Once Update Ready appears, save your work and reopen Excel when convenient. A change of publisher still needs your approval.
+- You can retry an interrupted required update from the same pane. Updates leave your open workbooks and other Excel sessions alone.
+- RebarX and StationX now ask you to show hidden rows before pasting or filling across them. If you edited a filtered table in an earlier version, check that the values reached the intended rows.
+- RebarX gives you more control over cage and lap sections, reinforcement colours and drawing details. New A4 bar schedules fit their columns together on the printed page.
+- New project sheets start with column A on the left. The add-in window remembers its size, and messages open over the window you are using.
+
+## Detailed changes for 1.0.1.91
+
+- If an update is withdrawn, you can still install a replacement even if you skipped a version. The add-in protects updates already loaded in another Excel session and retries cleanup when busy files become available.
 - After a failed check, you can review a different update before installing it. If an update becomes optional, you can use the ribbon again.
 - Updates now leave your workbooks and other Excel sessions open. Save your work and reopen Excel when you are ready. If a required update is interrupted, you can retry it from the same pane.
 - If a background update uses a new signing certificate or the add-in cannot verify the current installation, you can review the certificate and update manually.
