@@ -19,7 +19,7 @@ So a project is a road. Parts of it are bridges, parts are tunnels, and culverts
 | **`StationX_Placements`** | **tied to bridges:** Support (Abutment, Pier), Connection, Superstructure depth, Bearing height, Founding level, Foundation thickness, Height in drawing | split, as below |
 | Calculation of levels at supports (`SupportLevels`, `LevelComparer`) | a bridge's supports | stays, used for bridges only |
 | The Report sheet and the page for supports | a bridge's supports | belong to a bridge, not to the project |
-| The line users see: "Opens StationX, for bridge geometry along a road." (`ModuleCatalog.cs`) | says bridge | question 3 |
+| The line users see: "Opens StationX, for bridge geometry along a road." (`ModuleCatalog.cs`) | says bridge | the owner's new line, below |
 
 No StationX file exists yet, and the two tables in the waiting tasks are not the ones tied to bridges.
 
@@ -59,7 +59,9 @@ is designed.
   a culvert has its name, kind and stations, and the page says that it is not calculated yet.
 - Bridges only. The other kinds appear when they can be calculated.
 
-**3. Which line describes StationX?** It can be asked with StationX's mark.
-- **"Road geometry and its structures" (recommended).** It names the road first, and covers all three kinds.
-- "Bridges, tunnels and culverts along a road". It names the kinds, but promises two that the first version does not
-  calculate.
+## Answered
+
+**Which line describes StationX?** On 2 January 2027 the owner chose "Geometry of roads and their structures"
+(«الطريق ومنشآته»), and for the mark a road's axis with its stations («محور طريق عليه محطات»). The record is in
+[#3248](https://github.com/muhammadbayoumi/Xadd-in/issues/3248). The phrase in `ModuleCatalog.cs` changes when
+StationX's definition is built, not before.
