@@ -89,6 +89,9 @@ namespace mbi.window.core
         /// </summary>
         public Action TakeKeys { get; set; }
 
+        /// <summary>Runs after a page closes the banner, for a notice that several pages show. Null runs nothing.</summary>
+        public Action Closed { get; set; }
+
         /// <summary>The banner's id, which tells it from the page's other banners, by letter case too.</summary>
         public string Id { get; }
 

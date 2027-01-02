@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>زر Fuel: ثلاثة أشكال</title>
+<meta name="claude:search" content="Three ribbon designs for a Fuel price button in an Excel add-in, drawn side by side, with the Excel sheet that one press opens for a chosen country. Written in Egyptian Arabic, with the Excel mock-ups in English.">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#e7e4df,#171513);--ink:light-dark(#141210,#ece8e3);--mute:light-dark(#5b5650,#aaa39a);--panel:light-dark(#fff,#211e1b);--line:light-dark(#cdc8c0,#3a3631);--brick:light-dark(#b93018,#ef6a4f);--on:light-dark(#fff,#171513);--xbg:light-dark(#fff,#1e1e1e);--xgrid:light-dark(#dcdcdc,#3b3b3b);--xhead:light-dark(#f2f2f2,#2a2a2a);--xink:light-dark(#1f1f1f,#e8e8e8);--xmute:light-dark(#616161,#a6a6a6);--xth:#3a62a8;--xgreen:light-dark(#107c41,#5fc28a);--rib:light-dark(#f7f7f7,#262626)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.65 "IBM Plex Sans Arabic","Segoe UI",Tahoma,sans-serif;overflow-x:clip}
+.w{max-width:1240px;margin:auto;padding:clamp(20px,3vw,40px) max(4vw,16px)}
+h1{font-size:clamp(32px,5vw,46px);line-height:1.15;margin:0 0 12px}h2{font-size:24px;margin:36px 0 10px;line-height:1.3}h3{font-size:19px;margin:0 0 10px}
+p{margin:0 0 10px;max-width:70ch}.lead{font-size:19px}.m{color:var(--mute)}
+.g3{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,330px),1fr));gap:18px;align-items:start}
+.card{background:var(--panel);padding:18px;border-radius:4px}.rec{outline:2px solid var(--brick);outline-offset:-2px}
+.bd{background:var(--brick);color:var(--on);font-size:13px;padding:2px 10px;border-radius:99px;margin-inline-start:8px}
+.rib{direction:ltr;font:13px/1.3 "Segoe UI",sans-serif;color:var(--xink);background:var(--rib);border:1px solid var(--xgrid);border-radius:4px;padding:8px;height:300px}
+.grp{display:flex;gap:6px}.c{width:84px;text-align:center;border:1px solid transparent;border-radius:3px}
+.c svg{display:block;margin:6px auto;width:32px;height:32px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linejoin:round;stroke-linecap:round}
+.sp{border-color:var(--xmute);background:var(--xbg)}.sp b,.mn b{display:block;font-weight:400;padding:3px 0 5px}.sp b{border-top:1px solid var(--xgrid)}
+.menu{width:176px;margin-top:4px;background:var(--xbg);border:1px solid var(--xgrid);box-shadow:0 5px 14px #0003;padding:4px}.menu div{padding:5px 10px}
+.menu.in{margin-left:90px}.menu hr{border:0;border-top:1px solid var(--xgrid);margin:3px 0}
+dl{display:grid;grid-template-columns:1fr auto;gap:4px 12px;margin:14px 0 0}dt{color:var(--mute)}dd{margin:0;font-weight:700}
+.seg{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0}button{font:inherit;min-height:44px;padding:0 16px;border:1px solid var(--ink);background:none;color:var(--ink);border-radius:3px;cursor:pointer}button[aria-pressed=true]{background:var(--ink);color:var(--bg)}button:focus-visible{outline:3px solid var(--brick);outline-offset:2px}
+.xl{direction:ltr;overflow-x:auto;background:var(--xbg);color:var(--xink);border:1px solid var(--xgrid)}table{border-collapse:collapse;width:100%;font:14px/1.3 "Segoe UI",sans-serif}td,th{border:1px solid var(--xgrid);padding:6px 10px;text-align:left;white-space:nowrap}th{background:var(--xth);color:#fff}td.n{text-align:right;font-variant-numeric:tabular-nums}.old{color:var(--brick);font-weight:700}
+.two{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr));gap:8px 32px}
+</style></head><body><main class="w">
+<h1>زر Fuel: ثلاثة أشكال</h1>
+<p class="lead">الضغطة على Fuel تفتح آخر سعر لكل وقود: كل أنواع البنزين والديزل وباقي المحروقات. الفرق بين الأشكال: زر Diesel يفضل ولا لأ، والضغطة تفتح السعر على طول ولا تفتح قايمة.</p>
+<p class="m">دلوقتي زر Fuel قايمة فاضية، مفيهاش أي اختيار.</p>
+<div class="g3" id="o"></div>
+<h2>الورقة اللي بتتفتح</h2>
+<p>الشكل (أ) و(ب) بيفتحوا الورقة دي بضغطة واحدة. في (ج) بتفتحها من القايمة بضغطتين.</p>
+<div class="seg" role="group" aria-label="الدولة" id="r"></div>
+<div class="xl"><table><thead><tr><th>Country</th><th>Fuel</th><th>Current Price</th><th>Currency</th><th>Unit</th><th>Price Date</th><th>Source</th></tr></thead><tbody id="t"></tbody></table></div>
+<p class="m" id="n" style="margin-top:10px"></p>
+<h2>اللي لازم تعرفه قبل الاختيار</h2>
+<div class="two">
+<div><h3>أسعار البنزين لسه قديمة</h3><p>الأرقام دي حقيقية من الجداول المنشورة يوم 2 يناير 2027. التواريخ الملوّنة قديمة، من يوليو 2026. الزر مش هيظهر لك غير لما mbi-lab تنشر قايمة وقود حديثة.</p></div>
+<div><h3>سعر ديزل واحد بس</h3><p>النهارده ديزل السعودية %%SAUD%% ريال في جدول و%%SAUO%% في جدولين. في الأشكال التلاتة Fuel وDiesel هيقروا من جدول واحد، واسم المصدر ظاهر جنب كل سعر.</p></div>
+</div></main>
+<script>{
+const R=%%DATA%%,F=%%SHAPES%%;const $=i=>document.getElementById(i);
+const S='<svg viewBox="0 0 34 34" aria-hidden="true"><path d="M5 29V6h14v23M3 29h18M8 10h8v6H8zM19 13h4v11a3 3 0 0 0 6 0V12l-5-5"/></svg>',D='<svg viewBox="0 0 34 34" aria-hidden="true"><path d="M9 8h13l5 5v16H7V10zM12 8V5h6v3M12 16l9 9M21 16l-9 9"/></svg>';
+const menu=(m,d)=>`<div class="menu ${d?'in':''}">`+m.map(x=>x==='-'?'<hr>':'<div>'+x+'</div>').join('')+'</div>';
+$('o').innerHTML=F.map(f=>`<section class="card ${f.rec?'rec':''}"><h3>${f.t}${f.rec?'<span class="bd">موصى به</span>':''}</h3><div class="rib"><div class="grp">${f.d?`<div class="c sp">${D}<b>Diesel ▾</b></div>`:''}<div class="c ${f.split?'sp':'mn'}">${S}<b>Fuel ▾</b></div></div>${menu(f.m,f.d)}</div><p style="margin-top:12px">${f.p}</p><dl>${f.k.map(k=>`<dt>${k[0]}</dt><dd>${k[1]}</dd>`).join('')}</dl></section>`).join('');
+const draw=k=>{const x=R.find(r=>r.k===k);$('t').innerHTML=x.rows.map(r=>`<tr><td>${x.en}</td><td>${r.f}</td><td class="n">${r.p}</td><td>${r.c}</td><td>Litre</td><td class="${r.old?'old':''}">${r.d}</td><td>${r.s}</td></tr>`).join('');$('n').textContent=x.note;$('r').querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.k===k))};
+$('r').innerHTML=R.map(r=>`<button id="b-${r.k}" data-k="${r.k}">${r.ar}</button>`).join('');
+$('r').addEventListener('click',e=>{const b=e.target.closest('button');if(b)draw(b.dataset.k)});draw('SAU');
+}</script></body></html>

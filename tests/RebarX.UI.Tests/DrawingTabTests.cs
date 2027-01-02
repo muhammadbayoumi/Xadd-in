@@ -1,6 +1,8 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Threading.Tasks;
+using mbi.rebarx.pages;
 using System.Windows.Forms;
 using mbi.platform;
 using mbi.platform.editing;
@@ -26,6 +28,71 @@ namespace RebarX.UI.Tests
     /// </summary>
     public class DrawingTabTests
     {
+        private sealed class FolderProbe : ISheetExport
+        {
+            public void OnWindow(Action action) => action();
+            public FolderResult Result;
+            public bool Can(RebarXSheets sheets, string mark) => true;
+            public string WhyNot(RebarXSheets sheets, string mark) => null;
+            public string Run(bool cad, RebarXSheets sheets, string mark, string name, Func<bool> alive) => throw new NotSupportedException();
+            public IDisposable After(int ms, Action action) => throw new NotSupportedException();
+            public Task<FolderResult> Folder(RebarXSheets sheets, string mark, string name, bool apart, Action<string> progress,
+                System.Threading.CancellationToken stop) => Task.FromResult(Result);
+        }
+
+        [Theory]
+        [InlineData(9, false)]
+        [InlineData(9, true)]
+        [InlineData(0, true)]
+        public void Folder_notice_has_the_right_tone_and_stays_closed(int count, bool skip)
+        {
+            string skipped = skip ? "RebarX skipped P2." : "";
+            string kept = count > 0 ? "1 file is still in the folder." : "";
+            string details = string.Join(Environment.NewLine, new[] { skipped, kept }.Where(s => s.Length > 0));
+            var result = new FolderResult(count, "Out", skipped, kept);
+            using var content = Content(new Context(), Reader.Of(TwoTypes()));
+            WindowPage Page() => content.Content.Page(RebarXContent.PilesPage);
+            void Export()
+            {
+                var sheets = RebarXSheets.Of(RebarXRead.Of(content.Reads, TextHasher.Instance));
+                content.Folder.Write(new FolderProbe { Result = result }, sheets, null, "Bridge", default,
+                    _ => RecognizeAgain(content), () => { }).GetAwaiter().GetResult();
+            }
+            Export();
+            var notice = Assert.Single(Page().Banners, b => b.Text == details);
+            Assert.Equal(skip ? BannerKind.Warning : BannerKind.Info, notice.Kind);
+            // A cancelled export keeps the notice of the one before.
+            var exported = result;
+            result = null;
+            Export();
+            Assert.Contains(Page().Banners, b => b.Text == details);
+            Assert.Contains(content.Content.Page(RebarXContent.CagePage).Banners, b => b.Id == notice.Id);
+            // One × closes it on every page at once, and for good.
+            Assert.True(Page().Close(notice.Id));
+            Assert.DoesNotContain(content.Content.Page(RebarXContent.CagePage).Banners, b => b.Id == notice.Id);
+            RecognizeAgain(content);
+            Export();
+            Assert.DoesNotContain(Page().Banners, b => b.Id == notice.Id);
+            Assert.DoesNotContain(content.Content.Page(RebarXContent.CagePage).Banners, b => b.Id == notice.Id);
+            result = exported;
+            Export();
+            Assert.Contains(Page().Banners, b => b.Text == details);
+        }
+
+        [Fact]
+        public void Export_follows_the_selected_type()
+        {
+            using var content = Content(new Context(), Reader.Of(TwoTypes()));
+            using var body = Body(content);
+            PageAction Export() => content.Content.Groups.Single().Elements.Single().Pages
+                .First(page => page.OpensWithTab == RebarXDrawingTab.TabId).Export;
+            Assert.Equal("Export P1", Export().Label);
+            Picker(body).SelectedItem = "P2";
+            Assert.Equal("Export P2", Export().Label);
+            Assert.Equal(new[] { "Export P2", "Export all pile types", "Export PDF", "Export CAD (DWG + DXF)" },
+                Export().Alternatives.Select(a => a.Label));
+        }
+
         [Fact]
         public void The_tree_has_the_Drawing_tab_and_the_input_pages_open_with_it()
         {
@@ -304,7 +371,7 @@ namespace RebarX.UI.Tests
                 Assert.Equal(before, Canvases(body));
                 Assert.Same(pickerBefore, Picker(body));
                 Assert.False(pickerBefore.IsDisposed);
-                Assert.Equal(1, context.Redraws);
+                Assert.Equal(2, context.Redraws); // The picker also changes the export label.
 
                 // A chosen type no longer drawn gives the first.
                 reader.Add(TwoTypes(p2RingSpacing: 16));

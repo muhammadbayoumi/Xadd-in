@@ -1,4 +1,9 @@
 using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Threading;
+using System.Threading.Tasks;
+using mbi.window.core;
 using mbi.rebarx.ui;
 
 namespace mbi.rebarx.pages
@@ -61,21 +66,137 @@ namespace mbi.rebarx.pages
         /// <param name="action">What runs once.</param>
         IDisposable After(int milliseconds, Action action);
 
+        /// <summary>Runs completion on the owning window without waiting for a closed window.</summary>
+        void OnWindow(Action action);
+
         /// <summary>Exports the read, all types for a null mark. Cancel when the project or window closes.</summary>
-        System.Threading.Tasks.Task<string> Folder(RebarXSheets sheets, string mark, string projectName, bool apart,
+        Task<FolderResult> Folder(RebarXSheets sheets, string mark, string projectName, bool apart,
             Action<string> progress, System.Threading.CancellationToken stop);
     }
 
-    /// <summary>
-    /// The export's two buttons, «Export PDF ▾ Export CAD (DWG + DXF)» (#1191's core API; #1315): the split a page that opens
-    /// with the Drawing tab gives as its export. A window builds the split of them, off where <see cref="ISheetExport.Can"/> says
-    /// with <see cref="ISheetExport.WhyNot"/> as its reason, and asks the export in their press.
-    /// </summary>
-    internal static class SheetExport
+    /// <summary>Results of a completed folder export, including one with no drawable types.</summary>
+    internal sealed class FolderResult
     {
-        internal const string PdfAction = "rebarx.export-pdf";
-        internal const string PdfText = "Export PDF";
-        internal const string CadAction = "rebarx.export-cad";
-        internal const string CadText = "Export CAD (DWG + DXF)";
+        internal FolderResult(int saved, string folder, string skipped, string kept)
+        {
+            Saved = saved;
+            Folder = folder;
+            Skipped = skipped;
+            Kept = kept;
+        }
+
+        internal int Saved { get; }
+        /// <summary>The folder's own name, or its path where it has none, as a drive.</summary>
+        internal string Folder { get; }
+        internal string Skipped { get; }
+        internal string Kept { get; }
+    }
+
+    /// <summary>One project's split button and the folder job shared by all its Drawing views.</summary>
+    internal sealed class SheetExport
+    {
+        private CancellationTokenSource _job;
+        internal const string DetailsId = "rebarx.export-details";
+        /// <summary>The last export's notice, until the user closes it or another export ends.</summary>
+        internal PageBanner Details { get; private set; }
+        /// <summary>Runs when the user closes the notice, where several pages show it.</summary>
+        internal Action DetailsClosed { get; set; }
+        internal StatusItem Progress { get; private set; }
+        internal StatusItem Stop { get; private set; }
+
+        internal static string Saved(int count, string folder) => "Saved " + mbi.platform.validation.Counts.Of(count, "file") + " to " + folder + ".";
+
+        private string Report(FolderResult result)
+        {
+            if (result == null) return null;
+            if (result.Saved == 0 && result.Folder != null && string.IsNullOrEmpty(result.Skipped))
+                return "Nothing was exported. The files in " + result.Folder + " are unchanged.";
+            string details = string.Join(Environment.NewLine, new[] { result.Skipped, result.Kept }.Where(s => !string.IsNullOrEmpty(s)));
+            Details = null;
+            if (details.Length > 0)
+            {
+                var notice = new PageBanner(DetailsId, details, string.IsNullOrEmpty(result.Skipped) ? BannerKind.Info : BannerKind.Warning);
+                notice.Closed = () =>
+                {
+                    if (Details != notice) return;
+                    Details = null;
+                    DetailsClosed?.Invoke();
+                };
+                Details = notice;
+            }
+            return result.Saved == 0 ? null : Saved(result.Saved, result.Folder);
+        }
+
+        internal void Cancel() => _job?.Cancel();
+
+        internal PageAction Menu(string mark, bool multiple, Func<bool> ready, Func<bool> can,
+            Func<bool> any, Func<string> why, Action<bool> single, Func<bool, CancellationToken, Task> folder)
+        {
+            bool Idle() => _job == null && ready();
+            bool One() => Idle() && can();
+            bool All() => Idle() && any();
+            string Why() => _job != null ? "An export is running. Wait until it finishes, or select Stop." :
+                ready() ? why() : null;
+            string label = string.IsNullOrEmpty(mark) ? "Export" : "Export " + mark;
+            string shortLabel = label;
+            var letters = System.Globalization.StringInfo.ParseCombiningCharacters(label);
+            if (letters.Length > 20) shortLabel = label.Substring(0, letters[19]) + "…";
+            var current = new ButtonAction((token, _) => folder(false, token), One, Why);
+            var items = new List<PageAction> { new PageAction("rebarx.export-current", label, null, current) };
+            if (multiple)
+                items.Add(new PageAction("rebarx.export-all", "Export all pile types", null,
+                    new ButtonAction((token, _) => folder(true, token), All, Why)));
+            items.Add(new PageAction("rebarx.export-pdf", "Export PDF", null, new ButtonAction(() => single(false), One, Why)));
+            items.Add(new PageAction("rebarx.export-cad", "Export CAD (DWG + DXF)", null, new ButtonAction(() => single(true), One, Why)));
+            return new PageAction("rebarx.export-folder", shortLabel, null, current, items);
+        }
+
+        // RebarXSheets holds only one type at a time. Don't evict it on each button query.
+        private RebarXSheets _checked;
+        private bool _any;
+
+        internal bool Any(RebarXSheets sheets, Func<RebarXSheets, string, bool> can)
+        {
+            if (sheets == null) return false;
+            if (sheets != _checked)
+            {
+                _any = sheets.Drawings.Types.Any(type => can(sheets, type.Mark));
+                _checked = sheets;
+            }
+            return _any;
+        }
+
+        internal async Task Write(ISheetExport writer, RebarXSheets sheets, string mark, string name,
+            CancellationToken token, Action<string> status, Action refresh)
+        {
+            if (_job != null || sheets == null || (mark == null ? !Any(sheets, writer.Can) : !writer.Can(sheets, mark))) return;
+            var job = CancellationTokenSource.CreateLinkedTokenSource(token);
+            _job = job;
+            Progress = new StatusItem("rebarx.progress", "Preparing files…");
+            Stop = new StatusItem("rebarx.stop", "Stop", action: new ButtonAction(Cancel,
+                () => _job == job && !job.IsCancellationRequested, () => "The export is stopping."));
+            FolderResult result = null;
+            try
+            {
+                status(null);
+                result = await writer.Folder(sheets, mark, name, RebarXTables.SeparatePdfs(sheets.Read.Input), text =>
+                {
+                    if (_job != job || job.IsCancellationRequested) return;
+                    Progress.Text = text;
+                    refresh();
+                }, job.Token).ConfigureAwait(false);
+            }
+            finally
+            {
+                writer.OnWindow(() =>
+                {
+                    _job = null;
+                    Progress = Stop = null;
+                    job.Dispose();
+                    // A Stop during replacement may still leave the whole set written.
+                    status(Report(result));
+                });
+            }
+        }
     }
 }
