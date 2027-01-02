@@ -1,5 +1,8 @@
-/* The two sizes measured in Xadd-in issue 961. Keep room for controls on short screens and cap the card on tall ones. */
+/* The window's settings: a card over the whole window. It is the browser's own dialog; its rows come from the window, and nothing
+   here knows one. Its sizes are those of Claude's own Settings, measured for Xadd-in issue 961: 44 px of the window stay free above
+   it and below it, and it is never larger than 1024 by 800. */
 .settings[open] {
+  --settings-room: 44px;
   --settings-header: 44px;
   position: fixed;
   inset: 0;
@@ -8,7 +11,7 @@
   grid-template: var(--settings-header) minmax(0, 1fr) / 220px minmax(0, 1fr);
   width: min(1024px, 100vw - 32px);
   max-width: none;
-  height: clamp(min(368px, 100vh - 32px), 83vh, 800px);
+  height: min(800px, 100vh - 2 * var(--settings-room));
   max-height: none;
   margin: auto;
   padding: 0;
@@ -33,10 +36,10 @@
   border-bottom: 1px solid var(--color-border);
 }
 
-/* Enlarge just the glyph inside the shared 28 px close button. */
+/* Only the sign of the shared 28 px close button is larger: at 20 its cross is 12 px wide, as Claude's. */
 .settings > header .button svg {
-  width: 24px;
-  height: 24px;
+  width: 20px;
+  height: 20px;
 }
 
 .settings h2,
@@ -123,7 +126,7 @@
   overflow-wrap: anywhere;
 }
 
-/* The two-column layout in both reference windows. Keep the compact layout below for narrow screens. */
+/* The two columns of the measured windows. Keep the compact layout below for narrow screens. */
 @media (width >= 760px) {
   .settings-sections > .nav-row {
     padding-left: 8px;
@@ -177,6 +180,7 @@
 
 @media (width < 760px) {
   .settings[open] {
+    --settings-room: 16px;
     grid-template: var(--settings-header) auto minmax(0, 1fr) / minmax(0, 1fr);
   }
 

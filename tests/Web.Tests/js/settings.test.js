@@ -55,12 +55,12 @@ test('A press asks the window, and opens nothing itself', async () => {
 test('It opens on its first section, over the window', async () => {
   const { page, get, all, box, active, rows } = await openSettings();
   const card = get('.settings');
-  equal([card.matches(':modal'), page.document.getElementById(card.getAttribute('aria-labelledby')).textContent, box(card)], [true, 'Settings', [38, 54, 1024, 531]]);
+  equal([card.matches(':modal'), page.document.getElementById(card.getAttribute('aria-labelledby')).textContent, box(card)], [true, 'Settings', [38, 44, 1024, 552]]);
   equal(all('.settings .nav-row').map((each) => [each.textContent, each.getAttribute('aria-current'), each.querySelectorAll('svg > *').length > 0]),
     [['Appearance', 'page', true], ['Window', null, true], ['About', null, true]]);
   equal([active().textContent, get('.settings h3').textContent], ['Appearance', 'Appearance']);
   // Written last, for Tab, and drawn first.
-  equal([box('.settings > header'), box('.settings-sections'), box('.settings-rows')], [[39, 55, 1022, 44], [39, 99, 220, 485], [259, 99, 802, 485]]);
+  equal([box('.settings > header'), box('.settings-sections'), box('.settings-rows')], [[39, 45, 1022, 44], [39, 89, 220, 506], [259, 89, 802, 506]]);
   equal(rows(), [['Look', 'The colours of the window.', 'Clay'], ['Theme', 'The same as Office, until you choose.'], ['Bar beside the open page', 'Marks the open page in the sidebar.'],
     ['Main bars in the drawing', 'On the screen. The PDF and CAD files keep theirs.', 'Standard'],
     ['Spiral in the drawing', 'Standard'], ['Rings in the drawing', 'Standard'], ['Selected zone in the drawing', 'Theme colour']]);
@@ -71,8 +71,8 @@ test('It opens on its first section, over the window', async () => {
 });
 
 test('Settings fits the full and snapped frames', async () => {
-  // The snapped window measures 960 by 516 including the Windows edges.
-  for (const [width, height, bounds] of [[1920, 1032, [448, 116, 1024, 800]], [958, 515, [16, 44, 926, 427]]]) {
+  // Claude's own Settings in three windows. The snapped one measures 960 by 516 including the Windows edges.
+  for (const [width, height, bounds] of [[1920, 1032, [448, 116, 1024, 800]], [1536, 816, [256, 44, 1024, 728]], [958, 515, [16, 44, 926, 427]]]) {
     const { page, box, get, all, active } = await openSettings(width, height);
     equal(box('.settings'), bounds);
     equal(page.getComputedStyle(get('.settings h2')).fontSize, '15px');
@@ -83,7 +83,7 @@ test('Settings fits the full and snapped frames', async () => {
     equal(box(active()), [x + 17, y + 61, 187, 32]);
     equal([box('.settings-sections svg').slice(2), box('.settings-sections .fade')[0]], [[20, 20], x + 57]);
     equal([box(pane)[2], box('.settings-row')[0], box('.settings-row')[2]], [bounds[2] - 222, x + 237, pane.clientWidth - 32]);
-    equal([box('.settings > header button').slice(2), box('.settings > header svg').slice(2)], [[28, 28], [24, 24]]);
+    equal([box('.settings > header button').slice(2), box('.settings > header svg').slice(2)], [[28, 28], [20, 20]]);
     const last = all('.settings-row').at(-1), header = box('.settings > header');
     last.scrollIntoView({ block: 'nearest' });
     equal([last.getBoundingClientRect().bottom <= pane.getBoundingClientRect().bottom, box('.settings > header')], [true, header]);
@@ -428,6 +428,28 @@ test('All sections fit at the narrowest width', async () => {
     equal(button.lastElementChild.scrollWidth <= button.lastElementChild.clientWidth, true);
     await press('Tab');
   }
+});
+
+test('A narrow window shows every setting', async () => {
+  // Half of a 1920 by 1080 screen at 150 %, and half of a 1366 by 768 one.
+  for (const [width, height] of [[640, 672], [683, 720]]) {
+    const { get, all, box } = await openSettings(width, height);
+    equal(box('.settings')[3], height - 32);
+    const pane = get('.settings-rows');
+    equal([all('.settings-row').length, pane.scrollHeight <= pane.clientHeight], [7, true]);
+  }
+});
+
+test('The wide layout starts at 760', async () => {
+  for (const [width, column, above] of [[759, false, '8px'], [760, true, '12px']]) {
+    const { page, get, box } = await openSettings(width, 700);
+    equal([box('.settings-rows')[0] > box('.settings-sections')[0], page.getComputedStyle(get('.settings-row')).paddingTop], [column, above]);
+  }
+});
+
+test('The sections scroll sideways where they do not fit', async () => {
+  const { page, get } = await openSettings(600, 400);
+  equal(page.getComputedStyle(get('.settings-sections')).overflowX, 'auto');
 });
 
 test('A small window has the sections in one line', async () => {
