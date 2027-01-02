@@ -137,7 +137,6 @@ button[data-dragging] { cursor: grabbing; }
 
 .pane-choice { flex: 1; min-width: 0; overflow: hidden; }
 .pane-choice .choice {
-  --choice-height: 28px;
   display: flex;
   width: max-content;
 }
