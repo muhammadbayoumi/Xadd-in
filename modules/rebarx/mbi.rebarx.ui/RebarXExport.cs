@@ -180,16 +180,12 @@ namespace mbi.rebarx.ui
             catch (OperationCanceledException) when (stop.IsCancellationRequested) { return unchanged?.Invoke(path); }
             catch (Exception ex)
             {
-                // Only the local exception may contain a path. The log line can leave the machine.
+                // Only the local exception may contain a path. The log line can leave the machine. After Stop or a close the
+                // card may be dropped, so the log keeps the exception: it can hold the only path to the user's earlier copy.
                 bool fileError = location != null && (ex is IOException || ex is UnauthorizedAccessException);
-                if (fileError) _log?.Warning("RebarX could not write the sheets for " + location + " (" + ex.GetType().Name + ").");
+                if (fileError && !stop.IsCancellationRequested) _log?.Warning("RebarX could not write the sheets for " + location + " (" + ex.GetType().Name + ").");
                 else _log?.Error("RebarX could not export the files (" + ex.GetType().Name + ").", ex);
-                OnWindow(() =>
-                {
-                    // Folder replacement failures may carry the only path to a recovered copy, even after Stop.
-                    if (location != null && stop.IsCancellationRequested) return;
-                    _dialogs.Error(title, fileError ? ex.Message : RebarXFolder.Failure(location == null ? path : null, ex));
-                });
+                OnWindow(() => _dialogs.Error(title, fileError ? ex.Message : RebarXFolder.Failure(location == null ? path : null, ex)));
                 return null;
             }
         }

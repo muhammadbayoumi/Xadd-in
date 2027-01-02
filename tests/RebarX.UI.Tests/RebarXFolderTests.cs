@@ -629,15 +629,18 @@ namespace RebarX.UI.Tests
         }
 
         /// <summary>A concurrent stop must not hide the only path to the earlier copy.</summary>
-        [Fact]
-        public async Task RecoveryAfterStop()
+        [Theory]
+        [InlineData(true)]
+        [InlineData(false)]
+        public async Task RecoveryAfterStop(bool all)
         {
             using var stop = new CancellationTokenSource();
-            var dialogs = new RebarXExportTests.Dialogs { Folder = folder };
+            var dialogs = new RebarXExportTests.Dialogs { Folder = folder, Answer = name => Path.Combine(folder, name) };
             var scheduler = new Interrupted { Failure = () => { stop.Cancel(); return FailedRestore(); } };
             var logger = new Log();
             var export = new RebarXExport(dialogs, logger, () => scheduler, workbook: new mbi.project.file.ResultWorkbook(), hasher: new Hash(), ui: new WindowThread());
-            Assert.Null(await export.Folder(Sheets(), null, "Bridge", false, null, stop.Token));
+            if (all) Assert.Null(await export.Folder(Sheets(), null, "Bridge", false, null, stop.Token));
+            else Assert.Null(await export.Run(false, Sheets(), "P1", "Bridge", null, stop.Token));
             string copy = Assert.Single(Directory.GetFiles(folder, "*.bak"));
             Assert.Contains(copy, Assert.Single(dialogs.Errors).Item2);
             // The exception keeps the path for the log on this machine. The line leaves the machine, so it names no folder.
