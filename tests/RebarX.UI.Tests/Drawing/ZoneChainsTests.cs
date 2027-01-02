@@ -398,7 +398,9 @@ namespace RebarX.UI.Tests.Drawing
                     "1200-6000-" or "1200-6000-1500" or "1200-18000-" or "1200-30000-" => true,
                     _ => false
                 };
-                double scale = 1000.0 / (enlarged ? 15 : 20);
+                // The 170 mm title column leaves the longer 2500 piles less width for the pair.
+                bool wide = id.StartsWith("2500-") && !id.StartsWith("2500-6000-");
+                double scale = 1000.0 / (enlarged ? 15 : wide ? 25 : 20);
                 Assert.Equal(scale, sheet.Find("detail-pile-head").Transform.Scale);
                 Assert.Equal(scale, sheet.Find("detail-pile-toe").Transform.Scale);
                 double section = type.Row.Diameter >= 2150 || id == "10" || id == "1800-6000-1500" ? 20 : 10;
