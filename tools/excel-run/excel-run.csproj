@@ -1,0 +1,50 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    excel-run: the hidden steps of the one run in Excel (#1956, the list in issuecomment-8158753702). A tool for the coordinator, no part of the product.
+
+    - It runs the add-in's own code from the folder of a build that it is given. No product library is copied beside it (Private=false), and Program.cs loads each from
+      that folder, so the rules it tries are the build's and never a copy.
+    - .NET Framework 4.8 and x64, as the add-in in the Excel of this computer.
+  -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net48</TargetFramework>
+    <LangVersion>9.0</LangVersion>
+    <RootNamespace>mbi.excelrun</RootNamespace>
+    <AssemblyName>excel-run</AssemblyName>
+    <PlatformTarget>x64</PlatformTarget>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <Nullable>disable</Nullable>
+    <IsPackable>false</IsPackable>
+    <UseWindowsForms>false</UseWindowsForms>
+    <!-- Nothing of the product, and none of its packages, beside this program: not what its references reference either. -->
+    <DisableTransitiveProjectReferences>true</DisableTransitiveProjectReferences>
+    <CopyLocalLockFileAssemblies>false</CopyLocalLockFileAssemblies>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Reference Include="Microsoft.CSharp" />
+    <Reference Include="System.Windows.Forms" />
+    <Reference Include="System.Drawing" />
+    <Reference Include="UIAutomationClient" />
+    <Reference Include="UIAutomationTypes" />
+    <Reference Include="WindowsBase" />
+    <Reference Include="System.IO.Compression" />
+    <Reference Include="System.IO.Compression.FileSystem" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\platform\mbi.project.core\mbi.project.core.csproj" Private="false" />
+    <ProjectReference Include="..\..\platform\mbi.project.file\mbi.project.file.csproj" Private="false" />
+    <ProjectReference Include="..\..\platform\mbi.platform\mbi.platform.csproj" Private="false" />
+    <ProjectReference Include="..\..\platform\mbi.window.core\mbi.window.core.csproj" Private="false" />
+    <ProjectReference Include="..\..\platform\mbi.window.pages\mbi.window.pages.csproj" Private="false" />
+    <ProjectReference Include="..\..\modules\rebarx\mbi.rebarx.ui\mbi.rebarx.ui.csproj" Private="false" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- CI builds this program through its tests, and starts neither it nor an Excel (#3052). -->
+    <InternalsVisibleTo Include="ExcelRun.Tests" />
+  </ItemGroup>
+</Project>

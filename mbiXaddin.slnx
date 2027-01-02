@@ -17,6 +17,7 @@
   <Project Path="platform/mbi.window.pages/mbi.window.pages.csproj" />
   <Project Path="tests/Core.Tests/Core.Tests.csproj" />
   <Project Path="tests/Drawing.Core.Tests/Drawing.Core.Tests.csproj" />
+  <Project Path="tests/ExcelRun.Tests/ExcelRun.Tests.csproj" />
   <Project Path="tests/Export.Tests/Export.Tests.csproj" />
   <Project Path="tests/Gallery.Tests/Gallery.Tests.csproj" />
   <Project Path="tests/Icon.Tests/Icon.Tests.csproj" />
@@ -41,5 +42,6 @@
   <Project Path="tests/Window.Web.Tests/Window.Web.Tests.csproj" />
   <Project Path="tests/Window.WebView.Tests/Window.WebView.Tests.csproj" />
   <Project Path="tests/Window.Pages.Tests/Window.Pages.Tests.csproj" />
+  <Project Path="tools/excel-run/excel-run.csproj" />
   <Project Path="tools/gallery/mbi.gallery.csproj" />
 </Solution>

@@ -1,0 +1,56 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    The program for the hidden steps of a run in Excel (tools/excel-run; #3052), held by CI: no test here starts an Excel, or the program itself.
+    - The reference builds it, so every pull request holds the members that it calls by type.
+    - PrepareTests makes one case's sheets and PDFs as its command "prepare" does: that holds what it reaches in RebarX by name.
+    - AddInMembersTests reads the add-in's source for what it reaches there by name: the add-in cannot be built here.
+
+    net48 and x64, as the program itself.
+  -->
+
+  <PropertyGroup>
+    <TargetFramework>net48</TargetFramework>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <Nullable>disable</Nullable>
+    <IsPackable>false</IsPackable>
+    <LangVersion>latest</LangVersion>
+    <PlatformTarget>x64</PlatformTarget>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.12.0" />
+    <PackageReference Include="xunit" Version="2.9.2" />
+    <PackageReference Include="xunit.runner.visualstudio" Version="2.8.2" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\tools\excel-run\excel-run.csproj" />
+    <!-- The program carries no product library: these stand beside the tests, where a build's folder holds them in a run. -->
+    <ProjectReference Include="..\..\platform\mbi.project.core\mbi.project.core.csproj" />
+    <ProjectReference Include="..\..\platform\mbi.project.file\mbi.project.file.csproj" />
+    <ProjectReference Include="..\..\platform\mbi.platform\mbi.platform.csproj" />
+    <ProjectReference Include="..\..\platform\mbi.window.core\mbi.window.core.csproj" />
+    <ProjectReference Include="..\..\platform\mbi.window.pages\mbi.window.pages.csproj" />
+    <ProjectReference Include="..\..\modules\rebarx\mbi.rebarx.ui\mbi.rebarx.ui.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- The add-in's own scheduler, as the program gets it from the build. -->
+    <Compile Include="..\..\mbiXaddin\PlatformBridge\ValidationScheduler.cs" Link="Shared\ValidationScheduler.cs" />
+    <Compile Include="..\Sync.Tests\SourceTextGuard.cs" Link="Shared\SourceTextGuard.cs" />
+    <Reference Include="System.Windows.Forms" />
+  </ItemGroup>
+
+  <!-- The owner's no-window rule (#879, #1316): on the interactive desktop no test of this project runs; each fails with
+       the reason (tests/Shared/HiddenDesktopFramework.cs). Run it on a hidden desktop, as HiddenDesktop.Runner says. -->
+  <ItemGroup>
+    <AssemblyAttribute Include="Xunit.TestFrameworkAttribute">
+      <_Parameter1>mbi.testing.HiddenDesktopFramework</_Parameter1>
+      <_Parameter2>$(AssemblyName)</_Parameter2>
+    </AssemblyAttribute>
+    <Compile Include="..\Shared\HiddenDesktop.cs" Link="Shared\HiddenDesktop.cs" />
+    <Compile Include="..\Shared\HiddenDesktopFramework.cs" Link="Shared\HiddenDesktopFramework.cs" />
+  </ItemGroup>
+
+</Project>
