@@ -135,7 +135,7 @@ namespace mbiXaddin.PlatformBridge
             {
                 byte[] font = File.ReadAllBytes(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Fonts), "segoeui.ttf"));
                 _shown = new ProductWindow(api, NativeDpiApi.Instance, NativeWindowFrameApi.Instance, _engine, services.Settings, _log, owner.Product.Name, excel, owner.Product.Id,
-                                           theme().ThemeFor, owner.Product.Name, typeof(WebWindowRun).Assembly.GetName().Version.ToString(), NumberFormatInfo.CurrentInfo, font, new FramePlaces(account: () => AccountOf(services)));
+                                           theme().ThemeFor, owner.Product.Name, typeof(WebWindowRun).Assembly.GetName().Version.ToString(), services.TableNumbers.Read(), font, new FramePlaces(account: () => AccountOf(services)));
                 _shown.ShowMark(owner.Product.Glyph);
                 _down = new List<IntPtr>();
                 // After the window's own end, which lets go of the workbooks. The page has disposed its view. The browser process can still be using the folder as

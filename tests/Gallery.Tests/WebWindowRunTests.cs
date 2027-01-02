@@ -81,6 +81,7 @@ namespace mbiXaddin.PlatformBridge
         internal readonly List<ExcelBooks> Made = new List<ExcelBooks>();
         internal Func<ShellAccount> SignedIn = () => null;
         internal ShellAccount Account => SignedIn();
+        internal mbi.platform.window.TableNumberFormat TableNumbers { get; } = new mbi.platform.window.TableNumberFormat(() => null);
 
         internal ExcelBooks BooksOf(ProjectFormat format, IWorkbookTableStore store, IResultSheets results)
         {

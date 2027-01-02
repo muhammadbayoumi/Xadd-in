@@ -9,7 +9,7 @@ using mbiXaddin.Core.Modules;
 namespace mbiXaddin.Core.UI
 {
     /// <summary>Which row of design 2.5.5 decided the view.</summary>
-    public enum ModuleButtonState { Hidden, Blocked, SwitchedOff, Failed, Opening, CheckingPlan, Locked, RetryPending, Ready }
+    public enum ModuleButtonState { Hidden, Blocked, SwitchedOff, NoPages, Failed, Opening, CheckingPlan, Locked, RetryPending, Ready }
 
     /// <summary>What a press does (design 2.4.3): open the module, say the plan does not include it, or nothing.</summary>
     public enum ModuleClickAction { Ignore, Open, ShowLocked }
@@ -64,7 +64,7 @@ namespace mbiXaddin.Core.UI
     /// The words a module's button says. The sentences of Blocked, SwitchedOff, Failed, RetryPending, Opening and Ready
     /// are the words approved in the Module tab study (#180, 2026-12-13);
     /// Blocked reuses <see cref="RequiredUpdateCopy.ButtonTip"/>, the words the License, Data and Icons buttons use.
-    /// CheckingPlan and Locked are still drafts.
+    /// NoPages' sentence is the one the owner chose with picture 1 of #3212 (2027-01-02). CheckingPlan and Locked are still drafts.
     /// </summary>
     public static class ModuleButtonCopy
     {
@@ -80,6 +80,8 @@ namespace mbiXaddin.Core.UI
 
         public static string SwitchedOff(string displayName) => "Opens " + displayName + " when it's switched back on.";
 
+        public static string NoPages(string displayName) => "Opens " + displayName + " when its first pages are ready.";
+
         public const string CheckingPlan = "Checking your plan…";
 
         public static string Locked(string displayName) => displayName + " isn't included in your plan.";
@@ -94,6 +96,7 @@ namespace mbiXaddin.Core.UI
         /// 2. no row hides a switched-off module's group (D-M4 answer A keeps it);
         /// 3. a required update disables the button with the words the License, Data and Icons buttons use;
         /// 4. a switched-off module is disabled, with the row's reason;
+        /// 4a. a module with no page to show is disabled, whatever its plan or its last start (#3210);
         /// 5. a module Failed with no retry pending is disabled until Excel restarts (amended by the owner's answer on #274);
         /// 6. a loading module is disabled and busy;
         /// 7. a capability waiting for the licence lane is disabled;
@@ -126,6 +129,9 @@ namespace mbiXaddin.Core.UI
                     : RibbonText.Clamp(status.SwitchReason);
                 return Shown(ModuleButtonState.SwitchedOff, name, reason, false);
             }
+
+            if (!module.HasPages)
+                return Shown(ModuleButtonState.NoPages, name, ModuleButtonCopy.NoPages(name), false);
 
             if (status.Runtime == ModuleRuntimeStatus.Failed && !status.RetryPending)
                 return Shown(ModuleButtonState.Failed, name, ModuleButtonCopy.Failed(name), false);
@@ -192,6 +198,7 @@ namespace mbiXaddin.Core.UI
                 case ModuleButtonState.Hidden:
                 case ModuleButtonState.Blocked:
                 case ModuleButtonState.SwitchedOff:
+                case ModuleButtonState.NoPages:
                 case ModuleButtonState.Failed:
                 case ModuleButtonState.Opening:
                 case ModuleButtonState.CheckingPlan:

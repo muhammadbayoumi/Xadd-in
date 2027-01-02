@@ -158,6 +158,16 @@ namespace Sync.Tests
             foreach (string mutant in mutants) Assert.ThrowsAny<XunitException>(() => AssertWebPress(mutant));
         }
 
+        /// <summary>The window reads a typed or pasted number with Excel's own signs, which can differ from Windows' (#2076, #3217).</summary>
+        [Fact]
+        public void TheWebWindowReadsNumbersWithExcelsSigns()
+        {
+            string run = WebWindowSource();
+            Assert.Contains("GetName().Version.ToString(),services.TableNumbers.Read(),font,", run, StringComparison.Ordinal);
+            Assert.DoesNotContain("NumberFormatInfo", run, StringComparison.Ordinal);
+            Assert.DoesNotContain("CurrentCulture", run, StringComparison.Ordinal);
+        }
+
         private static string Bridge() => DenseSource("mbiXaddin", "PlatformBridge", "ModuleBridge.cs");
 
         private static string WebWindowSource() => DenseSource("mbiXaddin", "PlatformBridge", "WebWindowRun.cs");

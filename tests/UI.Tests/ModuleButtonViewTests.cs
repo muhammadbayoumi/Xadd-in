@@ -18,7 +18,11 @@ namespace UI.Tests
     /// </summary>
     public class ModuleButtonViewTests
     {
-        private static readonly ModuleDescriptor Dark = ModuleCatalog.StationX;
+        // StationX as it is once it has pages (ModuleDescriptor.HasPages); row 4a reads the catalogue's own.
+        private static readonly ModuleDescriptor Dark = new ModuleDescriptor(
+            "stationx", "StationX", "for bridge geometry along a road", "mbi.stationx.ui", "mbi.stationx.ui.StationXModule", new string[0], 1,
+            "grpStationX", new[] { new EntryCommandDescriptor("open", "btnStationX", "stationx.core") },
+            new[] { new CapabilityDescriptor("stationx.core", LicenseTier.Free) }, ModuleReleaseStage.Dark, 1);
 
         private static readonly ModuleDescriptor Released = new ModuleDescriptor(
             "released", "Released", "for testing the view", "mbi.released.ui", "mbi.released.ui.ReleasedModule", new string[0], 1, "grpReleased",
@@ -127,6 +131,29 @@ namespace UI.Tests
                         ModuleButtonState.SwitchedOff, true, false);
                 }
             }
+        }
+
+        [Fact]
+        public void Row_4a_StationX_has_no_page_yet_so_its_button_is_off_and_says_when_it_opens()
+        {
+            foreach (ModuleRuntimeStatus runtime in Runtimes)
+            foreach (bool retryPending in Both)
+            foreach (ModuleAccess access in LowerRowAccesses)
+            {
+                ModuleRibbonView view = ModuleButtonView.From(ModuleCatalog.StationX, true, false, Status(runtime, retryPending), Access(access));
+
+                AssertView(view, ModuleButtonState.NoPages, true, false);
+                Assert.Equal(("StationX", "StationX"), (view.Button.Label, view.Button.ScreenTip));
+                Assert.Equal("Opens StationX when its first pages are ready.", view.SuperTip);
+                Assert.Equal(ModuleClickAction.Ignore, ModuleButtonView.ClickActionFor(view.State));
+            }
+
+            AssertView(ModuleButtonView.From(ModuleCatalog.StationX, true, true, Status(ModuleRuntimeStatus.NotLoaded), Access(ModuleAccess.Enabled)),
+                       ModuleButtonState.Blocked, true, false);
+            AssertView(ModuleButtonView.From(ModuleCatalog.StationX, true, false, Status(ModuleRuntimeStatus.NotLoaded, false, ModuleSwitchState.Off), Access(ModuleAccess.Off)),
+                       ModuleButtonState.SwitchedOff, true, false);
+            AssertView(ModuleButtonView.From(ModuleCatalog.RebarX, true, false, Status(ModuleRuntimeStatus.NotLoaded), Access(ModuleAccess.Enabled)),
+                       ModuleButtonState.Ready, true, true);
         }
 
         [Fact]

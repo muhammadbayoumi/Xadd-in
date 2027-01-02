@@ -13,7 +13,11 @@ namespace UI.Tests
     /// </summary>
     public class ModuleEntryViewTests
     {
-        private static readonly ModuleDescriptor Dark = ModuleCatalog.StationX;
+        // StationX as it is once it has pages (ModuleDescriptor.HasPages); row 4a reads the catalogue's own.
+        private static readonly ModuleDescriptor Dark = new ModuleDescriptor(
+            "stationx", "StationX", "for bridge geometry along a road", "mbi.stationx.ui", "mbi.stationx.ui.StationXModule", new string[0], 1,
+            "grpStationX", new[] { new EntryCommandDescriptor("open", "btnStationX", "stationx.core") },
+            new[] { new CapabilityDescriptor("stationx.core", LicenseTier.Free) }, ModuleReleaseStage.Dark, 1);
 
         private static ModuleDescriptor WithTier(LicenseTier tier)
             => new ModuleDescriptor(
