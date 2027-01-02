@@ -11,6 +11,9 @@ issue per question with its answer (section 6), and the risks and spikes on the 
 three sections are kept as written and are not updated; where an issue disagrees with them, the issue wins. Paths
 under `out/` name study material that stays outside the repository; `README.md` beside this file lists it.
 
+**Changed since.** The decisions of 25 and 26 December 2026 replaced its parts about the file, the window and the
+assemblies. [design-after-26-december.md](design-after-26-december.md) lists them, and wins where the two disagree.
+
 ## 0. Status and how to read it
 
 ### 0.1 What this document is
@@ -903,7 +906,7 @@ are not.
 | Source | What it fixes for the shell |
 |---|---|
 | R1 | inputs live in tables inside the user's workbook; the shell edits workbook tables and has no file of its own |
-| R2 | no private copy; each edit written to its table at once; tables re-read at once when one changes while the window is open; manual edits through the same checks; sheets not locked; the window's undo for its edits, Excel's for manual ones. Section 3.6 is this ruling built once |
+| R2 | **Replaced on 2 January 2027 ([what replaced it](design-after-26-december.md)): edits move when the user switches between the window and Excel.** It was: no private copy; each edit written to its table at once; tables re-read at once when one changes while the window is open; manual edits through the same checks; sheets not locked; the window's undo for its edits, Excel's for manual ones. Section 3.6 is this ruling built once |
 | R3 | result sheets as values with a stamp and an input fingerprint; the shell gives the write path and serialises it with the edits (3.6.9) |
 | R4 | calculate what can be calculated; an Error blocks only what it feeds; every finding carries its fix (3.6.8) |
 | R5, R7 | no importer, no legacy layout; the two bridges are test data only |
