@@ -8,15 +8,15 @@ The design itself is kept as written.
 
 | Decision | Said for | Where |
 |---|---|---|
-| A project is an `.xlsx` file that the product reads and writes without Excel. Changes move when the user switches between the window and Excel, not live. | RebarX | [#1955](https://github.com/muhammadbayoumi/Xadd-in/pull/1955) |
+| A project is an `.xlsx` file that the product reads and writes without Excel. Changes move when the user switches between the window and Excel, not live. | RebarX; StationX since 2 January 2027 | [#1955](https://github.com/muhammadbayoumi/Xadd-in/pull/1955) |
 | Products never share a file. A new project always makes a new workbook, even when the open one is empty. | RebarX and StationX | [#1956](https://github.com/muhammadbayoumi/Xadd-in/issues/1956), StationX's half in [#1961](https://github.com/muhammadbayoumi/Xadd-in/issues/1961) |
 | The window is a web window, one for every product. | the platform | [#1956](https://github.com/muhammadbayoumi/Xadd-in/issues/1956), [#1969](https://github.com/muhammadbayoumi/Xadd-in/issues/1969) |
 | Core, project file, host adapter and interface are separate, and products share no code. | every project | [CLAUDE.md](../../CLAUDE.md) |
 | The old window goes now. | the platform | [#3210](https://github.com/muhammadbayoumi/Xadd-in/issues/3210) |
 
-**One point needs the owner's word.** R2 was their condition for StationX: the window writes each edit to its table at
-once and keeps no copy. The first row above replaces that, but it was said for RebarX. It reaches StationX only because
-both use the shared project part. R2 stays open until they confirm it for StationX.
+**R2 is replaced for StationX too.** It was the owner's condition that the window writes each edit to its table at once
+and keeps no copy. Asked on 2 January 2027 "When should edits in StationX's window reach the Excel tables?", with the
+choices "On switching" and "At every edit", they answered "On switching". So the first row above holds for StationX.
 
 ## Replaced
 
@@ -53,5 +53,5 @@ StationX's finder does better move into the shared part then:
 ## The order that follows
 
 1. The calculation: 1c-1, then the golden projects (1c-3).
-2. The first screen, once the owner has chosen it from pictures.
+2. The first screen: the window's start page, which the owner chose on 2 January 2027 (#3228).
 3. `mbi.stationx.project`, then the pages, one screen finished and merged at a time.
