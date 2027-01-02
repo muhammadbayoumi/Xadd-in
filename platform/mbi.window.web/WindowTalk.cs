@@ -131,6 +131,12 @@ namespace mbi.window.web
             if (!_disposed) _projects?.Places.Pressed();
         }
 
+        /// <summary>Who is signed in may be another one (<see cref="FramePlaces"/>).</summary>
+        public void AccountChanged()
+        {
+            if (!_disposed) _frame.Changed();
+        }
+
         /// <summary>Adds an open project. The first one is shown.</summary>
         /// <exception cref="ArgumentNullException"><paramref name="project"/> is null.</exception>
         /// <exception cref="ArgumentException">It is open already.</exception>

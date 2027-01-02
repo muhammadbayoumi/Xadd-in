@@ -427,7 +427,7 @@ namespace RebarX.UI.Tests
         [Fact]
         public void The_drawing_shows_the_reason_it_was_not_made()
         {
-            const string reason = "Spiral zones could not be read. Choose Recognize again.";
+            const string reason = "Spiral zones could not be read. Close the project, then open it again.";
             var body = RebarXTabs.Drawing(null, null, null, whyNone: reason);
             Assert.Equal(reason, body.Shown.WhyNone);
         }

@@ -195,8 +195,8 @@ namespace RebarX.UI.Tests
         }
 
         [Theory]
-        [InlineData(WriteOutcome.Busy, "Spiral zones could not be read while Excel was busy. Choose Recognize again.")]
-        [InlineData(WriteOutcome.Failed, "Spiral zones could not be read. Choose Recognize again.")]
+        [InlineData(WriteOutcome.Busy, "Spiral zones could not be read while Excel was busy. Close the project, then open it again.")]
+        [InlineData(WriteOutcome.Failed, "Spiral zones could not be read. Close the project, then open it again.")]
         public void A_refused_table_draws_nothing_and_says_so(WriteOutcome outcome, string expected)
         {
             var reader = Reader.Of(RebarXTables.All.Select(t => Example.Table(t.TableId)));
@@ -217,7 +217,7 @@ namespace RebarX.UI.Tests
                 reader.Refuse(block, WriteOutcome.Busy);
                 using (var content = Content(new Context(), reader))
                 using (Panel body = Body(content))
-                    AssertNothingDrawn(body, RebarXTables.Words(block.TableId) + " could not be read while Excel was busy. Choose Recognize again.");
+                    AssertNothingDrawn(body, RebarXTables.Words(block.TableId) + " could not be read while Excel was busy. Close the project, then open it again.");
             }
         }
 
@@ -229,7 +229,7 @@ namespace RebarX.UI.Tests
             var reads = new Dictionary<TableSchema, ReadResult> { [RebarXTables.SpiralZones] = ReadResult.Fail(WriteOutcome.Busy, null) };
             using (var tab = new RebarXDrawingTab(new Context(), r => null))
             using (Panel body = Assert.IsAssignableFrom<Panel>(tab.CreateBody(reads)))
-                AssertNothingDrawn(body, "Spiral zones could not be read while Excel was busy. Choose Recognize again.");
+                AssertNothingDrawn(body, "Spiral zones could not be read while Excel was busy. Close the project, then open it again.");
         }
 
         [Fact]
@@ -779,8 +779,8 @@ namespace RebarX.UI.Tests
             using (var content = Content(new Context(), reader))
             using (Panel body = Body(content))
                 AssertNothingDrawn(body, refusal == WriteOutcome.Busy
-                    ? "Pile caps could not be read while Excel was busy. Choose Recognize again."
-                    : "Pile caps could not be read. Choose Recognize again.");
+                    ? "Pile caps could not be read while Excel was busy. Close the project, then open it again."
+                    : "Pile caps could not be read. Close the project, then open it again.");
         }
 
         [Fact]

@@ -163,7 +163,7 @@ namespace RebarX.UI.Tests
         {
             Assert.Equal("The table RebarX_Piles is not in this workbook.",
                          RebarXContent.Unread(RebarXTables.Piles, ReadResult.Fail(WriteOutcome.Missing, null)));
-            Assert.Equal("Piles could not be read while Excel was busy. Choose Recognize again.",
+            Assert.Equal("Piles could not be read while Excel was busy. Close the project, then open it again.",
                          RebarXContent.Unread(RebarXTables.Piles, ReadResult.Fail(WriteOutcome.Busy, "editing")));
         }
 
@@ -267,7 +267,7 @@ namespace RebarX.UI.Tests
         public void A_refused_read_no_longer_tells_the_user_to_close_the_window()
         {
             // Recognize reads again inside the window, so a refused read's words no longer send the user out of it (#992).
-            Assert.Equal("Piles could not be read while Excel was busy. Choose Recognize again.",
+            Assert.Equal("Piles could not be read while Excel was busy. Close the project, then open it again.",
                          RebarXContent.Unread(RebarXTables.Piles, ReadResult.Fail(WriteOutcome.Busy, "editing")));
         }
 

@@ -45,7 +45,7 @@ namespace RebarX.Pages.Tests
 
         [Theory]
         [InlineData(WriteOutcome.Missing, "The table RebarX_PileTypes is not in this workbook.")]
-        [InlineData(WriteOutcome.Failed, "Pile types could not be read. Choose Recognize again.")]
+        [InlineData(WriteOutcome.Failed, "Pile types could not be read. Close the project, then open it again.")]
         public void An_unread_table_explains_why_there_are_no_types(WriteOutcome outcome, string expected)
         {
             Open();

@@ -18,23 +18,6 @@ namespace Modules.Tests
     /// </summary>
     public class ModuleRuntimeMapTests
     {
-#if DEBUG
-        [Fact]
-        public void New_window_explains_the_first_failure_and_leaves_the_second_to_the_reporter()
-        {
-            var runtime = new ModuleRuntime(HealthyModule.Id, Self, typeof(InitializeThrowsModule).FullName,
-                new CountingLoader(), new RecordingReporter());
-            Assert.False(runtime.EnsureReady(() => new FakeHost()));
-            Assert.Equal("Couldn't start RebarX. Press New window again.",
-                ModuleRuntimeMap.WebStartProblem(runtime, false, "RebarX"));
-            Assert.True(runtime.RetryPending);
-
-            Assert.False(runtime.EnsureReady(() => new FakeHost()));
-            Assert.Null(ModuleRuntimeMap.WebStartProblem(runtime, false, "RebarX"));
-            Assert.StartsWith("Restart Excel.", ModuleRuntimeMap.WebStartProblem(runtime, true, "RebarX"));
-        }
-#endif
-
         private const string Self = "Modules.Tests";
 
         [Fact]

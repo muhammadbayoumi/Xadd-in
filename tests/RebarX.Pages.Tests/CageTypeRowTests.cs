@@ -103,8 +103,8 @@ namespace RebarX.Pages.Tests
         }
 
         [Theory]
-        [InlineData(WriteOutcome.Busy, "Spiral zones could not be read while Excel was busy. Choose Recognize again.")]
-        [InlineData(WriteOutcome.Failed, "Spiral zones could not be read. Choose Recognize again.")]
+        [InlineData(WriteOutcome.Busy, "Spiral zones could not be read while Excel was busy. Close the project, then open it again.")]
+        [InlineData(WriteOutcome.Failed, "Spiral zones could not be read. Close the project, then open it again.")]
         public void The_row_and_page_explain_the_same_refusal(WriteOutcome outcome, string expected)
         {
             Open();

@@ -530,42 +530,6 @@ namespace RebarX.UI.Tests
             });
         }
 
-        [Fact]
-        public async Task The_press_reads_its_own_workbooks_tables_and_opens_the_tree()
-        {
-            var tables = new Tables();
-            var shell = new Shell();
-            var module = new RebarXModule();
-            module.Initialize(new Host(shell, tables));
-            var workbook = new WorkbookRef("wb-1", "Piles.xlsx");
-
-            await module.RunEntryAsync(new EntryContext(RebarXModule.OpenCommand, workbook, IntPtr.Zero), CancellationToken.None);
-
-            Assert.Same(workbook, Assert.Single(tables.Asked));
-            Assert.Same(workbook, Assert.Single(shell.Opens).Workbook);
-            using (IShellContent content = shell.Opens[0].Factory.Create(null))
-            {
-                WindowPage[] pages = content.Content.Groups.Single().Elements.Single().Pages.ToArray();
-                Assert.DoesNotContain(pages, p => p.Id == RebarXContent.NoElementPage);
-                Assert.Equal(RebarXContent.PileTypesPage, pages[0].Id);
-            }
-        }
-
-        [Fact]
-        public async Task A_press_with_no_workbook_never_asks_for_a_reader()
-        {
-            var tables = new Tables();
-            var shell = new Shell();
-            var module = new RebarXModule();
-            module.Initialize(new Host(shell, tables));
-
-            await module.RunEntryAsync(new EntryContext(RebarXModule.OpenCommand, null, IntPtr.Zero), CancellationToken.None);
-
-            Assert.Empty(tables.Asked);
-            using (IShellContent content = Assert.Single(shell.Opens).Factory.Create(null))
-                Assert.Equal(RebarXContent.NoElementPage, content.Content.Groups.Single().Elements.Single().Pages.Single().Id);
-        }
-
         // The grid under the view: TableView.Editor is the platform's own, so the test finds it among the controls.
         [Fact]
         public void Settings_ThreeSections_InOrder()

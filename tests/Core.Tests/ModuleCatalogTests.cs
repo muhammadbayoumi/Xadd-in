@@ -38,6 +38,7 @@ namespace Core.Tests
             Assert.Equal(ModuleReleaseStage.Dark, stationX.Stage);
             Assert.Equal(1500000, stationX.SizeBudgetBytes);
             Assert.Equal(new[] { "grpStationX", "btnStationX" }, stationX.OwnedControls);
+            Assert.False(stationX.HasPages);
         }
 
         // Plan #310, part R5: RebarX's group beside StationX's, by the pattern the Module tab study sets (#180), dark until
@@ -61,6 +62,7 @@ namespace Core.Tests
             Assert.Equal(ModuleReleaseStage.Dark, rebarX.Stage);
             Assert.Equal(1500000, rebarX.SizeBudgetBytes);
             Assert.Equal(new[] { "grpRebarX", "btnRebarX" }, rebarX.OwnedControls);
+            Assert.True(rebarX.HasPages);
         }
 
         [Fact]

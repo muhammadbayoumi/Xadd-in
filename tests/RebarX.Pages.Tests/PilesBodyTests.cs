@@ -73,7 +73,7 @@ namespace RebarX.Pages.Tests
             TablePart missing = Part((RebarXTables.Piles, ReadResult.Fail(WriteOutcome.Missing, null))), busy = Part((RebarXTables.Piles, ReadResult.Fail(WriteOutcome.Busy, "editing")));
 
             Assert.Equal("The table RebarX_Piles is not in this workbook.", missing.WhyNoRows);
-            Assert.Equal("Piles could not be read while Excel was busy. Choose Recognize again.", busy.WhyNoRows);
+            Assert.Equal("Piles could not be read while Excel was busy. Close the project, then open it again.", busy.WhyNoRows);
             Assert.Equal(("Add pile", "Add pile"), (missing.Words.Add, busy.Words.Add));
         }
     }

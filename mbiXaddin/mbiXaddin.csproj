@@ -467,7 +467,9 @@
     <Compile Include="Core\Modules\ModuleActivations.cs" />
     <Compile Include="PlatformBridge\ModuleRuntimeMap.cs" />
     <Compile Include="PlatformBridge\ModuleHostAdapter.cs" />
+    <Compile Include="PlatformBridge\HoldWatch.cs" />
     <Compile Include="PlatformBridge\ModuleBridge.cs" />
+    <Compile Include="PlatformBridge\WebWindowRun.cs" />
     <Compile Include="PlatformBridge\ExcelTables.cs" />
     <Compile Include="PlatformBridge\ExcelTableRead.cs" />
     <Compile Include="PlatformBridge\TableReadMap.cs" />
@@ -696,12 +698,6 @@
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
       <PublishState>Include</PublishState>
     </Content>
-  </ItemGroup>
-  <!-- What a Developer build's button runs to open the web window from Excel (#2029). The window's own files are above and ship
-       with every build. -->
-  <ItemGroup Condition=" '$(Configuration)' == 'Debug' ">
-    <Compile Include="PlatformBridge\HoldWatch.cs" />
-    <Compile Include="PlatformBridge\WebWindowRun.cs" />
   </ItemGroup>
   <PropertyGroup>
     <VisualStudioVersion Condition="'$(VisualStudioVersion)' == ''">10.0</VisualStudioVersion>

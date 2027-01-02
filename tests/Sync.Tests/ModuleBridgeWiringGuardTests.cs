@@ -27,13 +27,6 @@ namespace Sync.Tests
             "{if(!Activations.HasActivations)return;"
             + "ModuleBridge.ShutdownAll(ModuleActivations.ShutdownReason(reasonCode));}";
 
-        // #2029: the web window of a Developer build shows RebarX's sheets, so its press is recorded as RebarX's before the
-        // bridge opens it: the audit expects the assemblies, and Excel's exit reaches the bridge, which closes the window.
-        private const string WebWindowSignature = "publicstaticstringOpenWebWindow(IntPtrexcelWindow)";
-
-        private const string WebWindowBody =
-            "{Activations.Record(ModuleCatalog.RebarX.Id);returnModuleBridge.OpenWebWindow(excelWindow);}";
-
         // #995 part 2a: the dialog family reaches the mbi window's card through the session (DialogHelper may not name a
         // bridge type, G1c): each call records that the platform is loaded for dialogs (the start-up audit expects it),
         // then hands over to the bridge with its arguments as given.
@@ -132,20 +125,47 @@ namespace Sync.Tests
 
         private static string Session() => DenseSource("mbiXaddin", "UI", "Modules", "ModuleSession.cs");
 
-        [Fact]
-        public void The_web_press_answers_a_pending_retry_and_an_Excel_that_does_not_answer()
+        private const string WebWindowSignature =
+            "privatestaticvoidOpenWebWindow(IPagedProductproduct,IntPtrexcelWindow,IWorkbookTableStorestore,IResultSheetsresults,ILoggerServicelogger)";
+
+        /// <summary>
+        /// A product's button opens the web window through its module's host (#3210): a press that Excel did not answer fails, so that the runtime tells the user,
+        /// and nothing else of the press reads or writes a workbook.
+        /// </summary>
+        private static void AssertWebPress(string bridge)
         {
-            string press = SourceTextGuard.Body(Bridge(), WebWindowSignature);
-            Assert.Contains("returnModuleRuntimeMap.WebStartProblem(entry.Runtime,told,rebarX.DisplayName);", press);
-            // The window asks which workbook is in front (#2681), and gets what reads and writes one.
-            Assert.Contains("try{_anchors.ForActiveWorkbook();}catch(", press);
-            Assert.Contains("SourceName);returnWebWindowRun.Unreadable;", press);
-            Assert.Contains("entry.Adapter.TryGetService(outIWorkbookTableStorestore);entry.Adapter.TryGetService(outIResultSheetsresults);returnWebWindowRun.Open(", press);
-            // Excel can refuse the first question already, its active window: that is the same reason, not a raw COM message.
-            Assert.Contains("if(excelWindow==IntPtr.Zero)returnWebWindowRun.Unreadable;", press);
-            string click = SourceTextGuard.Body(DenseSource("mbiXaddin", "mbiXRibbon.cs"),
-                "privatevoidbtnWebWindow_Click(objectsender,RibbonControlEventArgse)");
-            Assert.Matches("excel=newIntPtr\\(window[^}]*}catch\\(COMExceptionex\\){[^}]*}", click);
+            Assert.Contains("{typeof(IProductWindow),()=>productWindow},", bridge, StringComparison.Ordinal);
+            Assert.Contains("publicvoidOpen(IPagedProductproduct,IntPtrfrom)=>OpenWebWindow(product,from,_store,_results,_logger);", bridge, StringComparison.Ordinal);
+            Assert.Equal(
+                "{if(excelWindow==IntPtr.Zero)thrownewInvalidOperationException();_anchors.ForActiveWorkbook();"
+                + "if(!_accountFollowed){_accountFollowed=true;IAddinStatestate=Resolve<IAddinState>();if(state!=null)state.Changed+=_=>WebWindowRun.AccountChanged();}"
+                + "WebWindowRun.Open(_shellServices,excelWindow,product,store,results,()=>ThemeSignals(logger));}",
+                SourceTextGuard.Body(bridge, WebWindowSignature));
+        }
+
+        [Fact]
+        public void AProductsButtonOpensTheWebWindowAndAPressThatExcelDoesNotAnswerFails()
+        {
+            string bridge = Bridge();
+            AssertWebPress(bridge);
+
+            var mutants = new[]
+            {
+                Mutated(bridge, "{typeof(IProductWindow),()=>productWindow},", ""),
+                Mutated(bridge, "if(excelWindow==IntPtr.Zero)", ""),
+                Mutated(bridge, "state.Changed+=_=>WebWindowRun.AccountChanged();", "{}"),
+            };
+            foreach (string mutant in mutants) Assert.ThrowsAny<XunitException>(() => AssertWebPress(mutant));
+        }
+
+        /// <summary>The window reads a typed or pasted number with Excel's own signs, which can differ from Windows' (#2076, #3217).</summary>
+        [Fact]
+        public void TheWebWindowReadsNumbersWithExcelsSigns()
+        {
+            string run = WebWindowSource();
+            Assert.Contains("GetName().Version.ToString(),services.TableNumbers.Read(),font,", run, StringComparison.Ordinal);
+            Assert.DoesNotContain("NumberFormatInfo", run, StringComparison.Ordinal);
+            Assert.DoesNotContain("CurrentCulture", run, StringComparison.Ordinal);
         }
 
         private static string Bridge() => DenseSource("mbiXaddin", "PlatformBridge", "ModuleBridge.cs");
@@ -177,8 +197,7 @@ namespace Sync.Tests
             Assert.EndsWith(OpenTail, SourceTextGuard.Body(session, OpenSignature), StringComparison.Ordinal);
             Assert.Equal(ShutdownBody, SourceTextGuard.Body(session, ShutdownSignature));
             foreach (var (signature, body) in SessionCards) Assert.Equal(body, SourceTextGuard.Body(session, signature));
-            Assert.Equal(WebWindowBody, SourceTextGuard.Body(session, WebWindowSignature));
-            Assert.Equal(7, Count(session, "ModuleBridge."));
+            Assert.Equal(6, Count(session, "ModuleBridge."));
         }
 
         /// <summary>The card's entry points keep NoInlining, so mbi.platform loads only when a dialog runs, and only dispatch.</summary>
@@ -460,7 +479,6 @@ namespace Sync.Tests
             var mutants = new[]
             {
                 Mutated(session, "Activations.Record(moduleId);", ""),
-                Mutated(session, "Activations.Record(ModuleCatalog.RebarX.Id);", ""),
                 Mutated(session, "if(!Activations.HasActivations)return;", ""),
                 Mutated(session, "ModuleActivations.ShutdownReason(reasonCode)", "reasonCode"),
                 Mutated(session, "(stringreasonCode=null)", "(stringreasonCode=null,boolforce=false)"),

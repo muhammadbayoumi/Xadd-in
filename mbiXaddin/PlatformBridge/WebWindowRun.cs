@@ -1,4 +1,3 @@
-#if DEBUG
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
@@ -22,14 +21,11 @@ using mbiXaddin.Core;
 namespace mbiXaddin.PlatformBridge
 {
     /// <summary>
-    /// The web window from Excel, in a Developer build only (#2029, #2681): a product's window on real projects. A press shows the project of the workbook in front.
-    /// A project whose workbook is open is read from it and saved through it, and work that was not saved comes back after Excel's end. A release build holds none of
-    /// this file.
+    /// The web window from Excel (#2029, #2681): a product's window on real projects. A press shows the project of the workbook in front.
+    /// A project whose workbook is open is read from it and saved through it, and work that was not saved comes back after Excel's end.
     /// </summary>
     internal static class WebWindowRun
     {
-        internal const string Unreadable = "The window could not identify the workbook. Press New window again.";
-
         // Filled at the press (rule L5), so Excel's start loads none of it.
         private static Projects _projects;
         private static RecoveryFolder _copies;
@@ -46,8 +42,8 @@ namespace mbiXaddin.PlatformBridge
         private static bool _ended;
 
         /// <summary>
-        /// Opens the window, or brings the open one to the front, with the project of the workbook in front (<see cref="ProductWindow.Pressed"/>). Gives null when it is
-        /// open, and where the user gave up at the card for WebView2; else why it is not, in words for the user.
+        /// Opens the window, or brings the open one to the front, with the project of the workbook in front (<see cref="ProductWindow.Pressed"/>). No window opens where the
+        /// user gave up at the card for WebView2, which said why. Any other failure is thrown.
         /// </summary>
         /// <param name="services">The shell's services: Excel and its workbooks, the log, the hasher, the scheduler and the store of the windows' places.</param>
         /// <param name="excel">The Excel window the press came from.</param>
@@ -56,19 +52,19 @@ namespace mbiXaddin.PlatformBridge
         /// <param name="results">Writes their result sheets.</param>
         /// <param name="theme">Makes one source per window, shared by all its theme refreshes.</param>
         [MethodImpl(MethodImplOptions.NoInlining)]
-        public static string Open(ShellHostServices services, IntPtr excel, IPagedProduct owner, IWorkbookTableStore store, IResultSheets results, Func<ThemeSignalSource> theme)
+        public static void Open(ShellHostServices services, IntPtr excel, IPagedProduct owner, IWorkbookTableStore store, IResultSheets results, Func<ThemeSignalSource> theme)
         {
-            if (_ended) return null;
+            if (_ended) return;
             if (_opening)
             {
                 // Pressed again, in another workbook perhaps, while the first press opens the window.
                 _shown?.Pressed();
-                return null;
+                return;
             }
             _opening = true;
             try
             {
-                return OpenOn(services, excel, owner, store, results, theme);
+                OpenOn(services, excel, owner, store, results, theme);
             }
             finally
             {
@@ -76,7 +72,7 @@ namespace mbiXaddin.PlatformBridge
             }
         }
 
-        private static string OpenOn(ShellHostServices services, IntPtr excel, IPagedProduct owner, IWorkbookTableStore store, IResultSheets results, Func<ThemeSignalSource> theme)
+        private static void OpenOn(ShellHostServices services, IntPtr excel, IPagedProduct owner, IWorkbookTableStore store, IResultSheets results, Func<ThemeSignalSource> theme)
         {
             // Before anything else of WebView2: Excel does not look for its loader in the add-in's folder.
             WebRuntime.UseLoader(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "runtimes",
@@ -84,7 +80,7 @@ namespace mbiXaddin.PlatformBridge
             NativeShellWindowApi api = NativeShellWindowApi.Instance;
             // Where it is missing the card says why, so the ribbon says nothing more. While it stands Excel can begin to close, or this window can go.
             if (!WebRuntimeCard.Ask(excel, () => !_ended && api.IsWindow(excel), () => api.DpiOf(excel), () => theme().ThemeFor(services.Settings.ReadWindowSettings() ?? WindowSettings.Install), NativeWindowFrameApi.Instance,
-                                    NativeDpiApi.Instance, services.CreateLog("WebWindow"), address => Process.Start(new ProcessStartInfo(address) { UseShellExecute = true })?.Dispose())) return null;
+                                    NativeDpiApi.Instance, services.CreateLog("WebWindow"), address => Process.Start(new ProcessStartInfo(address) { UseShellExecute = true })?.Dispose())) return;
 
             // Closed by the user, unseen, and still waiting for its browser: it is no window to come back to. The page ends a browser
             // that has not answered by then, so this holds nothing.
@@ -106,13 +102,15 @@ namespace mbiXaddin.PlatformBridge
 
             // It can have been closed while it opened, and Excel can have begun to close.
             if (_ended) _shown?.Window.Close();
-            if (_shown == null || !api.IsWindow(excel)) return null;
+            if (_shown == null || !api.IsWindow(excel)) return;
             // After the web window is shown, because it opens on the screen of the window in front.
             _down.Remove(excel);
             _down.Add(excel);
             ShowWindow(excel, SW_MINIMIZE);
-            return null;
         }
+
+        /// <summary>Who is signed in, or their plan, may have changed: the open window shows it now.</summary>
+        public static void AccountChanged() => _shown?.AccountChanged();
 
         // The name and plan the ribbon shows, read for each frame. Null is nobody, and a failed read too: the sidebar then shows the product.
         private static FrameAccount AccountOf(ShellHostServices services)
@@ -137,7 +135,7 @@ namespace mbiXaddin.PlatformBridge
             {
                 byte[] font = File.ReadAllBytes(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Fonts), "segoeui.ttf"));
                 _shown = new ProductWindow(api, NativeDpiApi.Instance, NativeWindowFrameApi.Instance, _engine, services.Settings, _log, owner.Product.Name, excel, owner.Product.Id,
-                                           theme().ThemeFor, owner.Product.Name, typeof(WebWindowRun).Assembly.GetName().Version.ToString(), NumberFormatInfo.CurrentInfo, font, new FramePlaces(account: () => AccountOf(services)));
+                                           theme().ThemeFor, owner.Product.Name, typeof(WebWindowRun).Assembly.GetName().Version.ToString(), services.TableNumbers.Read(), font, new FramePlaces(account: () => AccountOf(services)));
                 _shown.ShowMark(owner.Product.Glyph);
                 _down = new List<IntPtr>();
                 // After the window's own end, which lets go of the workbooks. The page has disposed its view. The browser process can still be using the folder as
@@ -352,4 +350,3 @@ namespace mbiXaddin.PlatformBridge
         private static extern bool IsIconic(IntPtr hwnd);
     }
 }
-#endif

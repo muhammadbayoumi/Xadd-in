@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Threading;
 using System.Threading.Tasks;
 using mbi.platform;
@@ -13,7 +14,7 @@ namespace RebarX.UI.Tests
     /// <summary>
     /// RebarX's entry type (plan #310, part R1). The host's descriptor that names it, with the same id and capability, came
     /// with part R5; guard G6 (Modules.Tests' CatalogueResolutionTests) holds the two halves to each other (design 2.1,
-    /// 2.2.5), and Modules.Tests' EntryModuleTests holds what "open" does with the host's shell.
+    /// 2.2.5). "open" opens the host's web window (#1956 task 12, #3210).
     /// </summary>
     public class ModuleTests
     {
@@ -51,6 +52,34 @@ namespace RebarX.UI.Tests
             Assert.Throws<ArgumentNullException>(() => module.Initialize(null));
         }
 
+        /// <summary>A press with a workbook open asks the host for its window and for nothing else, so it can read or write no workbook (#1956 task 12).</summary>
+        [Fact]
+        public async Task Open_gives_the_hosts_window_the_module_and_touches_no_workbook()
+        {
+            var host = new Host { Window = new ProductWindow() };
+            var module = new RebarXModule();
+            module.Initialize(host);
+
+            await module.RunEntryAsync(new EntryContext(RebarXModule.OpenCommand, new WorkbookRef("wb-1", "Book1"), new IntPtr(42)), CancellationToken.None);
+
+            Assert.Equal(new[] { typeof(IProductWindow) }, host.Asked);
+            Assert.Equal((module, new IntPtr(42)), Assert.Single(host.Window.Opens));
+        }
+
+        /// <summary>The runtime tells the user of an entry that failed, so nothing here swallows a failure.</summary>
+        [Fact]
+        public async Task A_host_without_a_window_and_a_window_that_fails_end_the_press()
+        {
+            var open = new EntryContext(RebarXModule.OpenCommand, null, IntPtr.Zero);
+            var module = new RebarXModule();
+            module.Initialize(new Host());
+            await Assert.ThrowsAsync<InvalidOperationException>(() => module.RunEntryAsync(open, CancellationToken.None));
+
+            var failure = new TimeoutException();
+            module.Initialize(new Host { Window = new ProductWindow { Throw = failure } });
+            Assert.Same(failure, await Assert.ThrowsAsync<TimeoutException>(() => module.RunEntryAsync(open, CancellationToken.None)));
+        }
+
         /// <summary>The web window takes RebarX's product from the module, so the add-in names no type of RebarX (#2391).</summary>
         [Fact]
         public void The_module_gives_its_product_once_the_host_has_initialised_it()
@@ -66,8 +95,25 @@ namespace RebarX.UI.Tests
             Assert.Same(paged.Product, paged.Product);
         }
 
+        private sealed class ProductWindow : IProductWindow
+        {
+            public List<(IPagedProduct, IntPtr)> Opens { get; } = new List<(IPagedProduct, IntPtr)>();
+
+            public Exception Throw { get; set; }
+
+            public void Open(IPagedProduct product, IntPtr from)
+            {
+                if (Throw != null) throw Throw;
+                Opens.Add((product, from));
+            }
+        }
+
         private sealed class Host : IModuleHost
         {
+            public ProductWindow Window { get; set; }
+
+            public List<Type> Asked { get; } = new List<Type>();
+
             public IModuleLog Log => null;
             public IDialogs Dialogs => null;
             public IUiDispatcher Ui => null;
@@ -77,8 +123,9 @@ namespace RebarX.UI.Tests
 
             public bool TryGetService<T>(out T service) where T : class
             {
-                service = null;
-                return false;
+                Asked.Add(typeof(T));
+                service = Window as T;
+                return service != null;
             }
         }
     }

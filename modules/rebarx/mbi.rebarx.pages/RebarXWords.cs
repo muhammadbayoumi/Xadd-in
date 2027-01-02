@@ -68,7 +68,7 @@ namespace mbi.rebarx.ui
             if (read.Outcome == WriteOutcome.Missing)
                 return "The table " + schema.DefaultName + " is not in this workbook.";
             string busy = read.Outcome == WriteOutcome.Busy ? " while Excel was busy" : "";
-            return RebarXTables.Words(schema.TableId) + " could not be read" + busy + ". Choose Recognize again.";
+            return RebarXTables.Words(schema.TableId) + " could not be read" + busy + ". Close the project, then open it again.";
         }
 
         /// <summary>Why the drawings failed. A missing table alone does not stop the drawing.</summary>

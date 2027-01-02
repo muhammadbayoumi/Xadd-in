@@ -58,7 +58,7 @@ namespace mbiXaddin.Core.Modules
             string id, string displayName, string purposePhrase, string assemblyName, string entryTypeName,
             IReadOnlyList<string> otherAssemblies, int contractMajor, string groupControl,
             IReadOnlyList<EntryCommandDescriptor> commands, IReadOnlyList<CapabilityDescriptor> capabilities,
-            ModuleReleaseStage stage, long sizeBudgetBytes)
+            ModuleReleaseStage stage, long sizeBudgetBytes, bool hasPages = true)
         {
             Id = id ?? throw new ArgumentNullException(nameof(id));
             DisplayName = displayName ?? throw new ArgumentNullException(nameof(displayName));
@@ -72,6 +72,7 @@ namespace mbiXaddin.Core.Modules
             Capabilities = capabilities ?? throw new ArgumentNullException(nameof(capabilities));
             Stage = stage;
             SizeBudgetBytes = sizeBudgetBytes;
+            HasPages = hasPages;
 
             var assemblies = new List<string> { assemblyName };
             assemblies.AddRange(otherAssemblies);
@@ -123,6 +124,9 @@ namespace mbiXaddin.Core.Modules
 
         /// <summary>The most all of the module's own DLLs may weigh, uncompressed (D-M9).</summary>
         public long SizeBudgetBytes { get; }
+
+        /// <summary>Whether the module has a page for the window to show. Without one its button is off (the owner, 2027-01-02, #3210).</summary>
+        public bool HasPages { get; }
 
         /// <summary>The group and every entry button: the controls only the module's command writes (design 2.5.5).</summary>
         public IReadOnlyList<string> OwnedControls { get; }
@@ -199,7 +203,7 @@ namespace mbiXaddin.Core.Modules
             contractMajor: 1, groupControl: "grpStationX",
             commands: new[] { new EntryCommandDescriptor("open", "btnStationX", "stationx.core") },
             capabilities: new[] { new CapabilityDescriptor("stationx.core", LicenseTier.Free) },
-            stage: ModuleReleaseStage.Dark, sizeBudgetBytes: 1500000);
+            stage: ModuleReleaseStage.Dark, sizeBudgetBytes: 1500000, hasPages: false);
 
         /// <summary>
         /// RebarX, reinforcement shop drawings, piles first (plan #310, part R5). Dark until R4 gives the window its content
