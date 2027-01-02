@@ -232,7 +232,7 @@ namespace mbi.platform.projects
         /// </summary>
         /// <param name="now">The tables now.</param>
         /// <param name="question">A question whose <see cref="ProjectQuestion.CanRename"/> holds, with today's names.</param>
-        /// <param name="notes">What the user is told: the cells and parts that both sides changed, of which the other program's stand.</param>
+        /// <param name="notes">The cells and parts both sides changed, and parts missing under the new name that need checking.</param>
         internal static EditBatch Renamed(QuestionTables now, ProjectQuestion question, ICollection<JoinNote> notes)
         {
             string id = question.TableId, old = question.Key, name = question.News[0];
@@ -259,23 +259,31 @@ namespace mbi.platform.projects
             if (both.Count > 0) notes.Add(new JoinNote(JoinNoteKind.CellsTaken, id, name, both));
 
             IReadOnlyDictionary<string, string> parts = now.PartsOf(id, old), others = now.PartsOf(id, name), none = now.PartsOf(id, "\0");
-            foreach (KeyLink link in now.Format.Links.Where(l => l.TargetTableId == id))
+            IEnumerable<KeyLink> links = now.Format.Links.Where(l => l.TargetTableId == id);
+            var theirParts = links.Where(now.Format.IsPart).ToDictionary(l => l, l => now.RowsNaming(l, name));
+            bool hasParts = theirParts.Values.Any(p => p.Count > 0);
+            foreach (KeyLink link in links)
             {
                 TableContent of = now.Of(link.TableId);
                 IReadOnlyList<int> rows = now.RowsNaming(link, old);
                 bool stay = true;
-                if (now.Format.IsPart(link))
+                if (theirParts.TryGetValue(link, out IReadOnlyList<int> theirRows))
                 {
                     string then;
                     if (!question.Parts.TryGetValue(link.TableId, out then)) then = none[link.TableId];
                     bool changed = parts[link.TableId] != then && parts[link.TableId] != others[link.TableId];
-                    IReadOnlyList<int> theirRows = now.RowsNaming(link, name);
-                    stay = changed && others[link.TableId] == then;
+                    stay = theirRows.Count == 0 || (changed && others[link.TableId] == then);
+
+                    // With parts under the new name elsewhere, this table may have been missed there or cleared on purpose. And where the kept row
+                    // has none left, the new one's go, whether that was meant or the kept row's were deleted as the second ones.
+                    if (theirRows.Count == 0 ? hasParts && rows.Count > 0 && then != none[link.TableId] : stay && rows.Count == 0)
+                        notes.Add(new JoinNote(JoinNoteKind.PartsTaken, link.TableId, name));
                     if (stay) foreach (int row in theirRows) batch.DeleteRow(link.TableId, Ref(of, row));
                     else
                     {
                         foreach (int row in rows) batch.DeleteRow(link.TableId, Ref(of, row));
                         if (changed) notes.Add(new JoinNote(JoinNoteKind.PartsTaken, link.TableId, name, Dropped(now, link, rows, theirRows)));
+                        else if (Missing(now, link, rows, theirRows.ToList())) notes.Add(new JoinNote(JoinNoteKind.PartsTaken, link.TableId, name));
                     }
                 }
                 if (stay) foreach (int row in rows) batch.Set(link.TableId, Ref(of, row), link.Header, table.Rows[to][KeyAt(table, schema)]);
@@ -285,12 +293,31 @@ namespace mbi.platform.projects
 
         private static int KeyAt(TableContent table, TableSchema schema) => QuestionTables.ColumnOf(table, schema.KeyHeaders[0]);
 
+        private static int[] NumberColumns(TableSchema schema, TableContent table, KeyLink link) =>
+            schema.KeyHeaders.Where(h => !TableHeaders.Comparer.Equals(TableHeaders.Normalize(h), TableHeaders.Normalize(link.Header)))
+                .Select(h => QuestionTables.ColumnOf(table, h)).Where(c => c >= 0).ToArray();
+
+        // Each new part can account for only one kept part, even when two have the same number.
+        private static bool Missing(QuestionTables now, KeyLink link, IReadOnlyList<int> rows, List<int> unmatched)
+        {
+            TableContent table = now.Of(link.TableId);
+            int[] number = NumberColumns(now.SchemaOf(link.TableId), table, link);
+            bool Same(CellValue a, CellValue b) => ProjectJoin.Alike(a, b) || TableReading.KeyComparer.Equals(a.ToString().Trim(), b.ToString().Trim());
+            foreach (int row in rows)
+            {
+                int at = unmatched.FindIndex(other => number.All(c => Same(table.Rows[row][c], table.Rows[other][c])));
+                if (at < 0) return true;
+                unmatched.RemoveAt(at);
+            }
+            return false;
+        }
+
         // What the dropped parts held that the part of their number does not, such as a length.
         private static IReadOnlyList<JoinCell> Dropped(QuestionTables now, KeyLink link, IReadOnlyList<int> rows, IReadOnlyList<int> others)
         {
             TableContent table = now.Of(link.TableId);
             TableSchema schema = now.SchemaOf(link.TableId);
-            int[] number = schema.KeyHeaders.Where(h => !TableHeaders.Comparer.Equals(TableHeaders.Normalize(h), TableHeaders.Normalize(link.Header))).Select(h => QuestionTables.ColumnOf(table, h)).Where(c => c >= 0).ToArray();
+            int[] number = NumberColumns(schema, table, link);
             var cells = new List<JoinCell>();
             foreach (int row in rows)
             {

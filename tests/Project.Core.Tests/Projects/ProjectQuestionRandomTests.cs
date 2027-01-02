@@ -19,6 +19,9 @@ namespace Platform.Tests.ProjectList
         private static readonly ProjectFormat Format = new ProjectFormat("PileX", 1, new[] { Schema("types", new[] { "Type" }, "Type"), Schema("zones", new[] { "Type", "No." }, "Type", "No."), Schema("piles", new[] { "Mark" }, "Mark", "Type") },
             links: new[] { new KeyLink("zones", "Type", "types"), new KeyLink("piles", "Type", "types") });
 
+        private static readonly ProjectFormat WithBands = new ProjectFormat("PileX", 1, Format.Tables.Append(Schema("bands", new[] { "Type", "No." }, "Type", "No.")).ToList(),
+            links: Format.Links.Append(new KeyLink("bands", "Type", "types")).ToList());
+
         private static TableSchema Schema(string id, string[] keys, params string[] headers) => new TableSchema(id, "PileX_" + id, keys, headers.Concat(new[] { "Row", "A", "B" }).Select(h =>
             new ColumnSpec(h, h == "Type" || h == "Mark" ? ColumnType.Text : ColumnType.Number, required: keys.Contains(h))).ToArray(), new TableSheetLayout(id));
 
@@ -105,9 +108,7 @@ namespace Platform.Tests.ProjectList
 
                     // Written, and opened again.
                     text = QuestionText.Of(after, Of(joined.Tables));
-                    var rig = new Rig(new PileX(format: Format));
-                    rig.Files.Files[Rig.TowerA] = ProjectFileRead.Of(joined.Tables, new string[0], new UnreadCell[0], null, text, false);
-                    OpenProject project = rig.Opened();
+                    OpenProject project = Open(joined.Tables, text);
                     Assert.True(Text(project.Questions) == Text(after) && project.State == ProjectState.Saved, "Read back as " + Text(project.Questions) + ", asked as " + Text(after) + ". " + story);
 
                     if (project.Questions.Count > 0 && random.Next(3) > 0)
@@ -116,7 +117,9 @@ namespace Platform.Tests.ProjectList
                         story += "--- answered " + question.Key + "\n";
                         if (question.CanRename && random.Next(4) > 0)
                         {
-                            Rename(project, question, typed[question.TableId + " " + RowOf(joined.Tables, question.TableId, question.Key)], story);
+                            HashSet<double> values = typed[question.TableId + " " + RowOf(joined.Tables, question.TableId, question.Key)];
+                            RenameWithBlankNumber(joined.Tables, question, values, story);
+                            Rename(project, question, values, story);
                             renamed++;
                         }
                         else
@@ -138,6 +141,31 @@ namespace Platform.Tests.ProjectList
         }
 
         private static string Text(IEnumerable<ProjectQuestion> questions) => string.Join("; ", questions.Select(q => q.TableId + " " + q.Key + " {" + string.Join(",", q.News) + "}" + (q.CanRename ? "*" : "")));
+
+        private static OpenProject Open(IReadOnlyList<TableContent> tables, string text)
+        {
+            var rig = new Rig(new PileX(format: Format));
+            rig.Files.Files[Rig.TowerA] = ProjectFileRead.Of(tables, new string[0], new UnreadCell[0], null, text, false);
+            return rig.Opened();
+        }
+
+        // The next save numbers the zones afresh. Try copies with No. 1 cleared under either name or both.
+        private static void RenameWithBlankNumber(IReadOnlyList<TableContent> tables, ProjectQuestion question, HashSet<double> typed, string story)
+        {
+            if (question.TableId != "types") return;
+            TableContent zones = tables[1];
+            string old = question.Key, name = question.News[0];
+            foreach (string[] blank in new[] { new[] { old, name }, new[] { name }, new[] { old } })
+            {
+                if (!blank.All(key => zones.Rows.Any(r => r[0].Text == key && r[1].Number == 1))) continue;
+                TableContent[] copy = tables.ToArray();
+                copy[1] = new TableContent(zones.TableId, zones.ExcelName, zones.HeaderRow, zones.Headers, zones.Rows.Select(r =>
+                    r[1].Number == 1 && blank.Contains(r[0].Text) ? r.Select((c, i) => i == 1 ? CellValue.Empty : c).ToArray() : r));
+                Assert.False(Joins.IsUnclear(copy[1]));
+                OpenProject project = Open(copy, QuestionText.Of(new[] { question }, Of(copy)));
+                Rename(project, project.Questions.Single(), typed, story + "--- blank numbers\n" + Joins.Text(copy));
+            }
+        }
 
         private static void Rename(OpenProject project, ProjectQuestion question, HashSet<double> typed, string story)
         {
@@ -164,12 +192,36 @@ namespace Platform.Tests.ProjectList
             HashSet<double> told = new HashSet<double>(notes.SelectMany(n => n.Cells).Select(c => c.Here.Number)), left = Joins.Values(now);
             foreach (double value in Joins.Values(were).Where(typed.Contains)) Assert.True(left.Contains(value) || told.Contains(value), value + " was typed here and is gone, untold. " + story);
 
-            // Its zones are those of one of them, whole. The others are told where they were changed here.
-            string Zones(IReadOnlyList<TableContent> of, string key) => id != "types" ? "" : string.Join("; ", of[1].Rows.Where(r => r[0].ToString() == key).Select(r => string.Join(" ", r.Skip(1))));
-            bool isMine = Zones(now, name) == Zones(were, old), changed = id == "types" && Of(were).PartsOf(id, old)["zones"] != question.Parts["zones"];
-            Assert.True(isMine || Zones(now, name) == Zones(were, name), "Zones of both. " + story);
-            Assert.True(!changed || isMine || notes.Any(n => n.Kind == JoinNoteKind.PartsTaken), "Zones changed here went untold. " + story);
-            Assert.True(changed || Zones(now, name) == Zones(were, name), "Zones nobody changed here were taken. " + story);
+            // A zone has its own Row even when No. is blank. Each stands once, all from one side.
+            if (id == "types")
+            {
+                double[] rows = now[1].Rows.Where(r => r[0].Text == name).Select(r => r[2].Number).ToArray();
+                Assert.True(rows.Distinct().Count() == rows.Length, "A zone stands twice under " + name + ". " + story);
+                string Zones(IReadOnlyList<TableContent> of, string key) => string.Join("; ", of[1].Rows.Where(r => r[0].ToString() == key).Select(r => string.Join(" ", r.Skip(1))));
+                bool isMine = Zones(now, name) == Zones(were, old), changed = Of(were).PartsOf(id, old)["zones"] != question.Parts["zones"];
+                Assert.True(isMine || Zones(now, name) == Zones(were, name), "Zones of both. " + story);
+                Assert.True(!changed || isMine || notes.Any(n => n.Kind == JoinNoteKind.PartsTaken), "Zones changed here went untold. " + story);
+                IEnumerable<CellValue> Numbers(IReadOnlyList<TableContent> of, string key) => of[1].Rows.Where(r => r[0].ToString() == key).Select(r => r[1]);
+                bool empty = !Numbers(were, name).Any();
+                bool takeMine = empty || (changed && Of(were).PartsOf(id, name)["zones"] == question.Parts["zones"]);
+                Assert.True(takeMine ? isMine : Zones(now, name) == Zones(were, name), "Wrong side's zones. " + story);
+                bool missing = Numbers(were, old).Except(Numbers(now, name)).Any();
+                missing |= Numbers(were, name).Any() && !Numbers(now, name).Any();
+                Assert.True(!missing || notes.Any(n => n.Kind == JoinNoteKind.PartsTaken && n.TableId == "zones" && n.Key == name), "A zone went untold. " + story);
+
+                // Answer the same question with one part of the new type in another table.
+                if (empty)
+                {
+                    Assert.DoesNotContain(notes, n => n.Kind == JoinNoteKind.PartsTaken);
+                    TableContent bands = ProjectJoinTests.Table("bands", name + " 1 1 2 3", "Type", "No.", "Row", "A", "B");
+                    var again = new List<JoinNote>();
+                    OpenQuestions.Renamed(new QuestionTables(WithBands, Sha256Hasher.Instance, were.Append(bands)), question, again);
+                    // Where the first zones of the type were added here, the other program never had one to miss.
+                    bool hadZones = question.Parts["zones"] != Of(were).PartsOf(id, "\0")["zones"];
+                    string expected = hadZones && Numbers(were, old).Any() ? "PartsTaken zones " + name + "\n" : "";
+                    Assert.Equal(expected, Joins.Text(again.Where(n => n.Kind == JoinNoteKind.PartsTaken)));
+                }
+            }
 
             // Every other row is as it was, and what named the kept one names the new one.
             foreach (TableContent of in were)
