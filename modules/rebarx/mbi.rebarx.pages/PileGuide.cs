@@ -111,12 +111,14 @@ namespace mbi.rebarx.pages
             return Fit(Column(id).Header + (value.Length == 0 ? "" : " " + value), room);
         }
 
-        internal GuideSketch Sketch(string title, List<Primitive> shapes, string mark, int height = 170)
+        internal double TextWidth(string text, double em) => em * width(text);
+
+        internal GuideSketch Sketch(string title, List<Primitive> shapes, string mark, int height = 170, PrintPalette print = null)
         {
             string caption = string.IsNullOrEmpty(mark) ? title : title + " · " + Fit(mark, 126);
             string says = string.Join(", ", shapes.OfType<Label>().Select(l => l.Text));
             var layer = new Layer(title, Light.Role, shapes, 0);
-            return new GuideSketch(caption, says, new Scene(default, new[] { layer }, 1, title), 248, height, RebarXPrint.Palette);
+            return new GuideSketch(caption, says, new Scene(default, new[] { layer }, 1, title), 248, height, print ?? RebarXPrint.Palette);
         }
 
         internal string Fit(string text, int room)
@@ -149,10 +151,10 @@ namespace mbi.rebarx.pages
         internal static Arc Circle(double x, double y, double radius, StrokeStyle stroke) =>
             new Arc(default, new Point2(x, y), radius, 0, 2 * Math.PI, stroke);
 
-        internal static void Dimension(List<Primitive> shapes, double x, double bottom, double top)
+        internal static void Dimension(List<Primitive> shapes, double x, double bottom, double top, double tick = 6)
         {
             shapes.Add(Line(x, bottom, x, top, Light));
-            foreach (double y in new[] { bottom, top }) shapes.Add(Line(x - 6, y, x + 6, y, Light));
+            foreach (double y in new[] { bottom, top }) shapes.Add(Line(x - tick, y, x + tick, y, Light));
         }
 
         internal static void Axis(List<Primitive> shapes, double x, double y, double endX, double endY)

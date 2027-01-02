@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Threading.Tasks;
+using mbi.platform.drawing;
 using mbi.platform;
 using mbi.platform.editing;
 using mbi.platform.hosting;
@@ -36,6 +37,18 @@ namespace RebarX.UI.Tests
         }
 
         public void Dispose() => Directory.Delete(_folder, true);
+
+        [Fact]
+        public async Task FirstExportIncludesOtherTypesSectionsWarnings()
+        {
+            var sheets = RebarXSheets.Of(await Drawing.ProjectPaperTests.TwoTypes(), size: SheetSize.A3);
+            Assert.NotNull(_export.Run(false, sheets, "P1", "Bridge", null));
+            using var pdf = PdfDocument.Open(Assert.Single(Directory.GetFiles(_folder, "*Warnings.pdf")));
+            var text = string.Concat(pdf.GetPages().Select(p => p.Text)).Replace(" ", "");
+            int first = sheets.Numbers["P2"].Sections;
+            foreach (int page in new[] { first, first + 1 })
+                Assert.Contains(sheets.ColumnWarnings[page].Replace(" ", ""), text);
+        }
 
         /// <summary>Selecting only P2 leaves both its PDFs unchanged.</summary>
         [Fact]
@@ -100,7 +113,7 @@ namespace RebarX.UI.Tests
             Assert.NotNull(_export.Run(false, sheets, "P1", "Bridge", () => true));
             Assert.Empty(_dialogs.Errors);
             var schedule = sheets.Read.Schedule;
-            byte[] Pdf(ScheduleIssues issues) => BarSchedulePdf.Write(schedule.Types.Single(), schedule.Preferences, sheets.Title, sheets.Revisions, SheetFont.Read(out _), issues);
+            byte[] Pdf(ScheduleIssues issues) => BarSchedulePdf.Write(SheetSize.A1, schedule.Types.Single(), schedule.Preferences, sheets.Title, sheets.Revisions, SheetFont.Read(out _), issues);
             byte[] saved = File.ReadAllBytes(Assert.Single(Directory.GetFiles(_folder, "*Bar schedule.pdf")));
             Assert.Equal(Pdf(kept), saved);
             Assert.NotEqual(Pdf(null), saved);
@@ -147,7 +160,7 @@ namespace RebarX.UI.Tests
         }
 
         // The host's background, as the add-in's scheduler is.
-        private sealed class Pool : IValidationScheduler
+        internal sealed class Pool : IValidationScheduler
         {
             public IDisposable After(TimeSpan delay, Action action) => throw new NotSupportedException();
             public Task<T> Background<T>(Func<Task<T>> work) => Task.Run(work);
@@ -284,7 +297,7 @@ namespace RebarX.UI.Tests
             // The original 11 workbook has missing columns and Z-09. Use its four sections
             // with current tables and seven equal ring intervals over 8,925 mm.
             var book = await Drawing.SheetTextFitTests.Book(11);
-            var tables = new[] { book.Tables[PileTables.Longitudinal], book.Tables[PileTables.Spiral],
+            var tables = new[] { Sheet.Read(RebarXTables.LongitudinalZones, Sheet.Row("P1", 1, 4500, 12, 25), Sheet.Row("P1", 2, 4500, 6, 25)), book.Tables[PileTables.Spiral],
                 Sheet.Read(RebarXTables.RingZones, Sheet.Row("P1", 1, 9000, 20, 1275)) };
             var sheets = Sheets(Example.Workbook(tables.Concat(ExportTests.CaseTables(false, false)).ToArray()));
             _dialogs.Answer = name => Path.Combine(_folder, "chosen - Sheet 1.pdf");
@@ -460,23 +473,36 @@ namespace RebarX.UI.Tests
 
         private static readonly string Root = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "../../../../../"));
 
-        private sealed class Dialogs : IDialogs
+        internal sealed class Dialogs : IDialogs
         {
             public Func<string, string> Answer;
             public readonly List<string> Asked = new List<string>();
             public readonly List<(string, string)> Errors = new List<(string, string)>();
 
+            internal string Folder;
+            internal Func<bool> Replace;
+            internal Action Choosing;
+            public string ChooseFolder(string title)
+            {
+                Choosing?.Invoke();
+                return Folder;
+            }
             public string SaveFile(string title, string fileName, string filter)
             {
                 Asked.Add(fileName);
                 return Answer(fileName);
             }
 
-            public void Error(string title, string message) => Errors.Add((title, message));
+            internal Action ErrorShown;
+            public void Error(string title, string message)
+            {
+                ErrorShown?.Invoke();
+                Errors.Add((title, message));
+            }
             public void Inform(string title, string message) => throw new InvalidOperationException(message);
             public void Warn(string title, string message) => throw new InvalidOperationException(message);
             public void Success(string title, string message) => throw new InvalidOperationException(message);
-            public bool Confirm(string title, string message, string confirmLabel) => throw new InvalidOperationException(message);
+            public bool Confirm(string title, string message, string confirmLabel) => Replace?.Invoke() ?? throw new InvalidOperationException(message);
             public bool Confirm(string title, string message, string confirmLabel, ButtonEmphasis emphasis) => throw new InvalidOperationException(message);
         }
     }

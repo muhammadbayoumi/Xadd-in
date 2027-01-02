@@ -1,17 +1,15 @@
 using mbiXaddin.Core;
 using mbiXaddin.Core.UI;
-using mbiXaddin.Infrastructure.Interop;
+using mbiXaddin.Core.Updates;
 using mbiXaddin.Core.Logging;
 using mbiXaddin.Infrastructure.Network;
 using mbiXaddin.Infrastructure.UI;
 using mbiXaddin.Infrastructure.Update;
 using Microsoft.Office.Tools.Ribbon;
 using System;
-using System.Diagnostics;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Windows.Forms;
-using Excel = Microsoft.Office.Interop.Excel;
 using mbiXaddin.Infrastructure.Icon;
 
 namespace mbiXaddin.UI.Commands
@@ -30,7 +28,6 @@ namespace mbiXaddin.UI.Commands
         private readonly IAddinState _state;
         private readonly IStatusBarService _statusBar;
         private readonly ILoggerService _logger;
-        private readonly Excel.Application _excelApp;
         private readonly IIconService _iconService;
 
         private readonly SemaphoreSlim _gate = new SemaphoreSlim(1, 1);
@@ -45,7 +42,6 @@ namespace mbiXaddin.UI.Commands
             IAddinState state,
             IStatusBarService statusBar,
             ILoggerService logger,
-            Excel.Application excelApp,
             IIconService iconService)
         {
             _btn = button ?? throw new ArgumentNullException(nameof(button));
@@ -54,7 +50,6 @@ namespace mbiXaddin.UI.Commands
             _state = state;
             _statusBar = statusBar;
             _logger = logger;
-            _excelApp = excelApp;
             _iconService = iconService;
 
             _applier = new RibbonButtonApplier(_btn, _btn.Name, _iconService, _logger);
@@ -74,16 +69,15 @@ namespace mbiXaddin.UI.Commands
         {
             var snap = _state.Snapshot;
 
-            // 1. Priority: restart
+            if (snap.UpdateState == UpdateStatus.BackgroundReady || snap.UpdateState == UpdateStatus.Installing)
+                return;
             if (snap.UpdateState == UpdateStatus.RestartRequired)
             {
-                // Not awaited, because it is not asynchronous. See HandleExcelRestart's own note: it is
-                // COM work that MUST stay on this thread, and it ends by terminating the process.
-                HandleExcelRestart();
+                ShowRestartInstructions();
                 return;
             }
 
-            // 2. Guard against multiple clicks
+            // Guard against multiple clicks
             if (!await _gate.WaitAsync(0))
             {
                 // Was a bare return with no log line at all — a swallowed click that left no trace
@@ -99,15 +93,13 @@ namespace mbiXaddin.UI.Commands
             // for the rest of the Excel session.
             try // [Modification] Wrap the entire operation in try to guarantee the finally
             {
-                // The gate stops OVERLAPPING clicks, not CONSECUTIVE ones. An update check against an
-                // unchanged server returns in well under a second, so without this a user can fire a
-                // full network round trip as fast as they can click. Skipped once an update has been
-                // FOUND: that click installs rather than re-checks, and throttling it would block the
-                // whole point.
-                //
-                // Named, because the STAMP now happens further down — past the connectivity abort — and
-                // has to know this was a check rather than an install when it gets there.
-                bool clickIsAThrottledCheck = snap.UpdateState != UpdateStatus.UpdateAvailable;
+                // Only the offer displayed at click time has consent. A required retry
+                // stays immediately available even when the previous check failed.
+                var requested = snap.UpdateState == UpdateStatus.UpdateAvailable
+                    ? new UpdateAvailability(snap.NewVersion, snap.DownloadUrl, snap.UpdateNotes,
+                        snap.UpdateSha256, snap.IsUpdateRequired)
+                    : null;
+                bool clickIsAThrottledCheck = requested == null && !snap.IsUpdateRequired;
 
                 if (clickIsAThrottledCheck && _throttle.ShouldRefuse(out ClickRefusal refusal))
                 {
@@ -130,8 +122,7 @@ namespace mbiXaddin.UI.Commands
                         scope.Update("Connectivity", "Validating server access...");
                         // 7A: no ConfigureAwait(false) — this is a UI-initiated flow that goes on to show
                         // dialogs (DialogHelper needs the Excel owner HWND) and drive UI state, so the
-                        // continuation must stay on the UI thread. Heavy install work is pushed off the UI
-                        // thread explicitly instead (see UpdateService.ExecuteFullInstallAsync, 14A).
+                        // continuation must stay on the UI thread. The deployment runs on a worker.
                         await _network.RequestProbeAsync(userInvoked: true);
 
                         online = _state.Snapshot.IsOnline;
@@ -147,7 +138,8 @@ namespace mbiXaddin.UI.Commands
                         DialogHelper.Say(CommandDialogCopy.Offline("check for updates"));
 
                         // 2. Return the button to its previous state immediately
-                        _state.SetUpdateStatus(ComputeFallbackStatus());
+                        if (_state.Snapshot.UpdateState == UpdateStatus.Checking)
+                            _state.SetUpdateStatus(snap.UpdateState);
                         return;
                     }
 
@@ -159,31 +151,26 @@ namespace mbiXaddin.UI.Commands
                     // work begins. Still only for a check: an install click was never throttled.
                     if (clickIsAThrottledCheck) _throttle.Stamp();
 
-                    // Smart logic: direct installation or a check
-                    bool updateAlreadyFound = (snap.UpdateState == UpdateStatus.UpdateAvailable);
-                    await RunCheckSequence(bypassConfirm: updateAlreadyFound);
+                    await RunCheckSequence(requested);
                 }
             }
             catch (Exception ex)
             {
                 _logger?.LogError("Update execution failed", ex, TraceSource);
-                _state.SetUpdateStatus(UpdateStatus.Error);
+                _state.SetUpdateError(ex.Message);
             }
             finally // [Essential modification] Ensure the lock is released and the state is cleaned up
             {
                 if (_state.Snapshot.UpdateState == UpdateStatus.Checking)
                 {
-                    // Restore the state intelligently: if a version was discovered we keep it visible, otherwise we return to the normal state
-                    _state.SetUpdateStatus(ComputeFallbackStatus());
+                    _state.SetUpdateStatus(snap.UpdateState);
                 }
                 _gate.Release(); // Always release the lock
             }
         }
 
-        private async Task RunCheckSequence(bool bypassConfirm)
+        private async Task RunCheckSequence(UpdateAvailability requested)
         {
-            _state.SetUpdateStatus(UpdateStatus.Checking);
-
             using (_state.BeginUserAction(BootLane.Update))
             using (var scope = _statusBar.BeginScope("Updater"))
             {
@@ -193,12 +180,24 @@ namespace mbiXaddin.UI.Commands
 
                     var result = await _updateService.CheckForUpdatesAsync();
 
+                    if (result.PendingRestart)
+                    {
+                        scope?.Complete(RequiredUpdateCopy.RestartInstructions);
+                        ShowRestartInstructions();
+                        return;
+                    }
+
+                    if (result.BackgroundStarted)
+                    {
+                        scope?.Complete("Preparing update for the next Excel start.");
+                        return;
+                    }
+
                     if (result.IsUpdateAvailable)
                     {
                         scope?.Complete("Update found!");
 
-                        // Smart logic: immediate installation or requesting permission
-                        if (bypassConfirm)
+                        if (result.Availability.MatchesInstallRequest(requested))
                         {
                             await RunInstallationSequence(result);
                         }
@@ -222,14 +221,16 @@ namespace mbiXaddin.UI.Commands
                             // The correct approach: invoke the dialog once and store the result
                             DialogResult userChoice = DialogHelper.ShowMessage(body, title, icon, buttons);
 
+                            // The modal dialog pumps messages. A reconnect check can replace
+                            // or withdraw the offer before the user's answer is delivered.
+                            var current = _state.Snapshot;
+                            if (current.UpdateState != UpdateStatus.UpdateAvailable ||
+                                !result.Availability.MatchesInstallRequest(new UpdateAvailability(current.NewVersion,
+                                    current.DownloadUrl, current.UpdateNotes, current.UpdateSha256, current.IsUpdateRequired)))
+                                return;
                             if (userChoice == DialogResult.Yes || userChoice == DialogResult.OK)
                             {
                                 await RunInstallationSequence(result);
-                            }
-                            else
-                            {
-                                // If the user declines the update, we return the button to the Idle or Available state
-                                _state.SetUpdateStatus(UpdateStatus.UpdateAvailable);
                             }
                         }
                     }
@@ -265,23 +266,34 @@ namespace mbiXaddin.UI.Commands
                 catch (Exception ex)
                 {
                     _logger?.LogError("Manual update sequence failed", ex, TraceSource);
-                    // On error, we re-enable the button instead of leaving it Disabled
-                    _state.SetUpdateStatus(UpdateStatus.Error);
+                    _state.SetUpdateError(ex.Message);
                 }
             }
         }
 
         private async Task RunInstallationSequence(UpdateCheckResult result)
         {
-            _state.SetUpdateStatus(UpdateStatus.Installing);
-
             using (_state.BeginUserAction(BootLane.Update))
             using (var scope = _statusBar.BeginScope("Installer"))
             {
                 try
                 {
-                    await _updateService.ExecuteFullInstallAsync(result, scope);
-                    // No MessageBox here (the installation state is shown in the status bar only)
+                    await _updateService.ExecuteFullInstallAsync(result, scope, publisher =>
+                    {
+                        bool changed = result.ManualStage.SignerChanged;
+                        string reason = changed
+                            ? $"Version {result.NewVersion} uses a different signing certificate."
+                            : "The current installation could not be verified for an in-place update. " +
+                              $"Version {result.NewVersion} can be installed manually.";
+                        return DialogHelper.ShowConfirm(
+                            $"{reason}\n\nCertificate SHA-256\n{publisher}\n\n" +
+                            "Verify this fingerprint with your publisher before continuing. " +
+                            "Windows may ask for approval.\n\nContinue with manual installation?",
+                            changed ? "Signing certificate changed" : "Manual update required",
+                            MessageBoxButtons.YesNo) == DialogResult.Yes;
+                    });
+                    if (_state.Snapshot.UpdateState == UpdateStatus.RestartRequired)
+                        ShowRestartInstructions();
                 }
                 catch (Exception ex)
                 {
@@ -296,147 +308,9 @@ namespace mbiXaddin.UI.Commands
             }
         }
 
-        /// <summary>
-        /// SYNCHRONOUS, and deliberately so — the opposite conclusion to the boot-time SQLite prime,
-        /// from the same audit.
-        ///
-        /// <para>
-        /// It was declared <c>async Task</c> with no await, which was misleading in a way that mattered:
-        /// this method walks the Excel Workbooks collection and calls Save() on COM RCWs, and COM objects
-        /// are apartment-bound. Anyone reading `async Task` and "helpfully" moving the body onto the
-        /// thread pool would get cross-apartment calls on the user's open workbooks. The signature now
-        /// says what is true — this belongs on the UI thread and nowhere else — so the next reader is
-        /// told rather than left to infer it.
-        /// </para>
-        /// </summary>
-        private void HandleExcelRestart()
-        {
-            try
-            {
-                _logger?.LogInfo("Initiating Full Excel Relaunch Sequence...", TraceSource);
-
-                // Declared here because this method is reached from paths where the origin has already
-                // returned to Background, so this line was discarded and the user watched the add-in
-                // force-save their workbooks and kill Excel with nothing on screen explaining it. No
-                // scope: a scope auto-clears after three seconds and the process is about to end anyway
-                // — the message needs to stay up until it does.
-                using (_state.BeginUserAction(BootLane.Update))
-                    _statusBar.SetMessage("System", "Saving workbooks and forcing restart...");
-
-                // 1. Save every workbook that has a known path, and detect never-saved (Book1) files in
-                //    the SAME pass. 15A: the Workbooks collection and each Workbook are COM RCWs we
-                //    obtained locally, so they are released via ComInterop (Rule 5 — never release
-                //    _excelApp itself). This matters on the early-return path below, where the process
-                //    is NOT killed and leaked RCWs would otherwise leave a ghost Excel.
-                bool hasUnsavedNewFiles = false;
-                Excel.Workbooks workbooks = _excelApp.Workbooks;
-                try
-                {
-                    foreach (Excel.Workbook wb in workbooks)
-                    {
-                        try
-                        {
-                            // If it is modified and has a path (not a new Book1), save it.
-                            if (!wb.Saved && !wb.ReadOnly && !string.IsNullOrEmpty(wb.Path))
-                            {
-                                _logger?.LogDebug($"Auto-saving workbook: {wb.Name}", TraceSource);
-                                wb.Save();
-                            }
-
-                            // A never-saved new workbook has no path — its work would be lost on restart.
-                            if (string.IsNullOrEmpty(wb.Path) && !wb.Saved)
-                                hasUnsavedNewFiles = true;
-                        }
-                        catch (Exception ex)
-                        {
-                            _logger?.LogWarning($"Could not auto-save a workbook: {ex.Message}");
-                        }
-                        finally
-                        {
-                            ComInterop.Release(wb); // one Release per Get (Rule 5)
-                        }
-                    }
-                }
-                finally
-                {
-                    ComInterop.Release(workbooks);
-                }
-
-                if (hasUnsavedNewFiles)
-                {
-                    var result = DialogHelper.ShowConfirm(
-                        "You have new unsaved workbooks that will be lost if you continue.\n\n" +
-                        "Would you like to save them before restarting?",
-                        "Unsaved Work Detected",
-                        MessageBoxButtons.YesNo);
-
-                    if (result == DialogResult.Yes) return; // Stop to let the user save
-                }
-
-                // 3. Resolve the Excel executable path (dispose the transient Process handle).
-                string excelPath;
-                int currentProcessId;
-                using (var current = Process.GetCurrentProcess())
-                {
-                    excelPath = current.MainModule.FileName;
-                    currentProcessId = current.Id;
-                }
-
-                // Use ShellExecute so the new instance is fully independent.
-                var startInfo = new ProcessStartInfo(excelPath)
-                {
-                    UseShellExecute = true,
-                    WindowStyle = ProcessWindowStyle.Normal
-                };
-
-                // 4. Close every OTHER Excel instance so the DLLs unlock (ClickOnce/VSTO require all
-                //    running instances closed before the update can replace the files).
-                _logger?.LogInfo("Killing all Excel processes for a clean update.", TraceSource);
-
-                var allExcelProcesses = Process.GetProcessesByName("EXCEL");
-
-                // Launch a fresh Excel before tearing down. The list above was captured beforehand, so
-                // the new process is not in it and survives the loop.
-                Process.Start(startInfo)?.Dispose();
-
-                foreach (var proc in allExcelProcesses)
-                {
-                    try
-                    {
-                        // 4A: never handle our own process inside the loop — it is killed explicitly
-                        // below, after the others. Previously currentProcessId was captured but never
-                        // used, so the current process could be closed mid-loop before the clean exit.
-                        if (proc.Id == currentProcessId) continue;
-
-                        // Ask nicely first; force-kill if it does not exit within two seconds.
-                        proc.CloseMainWindow();
-                        if (!proc.WaitForExit(2000))
-                            proc.Kill();
-                    }
-                    catch (Exception ex)
-                    {
-                        // 4A: previously an empty catch. The process may already have exited or be
-                        // inaccessible — log it instead of swallowing silently.
-                        _logger?.LogDebug($"Could not close an Excel process: {ex.Message}", TraceSource);
-                    }
-                    finally
-                    {
-                        proc.Dispose(); // 15A: release the Process handle
-                    }
-                }
-
-                // Finally, kill our own process for a clean, total exit.
-                Process.GetCurrentProcess().Kill();
-            }
-            catch (Exception ex)
-            {
-                _logger?.LogError("Critical error during restart sequence", ex, TraceSource);
-                DialogHelper.ShowError(
-                    "Automatic restart could not be completed.\n\n" +
-                    "Please save your work and restart Excel manually to apply the update.",
-                    "Restart Failed");
-            }
-        }
+        private static void ShowRestartInstructions()
+            => DialogHelper.ShowMessage(RequiredUpdateCopy.RestartInstructions, UpdateLabels.RestartExcel,
+                MessageBoxIcon.Information, MessageBoxButtons.OK);
 
         private void OnStateChanged(AddinSnapshot snap)
         {
@@ -487,10 +361,11 @@ namespace mbiXaddin.UI.Commands
                     return "Please wait while the system processes your request.\n\n" +
                            "Check the Excel status bar for detailed progress.";
 
+                case UpdateButtonPhase.BackgroundReady:
+                    return "You can keep working. The update takes effect when you close Excel and open it again.";
+
                 case UpdateButtonPhase.RestartRequired:
-                    return "🚀 INSTALLATION READY\n" +
-                           "The update has been downloaded and is ready to be activated.\n\n" +
-                           "Click this button to SAVE ALL workbooks and RELAUNCH Excel automatically.";
+                    return RequiredUpdateCopy.RestartInstructions;
 
                 case UpdateButtonPhase.Offline:
                     return "The update server is currently unreachable.\n\n" +
@@ -527,13 +402,6 @@ namespace mbiXaddin.UI.Commands
                            "Click to check for updates now.";
             }
         }
-
-        // 5A: the button's resting state when a check is aborted/fails — keep a discovered update
-        // visible, otherwise fall back to Idle. Was duplicated in ExecuteAsync and its finally block.
-        private UpdateStatus ComputeFallbackStatus()
-            => string.IsNullOrEmpty(_state.Snapshot.NewVersion)
-                ? UpdateStatus.Idle
-                : UpdateStatus.UpdateAvailable;
 
         public void Dispose()
         {

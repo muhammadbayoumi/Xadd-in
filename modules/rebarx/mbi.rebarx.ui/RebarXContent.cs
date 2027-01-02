@@ -170,6 +170,7 @@ namespace mbi.rebarx.ui
         // 6); and whether the window's × closed it while Pile types was not read: it stays closed until Pile types is read.
         private bool _typesWarned;
         private bool _typesWarningClosed;
+        internal SheetExport Folder => _drawing.Folder;
         // The type Pile types' banner leads on to the cage of, null while it shows none; and whether the window's x closed it.
         private string _leadsToCage;
         private bool _leadClosed;
@@ -211,7 +212,7 @@ namespace mbi.rebarx.ui
         /// </summary>
         internal RebarXContent(IShellContext context, ITableReader reader, IResultSheets sheets = null, IContentHasher hasher = null,
                                WorkbookRef workbook = null, Func<DateTimeOffset> clock = null, IWorkbookTableCreation creation = null,
-                               IWorkbookTableStore store = null, Func<bool> claimUndoNotice = null)
+                               IWorkbookTableStore store = null, Func<bool> claimUndoNotice = null, mbi.platform.projects.IResultWorkbook results = null)
         {
             // Before the core first reads a table: whether the project's name fits its block is measured with it (#2486).
             SheetFont.From(SheetFontFile.Read);
@@ -235,7 +236,12 @@ namespace mbi.rebarx.ui
                 ForgetClosedWarning();
                 BuildContent();
                 _context?.Redraw();
-            });
+            }, results, hasher);
+            // Each page with the Drawing tab shows the export's notice: one × closes it on all of them.
+            Folder.DetailsClosed = () =>
+            {
+                foreach (var page in RebarXPages.All.Where(p => p.ShowsDrawing)) Content?.Page(page.Id)?.Close(SheetExport.DetailsId);
+            };
             // Primary, as the concept draws Choose element ▾ (v5.html line 290); its item, as Calculate's, has no whyNot.
             _chooseElement = new PageChoice(ChooseElementChoice, ChooseElementText, null,
                 new[] { new PageAction(PileElementAction, PileElementText, null, new ButtonAction(CreatePile, () => _create.CanRun)) },
@@ -589,9 +595,9 @@ namespace mbi.rebarx.ui
             _bbs = ReadBbs();
             // The chosen type follows the new reads by the open's rule (#1299 part b): the bodies Refill makes again show its zones.
             _cage.KeepCageType();
+            _drawing.Refill(_reads);
             BuildContent();
             Refill();
-            _drawing.Refill(_reads);
             // The window reads Content again: it keeps the open page while the new content holds it, and disposes the body of
             // a page the content no longer holds.
             _context?.Redraw();
@@ -1223,6 +1229,8 @@ namespace mbi.rebarx.ui
             CountRows();
             SetCalculateText();
             _drawing.Refill(_reads);
+            foreach (var page in RebarXPages.All.Where(p => p.ShowsDrawing))
+                Content?.Page(page.Id)?.SetExport(_drawing.Export);
             RecomputeResults(change.Tables);
             // Cage's row follows every change in place (#1299 part c): its types come from Pile types, its line from Settings
             // and Piles too, and its error glyphs from the drawings of all the tables.
@@ -1534,7 +1542,7 @@ namespace mbi.rebarx.ui
                 // Issues after Drawing, in the side pane as the owner placed it («Issues tab, side pane», #870 -7918982260),
                 // where RebarX's tables are checked. The pane and its tabs are the shell's (IS-02, #1644).
                 tabs: new[] { new SideTab(RebarXDrawingTab.TabId, RebarXDrawingTab.TabTitle), _issues?.Tab }.Where(t => t != null).ToArray(),
-                statusItems: new[] { _calculateItem, _issues?.Item, _drawing.Saved }.Where(i => i != null).ToArray());
+                statusItems: new[] { _calculateItem, Folder.Progress, Folder.Stop, _issues?.Item, _drawing.Saved }.Where(i => i != null).ToArray());
         }
 
         // A page of the tree (RebarXPages), with what is live in it: its presses, its banners and its count.
@@ -1566,6 +1574,7 @@ namespace mbi.rebarx.ui
                 if (copied != null) banners.Add(copied);
                 if (_leadsToCage != null) banners.Add(CageNext(_leadsToCage));
             }
+            if (of.ShowsDrawing && Folder.Details != null) banners.Add(Folder.Details);
             if (_noticePage == id) banners.Add(UndoNotice());
             if (_answerPage == id) banners.Add(_undoAnswer);
             foreach (PageBanner banner in banners.OrderBy(b => PlaceOn(before, b.Id))) page.Show(banner);

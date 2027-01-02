@@ -41,7 +41,7 @@ namespace mbi.rebarx.pages
             var all = EveryColumn(part, header, out var selected, Guides(part?.Schema, table, row));
             if (all == null)
                 return new FactsBody("Help", new FactSection[0],
-                    "Open Pile types, Cage, Piles or Pile caps to read about its columns.", FactsLook.Words);
+                    "Open Pile types, Cage, Piles, Pile caps or Title block to read about its columns.", FactsLook.Words);
 
             var current = all.Facts.Single(f => f.Current);
             var card = new Fact(current.Name, current.Value);
@@ -95,6 +95,7 @@ namespace mbi.rebarx.pages
                     case "Count": return "How many longitudinal bars run in the zone, bundled or not.";
                     case "Bar": return "The bar diameter. A change between zones is lapped as Settings says.";
                     case "Bars per bundle": return "2 or 3 where bars stand side by side in bundles. Left blank, single bars.";
+                    case "Raise lap by": return "Raises the lap at this zone's end, where the bar size changes. Enter up to the whole lap. Leave blank to use Settings.";
                 }
             }
             if (schema == RebarXTables.SpiralZones)
@@ -126,6 +127,36 @@ namespace mbi.rebarx.pages
                     case "Platform": return "The level of the working platform. Left blank, none.";
                     case "On key plan": return "Yes for each pile that the key plan shows when Key plan piles in Settings is Chosen piles.";
                     case "Cap": return "The pile cap it stands under, one of Pile caps. Left blank, none.";
+                }
+            }
+            if (schema == RebarXTables.Parties)
+            {
+                switch (header)
+                {
+                    case "Role": return "Which party this is. Each has its own block on the sheet.";
+                    case "Name": return "The party's name, as its block prints it.";
+                    case "Arabic name": return "Optional. Printed under the name.";
+                    case "Address": return "Optional. Printed under the names.";
+                }
+            }
+            if (schema == RebarXTables.Revisions)
+            {
+                switch (header)
+                {
+                    case "Rev": return "The revision's number or letter.";
+                    case "Date": return "The revision's date, as a date or as text.";
+                    case "Description": return "What this revision changed.";
+                    case "By": return "Who drew it.";
+                    case "Checked": return "Who checked it.";
+                    case "Approved": return "Who approved it.";
+                }
+            }
+            if (schema == RebarXTables.References)
+            {
+                switch (header)
+                {
+                    case "Type": return "What kind of document it is, such as GENERAL ARRANGEMENT.";
+                    case "Document no.": return "Its number, as the sheet prints it.";
                 }
             }
             if (schema == RebarXTables.PileCaps)

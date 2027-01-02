@@ -39,6 +39,42 @@ namespace Gallery.Tests
         [RealBrowserTheory]
         [InlineData("clay.light")]
         [InlineData("clay.dark")]
+        [InlineData("supabase.light")]
+        [InlineData("supabase.dark")]
+        public void Pile_drawings(string look) => Run("01-simple-pile.xlsx", p =>
+        {
+            void Save(string state)
+            {
+                p.Paint();
+                if (!string.IsNullOrEmpty(Folder))
+                    File.WriteAllBytes(Path.Combine(Directory.CreateDirectory(Folder).FullName, $"{look}-{state}.png"), p.Picture());
+            }
+            p.Size(1100, 720);
+            OpenPiles(p.Window);
+            p.Click("document.querySelector('.top [aria-label=\"Side pane\"]')");
+            Until(() => p.Is("!!document.querySelector('.pane .drawing svg')"));
+            Assert.Equal(332, p.Read<int>("document.querySelector('.pane').getBoundingClientRect().width"));
+            const string jumps = "[...document.querySelectorAll('.drawing-jumps [role=radio]')]";
+            Assert.Equal("Plan,Elevation,Sections,Head and toe", p.Read<string>(jumps + ".map(b=>b.textContent).join()"));
+            Assert.True(p.Is(jumps + "[0].ariaChecked==='true'"));
+            Save("piles");
+            p.Click(Nav("Cage"));
+            Until(() => p.Is(jumps + "[1].ariaChecked==='true'"));
+            Save("cage");
+            p.Click(jumps + "[3]");
+            Until(() => p.Is(jumps + "[3].ariaChecked==='true'"));
+            Assert.Equal(2, p.Read<int>("document.querySelectorAll('.pane [data-print] svg').length"));
+            Save("ends");
+            p.Click("document.querySelector('.pane [aria-label=Move]')");
+            Until(() => p.Is("!!document.querySelector('.menu:popover-open')"));
+            p.Click("document.querySelector('.pane [role=menuitemcheckbox]')");
+            Until(() => p.Is("document.querySelector('.drawing-column').clientWidth > 0"));
+            Save("expanded");
+        }, look);
+
+        [RealBrowserTheory]
+        [InlineData("clay.light")]
+        [InlineData("clay.dark")]
         public void Omitted_type(string look)
         {
             Run("01-simple-pile.xlsx", p =>
@@ -58,6 +94,7 @@ namespace Gallery.Tests
                     }
                 Assert.Equal("P1 isn't drawn: its bars run into each other. Issues says what to change.",
                     p.Read<string>("document.querySelector('.page .pane-none').innerText"));
+                Assert.True(p.Is("document.querySelector('.button-split button').getAttribute('aria-disabled') === 'true'"));
                 Assert.Equal("P1 has 1 error.", p.Read<string>("document.querySelector('.page .pane-notes').lastElementChild.innerText"));
             }, look);
         }
@@ -183,7 +220,9 @@ namespace Gallery.Tests
                 Until(() => Core(window) != null && p.Is("!!document.querySelector('.tables table')"));
                 p.Size(1100, 640);
                 Walk(p);
-                Until(() => Directory.GetFiles(root, "* - P2 - Sheet 3.pdf").Length == 1);
+                // The main button exports the chosen type to a folder, its sheets in one PDF.
+                Until(() => p.Is("document.body.innerText.includes('Saved ')"));
+                Assert.Single(Directory.GetFiles(root, "* - P2 - Drawings.pdf"));
                 window.Close();
                 Assert.Empty(log.Lines);
             }
@@ -257,6 +296,7 @@ namespace Gallery.Tests
             }
 
             public string Folder;
+            public string ChooseFolder(string title) => Directory.CreateDirectory(Folder).FullName;
             public string SaveFile(string title, string name, string filter) => Path.Combine(Directory.CreateDirectory(Folder).FullName, name);
             public void Error(string title, string message) => Assert.Fail(message);
             public void Inform(string title, string message) => Assert.Fail(message);
@@ -306,7 +346,7 @@ namespace Gallery.Tests
                     Assert.Null(((DrawingBody)pages.Body("drawing")).Range);
                     picker.Folder = Path.Combine(root.FullName, folder);
                     var split = pages.Content.Page("drawing").Export;
-                    foreach (var action in new[] { split, split.Alternatives.Single() })
+                    foreach (var action in split.Alternatives.Where(a => a.Id == "rebarx.export-pdf" || a.Id == "rebarx.export-cad"))
                         Assert.True(new ButtonSlot(ButtonScope.Fixed, action.Id, null, action.Action).Press());
                     return Directory.GetFiles(picker.Folder);
                 }
@@ -358,7 +398,7 @@ namespace Gallery.Tests
                         Assert.Equal(mark, body.Choice.Chosen);
                         output.WriteLine(id + " " + mark + " " + string.Join(",", body.Views.Select(v => v.Title + v.WhyNone)));
                         var dir = Directory.CreateDirectory(Path.Combine(root, id, mark)).FullName;
-                        Assert.Equal(id == "11" || id == "21" ? 3 : 2, body.Views.Count);
+                        Assert.Equal(id == "11" ? 3 : 2, body.Views.Count);
                         foreach (var view in body.Views)
                         {
                             if (view.Sheet == null)
@@ -373,10 +413,10 @@ namespace Gallery.Tests
                         var split = pages.Content.Page("drawing").Export;
                         var read = project.Work.GetType().GetProperty("Read", hidden).GetValue(project.Work);
                         var sheets = pages.GetType().GetProperty("Sheets", hidden).PropertyType.GetMethod("Of", BindingFlags.NonPublic | BindingFlags.Static)
-                            .Invoke(null, new[] { read, log });
-                        foreach (var action in new[] { split, split.Alternatives.Single() })
+                            .Invoke(null, new[] { read, log, null });
+                        foreach (var action in split.Alternatives.Where(a => a.Id == "rebarx.export-pdf" || a.Id == "rebarx.export-cad"))
                         {
-                            bool cad = action != split;
+                            bool cad = action.Id == "rebarx.export-cad";
                             picker.Folder = Path.Combine(dir, "web");
                             Assert.True(new ButtonSlot(ButtonScope.Fixed, action.Id, null, action.Action).Press());
                             picker.Folder = Path.Combine(dir, "tab");

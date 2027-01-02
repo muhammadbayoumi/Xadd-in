@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using mbi.platform.drawing;
 using mbi.platform.drawing.pdf;
 using mbi.platform.editing;
 using mbi.rebarx.core;
@@ -120,7 +121,7 @@ namespace RebarX.UI.Tests
             {
                 WorkbookSnapshot now = kept == null ? book : With(book, kept);
                 var reads = now.Tables.Values.ToDictionary(t => RebarXTables.Find(t.TableId) ?? IssuedLinesTable.Schema, ReadResult.Of);
-                var set = RebarXInputs.SheetsOf(book, DateTimeOffset.MinValue, "Book", reads, TextHasher.Instance);
+                var set = RebarXInputs.SheetsOf(RebarXSheets.DefaultSize, book, DateTimeOffset.MinValue, "Book", reads, TextHasher.Instance);
                 return set.Printed.SelectMany(s => s.Cells).Count(c => c.Range.FirstColumn == 17 && c.Value.ToString() == "1");
             }
 
@@ -131,7 +132,7 @@ namespace RebarX.UI.Tests
 
             PileSchedule schedule = PileSchedule.Build(input.Project);
             TrueTypeFont font = SheetFont.Read(out _);
-            byte[] Pdf(ScheduleIssues kept) => BarSchedulePdf.Write(schedule.Types[0], schedule.Preferences, BarScheduleFormTests.Title, input.Revisions, font, kept);
+            byte[] Pdf(ScheduleIssues kept) => BarSchedulePdf.Write(SheetSize.A1, schedule.Types[0], schedule.Preferences, BarScheduleFormTests.Title, input.Revisions, font, kept);
             Assert.Equal(Pdf(null), Pdf(ScheduleIssues.None));
             Assert.NotEqual(Pdf(null), Pdf(issues));
         }

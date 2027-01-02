@@ -173,7 +173,7 @@ namespace mbi.rebarx.core
         /// </summary>
         public const string CageShorterThanDiameter = "V-06";
 
-        /// <summary>V-07, Warning: the project name prints past the sheet block's edges. Stops nothing.</summary>
+        /// <summary>V-07, Warning: the project name or another sheet field does not fit its box. Stops nothing.</summary>
         public const string ProjectNameTooLong = "V-07";
 
         /// <summary>
@@ -238,6 +238,15 @@ namespace mbi.rebarx.core
 
         /// <summary>Z-11, Warning on Settings when ties start at the pile head. Data: type, part (spiral, rings or both), first (recommended depth).</summary>
         public const string TransverseAtHead = "Z-11";
+
+        /// <summary>
+        /// Z-13, Warning on To and Spacing: the cage's last ring zone leaves out the ring at the cage's end, since little is left there under the last
+        /// whole spacing (#298). Data: type, spacing, bottom (the last ring to the cage's end) and, where the zone is the cage's only one, top (the head to the first ring).
+        /// </summary>
+        public const string CageEndRingLeftOut = "Z-13";
+
+        /// <summary>Z-14, Warning on To. The shortest overlap at a change of size, the scheduled lap and the number of short lines.</summary>
+        public const string ShortSizeLap = "Z-14";
 
         /// <summary>
         /// F-01, Error for the cage, a Warning for a ring, whose zone is left out (#1839): the bars do not fit inside the pile (data: part = cage, the largest longitudinal bar inside the
@@ -367,6 +376,14 @@ namespace mbi.rebarx.core
 
         /// <summary>K-17, Warning on Ring lap. Typed and rounded lengths for each affected bar size on the type.</summary>
         public const string RingLapRounded = "K-17";
+
+        /// <summary>
+        /// K-18, Warning: a zone's Raise lap by is not used as typed (data: type; typed; used, mm, 0 where the lap is not raised; to, where the
+        /// zone ends; reason: size, the bars do not change size there; above, the lower bars run up, so the lap is above the change
+        /// already; lap, it rises by the whole lap at most; start, a bar it joins starts there; lapAbove, the bars would end
+        /// inside their lap at change, mm, above; #1628).
+        /// </summary>
+        public const string LapNotRaised = "K-18";
 
         /// <summary>
         /// S-01, Warning: the clear spacing of the longitudinal bars is under the project's minimum (data: from, to,
@@ -672,6 +689,9 @@ namespace mbi.rebarx.core
         /// K-04 has a suggestion.
         /// </summary>
         public const string NextBar = "nextBar";
+
+        /// <summary>K-04's suggestion: how far Raise lap by raises the lap now, mm, where it does (#1628).</summary>
+        public const string Raised = "raised";
 
         /// <summary>K-04's suggestion: how far the lap rises, mm, its zones' Lengths left as typed.</summary>
         public const string Rise = "rise";

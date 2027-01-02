@@ -92,6 +92,10 @@ namespace mbi.platform.drawing
         {
             switch (primitive)
             {
+                case SceneImage image:
+                    SceneImage visible = image.OnPaper(paper);
+                    if (visible != null) drawn.Add(visible);
+                    return;
                 case Polyline line:
                     Lines(line.Entity, line.Points, line.Closed, Printed(line.Stroke, paper, print), paper, window, drawn);
                     return;
@@ -177,7 +181,7 @@ namespace mbi.platform.drawing
                 if (inside.Count > 0)
                 {
                     List<IReadOnlyList<Point2>> onPaper = inside.Select(loop => (IReadOnlyList<Point2>)loop.Select(paper.ToPaper).ToList()).ToList();
-                    drawn.Add(new Polygon(area.Entity, onPaper[0], onPaper.Skip(1).ToList(), area.FillRole, null, FillPattern.Solid));
+                    drawn.Add(new Polygon(area.Entity, onPaper[0], onPaper.Skip(1).ToList(), area.FillRole, null, area.Pattern));
                 }
             }
 
@@ -214,7 +218,7 @@ namespace mbi.platform.drawing
         {
             double unit = paper.PaperLength(1, label.Unit);
             return new Label(label.Entity, paper.ToPaper(label.Anchor), label.Text, paper.PaperLength(label.Size, label.Unit), SizeUnit.World,
-                             label.Alignment, paper.ToPaperAngle(label.Angle), label.Role, label.Halo, label.OffsetAcross * unit, label.OffsetUp * unit);
+                             label.Alignment, paper.ToPaperAngle(label.Angle), label.Role, label.Halo, label.OffsetAcross * unit, label.OffsetUp * unit).WithBold(label.Bold);
         }
 
         private static Marker Mark(Marker marker, PaperTransform paper)

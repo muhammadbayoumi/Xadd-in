@@ -127,7 +127,7 @@ namespace RebarX.UI.Tests
                 "Every pile type is complete.",
                 // No pile gives a toe, and the example's bottom cover is 0 (#1561).
                 "RebarX_Settings row 5, Bottom cover: P1's last ring and spiral turn stand no lower than 17,925 mm, 75 mm above the pile's toe. The cage ends 0 mm above the toe, and its main bars go on to its end,"
-                + " at 18,000 mm. To take the spiral and the rings to it, leave 75 mm or more below the cage: correct Bottom cover or Cage length in Pile types",
+                + " at 18,000 mm. To keep this from moving the spiral and the rings, leave 75 mm or more below the cage: correct Bottom cover or Cage length in Pile types",
                 ExampleCage,
                 "RebarX_PileTypes row 5, Pile count: P1 has no piles. Its bars are listed for one pile, and its totals are zero. Correct Pile count in Pile types, or add its piles to Piles",
                 ExampleLap,

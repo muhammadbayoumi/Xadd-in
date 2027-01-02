@@ -23,6 +23,8 @@ namespace mbi.platform.drawing.pdf
         private readonly TrueTypeFont font;
         private readonly FontSubset subset;
         private readonly string fontName;
+        private readonly BoldFace bold;
+        private bool usesBold;
 
         /// <summary>A file without a font: its pages draw lines and fills, and no text.</summary>
         public PdfFile()
@@ -35,10 +37,11 @@ namespace mbi.platform.drawing.pdf
         /// </summary>
         /// <param name="font">The font the subset was cut from, which gives the descriptor's metrics.</param>
         /// <param name="subset">The subset of every text the pages write, as each page's content was made with.</param>
+        /// <param name="bold">The bold face and subset shared by all pages.</param>
         /// <param name="fontName">The font's name in the file, after its subset tag: one or more of A to Z, a to z and 0 to 9.</param>
         /// <exception cref="ArgumentNullException"><paramref name="font"/> or <paramref name="subset"/> is null.</exception>
         /// <exception cref="ArgumentException"><paramref name="fontName"/> is null, empty, or holds another character.</exception>
-        public PdfFile(TrueTypeFont font, FontSubset subset, string fontName)
+        public PdfFile(TrueTypeFont font, FontSubset subset, string fontName, BoldFace bold = null)
         {
             this.font = font ?? throw new ArgumentNullException(nameof(font));
             this.subset = subset ?? throw new ArgumentNullException(nameof(subset));
@@ -46,6 +49,7 @@ namespace mbi.platform.drawing.pdf
                 || fontName.Any(c => !(c >= 'A' && c <= 'Z' || c >= 'a' && c <= 'z' || c >= '0' && c <= '9')))
                 throw new ArgumentException("The font's name is one or more of A to Z, a to z and 0 to 9.", nameof(fontName));
             this.fontName = fontName;
+            this.bold = bold;
         }
 
         /// <summary>The pages added so far.</summary>
@@ -65,7 +69,13 @@ namespace mbi.platform.drawing.pdf
             if (content == null) throw new ArgumentNullException(nameof(content));
             // A point is 25.4 / 72 of a millimetre, so a page's size in points is its millimetres times 72 / 25.4.
             string size = PdfContent.Number(widthMm * 72 / 25.4) + " " + PdfContent.Number(heightMm * 72 / 25.4);
-            pages.Add(new Page(size, content.Text, content.FillAlphas));
+            if (content.BoldSubset != null)
+            {
+                if (bold?.Subset != content.BoldSubset)
+                    throw new ArgumentException("The page and file must share the bold subset.", nameof(content));
+                usesBold = true;
+            }
+            pages.Add(new Page(size, content.Text, content.FillAlphas, content.Images.ToArray()));
         }
 
         /// <summary>
@@ -84,8 +94,17 @@ namespace mbi.platform.drawing.pdf
             // its content. A font's five objects follow, from F = 3 + 2n. Each object's offset is kept for the
             // cross-reference table.
             int fontObject = 3 + 2 * pages.Count;
-            var offsets = new long[2 + 2 * pages.Count + 1 + (subset == null ? 0 : 5)];
-            string font = subset == null ? null : "/Font << /F1 " + Reference(fontObject) + " >>";
+            int next = fontObject + (subset == null ? 0 : 5) + (usesBold ? 5 : 0);
+            var images = pages.SelectMany(p => p.Images).GroupBy(i => i.Key).Select(g => g.First()).ToList();
+            var numbers = new Dictionary<string, int>();
+            foreach (var image in images)
+            {
+                numbers.Add(image.Key, next++);
+                if (image.Alpha != null) next++;
+            }
+            var offsets = new long[next];
+            string font = subset == null ? null : "/Font << /F1 " + Reference(fontObject)
+                + (usesBold ? " /F2 " + Reference(fontObject + 5) : "") + " >>";
             using (var file = new MemoryStream())
             {
                 // The second line is a comment of four bytes over 127: it tells a reader that the file is binary.
@@ -102,7 +121,7 @@ namespace mbi.platform.drawing.pdf
                     byte[] zlib = Zlib(page.Content);
 
                     offsets[number] = file.Position;
-                    Write(file, number + " 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 " + page.Size + "] /Resources " + Resources(font, page) + " /Contents "
+                    Write(file, number + " 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 " + page.Size + "] /Resources " + Resources(font, page, numbers) + " /Contents "
                         + Reference(number + 1) + " >>\nendobj\n");
                     offsets[number + 1] = file.Position;
                     Write(file, number + 1 + " 0 obj\n<< /Length " + zlib.Length + " /Filter /FlateDecode >>\nstream\n");
@@ -110,7 +129,16 @@ namespace mbi.platform.drawing.pdf
                     Write(file, "\nendstream\nendobj\n");
                 }
                 if (subset != null)
-                    WriteFont(file, offsets, fontObject);
+                    WriteFont(file, offsets, fontObject, this.font, subset, fontName);
+                if (usesBold)
+                    WriteFont(file, offsets, fontObject + 5, bold.Font, bold.Subset, fontName + "-Bold");
+
+                foreach (var image in images)
+                {
+                    int number = numbers[image.Key];
+                    WriteImage(file, offsets, number, image, false);
+                    if (image.Alpha != null) WriteImage(file, offsets, number + 1, image, true);
+                }
 
                 // The table: its count line, the one object that is free, then one line per object.
                 long xref = file.Position;
@@ -125,7 +153,7 @@ namespace mbi.platform.drawing.pdf
 
         // The font's five objects, from F: the Type0 font, its CIDFontType2 with each kept glyph's width, its
         // descriptor in thousandths of an em, the subset's font file and the ToUnicode map.
-        private void WriteFont(Stream file, long[] offsets, int f)
+        private static void WriteFont(Stream file, long[] offsets, int f, TrueTypeFont font, FontSubset subset, string fontName)
         {
             string name = "/" + Tag(subset.Data) + "+" + fontName;
             offsets[f] = file.Position;
@@ -139,9 +167,9 @@ namespace mbi.platform.drawing.pdf
                 + " /W [" + widths + "] /CIDToGIDMap /Identity >>\nendobj\n");
 
             offsets[f + 2] = file.Position;
-            Write(file, f + 2 + " 0 obj\n<< /Type /FontDescriptor /FontName " + name + " /Flags 32 /FontBBox [" + Em(font.XMin) + " "
-                + Em(font.YMin) + " " + Em(font.XMax) + " " + Em(font.YMax) + "] /ItalicAngle 0 /Ascent " + Em(font.Ascent)
-                + " /Descent " + Em(font.Descent) + " /CapHeight " + Em(font.CapHeight) + " /StemV 80 /FontFile2 "
+            Write(file, f + 2 + " 0 obj\n<< /Type /FontDescriptor /FontName " + name + " /Flags 32 /FontBBox [" + Em(font, font.XMin) + " "
+                + Em(font, font.YMin) + " " + Em(font, font.XMax) + " " + Em(font, font.YMax) + "] /ItalicAngle 0 /Ascent " + Em(font, font.Ascent)
+                + " /Descent " + Em(font, font.Descent) + " /CapHeight " + Em(font, font.CapHeight) + " /StemV 80 /FontFile2 "
                 + Reference(f + 3) + " >>\nendobj\n");
 
             byte[] data = subset.Data, zlib = Zlib(data);
@@ -150,7 +178,7 @@ namespace mbi.platform.drawing.pdf
             file.Write(zlib, 0, zlib.Length);
             Write(file, "\nendstream\nendobj\n");
 
-            zlib = Zlib(Latin1.GetBytes(ToUnicode()));
+            zlib = Zlib(Latin1.GetBytes(ToUnicode(subset)));
             offsets[f + 4] = file.Position;
             Write(file, f + 4 + " 0 obj\n<< /Length " + zlib.Length + " /Filter /FlateDecode >>\nstream\n");
             file.Write(zlib, 0, zlib.Length);
@@ -158,7 +186,7 @@ namespace mbi.platform.drawing.pdf
         }
 
         // A font unit of the font as thousandths of an em, rounded half away from zero.
-        private string Em(int units)
+        private static string Em(TrueTypeFont font, int units)
             => ((int)Math.Round(units * 1000.0 / font.UnitsPerEm, MidpointRounding.AwayFromZero)).ToString(CultureInfo.InvariantCulture);
 
         // The subset tag: six capitals, each the byte mod 26 of the first six bytes of the font file's SHA-256.
@@ -171,7 +199,7 @@ namespace mbi.platform.drawing.pdf
         // The ToUnicode CMap: each glyph other than 0 mapped to the first of the subset's code points that has it, an Arabic
         // presentation form to the letters it stands for (VisualText.LettersFor),
         // ordered by glyph, in blocks of at most 100 lines.
-        private string ToUnicode()
+        private static string ToUnicode(FontSubset subset)
         {
             var seen = new HashSet<int>();
             var lines = new List<KeyValuePair<int, string>>();
@@ -207,7 +235,7 @@ namespace mbi.platform.drawing.pdf
         private static byte[] Zlib(string content) => Zlib(Latin1.GetBytes(content));
 
         // The bytes as a zlib stream, as above.
-        private static byte[] Zlib(byte[] plain)
+        internal static byte[] Zlib(byte[] plain)
         {
             byte[] deflated;
             using (var packed = new MemoryStream())
@@ -235,6 +263,25 @@ namespace mbi.platform.drawing.pdf
             return zlib;
         }
 
+        private static void WriteImage(Stream file, long[] offsets, int number, ImageData image, bool mask)
+        {
+            byte[] data = mask ? image.Alpha : image.IsJpeg ? image.Encoded : image.Samples;
+            int bits = mask ? image.AlphaBits : image.Bits, colours = mask ? 1 : image.Colours;
+            string space = colours == 1 ? "/DeviceGray" : "/DeviceRGB";
+            if (!mask && image.Palette != null)
+                space = "[/Indexed /DeviceRGB " + (image.Palette.Length / 3 - 1) + " <"
+                    + BitConverter.ToString(image.Palette).Replace("-", "") + ">]";
+            string filter = image.IsJpeg ? "/DCTDecode" : "/FlateDecode /DecodeParms << /Predictor 15 /Columns "
+                + image.Width + " /Colors " + colours + " /BitsPerComponent " + bits + " >>";
+            offsets[number] = file.Position;
+            Write(file, number + " 0 obj\n<< /Type /XObject /Subtype /Image /Width " + image.Width + " /Height " + image.Height
+                + " /ColorSpace " + space + " /BitsPerComponent " + bits + " /Filter " + filter
+                + (!mask && image.Alpha != null ? " /SMask " + Reference(number + 1) : "")
+                + " /Length " + data.Length + " >>\nstream\n");
+            file.Write(data, 0, data.Length);
+            Write(file, "\nendstream\nendobj\n");
+        }
+
         private static void Write(Stream file, string text)
         {
             byte[] bytes = Latin1.GetBytes(text);
@@ -243,10 +290,12 @@ namespace mbi.platform.drawing.pdf
 
         // A page's resources: the file's font, if it has one, and a graphics state for each fill opacity the page uses,
         // /A0 for its first, which sets the opacity of what is filled (/ca).
-        private static string Resources(string font, Page page)
+        private static string Resources(string font, Page page, Dictionary<string, int> numbers)
         {
             var entries = new List<string>();
             if (font != null) entries.Add(font);
+            if (page.Images.Length > 0)
+                entries.Add("/XObject << " + string.Join(" ", page.Images.Select((image, i) => "/Im" + i + " " + Reference(numbers[image.Key]))) + " >>");
             if (page.Alphas.Count > 0)
                 entries.Add("/ExtGState << " + string.Join(" ", page.Alphas.Select((alpha, i) => "/A" + i + " << /ca " + alpha + " >>")) + " >>");
             return entries.Count == 0 ? "<< >>" : "<< " + string.Join(" ", entries) + " >>";
@@ -263,11 +312,14 @@ namespace mbi.platform.drawing.pdf
             public readonly string Content;
             public readonly IReadOnlyList<string> Alphas;
 
-            public Page(string size, string content, IReadOnlyList<string> alphas)
+            public readonly ImageData[] Images;
+
+            public Page(string size, string content, IReadOnlyList<string> alphas, ImageData[] images)
             {
                 Size = size;
                 Content = content;
                 Alphas = alphas;
+                Images = images;
             }
         }
     }

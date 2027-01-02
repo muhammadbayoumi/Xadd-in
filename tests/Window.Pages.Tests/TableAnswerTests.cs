@@ -82,6 +82,36 @@ namespace Window.Pages.Tests
             Assert.Equal("1|Set|3|3|Right|Written|Derived|-|-|-", Said(ShownCell.Of(Cells(), 1, Set, Row(), N(3.2), CellState.Written)));
         }
 
+        /// <summary>The separator between the thousands is for reading: an edit and a copy take the plain number (#1395).</summary>
+        [Fact]
+        public void The_thousands_separator_is_shown_and_never_opened()
+        {
+            var columns = new TablePart(new TableSchema("t", "T", new[] { "Mark" }, new[]
+            {
+                new ColumnSpec("Mark", ColumnType.Text, true),
+                new ColumnSpec("Length", ColumnType.Number, false),
+                new ColumnSpec("East", ColumnType.Number, false, numberFormat: "0.000"),
+            }, new TableSheetLayout("T"))).WithDerived(new[] { new DerivedColumn("Mass", "Length", rows => null, "#,##0.0", numeric: true) });
+            string Both(string header, double number, string culture)
+            {
+                ShownCell cell = ShownCell.Of(new TableCells(columns, CultureInfo.GetCultureInfo(culture).NumberFormat), 1, header, Row(), N(number), CellState.Written);
+                return cell.Text + "|" + cell.Opens;
+            }
+
+            Assert.Equal("9,000|9000", Both("Length", 9000, "en-US"));
+            Assert.Equal("-12,000.5|-12000.5", Both("Length", -12000.5, "en-US"));
+            Assert.Equal("9.000,5|9000,5", Both("Length", 9000.5, "de-DE"));
+            Assert.Equal("1,234.6|1234.6", Both("Mass", 1234.56, "en-US"));
+            Assert.Equal("1.234,6|1234,6", Both("Mass", 1234.56, "de-DE"));
+            // A blank that shows a worked-out value opens empty and copies the plain number.
+            ShownCell blank = ShownCell.Of(new TableCells(new TablePart(Schema).WithFallbacks(new[] { new BlankFallback(Cover, row => N(1200), "All.") }),
+                CultureInfo.GetCultureInfo("en-US").NumberFormat), 1, Cover, Row(), CellValue.Empty, CellState.Written);
+            Assert.Equal(("1,200", "", "1200"), (blank.Text, blank.Opens, blank.Copies));
+            // A coordinate keeps its format, and a number held in a column of names is a name.
+            Assert.Equal("512340.123|512340.1234", Both("East", 512340.1234, "en-US"));
+            Assert.Equal("12000|12000", Both("Mark", 12000, "en-US"));
+        }
+
         [Fact]
         public void A_refused_cell_keeps_the_typed_text_beside_the_project_s_value()
         {

@@ -229,7 +229,8 @@ namespace mbi.rebarx.ui.results
             if (bars < 1) data.Fail();
             var words = new StringBuilder(" To cut them as " + (bars == 1 ? "one bar" : Spelled(bars) + " bars")
                                           + ", raise their lap with the " + data.Bar(CuttingKeys.NextBar, reference)
-                                          + " bars by " + data.Mm(CuttingKeys.Rise) + " mm, so that it runs from "
+                                          + " bars by " + data.Mm(CuttingKeys.Rise) + " mm"
+                                          + (data.Has(CuttingKeys.Raised) ? " instead of " + data.Typed(CuttingKeys.Raised) + " mm" : "") + ", so that it runs from "
                                           + data.Mm(CuttingKeys.RaisedFrom) + " to " + data.Mm(CuttingKeys.RaisedTo) + " mm ("
                                           + data.Kg(CuttingKeys.Kg) + " kg a pile).");
             int longer = data.Count(CuttingKeys.Longer);
@@ -267,6 +268,9 @@ namespace mbi.rebarx.ui.results
             if (data.Has(CuttingKeys.Cages))
                 words.Append(" With this change the cages are "
                              + And(Enumerable.Range(1, data.Count(CuttingKeys.Cages)).Select(j => data.Mm(CuttingKeys.Cage(j))).ToList()) + " mm long.");
+            // Where to type the number (#1628), the owner's «أ نضيفها» on #1628.
+            words.Append(" Enter " + data.Mm(CuttingKeys.Rise) + " in " + RebarXTables.HeaderOf(PileTables.Longitudinal, PileTables.RaiseLapBy)
+                         + ", in " + RebarXTables.Words(PileTables.Longitudinal) + ".");
             return words.ToString();
         }
 

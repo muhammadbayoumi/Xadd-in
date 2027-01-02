@@ -6,6 +6,19 @@ using System.Text;
 
 namespace mbi.platform.drawing.pdf
 {
+    // Keep existing IPaperPage implementations source compatible.
+    /// <summary>Additional drawing support for a paper page that accepts images.</summary>
+    public interface IImagePage
+    {
+        /// <summary>Draw the full raster in paper millimetres under the current clip.</summary>
+        void Picture(ImageData data, Bounds bounds);
+    }
+
+    internal interface IBoldPage
+    {
+        void ShowBold(double x, double y, double sizeMm, double angle, double width, string line, string typed, FontSubset subset);
+    }
+
     /// <summary>
     /// Writes a <see cref="Sheet"/> as one PDF page of its paper's size (#1106 T3c, #1199): the frame and tables of paper
     /// space, and each viewport's scene at its scale, black on white.
@@ -50,29 +63,31 @@ namespace mbi.platform.drawing.pdf
         /// written, in display order with its Arabic letters shaped (<see cref="VisualText.Of"/>).
         /// </summary>
         /// <param name="sheet">The sheet.</param>
+        /// <param name="bold">Gather only this weight, or both when omitted.</param>
         /// <exception cref="ArgumentNullException"><paramref name="sheet"/> is null.</exception>
-        public static string TextOf(Sheet sheet)
+        public static string TextOf(Sheet sheet, bool? bold = null)
         {
             if (sheet == null) throw new ArgumentNullException(nameof(sheet));
-            var writer = new Writer(new PdfContent(), null, null, sheet.Print);
+            var writer = new Writer(new PdfContent(), null, null, sheet.Print) { Weight = bold };
             writer.Draw(sheet);
             return writer.Texts.ToString();
         }
 
         /// <summary>The page's operators for a sheet, its text in <paramref name="subset"/>, which the page's file embeds as /F1.</summary>
         /// <param name="sheet">The sheet.</param>
+        /// <param name="bold">Optional bold face. For joined PDF pages include the file's bold subset.</param>
         /// <param name="font">The font the subset was cut from: its ascent and descent lay the text's lines out.</param>
         /// <param name="subset">The subset of <see cref="TextOf"/> the sheet.</param>
         /// <exception cref="ArgumentNullException"><paramref name="sheet"/>, <paramref name="font"/> or <paramref name="subset"/> is null.</exception>
         /// <exception cref="ArgumentException">The subset was made without a code point the sheet writes.</exception>
         /// <exception cref="InvalidOperationException">The sheet holds a shape the writer has no drawing for.</exception>
-        public static PdfContent Content(Sheet sheet, TrueTypeFont font, FontSubset subset)
+        public static PdfContent Content(Sheet sheet, TrueTypeFont font, FontSubset subset, BoldFace bold = null)
         {
             if (sheet == null) throw new ArgumentNullException(nameof(sheet));
             if (font == null) throw new ArgumentNullException(nameof(font));
             if (subset == null) throw new ArgumentNullException(nameof(subset));
             var content = new PdfContent(subset);
-            Draw(sheet, font, subset, content);
+            Draw(sheet, font, subset, content, bold);
             return content;
         }
 
@@ -82,18 +97,19 @@ namespace mbi.platform.drawing.pdf
         /// left out for every page.
         /// </summary>
         /// <param name="sheet">The sheet.</param>
+        /// <param name="bold">Optional bold face. For joined PDF pages include the file's bold subset.</param>
         /// <param name="font">The font the subset was cut from: its ascent and descent lay the text's lines out.</param>
         /// <param name="subset">The subset of <see cref="TextOf"/> the sheet: its widths lay the text out.</param>
         /// <param name="page">The page drawn on.</param>
         /// <exception cref="ArgumentNullException"><paramref name="sheet"/>, <paramref name="font"/>, <paramref name="subset"/> or <paramref name="page"/> is null.</exception>
         /// <exception cref="InvalidOperationException">The sheet holds a shape the writer has no drawing for.</exception>
-        public static void Draw(Sheet sheet, TrueTypeFont font, FontSubset subset, IPaperPage page)
+        public static void Draw(Sheet sheet, TrueTypeFont font, FontSubset subset, IPaperPage page, BoldFace bold = null)
         {
             if (sheet == null) throw new ArgumentNullException(nameof(sheet));
             if (font == null) throw new ArgumentNullException(nameof(font));
             if (subset == null) throw new ArgumentNullException(nameof(subset));
             if (page == null) throw new ArgumentNullException(nameof(page));
-            new Writer(page, font, subset, sheet.Print).Draw(sheet);
+            new Writer(page, font, subset, sheet.Print, bold).Draw(sheet);
         }
 
         /// <summary>
@@ -101,17 +117,20 @@ namespace mbi.platform.drawing.pdf
         /// <see cref="TextOf"/> the sheet uses, embedded as <see cref="FontName"/>. The same sheet gives the same bytes.
         /// </summary>
         /// <param name="sheet">The sheet.</param>
+        /// <param name="bold">Optional bold face. For joined PDF pages include the file's bold subset.</param>
         /// <param name="font">The font the text is written in: Segoe UI.</param>
         /// <exception cref="ArgumentNullException"><paramref name="sheet"/> or <paramref name="font"/> is null.</exception>
         /// <exception cref="InvalidOperationException">The font's licence forbids a subset, or the sheet holds a shape the writer has no drawing for.</exception>
-        public static byte[] Write(Sheet sheet, TrueTypeFont font)
+        public static byte[] Write(Sheet sheet, TrueTypeFont font, BoldFace bold = null)
+            => PdfPages.Write(new[] { PageOf(sheet, font) }, font, bold);
+
+        /// <summary>Describes a sheet for a PDF whose pages share the same font.</summary>
+        public static PdfPage PageOf(Sheet sheet, TrueTypeFont font)
         {
             if (sheet == null) throw new ArgumentNullException(nameof(sheet));
             if (font == null) throw new ArgumentNullException(nameof(font));
-            FontSubset subset = FontSubset.Of(font, TextOf(sheet));
-            var file = new PdfFile(font, subset, FontName);
-            file.AddPage(sheet.Size.Width, sheet.Size.Height, Content(sheet, font, subset));
-            return file.ToBytes();
+            return new PdfPage(sheet.Size.Width, sheet.Size.Height, weight => TextOf(sheet, weight),
+                (subset, bold) => Content(sheet, font, subset, bold));
         }
 
         /// <summary>
@@ -123,12 +142,13 @@ namespace mbi.platform.drawing.pdf
         /// </summary>
         /// <param name="scene">The scene.</param>
         /// <param name="paper">Where the scene falls, in millimetres; it draws y as many times x as the scene.</param>
+        /// <param name="bold">Optional bold face. For joined PDF pages include the file's bold subset.</param>
         /// <param name="font">The screen font. FontMeasure reads the same rounded advances directly
         /// without walking the scene twice and building an embedded font for each SVG.</param>
         /// <param name="page">The page drawn on.</param>
         /// <param name="print">The scene's print weights.</param>
-        internal static void DrawScene(Scene scene, PaperTransform paper, TrueTypeFont font, IPaperPage page, PrintPalette print)
-            => new Writer(page, font, null, print).DrawScene(scene, paper);
+        internal static void DrawScene(Scene scene, PaperTransform paper, TrueTypeFont font, IPaperPage page, PrintPalette print, BoldFace bold)
+            => new Writer(page, font, null, print, bold).DrawScene(scene, paper);
 
         // One sheet's writing, or one scene's: the content it writes to and the graphics state written so far, so that a
         // width, a dash or a gray level is written only when it changes. Without a font it only gathers the text.
@@ -137,6 +157,8 @@ namespace mbi.platform.drawing.pdf
             private readonly IPaperPage content;
             private readonly TrueTypeFont font;
             private readonly FontSubset subset;
+            private readonly BoldFace bold;
+            internal bool? Weight { get; set; }
             private readonly PrintPalette print;
             private readonly DrawingPalette colours = PrintPalette.Colours();
 
@@ -150,12 +172,13 @@ namespace mbi.platform.drawing.pdf
             // Whether a scene is drawn on its own, for a screen, and not in a sheet's viewport.
             private bool alone;
 
-            public Writer(IPaperPage content, TrueTypeFont font, FontSubset subset, PrintPalette print)
+            public Writer(IPaperPage content, TrueTypeFont font, FontSubset subset, PrintPalette print, BoldFace bold = null)
             {
                 this.print = print;
                 this.content = content;
                 this.font = font;
                 this.subset = subset;
+                this.bold = bold;
             }
 
             public StringBuilder Texts { get; } = new StringBuilder();
@@ -207,6 +230,14 @@ namespace mbi.platform.drawing.pdf
             {
                 switch (primitive)
                 {
+                    case SceneImage image:
+                        if (font == null) return;
+                        SceneImage placed = image.OnPaper(paper);
+                        if (placed == null) return;
+                        if (!(content is IImagePage page))
+                            throw new NotSupportedException("A page drawing pictures must implement IImagePage.");
+                        page.Picture(image.Data, placed.FullBounds);
+                        return;
                     case Polyline line:
                         Lines(line.Points, line.Closed, line.Stroke, paper, window);
                         return;
@@ -245,18 +276,18 @@ namespace mbi.platform.drawing.pdf
 
             // A polyline cut to the viewport, stroked as one path at its stroke's printed width and colour.
             private void Lines(IReadOnlyList<Point2> points, bool closed, StrokeStyle stroke, PaperTransform paper, Bounds window)
-                => Lines(points, closed, print.PrintedMm(stroke, paper), stroke.Kind, stroke.Role, paper, window);
+                => Lines(points, closed, print.PrintedMm(stroke, paper), stroke.Kind, stroke.Role, paper, window, stroke.FlatEnds);
 
             // A polyline cut to the viewport, stroked as one path: a subpath a piece, closed where the viewport holds a
             // closed one whole.
             private void Lines(IReadOnlyList<Point2> points, bool closed, double mm, LineKind kind, string role,
-                               PaperTransform paper, Bounds window)
+                               PaperTransform paper, Bounds window, bool flatEnds = false)
             {
                 // A whole segment needs neither clipping nor a list of pieces.
                 if (!closed && points.Count == 2 && window.Contains(points[0]) && window.Contains(points[1]))
                 {
                     if (points[0] == points[1]) return;
-                    Pen(mm, kind, role);
+                    Pen(mm, kind, role, flatEnds);
                     Point2 a = paper.ToPaper(points[0]), b = paper.ToPaper(points[1]);
                     content.MoveTo(a.X, a.Y);
                     content.LineTo(b.X, b.Y);
@@ -274,7 +305,7 @@ namespace mbi.platform.drawing.pdf
                 }
 
                 if (pieces.Count == 0) return;
-                Pen(mm, kind, role);
+                Pen(mm, kind, role, flatEnds);
                 foreach ((List<Point2> Points, bool Closed) piece in pieces) Trace(piece.Points.Select(paper.ToPaper).ToList(), piece.Closed);
                 content.Stroke();
             }
@@ -327,10 +358,10 @@ namespace mbi.platform.drawing.pdf
                     List<IReadOnlyList<Point2>> inside = window.Contains(area.Bounds)
                         ? loops
                         : loops.Select(loop => Clipping.Loop(loop, window)).Where(loop => loop.Count >= 3).ToList();
-                    if ((gray < 1 || alone) && inside.Count > 0)
+                    if ((gray < 1 || alone || area.FillRole == DrawingRoles.Paper) && inside.Count > 0)
                     {
                         content.Save();
-                        content.FillAlpha(Polygon.FillOpacity);
+                        content.FillAlpha(area.Opacity);
                         content.FillGray(gray);
                         content.FillRole(area.FillRole);
                         foreach (IReadOnlyList<Point2> loop in inside) Trace(loop.Select(paper.ToPaper).ToList(), true);
@@ -450,7 +481,7 @@ namespace mbi.platform.drawing.pdf
                 else if (keepsItsSize) content.StartFixedSize(at.X, at.Y);
                 double unit = paper.PaperLength(1, label.Unit);   // the offset can be under 0, which PaperLength refuses
                 Words(label.Text, at, paper.PaperLength(label.Em, label.Unit), paper.ToPaperAngle(label.Angle), label.Alignment,
-                      label.OffsetAcross * unit, label.OffsetUp * unit, label.Halo, label.Role, clear);
+                      label.OffsetAcross * unit, label.OffsetUp * unit, label.Halo, label.Role, clear, label.Bold);
                 if (keepsItsSize) content.EndFixedSize();
             }
 
@@ -463,7 +494,7 @@ namespace mbi.platform.drawing.pdf
             // the halo gives up its margin and stops short of them. It still covers every letter whole, since hiding what is
             // behind the letters comes first.
             private void Words(string text, Point2 at, double em, double angle, LabelAlignment alignment, double offsetAcross, double offsetUp,
-                               bool halo, string role, double? clear = null)
+                               bool halo, string role, double? clear = null, bool heavy = false)
             {
                 // A carriage return alone breaks the line too: ShowText refuses one inside a line. Each line is written in
                 // display order, its Arabic letters shaped, as ShowText lays its glyphs left to right (#1265).
@@ -471,6 +502,7 @@ namespace mbi.platform.drawing.pdf
                 string[] lines = FontMeasure.Lines(text, out string[] typed);
                 if (font == null)
                 {
+                    if (Weight.HasValue && Weight.Value != heavy) return;
                     foreach (string line in lines.Where(line => !string.IsNullOrWhiteSpace(line))) Texts.Append(line);
                     return;
                 }
@@ -480,11 +512,13 @@ namespace mbi.platform.drawing.pdf
                         for (int i = 0; i < line.Length; i++)
                             if (char.IsSurrogatePair(line, i)) i++;
                             else if (char.IsSurrogate(line[i])) throw new ArgumentException("The text has a lone surrogate.", nameof(text));
-                var box = new FontMeasure.Layout(lines, font, subset, em, alignment, offsetAcross, offsetUp);
+                var face = heavy && content is IBoldPage ? bold?.Resolve() : null;
+                em *= BoldFace.Scale(face);
+                var box = new FontMeasure.Layout(lines, face ?? font, face == null ? subset : bold.Subset, em, alignment, offsetAcross, offsetUp);
                 double up = box.Up, pitch = box.Pitch, boxHeight = box.Height, top = box.Top;
                 double[] widths = box.Widths, starts = box.Starts;
                 var local = FontMeasure.At(at, angle);
-                Bounds letters = halo ? Letters(lines, starts, widths, top - up, em, pitch) : Bounds.Empty;
+                Bounds letters = halo ? Letters(face ?? font, lines, starts, widths, top - up, em, pitch) : Bounds.Empty;
                 if (!letters.IsEmpty)
                 {
                     double h = Label.HaloDip * MmPerDip, low = letters.MinY - h, high = letters.MaxY + h;
@@ -504,14 +538,16 @@ namespace mbi.platform.drawing.pdf
                 {
                     if (string.IsNullOrWhiteSpace(lines[i])) continue;
                     Point2 start = local(starts[i], top - up - i * pitch);
-                    content.ShowText(start.X, start.Y, em, angle, widths[i], lines[i], typed[i]);
+                    if (face != null && content is IBoldPage page)
+                        page.ShowBold(start.X, start.Y, em, angle, widths[i], lines[i], typed[i], bold.Subset);
+                    else content.ShowText(start.X, start.Y, em, angle, widths[i], lines[i], typed[i]);
                 }
             }
 
             // The box of the lines that have letters, in millimetres: each from its start by its advance across, and from its
             // lowest letter's foot to its highest one's head, on its baseline, the first at `baseline` and each other `pitch`
             // below the one before. A line of spaces adds nothing; empty where no letter has an outline.
-            private Bounds Letters(IReadOnlyList<string> lines, IReadOnlyList<double> starts, IReadOnlyList<double> widths, double baseline, double em, double pitch)
+            private static Bounds Letters(TrueTypeFont font, IReadOnlyList<string> lines, IReadOnlyList<double> starts, IReadOnlyList<double> widths, double baseline, double em, double pitch)
             {
                 Bounds letters = Bounds.Empty;
                 for (int i = 0; i < lines.Count; i++, baseline -= pitch)
@@ -564,7 +600,7 @@ namespace mbi.platform.drawing.pdf
             }
 
             // The stroke's width, dash, caps and gray, each written when it changes, and its role, every time.
-            private void Pen(double mm, LineKind kind, string role)
+            private void Pen(double mm, LineKind kind, string role, bool flatEnds = false)
             {
                 if (!(mm == width))
                 {
@@ -582,7 +618,7 @@ namespace mbi.platform.drawing.pdf
                 // A dashed line's dashes end square, so they are LinePattern's lengths at any width. Round caps would
                 // lengthen each dash by the line's width and close its gaps: a spiral's back half in a detail, at the
                 // bar's width, would print solid from 1.06 mm wide (#1518). A solid line keeps its round ends.
-                bool square = kind != LineKind.Solid;
+                bool square = flatEnds || kind != LineKind.Solid;
                 if (square != butt)
                 {
                     if (square) content.ButtCaps();

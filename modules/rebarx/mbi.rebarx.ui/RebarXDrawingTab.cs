@@ -53,8 +53,11 @@ namespace mbi.rebarx.ui
         private const int SavedShownMs = 4000;
 
         private readonly IShellContext _context;
+        private readonly mbi.platform.projects.IResultWorkbook _results;
+        private readonly IContentHasher _hasher;
         // The host can supply its dialogs after the tab is built. Take them when the button is used.
-        private ISheetExport Exporter => new RebarXExport(_context?.Dialogs, _context?.Log);
+        private ISheetExport Exporter => new RebarXExport(_context?.Dialogs, _context?.Log,
+            () => _context.ValidationScheduler(), workbook: _results, hasher: _hasher, ui: _context?.Dispatcher);
         private bool _disposed;
         // What the core makes of the reads, the content's one read of them, which the result columns share (#1378 part 2).
         private readonly Func<IReadOnlyDictionary<TableSchema, ReadResult>, RebarXRead> _core;
@@ -83,6 +86,7 @@ namespace mbi.rebarx.ui
         private DrawingCanvas _sheetCanvas;
         // The views' group, and in it the sections sheet's view while the type shown has a sections sheet (#1521).
         private FlowLayoutPanel _views;
+        private readonly List<RadioButton> _moreSections = new List<RadioButton>();
         private RadioButton _sectionsChoice, _scheduleChoice, _listsChoice;
 
         // The tables read now, the content's; and what the content does when the status line changes.
@@ -105,24 +109,35 @@ namespace mbi.rebarx.ui
         /// </summary>
         /// <exception cref="ArgumentNullException"><paramref name="core"/> is null.</exception>
         internal RebarXDrawingTab(IShellContext context, Func<IReadOnlyDictionary<TableSchema, ReadResult>, RebarXRead> core,
-                                  Func<IReadOnlyDictionary<TableSchema, ReadResult>> reads = null, Action statusChanged = null)
+                                  Func<IReadOnlyDictionary<TableSchema, ReadResult>> reads = null, Action statusChanged = null,
+                                  mbi.platform.projects.IResultWorkbook results = null, IContentHasher hasher = null)
         {
             _context = context;
+            _results = results;
+            _hasher = hasher;
             _core = core ?? throw new ArgumentNullException(nameof(core));
             _reads = reads;
             _statusChanged = statusChanged;
-            // No confirm: the save dialog is the question. Each acts only while the chosen type has a sheet.
-            Export = new PageAction(SheetExport.PdfAction, SheetExport.PdfText, null, new ButtonAction(() => Run(false), HasSheet, WhyNoExport), new[]
-            {
-                new PageAction(SheetExport.CadAction, SheetExport.CadText, null, new ButtonAction(() => Run(true), HasSheet, WhyNoExport)),
-            });
         }
 
-        /// <summary>
-        /// The export split, «Export PDF ▾ Export CAD (DWG + DXF)», built once: the pages that open with the tab give it as
-        /// their export (A2.3).
-        /// </summary>
-        internal PageAction Export { get; }
+        internal SheetExport Folder { get; } = new SheetExport();
+
+        internal PageAction Export => Folder.Menu(ChosenMark(), Current(ReadsShown())?.Schedule.Types.Count > 1,
+            () => !_disposed, HasSheet, () => HasSheet() || Folder.Any(Current(ReadsShown()), RebarXExport.CanExport),
+            WhyNoExport, Run, (all, token) =>
+            {
+                Exporting?.Invoke();
+                string mark = ChosenMark();
+                if (!all && mark == null) return System.Threading.Tasks.Task.CompletedTask;
+                _savedTimer?.Dispose();
+                return Folder.Write(Exporter, Current(ReadsShown()), all ? null : mark,
+                    System.IO.Path.GetFileNameWithoutExtension(_context?.Workbook?.DisplayName), token, text =>
+                    {
+                        if (_disposed) return;
+                        Saved = text == null ? null : new StatusItem(SavedItemId, text);
+                        _statusChanged?.Invoke();
+                    }, () => _context?.Redraw());
+            });
 
         /// <summary>
         /// Opens the issues that stop a pile type, by its mark (#1439): what a press on its "Not drawn" line does. Null, where
@@ -143,6 +158,7 @@ namespace mbi.rebarx.ui
         public void Dispose()
         {
             _disposed = true;
+            Folder.Cancel();
             _savedTimer?.Dispose();
             _savedTimer = null;
         }
@@ -250,6 +266,7 @@ namespace mbi.rebarx.ui
                 _drawingsChoice = null;
                 _sheetChoice = null;
                 _sectionsChoice = null;
+                _moreSections.Clear();
                 _scheduleChoice = null;
                 _listsChoice = null;
                 _views = null;
@@ -329,7 +346,7 @@ namespace mbi.rebarx.ui
         private bool HoldForPress(IReadOnlyDictionary<TableSchema, ReadResult> reads)
         {
             Control pressed = (Control.MouseButtons & MouseButtons.Left) == 0 ? null
-                : new Control[] { _drawingsChoice, _sheetChoice, _sectionsChoice, _scheduleChoice, _listsChoice }.Where(view => InBody(view?.Parent))
+                : new Control[] { _drawingsChoice, _sheetChoice, _sectionsChoice, _scheduleChoice, _listsChoice }.Concat(_moreSections).Where(view => InBody(view?.Parent))
                     .Concat(Canvases()).Concat(_notDrawn.Where(InBody))
                     .FirstOrDefault(control => control.Focused);
             if (pressed == null)
@@ -377,7 +394,7 @@ namespace mbi.rebarx.ui
             _heldReads = null;
             if (reads == null) return;
             Redo(reads, drawing);
-            _context?.Redraw();
+            _statusChanged?.Invoke();
         }
 
         // Each type left out, with its reason, one to a line (the owner's answer, #310 -7736065657). Its line is a link to
@@ -459,7 +476,7 @@ namespace mbi.rebarx.ui
         private void Picked(RadioButton picked)
         {
             if (!picked.Checked) return;
-            foreach (RadioButton other in new[] { _drawingsChoice, _sheetChoice, _sectionsChoice, _scheduleChoice, _listsChoice })
+            foreach (RadioButton other in new[] { _drawingsChoice, _sheetChoice, _sectionsChoice, _scheduleChoice, _listsChoice }.Concat(_moreSections))
                 if (other != null && other != picked) other.Checked = false;
             ShowView();
         }
@@ -469,11 +486,8 @@ namespace mbi.rebarx.ui
         private void Choose()
         {
             if (_drawings == null || _picker == null || _picker.SelectedIndex < 0) return;
-            RebarXSheets shown = Current(ReadsShown());
-            bool hadSheet = RebarXExport.CanExport(shown, _shownMark);
-            string was = Exporter.WhyNot(shown, _shownMark);
             Show(_drawings.Types[_picker.SelectedIndex]);
-            if (HasSheet() != hadSheet || WhyNoExport() != was) _context?.Redraw();
+            _statusChanged?.Invoke();
         }
 
         // The view chosen: the elevation and the sections, or in their place the chosen type's elevation sheet, or its sections sheet,
@@ -482,7 +496,8 @@ namespace mbi.rebarx.ui
         private void ShowView()
         {
             if (_sheetChoice == null || _elevation == null) return;
-            bool sections = _sectionsChoice != null && _sectionsChoice.Checked;
+            int page = _moreSections.FindIndex(b => b.Checked) + 1;
+            bool sections = page > 0 || _sectionsChoice != null && _sectionsChoice.Checked;
             bool schedule = _scheduleChoice?.Checked == true;
             bool lists = _listsChoice?.Checked == true;
             bool sheet = _sheetChoice.Checked || sections || schedule || lists;
@@ -493,7 +508,7 @@ namespace mbi.rebarx.ui
                 if (_sheetCanvas != null) _sheetCanvas.Visible = false;
                 return;
             }
-            string view = lists ? _listsChoice.Text : schedule ? _scheduleChoice.Text : sections ? _sectionsChoice.Text : _sheetChoice.Text;
+            string view = lists ? _listsChoice.Text : schedule ? _scheduleChoice.Text : page > 0 ? _moreSections[page - 1].Text : sections ? _sectionsChoice.Text : _sheetChoice.Text;
             string caption = view + ", " + _shownMark;
             if (_sheetCanvas == null) _sheetCanvas = Canvas(caption, SheetHeightDip);
             else if (_failed.Contains(_sheetCanvas)) _sheetCanvas = Remade(_sheetCanvas, SheetHeightDip);
@@ -503,6 +518,7 @@ namespace mbi.rebarx.ui
             string none;
             Sheet shown = lists ? Current(ReadsShown()).ListsSheetOf(_shownMark, out none)
                 : schedule ? Current(ReadsShown()).ScheduleSheetOf(_shownMark, out none)
+                : page > 0 ? Current(ReadsShown()).SectionsSheetOf(_shownMark, out none, page)
                 : sections ? SectionsSheetOf(_shownMark, out none) : SheetOf(_shownMark, out none);
             Scene scene = null;
             try
@@ -559,6 +575,20 @@ namespace mbi.rebarx.ui
             var project = Current(ReadsShown());
             _sheetChoice.Text = project?.ElevationTitle(type.Mark) ?? "Elevation sheet";
             OptionalView(ref _sectionsChoice, NeedsSectionsSheet(type.Mark) ? project?.SectionsView(type.Mark) : null);
+            int more = Math.Max(0, (project?.SectionPages(type.Mark) ?? 0) - 1);
+            while (_moreSections.Count > more)
+            {
+                var gone = _moreSections.Last();
+                _moreSections.RemoveAt(_moreSections.Count - 1);
+                OptionalView(ref gone, null);
+            }
+            for (int i = 0; i < more; i++)
+            {
+                RadioButton button = i < _moreSections.Count ? _moreSections[i] : null;
+                OptionalView(ref button, project.SectionsView(type.Mark, i + 1));
+                if (i == _moreSections.Count) _moreSections.Add(button);
+                _views.Controls.SetChildIndex(button, i + 3);
+            }
             OptionalView(ref _scheduleChoice, project?.ScheduleSheetView(type.Mark));
             OptionalView(ref _listsChoice, project?.ListsSheetView(type.Mark));
             // A newly added sections view goes before the schedule, both on screen and for the keyboard.

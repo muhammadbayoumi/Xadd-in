@@ -159,10 +159,10 @@ namespace RebarX.UI.Tests.Drawing
         public void End_details_count_each_cages_rings_even_with_the_same_mark()
         {
             var type = Pile(11500, 25);
-            var head = HeadDetailScene.Draw(type, HeadDetailScene.PlanOf(type, 200, 125), "v1");
+            var head = HeadDetailScene.Draw(type, HeadDetailScene.PlanOf(SheetSize.A1, type, 200, 125), "v1");
             var toe = ToeDetailScene.Draw(type, ToeDetailScene.PlanOf(type, 200, 80), "v1");
-            Assert.Equal("(06) \u00B7 6 H20 @2000", Assert.Single(Labels(type, head)).Text);
-            Assert.Equal("(06) \u00B7 1 H20", Assert.Single(Labels(type, toe)).Text);
+            Assert.Equal("(06) 6 H20 @2000", Assert.Single(Labels(type, head)).Text);
+            Assert.Equal("(06) 1 H20", Assert.Single(Labels(type, toe)).Text);
         }
 
         /// <summary>Each end names just its visible size with the full count.</summary>
@@ -170,11 +170,11 @@ namespace RebarX.UI.Tests.Drawing
         public void End_details_name_only_the_run_in_view_and_count_it_in_full()
         {
             var type = Pile(9000, 25, 20);
-            var head = HeadDetailScene.Draw(type, HeadDetailScene.PlanOf(type, 200, 125), "v1");
+            var head = HeadDetailScene.Draw(type, HeadDetailScene.PlanOf(SheetSize.A1, type, 200, 125), "v1");
             var toe = ToeDetailScene.Draw(type, ToeDetailScene.PlanOf(type, 200, 125), "v1");
-            Assert.Equal("(05) \u00B7 4 H20 @2000", Assert.Single(Labels(type, head)).Text);
+            Assert.Equal("(05) 4 H20 @2000", Assert.Single(Labels(type, head)).Text);
             // The last two rings stand at 8075 and 9000. The gap above 8075 belongs to neither run.
-            Assert.Equal("(06) \u00B7 2 H20 @925", Assert.Single(Labels(type, toe)).Text);
+            Assert.Equal("(06) 2 H20 @925", Assert.Single(Labels(type, toe)).Text);
         }
 
         /// <summary>Both leaders land on the right ends of their own rings.</summary>
@@ -185,7 +185,7 @@ namespace RebarX.UI.Tests.Drawing
             var toe = ToeDetailScene.Draw(type, ToeDetailScene.PlanOf(type, 200, 125), "v1");
             var lines = toe.Layers.Single(l => l.Id == "toe.ring").Primitives.Cast<Polyline>();
             // Only the ring at 7000 belongs to 06. The 925 above it is between marks.
-            Assert.Equal(new[] { "(05) \u00B7 4 H20 @2000", "(06) \u00B7 1 H20" }, Labels(type, toe).Select(l => l.Text));
+            Assert.Equal(new[] { "(05) 4 H20 @2000", "(06) 1 H20" }, Labels(type, toe).Select(l => l.Text));
             foreach (var mark in type.Rings.Select(r => r.Mark).Distinct())
             {
                 var dot = Assert.Single(toe.Layers.SelectMany(l => l.Primitives).OfType<Marker>(), d => d.Entity.Key == mark);

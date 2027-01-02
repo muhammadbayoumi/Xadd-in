@@ -1,0 +1,42 @@
+mbi, a design system in Oxygen
+
+mbi's colours are read from two sources and completed with one grey of its own (sources/register.json):
+
+1. The greys of Fluent's common theme resources, light and dark:
+   microsoft/microsoft-ui-xaml@32788e80db681b12c12727128afaf9a9f3be588b
+   controls/dev/CommonStyles/Common_themeresources_any.xaml
+
+2. The colours of an error, a warning and a success, from the theme Claude passes to the apps it embeds, light and dark:
+   https://claude.com/docs/connectors/building/mcp-apps/design-guidelines
+   section "Style variables", read on 2026-12-13. The page shows no date and states no licence;
+   the site's Commercial and Consumer Terms apply.
+
+3. The one grey darker than Fluent's is the work of mbi's own owner.
+
+"Microsoft", "Windows" and "Fluent" are trademarks of the Microsoft group of companies. "Claude" and
+"Anthropic" are trademarks of Anthropic. mbi is not made, endorsed or reviewed by Microsoft or by
+Anthropic, and no product shows any of these names or a logo as part of mbi.
+
+The licence of the first source, as its file LICENSE reads at that commit:
+
+MIT License
+
+Copyright (c) Microsoft Corporation. All rights reserved.
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE

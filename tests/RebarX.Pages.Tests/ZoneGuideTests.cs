@@ -11,8 +11,7 @@ namespace RebarX.Pages.Tests
     {
         [Theory]
         [InlineData("LongitudinalZones", "Longitudinal", "Bar 25 mm", "Count 12")]
-        [InlineData("SpiralZones", "Spiral", "Bar 12 mm", "Pitch 150 mm")]
-        [InlineData("RingZones", "Ring", "Bar 20 mm", "Spacing 2000 mm")]
+        [InlineData("RingZones", "Ring", "Bar 20 mm", "Spacing 2,000 mm")]
         public void HelpGuide_only_zone_of_its_type(string table, string title, string bar, string detail)
         {
             Open("12-three-types");
@@ -20,23 +19,32 @@ namespace RebarX.Pages.Tests
             Assert.NotEmpty(guides);
             Assert.Equal(title + " zones down the cage · P1", guides[0].Caption);
             Assert.Equal("No. 1", Assert.Single(Texts(guides), t => t.StartsWith("No.")));
-            Assert.Contains("Length 9000 mm", Texts(guides));
+            Assert.Contains("Length 9,000 mm", Texts(guides));
             Assert.Contains(bar, Texts(guides.Last()));
             Assert.Contains(detail, Texts(guides.Last()));
         }
 
-        [Theory]
-        [InlineData(0, "No. 1|No. 2")]
-        [InlineData(1, "No. 1|No. 2|No. 3")]
-        [InlineData(2, "No. 2|No. 3")]
-        public void HelpGuide_adjacent_zones(int index, string numbers)
+        [Fact]
+        public void HelpGuide_spiral_has_names_only_and_stays_the_same_between_rows()
         {
             Open("11-four-sections");
-            var texts = Texts(Guides(RebarXTables.SpiralZones, index));
-            Assert.Equal(numbers.Split('|'), texts.Where(t => t.StartsWith("No.")));
-            Assert.Contains(index == 1 ? "Pitch 150 mm" : "Pitch 100 mm", texts);
+            var first = Assert.Single(Guides(RebarXTables.SpiralZones));
+            var second = Assert.Single(Guides(RebarXTables.SpiralZones, 1));
+            Assert.Equal(first.Caption, second.Caption);
+            Assert.Equal(first.Says, second.Says);
+            Assert.Equal(Texts(first), Texts(second));
+            Point2[] Points(GuideSketch g) => g.Scene.Layers.Single().Primitives.OfType<Polyline>()
+                .SelectMany(l => l.Points).ToArray();
+            Assert.NotEmpty(Points(first));
+            Assert.Equal(Points(first), Points(second));
+            Assert.DoesNotMatch(@"\d", first.Caption + first.Says + string.Join("", Texts(first)));
+            Assert.Contains("Not to scale", first.Caption);
+            Assert.DoesNotContain("No.", Texts(first));
+            RebarXPropertiesTests.CheckClearance(first);
+            RebarXPropertiesTests.CheckLap(first, 120);
+            foreach (string word in new[] { "A", "B", "Pitch", "Lap", "Bar", "Length" })
+                Assert.Contains(word, Texts(first));
         }
-
         [Fact]
         public void HelpGuide_long_caption_keeps_eight_letters()
         {
@@ -56,6 +64,7 @@ namespace RebarX.Pages.Tests
             Assert.Equal("Section", pair.Caption);
             Assert.Contains("Bars per bundle 2", Texts(pair));
             Assert.Contains("Bars per bundle", Texts(single));
+            Assert.Contains("Raise lap by", Texts(Guides(RebarXTables.LongitudinalZones)[0]));
             int Bars(GuideSketch g) => g.Scene.Layers.Single().Primitives.OfType<Arc>().Count(a => a.Stroke.Role == "drawing.bar");
             Assert.True(Bars(single) > 0);
             Assert.Equal(2 * Bars(single), Bars(pair));

@@ -1,11 +1,160 @@
 """Run from the repository root with python -B -m unittest discover -s tools/rebarx."""
 
+import random
 import unittest
 
 from pile_model import MainLaps, lap_spacing, place_layouts, preferences, schedule, threes_pairs_singles
 
 
+class SizeLapTests(unittest.TestCase):
+    def test_size_laps(self):
+        from pile_model import pile_1447
+        for at, bundle, full, used in [(859, 1, "FromTop", 1499), (860, 1, "FromTop", None),
+                                      (500, 1, "FromBottom", 1140), (500, 3, "FromTop", 1140)]:
+            with self.subTest(at=at, bundle=bundle, full=full):
+                pile = pile_1447(((0, at, 12, 25), (at, 12000, 12, 16)), cage=12000, past_size="Smaller", full=full)
+                for zone in pile["longitudinal"]:
+                    zone["bundle"] = bundle
+                found = [i["data"] for i in schedule(pile)["issues"] if i["rule"] == "Z-14"]
+                self.assertEqual([] if used is None else [(1500, used)], [(d["lap"], d["used"]) for d in found])
+
+
+class ReturningBarTests(unittest.TestCase):
+    def test_longer_projection_also_sets_the_upper_cages_foot(self):
+        from pile_model import pile_1447
+        pile = pile_1447(((0, 50, 1, 25), (50, 150, 1, 16), (150, 4000, 2, 32)), cage=4000,
+                         lifted=1500, lap_long=80, past_size="Smaller", full="FromBottom")
+        # The H32 starts at -40 x 32 and reaches -40 x 16 + 80 x 32, making the first lift 3,200.
+        over = [i["data"] for i in schedule(pile)["issues"] if i["rule"] == "K-12"]
+        self.assertEqual([(-1280, 1920, 3200), (-640, 2710, 3350), (150, 4000, 3850)],
+                         [(c["from"], c["to"], c["length"]) for c in over])
+
+    def test_highest_projection_sets_the_top_when_cut_from_the_bottom(self):
+        from pile_model import pile_1447
+        pile = pile_1447(((0, 150, 1, 16), (150, 4000, 2, 32)), cage=4000, lifted=1500,
+                         lap_long=80, past_size="Smaller", full="FromBottom")
+        # H32 projects 40 x 32 above zero and laps to 150 + 80 x 32. The lift is 1,280 + 2,710.
+        over = [i["data"] for i in schedule(pile)["issues"] if i["rule"] == "K-12"]
+        self.assertEqual([(-1280, 2710, 3990), (150, 4000, 3850)], [(c["from"], c["to"], c["length"]) for c in over])
+
+    def test_stopping_pair_is_whole_and_staggers_in_longer_lifts(self):
+        from pile_model import cage_cases
+        pile = next(c["input"] for c in cage_cases() if c["id"] == "cages-stopping-pairs")
+        result = schedule(pile)
+        bars = result["types"][0]["bars"]
+        self.assertEqual([(2400, 4), (5300, 2)], sorted((b["length"], b["perPile"]) for b in bars if b["bar"] == 12))
+        self.assertEqual([5150, 13950, 22750, 31550, 32000],
+                         [i["data"]["to"] for i in result["issues"] if i["rule"] == "K-12"])
+
+        pile["preferences"]["maxLiftedCageLength"] = 20000
+        laps = schedule(pile)["types"][0]["laps"]
+        # Inside each cage the three second bars lap at least 1.3 x 3,200 before the first bars.
+        starts = [lap["from"] for lap in laps if lap["bar"] == 32 and lap["lines"] == 3]
+        self.assertEqual([6575, 10750, 20000, 24175], starts)
+        for a, b in zip(starts[::2], starts[1::2]):
+            self.assertGreaterEqual(b - a, 1.3 * 3200)
+
+    def test_the_projection_cuts_the_lap_short(self):
+        from pile_model import pile_1447
+        for direction in ("FromTop", "FromBottom"):
+            pile = pile_1447(((0, 50, 1, 25), (50, 1200, 1, 16)), cage=1200, lifted=1500,
+                             lap_long=80, past_size="Smaller", full=direction)
+            lap, = schedule(pile)["types"][0]["laps"]
+            self.assertEqual((-640, 50, 690), (lap["from"], lap["to"], lap["to"] - lap["from"]))
+
+    def test_bars_and_laps_fit_the_shared_stretch(self):
+        from pile_model import CUT
+        saved = CUT.copy()
+        self.addCleanup(CUT.update, saved)
+        for bottom in (False, True):
+            with self.subTest(bottom=bottom):
+                CUT.update(bottom=bottom, step=25)
+                self.check_random_piles(bottom)
+
+    def check_random_piles(self, bottom):
+        from pile_model import continued_zones, line_laps, pile_1447, runs, stock_pieces
+        rng = random.Random(1922)
+        limited_piles = limited_joints = checked_joints = 0
+        for i in range(3000):
+            a = rng.randrange(50, 500, 50)
+            b = a + rng.randrange(50, 750, 50)
+            c = b + rng.randrange(50, 3000, 50)
+            pile = pile_1447(((0, a, 6, 25), (a, b, 4 if i % 4 < 2 else 6, 16), (b, c, 8, 32), (c, 12000, 8, 12)),
+                             cage=12000, lifted=rng.randrange(500, 6500, 500), lap_long=rng.randrange(60, 110, 10),
+                             past_size="Smaller", stopping=("None", "OneLap", "TypedLength")[i // 3 % 3], stopping_length=3000)
+            zones, settings = pile["longitudinal"], pile["preferences"]
+            for row, zone in enumerate(zones):
+                zone.update(row=row, bundle=1 + i % 3)
+            zones = continued_zones(zones, settings)
+            _, lines, ends, cages = runs(zones, settings, 12000, 25, with_ends=True)
+            lap = MainLaps(settings, zones)
+            self.assertTrue(lines)
+            self.assertEqual(min(run[0] for line in lines for run in line), cages[0][0])
+            checked, limited, unique = set(), set(), set()
+            for index, line in enumerate(lines):
+                bars = [(u, v, d) for x, y, d, _, first in line for u, v in stock_pieces(x, y, 12000, lap.on(d, x, y), first)]
+                for x, y, _ in bars:
+                    self.assertLessEqual(y - x, 12000)
+                    holding = [k for k, (head, foot) in enumerate(cages) if head <= x and y <= foot]
+                    self.assertTrue(holding, (i, bars, cages))
+                    if len(holding) == 1:
+                        unique.add(holding[0])
+                # Ask for this line's laps alone, so another line cannot supply the missing lap.
+                own = [dict(z, entered={"count": int(index < z.get("entered", z)["count"] or index in z.get("through", ()))},
+                            through=()) for z in zones]
+                recorded = line_laps(own, [line], settings, 12000, [ends[index]])
+                for u, v in zip(bars, bars[1:]):
+                    start, end = max(u[0], v[0]), min(u[1], v[1])
+                    if end - start >= lap(max(u[2], v[2])):
+                        self.assertTrue(any(l["from"] <= start and l["to"] >= end for l in recorded), (i, u, v))
+                for (head, foot), (top, toe) in zip(cages, cages[1:]):
+                    if min(b[0] for b in bars) >= top or max(b[1] for b in bars) <= foot:
+                        continue
+                    checked.add((top, foot))
+                    # The H16 and H12 can lap directly across a short intervening H32 zone.
+                    pairs = [(upper, lower, lap(max(upper[2], lower[2])))
+                             for upper in bars if head <= upper[0] and upper[1] <= foot
+                             for lower in bars if lower is not upper and top <= lower[0] and lower[1] <= toe]
+                    if any(min(u[1], v[1]) - max(u[0], v[0]) >= need for u, v, need in pairs):
+                        continue
+                    inside = [l for l in recorded if top <= l["from"] and l["to"] <= foot]
+                    capped = {(v[0], min(u[1], v[0] + need)) for u, v, need in pairs
+                              if v[0] == -settings["projection"] * v[2]}
+                    self.assertTrue(any((l["from"], l["to"]) in capped for l in inside),
+                                    (i, index, bars, cages, recorded))
+                    limited.add((top, foot))
+            self.assertEqual(set(range(len(cages))), unique, (i, cages))
+            checked_joints += len(checked)
+            limited_joints += len(limited)
+            limited_piles += bool(limited)
+        self.assertLess(2 * limited_joints, checked_joints, (limited_piles, limited_joints, checked_joints))
+
+    def test_removed_joint_leaves_no_stock_cut(self):
+        from pile_model import pile_1447
+        for end, kg in ((1150, 1222.625), (500, 1233.397)):
+            with self.subTest(end=end):
+                pile = pile_1447(((0, 100, 6, 12), (100, end, 4, 16), (end, 12000, 6, 32)),
+                                 cage=12000, lifted=2000, lap_long=100, past_size="Smaller",
+                                 stopping="TypedLength", stopping_length=3000)
+                result = schedule(pile)
+                t = result["types"][0]
+                cages = [i["data"] for i in result["issues"] if i["rule"] == "K-12"]
+                self.assertEqual([(-1280, end + 3200), (end, 12000)], [(c["from"], c["to"]) for c in cages])
+                self.assertEqual([(2200, 4), (3600, 2)], sorted((b["length"], b["perPile"]) for b in t["bars"] if b["bar"] == 12))
+                self.assertEqual([(-480, 3100), (100, 1700), (end, end + 3200)], [(l["from"], l["to"]) for l in t["laps"]])
+                self.assertAlmostEqual(kg, result["kgTotal"], places=3)
+
+
 class ShortZoneTests(unittest.TestCase):
+    def test_first_change_wins_a_tie_in_reach(self):
+        from pile_model import reach_and_ring_cases
+        cases = {c["id"]: c["input"] for c in reach_and_ring_cases()}
+        for end, expected in [("above", (-500, 16, 200, 1500)), ("below", (1000, 12, 200, 960))]:
+            with self.subTest(end=end):
+                result = schedule(cases["size-lap-tie-" + end])
+                move, = [i["data"] for i in result["issues"] if i["rule"] == "Z-10"]
+                self.assertEqual(expected, (move["used1"], move["bar1"], move["change1"], move["lap1"]))
+
     def test_only_the_lines_that_stop_have_a_return_lap(self):
         from pile_model import warned_pile
         for height in (1200, 1300, 1400, 1500, 2000, 2300):
@@ -126,6 +275,16 @@ class StockLapTests(unittest.TestCase):
 
 
 class CapTiesTests(unittest.TestCase):
+    def test_first_ring_below_a_size_change(self):
+        from pile_model import reach_and_ring_cases
+        case = next(c for c in reach_and_ring_cases() if c["id"] == "cap-ties-shifted-ring")
+        # #298 shares 4400 - 2 x 2000 between the ends. The first ring at 200 is below
+        # the change at 100. Its zone still starts at the head (#2358).
+        pile = schedule(case["input"])["types"][0]
+        self.assertEqual([75 - 40 * 16], pile["capRings"])
+        rings = [p for p in pile["placements"] if p["role"] == "ring"]
+        self.assertEqual([3, 1], [r["perPile"] for r in rings])
+
     def test_cap_cuts(self):
         from pile_model import warned_pile
         for length, last in [(None, 5650), (500, 8275), (1000, 7200), (1200, 5650), (0, 5650), (-5, 5650)]:

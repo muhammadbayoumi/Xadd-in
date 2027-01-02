@@ -43,7 +43,8 @@ namespace mbi.cad
     /// scale carries its own width (#1518). A hatch, a dimension and a leader print thin whatever their role
     /// (<see cref="PrintPalette"/>). No other stroke's own width is used on paper (#1106, the note "For T3 and T4" from
     /// #1133's gate).</item>
-    /// <item>Text is MTEXT in the text style <see cref="TextStyleName"/>, Segoe UI's <see cref="FontFile"/>.</item>
+    /// <item>Text is MTEXT in the text style <see cref="TextStyleName"/>, Segoe UI's <see cref="FontFile"/>. A bold label's style is
+    /// <see cref="BoldTextStyleName"/>, added with the first one (#2912).</item>
     /// <item>A <see cref="Dimension"/> is a native aligned DIMENSION from its From, To, Offset and Text, its text's side
     /// (<see cref="Dimension.TextSide"/>) in its dimension style and its text set where the screen stands it; a
     /// <see cref="Polygon"/>'s fill is a native HATCH from its <see cref="FillPattern"/>.</item>
@@ -59,11 +60,35 @@ namespace mbi.cad
     /// </summary>
     public static class SheetCad
     {
+        /// <summary>Files to save beside this DWG or DXF, keyed by relative filename.</summary>
+        public static IReadOnlyDictionary<string, byte[]> ImageFiles(Sheet sheet)
+        {
+            if (sheet == null) throw new ArgumentNullException(nameof(sheet));
+            return ImageFiles(sheet.Viewports.SelectMany(VisibleImages));
+        }
+
+        internal static IEnumerable<SceneImage> Images(Scene scene)
+            => scene.Layers.SelectMany(l => l.Primitives).OfType<SceneImage>();
+
+        internal static IEnumerable<SceneImage> VisibleImages(Viewport viewport)
+            => Images(viewport.Scene).Where(i => i.OnPaper(viewport.Transform) != null);
+
+        internal static IReadOnlyDictionary<string, byte[]> ImageFiles(IEnumerable<SceneImage> images)
+            => images.GroupBy(i => FileName(i.Data)).ToDictionary(g => g.Key, g => g.First().Data.Bytes);
+
+        private static string FileName(ImageData data) => "image-" + data.Key + (data.IsJpeg ? ".jpg" : ".png");
+
         /// <summary>The text style name before adding the sheet's prefix.</summary>
         public const string TextStyleName = "Segoe UI";
 
         /// <summary>The text style's font file: Segoe UI, the font the screen and the PDF draw with.</summary>
         public const string FontFile = "segoeui.ttf";
+
+        /// <summary>The bold labels' text style name before adding the sheet's prefix.</summary>
+        public const string BoldTextStyleName = "Segoe UI Bold";
+
+        /// <summary>The bold text style's font file.</summary>
+        public const string BoldFontFile = "segoeuib.ttf";
 
         /// <summary>The key, in the drawing's named-object dictionary, of the XRECORD that holds the coordinate-system name (#1206).</summary>
         public const string CoordinateSystemKey = "MBI_COORDINATE_SYSTEM";
@@ -184,6 +209,7 @@ namespace mbi.cad
                 = new Dictionary<(double Height, DimensionTextSide Side, bool Inside, double Scale, double Factor), DimensionStyle>();
             private readonly DrawingPalette colours = PrintPalette.Colours();
             private readonly TextStyle textStyle;
+            private TextStyle boldStyle;
             private DrawingPlace place;
             private BlockRecord target;
             private double Scale => place?.TextFactor ?? 1;
@@ -223,6 +249,7 @@ namespace mbi.cad
             public CadDocument Draw(Sheet sheet)
             {
                 foreach (Viewport viewport in sheet.Viewports) DrawPaper(viewport, document.ModelSpace);
+                if (definitions.Count > 0) document.UpdateImageReactors();
                 return document;
             }
 
@@ -254,6 +281,44 @@ namespace mbi.cad
                 }
             }
 
+            private readonly Dictionary<string, ImageDefinition> definitions = new Dictionary<string, ImageDefinition>();
+
+            private void Picture(ImageData data, Bounds box, Bounds visible, Layer layer)
+            {
+                if (!definitions.TryGetValue(data.Key, out ImageDefinition definition))
+                {
+                    definition = new ImageDefinition("image-" + data.Key)
+                    {
+                        FileName = @".\" + FileName(data),
+                        Size = new XY(data.Width, data.Height),
+                        DefaultSize = new XY(1, 1),
+                        IsLoaded = true,
+                    };
+                    definitions.Add(data.Key, definition);
+                }
+                var image = new RasterImage(definition)
+                {
+                    InsertPoint = new XYZ(box.MinX, box.MinY, 0),
+                    Size = definition.Size,
+                    UVector = new XYZ(box.Width / data.Width, 0, 0),
+                    VVector = new XYZ(0, box.Height / data.Height, 0),
+                    Flags = ImageDisplayFlags.ShowImage | ImageDisplayFlags.ShowNotAlignedImage | ImageDisplayFlags.TransparencyIsOn,
+                };
+                // IMAGE boundary coordinates count pixels from the centre of the top left one, and down: its place and
+                // vectors start at the bottom left. A boundary that counts up shows the wrong part of a cut picture.
+                if (visible != box)
+                {
+                    image.ClippingState = true;
+                    image.ClipMode = ClipMode.Outside;
+                    image.Flags |= ImageDisplayFlags.UseClippingBoundary;
+                }
+                XY Pixel(double x, double y) => new XY((x - box.MinX) / image.UVector.X - 0.5,
+                    (box.MaxY - y) / image.VVector.Y - 0.5);
+                image.ClipBoundaryVertices.Add(Pixel(visible.MinX, visible.MaxY));
+                image.ClipBoundaryVertices.Add(Pixel(visible.MaxX, visible.MinY));
+                Add(image, layer, null, LineKind.Solid);
+            }
+
             private Point2 Position(PaperTransform paper, Point2 point)
                 => place == null ? paper.ToPaper(point) : place.ToModel(point);
 
@@ -282,6 +347,18 @@ namespace mbi.cad
 
                 switch (primitive)
                 {
+                    case SceneImage image:
+                        if (place != null)
+                        {
+                            Bounds full = SceneImage.Fit(image.Mapped(place.ToModel), image.Data);
+                            Picture(image.Data, full, full, layer);
+                        }
+                        else
+                        {
+                            SceneImage placed = image.OnPaper(paper);
+                            if (placed != null) Picture(image.Data, placed.FullBounds, placed.Bounds, layer);
+                        }
+                        return;
                     case Polyline line:
                         Lines(line.Points, line.Closed, line.Stroke, layer, paper, window);
                         return;
@@ -325,6 +402,8 @@ namespace mbi.cad
                     List<Point2> distinct = vertices.Where((p, i) => i == 0 || p != piece[i - 1]).ToList();
                     if (distinct.Count < 2) continue;
                     var polyline = new LwPolyline(distinct.Select(p => new LwPolyline.Vertex(XY(Position(paper, p))))) { IsClosed = whole };
+                    // A geometric width keeps square ends and does not quantise the bar to a CAD pen weight.
+                    if (stroke.FlatEnds) polyline.ConstantWidth = Length(paper, stroke.Width, stroke.Unit);
                     Stroked(polyline, layer, stroke, paper);
                 }
             }
@@ -380,7 +459,7 @@ namespace mbi.cad
                     if (inside.Count > 0)
                         Fill(inside.Select(loop => (IReadOnlyList<XYZ>)loop.Select(p => XYZ(Position(paper, p))).ToList()).ToList(),
                              area.Pattern, area.FillRole, layer, Position(paper, new Point2(0, 0)),
-                             area.Pattern == FillPattern.Solid ? Polygon.FillOpacity : 1);
+                             area.Opacity);
                 }
 
                 if (area.Stroke.HasValue)
@@ -453,7 +532,7 @@ namespace mbi.cad
                     AlignmentPoint = new XYZ(Math.Cos(angle), Math.Sin(angle), 0),
                     AttachmentPoint = Attachment(label.Alignment),
                     Value = MTextValue(label.Text),
-                    Style = textStyle,
+                    Style = label.Bold ? Bold() : textStyle,
                 };
                 if (label.Halo)
                 {
@@ -463,6 +542,17 @@ namespace mbi.cad
                 }
 
                 return text;
+            }
+
+            // The bold text style, added when the first bold label asks for it: a drawing without one stays as it was.
+            private TextStyle Bold()
+            {
+                if (boldStyle == null)
+                {
+                    boldStyle = new TextStyle(print.LayerPrefix + BoldTextStyleName) { Filename = BoldFontFile };
+                    document.TextStyles.Add(boldStyle);
+                }
+                return boldStyle;
             }
 
             // How far up an MTEXT stands from its label's anchor, in ems, so that its letters print where the PDF's do (#1780).

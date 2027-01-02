@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
+using mbi.platform.drawing;
 using mbi.platform.editing;
 using mbi.rebarx.core;
 using mbi.rebarx.ui.drawing;
@@ -28,7 +29,7 @@ namespace RebarX.UI.Tests
             foreach (var type in schedule.Types)
             {
                 var pages = BarScheduleForm.Of(type, schedule.Preferences, BarScheduleFormTests.Title,
-                    Array.Empty<Revision>(), RebarXScheduleSheet.NumberOf(type));
+                    Array.Empty<Revision>(), RebarXScheduleSheet.NumberOf(SheetSize.A1, type));
                 var page = Assert.Single(pages);
                 var sheet = BarScheduleSheet.Of(type.Mark + " bar schedule", pages);
                 Assert.Equal(("Segoe UI", 5d, 5d, 199d, 287d), (sheet.Font, sheet.LeftMm, sheet.TopMm, sheet.ColumnsMm.Sum(), sheet.RowsMm.Sum()));
@@ -45,7 +46,7 @@ namespace RebarX.UI.Tests
                     Assert.Equal(PrintedBorder.Thin, cells[(28, col)].Bottom);
                 }
                 Assert.All(sheet.Cells.Where(c => c.Value.Kind == CellKind.Number), c =>
-                    Assert.Equal(BbsSchedule.Columns[c.Range.FirstColumn == 16 ? 11 : c.Range.FirstColumn - 1].NumberFormat, c.NumberFormat));
+                    Assert.Equal(BarScheduleFormTests.Printed(c.Range.FirstColumn == 16 ? 11 : c.Range.FirstColumn - 1), c.NumberFormat));
                 for (int i = 0; i < 21; i++)
                     Assert.Equal(i < page.Rows.Count ? page.Rows[i] : Enumerable.Repeat("", 17),
                         Enumerable.Range(1, 17).Select(j => Shown(cells[(9 + i, j)])));

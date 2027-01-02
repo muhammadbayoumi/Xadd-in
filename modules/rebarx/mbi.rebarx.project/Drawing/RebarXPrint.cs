@@ -13,7 +13,7 @@ namespace mbi.rebarx.ui.drawing
     {
         internal static readonly PrintPalette Palette = new PrintPalette("RX-",
             new[] { "drawing.bar", "drawing.bar.1", "drawing.bar.2", "drawing.bar.3", "drawing.bar.4",
-                PileRoles.Ring, PileRoles.Spiral }, new[] { PileRoles.Spiral });
+                PileRoles.Ring, PileRoles.Spiral }, new[] { PileRoles.Spiral, PileRoles.Ring });
 
         internal static Sheet Sheet(SheetSize size, IReadOnlyList<Viewport> viewports)
             => new Sheet(size, viewports, Palette);

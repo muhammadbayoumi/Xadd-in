@@ -185,6 +185,25 @@ namespace mbi.platform.drawing.pdf
         }
 
         /// <summary>
+        /// The distinct Unicode points that would use glyph zero, in text order. Ignore line breaks, tabs and
+        /// no-break spaces. Without a usable character map there is no coverage to check.
+        /// </summary>
+        public int[] MissingCharacters(string text)
+        {
+            if (text == null) throw new ArgumentNullException(nameof(text));
+            if (_cmap == null) return Array.Empty<int>();
+            var seen = new HashSet<int>();
+            var missing = new List<int>();
+            for (int i = 0; i < text.Length; i++)
+            {
+                int point = char.IsSurrogatePair(text, i) ? char.ConvertToUtf32(text, i++) : text[i];
+                if (point == '\r' || point == '\n' || point == '\t' || point == '\u00A0') continue;
+                if (seen.Add(point) && GlyphOf(point) == 0) missing.Add(point);
+            }
+            return missing.ToArray();
+        }
+
+        /// <summary>
         /// The advance width of a glyph, in font units: its own in hmtx, and for a glyph at or past the table's count of
         /// them (<c>hhea.numberOfHMetrics</c>) the last one in the table.
         /// </summary>

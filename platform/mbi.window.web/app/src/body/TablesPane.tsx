@@ -1,4 +1,8 @@
 import { useLayoutEffect, useRef } from 'react';
+import { Fold } from '../frame/Sidebar';
+import { place } from '../place';
+import { read } from '../drawing/drawing-view';
+import type { ToPage } from '../host';
 import { cellClosed, holdBack, on, post, protocol } from '../host';
 import { changesBody, showLine, shownProject } from '../frame/PageRoom';
 import type { Answer } from './messages';
@@ -183,8 +187,42 @@ function Place({ page, id }: { page: string; id: string }) {
   return <div ref={element} />;
 }
 
+// This place belongs to the window. Changing the page or replacing the picture keeps the fold.
+type Overview = ToPage['sketch'] & { expanded: boolean };
+
+function Picture({ sketch, expanded }: Overview) {
+  const box = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    if (!sketch || !box.current) return;
+    const svg = read(sketch.svg);
+    svg.setAttribute('role', 'img');
+    svg.setAttribute('aria-label', sketch.says);
+    box.current.replaceChildren(svg);
+  }, [sketch, expanded]);
+  if (!sketch) return null;
+  return <section className="table-sketch">
+    <Fold words={sketch.caption} open={expanded} onFold={() => update({ expanded: !expanded })} />
+    {expanded && <div ref={box} onClick={({ target }) => {
+      const part = target instanceof Element && target.closest('[data-entity]');
+      if (!part) return;
+      const link = sketch.links.find(item => item.entity === part.getAttribute('data-entity'));
+      const table = link && tableOf(link.table);
+      if (!table || !link) return;
+      (editor() ?? table).requestGo(() => {
+        if (tableOf(link.table) !== table) return false;
+        table.go(link.row, link.column);
+        return true;
+      });
+    }} />}
+  </section>;
+}
+
+const [Sketch, update] = place<Overview>({ sketch: null, expanded: true }, Picture);
+on('sketch', ({ sketch }) => update({ sketch }));
+
 export function TablesPane({ page, tables }: { page: string; tables: string[] }) {
   return <div className="tables" onScroll={({ currentTarget }) => currentTarget.toggleAttribute('data-scrolled', currentTarget.scrollTop > 0)}>
+    <Sketch />
     {tables.map((id) => <Place key={`${page}/${id}`} page={page} id={id} />)}
   </div>;
 }

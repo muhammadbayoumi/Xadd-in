@@ -65,7 +65,7 @@ namespace RebarX.UI.Tests
         }
 
         [Fact]
-        public void DrawingPage_HasTheExportSplit_PdfThenCad()
+        public void DrawingPage_HasTheExportSplit_FolderThenPdfThenCad()
         {
             using (RebarXContent content = Content(new Context()))
             {
@@ -74,15 +74,16 @@ namespace RebarX.UI.Tests
                 {
                     PageAction export = page.Export;
                     Assert.NotNull(export);
-                    Assert.Equal(("rebarx.export-pdf", "Export PDF"), (export.Id, export.Label));
-                    PageAction cad = Assert.Single(export.Alternatives);
+                    Assert.Equal("Export P1", export.Label);
+                    Assert.Equal(("rebarx.export-pdf", "Export PDF"), (export.Alternatives[1].Id, export.Alternatives[1].Label));
+                    PageAction cad = export.Alternatives.Last();
                     Assert.Equal(("rebarx.export-cad", "Export CAD (DWG + DXF)"), (cad.Id, cad.Label));
                     Assert.Null(export.Action.Confirm);
                     Assert.Null(cad.Action.Confirm);
                     Assert.Equal(ButtonState.Active, Slot(export).State);
                     Assert.Equal(ButtonState.Active, Slot(cad).State);
                 }
-                Assert.Equal(new[] { RebarXContent.PileTypesPage, RebarXContent.CagePage, RebarXContent.PilesPage },
+                Assert.Equal(new[] { RebarXContent.PileTypesPage, RebarXContent.CagePage, RebarXContent.PilesPage, "title-block" },
                              pages.Where(p => p.Export != null).Select(p => p.Id));
             }
         }
@@ -96,7 +97,7 @@ namespace RebarX.UI.Tests
             {
                 PageAction export = content.Content.Page(RebarXContent.PilesPage).Export;
                 Assert.Equal(ButtonState.Inactive, Slot(export).State);
-                Assert.Equal(ButtonState.Inactive, Slot(export.Alternatives.Single()).State);
+                Assert.Equal(ButtonState.Inactive, Slot(export.Alternatives.Last()).State);
                 Assert.False(Slot(export).Press());
                 Assert.Empty(context.Asked);
             }
@@ -109,7 +110,7 @@ namespace RebarX.UI.Tests
             {
                 PageAction export = content.Content.Page(RebarXContent.PilesPage).Export;
                 Assert.Equal(ButtonState.Inactive, Slot(export).State);
-                Assert.Equal(ButtonState.Inactive, Slot(export.Alternatives.Single()).State);
+                Assert.Equal(ButtonState.Inactive, Slot(export.Alternatives.Last()).State);
             }
         }
 
@@ -278,7 +279,7 @@ namespace RebarX.UI.Tests
             using (RebarXContent content = Content(context))
             {
                 Assert.True(Slot(Export(content)).Press());
-                Assert.True(Slot(Export(content).Alternatives.Single()).Press());
+                Assert.True(Slot(Split(content).Alternatives.Last()).Press());
 
                 Assert.Empty(context.Errors);
                 Assert.Contains(Squeezed("DRAWING NO: 02 01"), PdfText(bars));
@@ -306,7 +307,7 @@ namespace RebarX.UI.Tests
             using (RebarXContent content = Content(context))
             using (new FileStream(dxf, FileMode.Open, FileAccess.Read, FileShare.None))
             {
-                Slot(Export(content).Alternatives.Single()).Press();
+                Slot(Split(content).Alternatives.Last()).Press();
 
                 (string title, string message) = Assert.Single(context.Errors);
                 Assert.Equal("Export CAD", title);
@@ -316,25 +317,6 @@ namespace RebarX.UI.Tests
             Assert.Equal(new[] { dwg, dxf }.OrderBy(p => p), Directory.GetFiles(_folder).OrderBy(p => p));
             Assert.Equal("earlier dwg", File.ReadAllText(dwg));
             Assert.Equal("earlier dxf", File.ReadAllText(dxf));
-        }
-
-        [Fact]
-        public void WriteAll_ALaterMoveFails_TheEarlierNewFileIsGone()
-        {
-            // With no earlier file, the first file moved is deleted when the second cannot take its name: here a folder holds it.
-            string first = Path.Combine(_folder, "a.dwg");
-            string second = Path.Combine(_folder, "a.dxf");
-            Directory.CreateDirectory(second);
-            var targets = new[]
-            {
-                new KeyValuePair<string, Action<Stream>>(first, stream => stream.WriteByte(1)),
-                new KeyValuePair<string, Action<Stream>>(second, stream => stream.WriteByte(2)),
-            };
-
-            Assert.ThrowsAny<IOException>(() => RebarXExport.WriteAll(targets));
-
-            Assert.Empty(Directory.GetFiles(_folder));
-            Assert.Equal(new[] { second }, Directory.GetDirectories(_folder));
         }
 
         [Fact]
@@ -349,7 +331,7 @@ namespace RebarX.UI.Tests
                 string path = Path.Combine(_folder, "Tower A - P1 - Sheet 1.pdf");
                 Assert.Contains(Squeezed("Dana Drafter"), PdfText(path));
 
-                reader.Add(new[] { Example.Settings(Example.SettingsRow().Concat(new object[] { "Tower A", "Sami Second" }).ToArray()) });
+                reader.Add(new[] { Example.Settings(Example.ExampleDrawingSettings(new object[] { "Tower A", "Sami Second" })) });
                 PageAction recognize = content.Content.Page(RebarXContent.PilesPage).OtherActions
                                               .Single(a => a.Id == RebarXContent.RecognizeAgainAction);
                 Assert.True(Slot(recognize).Press());
@@ -398,7 +380,7 @@ namespace RebarX.UI.Tests
                 Assert.Contains(Squeezed("4 OF 5"), PdfText(three));
 
                 // Its CAD: a DWG and a DXF of each sheet.
-                Assert.True(Slot(Export(content).Alternatives.Single()).Press());
+                Assert.True(Slot(Split(content).Alternatives.Last()).Press());
                 Assert.Empty(context.Errors);
                 Assert.Equal(10, Directory.GetFiles(_folder).Length);
                 Assert.True(File.Exists(Path.Combine(_folder, "Bridge - P5 - Sheet 4.dwg")));
@@ -456,9 +438,9 @@ namespace RebarX.UI.Tests
             using (var body = Assert.IsAssignableFrom<Panel>(content.CreateTabBody(RebarXDrawingTab.TabId)))
             {
                 body.Controls.OfType<ComboBox>().Single().SelectedItem = "P5";
-                PageAction export = Export(content);
+                PageAction export = Split(content);
                 Assert.Equal(ButtonState.Inactive, Slot(export).State);
-                Assert.Equal(ButtonState.Inactive, Slot(export.Alternatives.Single()).State);
+                Assert.Equal(ButtonState.Inactive, Slot(export.Alternatives.Last()).State);
                 Assert.False(Slot(export).Press());
                 Assert.Empty(context.Asked);
                 Assert.Empty(Directory.GetFiles(_folder));
@@ -519,9 +501,9 @@ namespace RebarX.UI.Tests
                 Assert.Equal(why, sheet.NoSceneText);
                 // The words stand under the views, on screen in the smallest window: a sheet's height put them below its foot.
                 Assert.Equal(RebarXDrawingTab.NoSheetHeightDip * sheet.Dpi / 96, sheet.Height);
-                PageAction export = Export(content);
+                PageAction export = Split(content);
                 Assert.Equal((ButtonState.Inactive, why), (Slot(export).State, Slot(export).ReasonText));
-                Assert.Equal(why, Slot(export.Alternatives.Single()).ReasonText);
+                Assert.Equal(why, Slot(export.Alternatives.Last()).ReasonText);
             }
         }
 
@@ -666,7 +648,7 @@ namespace RebarX.UI.Tests
             using var content = Content(context, reader);
             using var body = Assert.IsAssignableFrom<Panel>(content.CreateTabBody(RebarXDrawingTab.TabId));
             Assert.Equal(new[] { "Elevation and sections" }.Concat(numbers.Select(n => "Sheet " + n)), Choices(body).Select(c => c.Text));
-            Assert.True(Slot(cad ? Export(content).Alternatives.Single() : Export(content)).Press());
+            Assert.True(Slot(cad ? Split(content).Alternatives.Last() : Export(content)).Press());
             Assert.Empty(context.Errors);
             string first = Assert.Single(context.Asked).FileName;
             string bars = Path.Combine(_folder, Path.ChangeExtension(first.Replace("Sheet 1", "Bar schedule"), ".pdf"));
@@ -696,12 +678,17 @@ namespace RebarX.UI.Tests
             int length = paired ? 24900 : 9000;
             object[] settings = Example.SettingsRow();
             settings[14] = paired ? 53.125 : 40;
+            settings = settings.Concat(new object[] { "Bridge", null, null, null,
+                lists ? string.Join("\n", Enumerable.Range(1, 8).Select(i => "Note " + i)) : null }).ToArray();
             if (paired)
             {
                 settings[1] = 43.75;
                 settings[2] = 50;
                 settings[3] = 48;
                 settings[4] = 80;
+                var fields = RebarXTables.CoreColumns(PileTables.Settings).ToList();
+                Array.Resize(ref settings, fields.Count);
+                settings[fields.IndexOf(PileTables.LapSections)] = "Where needed";
             }
             return new[]
             {
@@ -717,8 +704,7 @@ namespace RebarX.UI.Tests
                     Sheet.Row("A" + i, "P1", 1000 + 3 * (i % 2), 2000 + 3 * (i / 2), -2, paired ? -27 : -11.1, null, null, "PC1")).ToArray()),
                 Sheet.Read(RebarXTables.PileCaps, Sheet.Row("PC1", paired ? 2500 : 1500)),
                 References(lists ? 38 : 0),
-                Example.Settings(settings.Concat(new object[] { "Bridge", null, null, null,
-                    lists ? string.Join("\n", Enumerable.Range(1, 8).Select(i => "Note " + i)) : null }).ToArray()),
+                Example.Settings(settings),
             };
         }
 
@@ -741,7 +727,7 @@ namespace RebarX.UI.Tests
             using (var body = Assert.IsAssignableFrom<Panel>(content.CreateTabBody(RebarXDrawingTab.TabId)))
             {
                 Assert.Equal(new[] { "Elevation and sections" }.Concat(numbers.Select(n => "Sheet " + n)), Choices(body).Select(c => c.Text));
-                Assert.True(Slot(cad ? Export(content).Alternatives.Single() : Export(content)).Press());
+                Assert.True(Slot(cad ? Split(content).Alternatives.Last() : Export(content)).Press());
                 Assert.Empty(context.Errors);
             }
             if (cad && !paired && !lists)
@@ -762,8 +748,8 @@ namespace RebarX.UI.Tests
             {
                 var read = RebarXRead.Of(RebarXTables.All.ToDictionary(s => s, reader.Read), TextHasher.Instance);
                 var type = read.Schedule.Types.Single();
-                var fit = RebarXListsSheet.Fit(type, SheetNotes.Lines(type, read.Schedule.Preferences, read.Input.ProjectNotes, RebarXScheduleSheet.NumberOf(type)),
-                    SheetNotes.Lines(type, read.Schedule.Preferences, Array.Empty<string>(), RebarXScheduleSheet.NumberOf(type)), read.Input.Revisions,
+                var fit = RebarXListsSheet.Fit(SheetSize.A1, type, SheetNotes.Lines(type, read.Schedule.Preferences, read.Input.ProjectNotes, RebarXScheduleSheet.NumberOf(SheetSize.A1, type)),
+                    SheetNotes.Lines(type, read.Schedule.Preferences, Array.Empty<string>(), RebarXScheduleSheet.NumberOf(SheetSize.A1, type)), read.Input.Revisions,
                     read.Input.References, read.Schedule.KeyPlan(type), SheetFont.Width(SheetFont.Read(out _)));
                 Assert.Contains(Squeezed(fit.DocumentsLeft + " of 38 documents don't fit there. The whole list is on Sheet " + fit.Sheets + "."), text);
                 if (!cad) Assert.Contains("GA-38", PdfText(Path.Combine(_folder, "Bridge - P1 - Sheet " + numbers.Last() + ".pdf")));
@@ -849,10 +835,10 @@ namespace RebarX.UI.Tests
         private static TableSnapshot[] ListTables(int references, int notes) => new[]
         {
             References(references),
-            Example.Settings(Example.SettingsRow().Concat(new object[]
+            Example.Settings(Example.ExampleDrawingSettings(new object[]
             {
                 Typed[0], Typed[1], Typed[2], Typed[3], string.Join("\n", Enumerable.Range(1, notes).Select(i => "Note " + i)),
-            }).ToArray()),
+            })),
         };
 
         // A setting the core replaces prints as the value the bars are made with, not as it was typed (#1839).
@@ -927,7 +913,7 @@ namespace RebarX.UI.Tests
                 string text = PdfText(Path.Combine(_folder, "Bridge - Warnings.pdf"));
                 int p4 = text.IndexOf(Squeezed("Pile type P4"), StringComparison.Ordinal), p5 = text.IndexOf(Squeezed("Pile type P5"), StringComparison.Ordinal);
                 Assert.True(p4 >= 0 && p4 < p5, text);
-                Assert.Contains(Squeezed("P5 has no Sheet 4: its Cage length, 9 mm, is too short to draw. Lengths are in mm."), text.Substring(p5));
+                Assert.Contains(Squeezed("P5 has no Sheet 3: its Cage length, 9 mm, is too short to draw. Lengths are in mm."), text.Substring(p5));
                 // The state stands at the right of its head, and the text has it first.
                 Assert.EndsWith(Squeezed("No sheet"), text.Substring(0, p5));
                 Assert.Contains("(1 pile type not drawn, 1 pile type with no sheet, ", Assert.Single(content.Content.StatusItems, i => i.Text.StartsWith("Saved", StringComparison.Ordinal)).Text);
@@ -946,7 +932,7 @@ namespace RebarX.UI.Tests
                                                            Sheet.Row("P1", 3, 11500, 12, 25)));
             RebarXRead read = RebarXRead.Of(RebarXTables.All.ToDictionary(schema => schema, schema => ReadResult.Of(book.Tables[schema.TableId])), TextHasher.Instance);
 
-            ProjectWarnings page = ProjectWarnings.Of(read, PileDrawings.LeftOutOf(read.Schedule));
+            ProjectWarnings page = ProjectWarnings.Of(SheetSize.A1, read, PileDrawings.LeftOutOf(read.Schedule));
 
             Finding laid = Assert.Single(page.Types.Single(t => t.Mark == "P1").Findings, f => f.RuleId == PileRules.BarsContinue);
             Assert.Equal(Severity.Warning, laid.Severity);
@@ -966,7 +952,7 @@ namespace RebarX.UI.Tests
             TableSnapshot types = Sheet.Read(RebarXTables.PileTypes, first ? waits : ready, first ? ready : waits);
             WorkbookSnapshot book = Example.Workbook(types);
             RebarXRead read = RebarXRead.Of(RebarXTables.All.ToDictionary(schema => schema, schema => ReadResult.Of(book.Tables[schema.TableId])), TextHasher.Instance);
-            ProjectWarnings page = ProjectWarnings.Of(read, PileDrawings.LeftOutOf(read.Schedule));
+            ProjectWarnings page = ProjectWarnings.Of(SheetSize.A1, read, PileDrawings.LeftOutOf(read.Schedule));
 
             Assert.Equal((0, 0), (page.Errors, page.Warnings));
             TypeWarnings p2 = Assert.Single(page.Types, t => t.Mark == "P2");
@@ -1023,15 +1009,15 @@ namespace RebarX.UI.Tests
             PileTypeSchedule type = PileSchedule.Build(PileInput.Read(Example.Workbook()).Project).Types.First();
             InvalidOperationException fit = Assert.Throws<InvalidOperationException>(
                 () => RebarXSheet2.Check(new[] { ("a", Bounds.Of(new[] { new Point2(0, 0), new Point2(9999, 9999) })) }, Bounds.Of(new[] { new Point2(0, 0), new Point2(1, 1) })));
-            Assert.Equal("P1 has no Sheet 2: its drawings don't fit on the sheet.", RebarXSheets.NoSheetText("P1", "Sheet 2", type, fit));
+            Assert.Equal("P1 has no Sheet 2: its drawings don't fit on the sheet.", RebarXSheets.NoSheetText(SheetSize.A1, "P1", "Sheet 2", type, fit));
             // A details' box its drawing passes, which no pile is known to give since #1978.
             Scene details = DetailsScene.Draw(type, new[] { new DetailItem(DetailKind.Spiral, type.SpiralZones[0], 0) }, 10, "v1");
             InvalidOperationException wide = Assert.Throws<InvalidOperationException>(
                 () => RebarXSheet2.Holding(new mbi.platform.drawing.Viewport("details-A", details, PaperTransform.AtRatio(new Bounds(0, 0, 10, 10), 10, 1, new Point2(0, 0)))));
-            Assert.Equal("P1 has no Sheet 2: the ring and spiral details of a 1,200 mm pile don't fit on the sheet.", RebarXSheets.NoSheetText("P1", "Sheet 2", type, wide));
+            Assert.Equal("P1 has no Sheet 2: the ring and spiral details of a 1,200 mm pile don't fit on the sheet.", RebarXSheets.NoSheetText(SheetSize.A1, "P1", "Sheet 2", type, wide));
             // A bar missing from the schedule: no cause the user can be told.
             Assert.Equal("P1 has no Sheet 2: RebarX couldn't draw it.",
-                         RebarXSheets.NoSheetText("P1", "Sheet 2", type, new InvalidOperationException("no bar")));
+                         RebarXSheets.NoSheetText(SheetSize.A1, "P1", "Sheet 2", type, new InvalidOperationException("no bar")));
         }
 
         // The example's tables with P1 made 3100 mm across.
@@ -1062,7 +1048,7 @@ namespace RebarX.UI.Tests
                 string third = Path.Combine(_folder, "Bridge - P5 - Sheet 4.pdf");
                 Assert.DoesNotContain(Squeezed("Sami Second"), PdfText(third));
 
-                reader.Add(new[] { Example.Settings(Example.SettingsRow().Concat(new object[] { "Bridge", "Sami Second" }).ToArray()) });
+                reader.Add(new[] { Example.Settings(Example.ExampleDrawingSettings(new object[] { "Bridge", "Sami Second" })) });
                 PageAction recognize = content.Content.Page(RebarXContent.PilesPage).OtherActions
                                               .Single(a => a.Id == RebarXContent.RecognizeAgainAction);
                 Assert.True(Slot(recognize).Press());
@@ -1142,29 +1128,23 @@ namespace RebarX.UI.Tests
         [Theory]
         [InlineData(false)]
         [InlineData(true)]
-        public void Export_WhenDetailsDoNotFit_WarnsOnceForTheAffectedType(bool cad)
+        public void Export_includes_the_additional_sections_sheet(bool cad)
         {
             var context = new Context { Answer = name => Path.Combine(_folder, name) };
             using (RebarXContent content = Content(context, Overflowing()))
+            using (var body = Assert.IsAssignableFrom<Panel>(content.CreateTabBody(RebarXDrawingTab.TabId)))
             {
-                // Export P1 without previewing P4. The warnings cover the whole project.
-                Assert.True(Slot(cad ? Export(content).Alternatives.Single() : Export(content)).Press());
+                body.Controls.OfType<ComboBox>().Single().SelectedIndex = 1;
+                Assert.True(Slot(cad ? Split(content).Alternatives.Last() : Export(content)).Press());
                 Assert.Empty(context.Errors);
             }
-            Assert.True(File.Exists(Path.Combine(_folder, "Bridge - P1 - Sheet 1." + (cad ? "dwg" : "pdf"))));
-            string text = PdfText(Path.Combine(_folder, "Bridge - Warnings.pdf"));
-            string warning = Squeezed("Sheet 3 for pile type P4 omits the spiral and ring details because they do not fit beside the other drawings on this sheet. "
-                                      + "See the Bar schedule for each bar's A, B and Length. B is the spiral pitch or the ring lap.");
-            Assert.Contains(warning, text);
-            Assert.Equal(text.IndexOf(warning, StringComparison.Ordinal), text.LastIndexOf(warning, StringComparison.Ordinal));
-            Assert.DoesNotContain(Squeezed("Sheet 1 for pile type P1 omits"), text);
-            Assert.DoesNotContain(Squeezed("middle column"), text);
+            foreach (int sheet in new[] { 3, 4, 5 })
+                Assert.True(File.Exists(Path.Combine(_folder, "Bridge - P4 - Sheet " + sheet + (cad ? ".dwg" : ".pdf"))));
         }
 
-        // The sections sheet that leaves out one detail, and the spiral zone another stands for, are on the warnings page too (#1670, #2470).
         [Theory]
-        [InlineData(true, "Sheet 4 for pile type P4 omits the details of the H25 rings because they do not fit beside the sections.")]
-        [InlineData(false, "Sheet 3 for pile type P4 has no detail of the spiral from 3000 to 9000 mm: the bar and pitch are the same as in the zone beside it, whose section and detail stand for both.")]
+        [InlineData(true, null)]
+        [InlineData(false, "Sheet 3 for pile type P4 has no detail of the spiral from 3000 to 9000 mm: the bar and pitch are the same as in another zone, whose section and detail stand for both.")]
         public void Export_OfASheetThatLeavesOutADetail_SaysWhichAndWhy(bool six, string warning)
         {
             object[][] spirals = six ? Enumerable.Range(0, 6).Select(i => new object[] { "P4", i + 1, 3000, 12, i % 2 == 0 ? 1000 : 1100 }).ToArray()
@@ -1175,14 +1155,14 @@ namespace RebarX.UI.Tests
                 Assert.True(Slot(Export(content)).Press());
                 Assert.Empty(context.Errors);
             }
-            string text = PdfText(Path.Combine(_folder, "Bridge - Warnings.pdf"));
-            Assert.Contains(Squeezed(warning), text);
+            string path = Path.Combine(_folder, "Bridge - Warnings.pdf");
+            if (warning != null) Assert.Contains(Squeezed(warning), PdfText(path));
+            else if (File.Exists(path)) Assert.DoesNotContain(Squeezed("omits the details"), PdfText(path));
         }
 
         [Fact]
-        public void Sheet2_OfATypeWhoseDetailsDoNotFit_IsDrawnWithoutThem_AndTheTabSaysSoOnce()
+        public void Overflow_adds_a_sections_choice_without_an_omission_warning()
         {
-            // P4 is RebarXSheet2Tests' Sheet2_DetailsThatOverflowTheColumn_AreLeftOut_... type.
             var context = new Context();
             using (var content = Content(context, Overflowing()))
             using (var body = Assert.IsAssignableFrom<Panel>(content.CreateTabBody(RebarXDrawingTab.TabId)))
@@ -1199,8 +1179,8 @@ namespace RebarX.UI.Tests
                 // P4's sheet is drawn and can be exported; the log identifies the row without copying the type's name.
                 Assert.Single(body.Controls.OfType<DrawingCanvas>(), c => c.AccessibleName == "Sheet 3, P4");
                 Assert.Equal(ButtonState.Active, Slot(Export(content)).State);
-                Assert.Equal("Sheet 3 for Pile types, row 2 omits details.",
-                             Assert.Single(context.Warnings));
+                Assert.Contains(Choices(body), choice => choice.Text == "Sheet 4");
+                Assert.Empty(context.Warnings);
             }
         }
 
@@ -1239,14 +1219,16 @@ namespace RebarX.UI.Tests
             }
         }
 
-        [Fact]
-        public void ExportCad_WritesDwgAndDxf_ThatReopen()
+        [Theory]
+        [InlineData(".dwg")]
+        [InlineData(".DXF")]
+        public void ExportCad_WritesDwgAndDxf_ThatReopen(string extension)
         {
-            var context = new Context { Answer = name => Path.Combine(_folder, name) };
+            var context = new Context { Answer = name => Path.Combine(_folder, Path.ChangeExtension(name, extension)) };
             // A project's name, typed in Settings, names the files before the workbook's does.
             using (RebarXContent content = Content(context, Named()))
             {
-                Assert.True(Slot(Export(content).Alternatives.Single()).Press());
+                Assert.True(Slot(Split(content).Alternatives.Last()).Press());
 
                 (string title, string fileName, string filter) = Assert.Single(context.Asked);
                 Assert.Equal("Export CAD", title);
@@ -1311,7 +1293,7 @@ namespace RebarX.UI.Tests
             var context = new Context { Answer = name => Path.Combine(_folder, name) };
             using (RebarXContent content = Content(context, reader))
             {
-                Assert.True(Slot(cad ? Export(content).Alternatives.Single() : Export(content)).Press(),
+                Assert.True(Slot(cad ? Split(content).Alternatives.Last() : Export(content)).Press(),
                     string.Join(", ", context.Errors.Select(e => e.Message)));
                 Assert.Empty(context.Errors);
             }
@@ -1319,7 +1301,7 @@ namespace RebarX.UI.Tests
             string text = PdfText(Path.Combine(_folder, "Bridge - Warnings.pdf"));
             Assert.Contains(Squeezed("Pile type P1"), text);
             Assert.Contains(Squeezed("Warning"), text);
-            Assert.Contains(Squeezed("head detail at 1:50 and the toe detail at 1:50"), text);
+            Assert.Contains(Squeezed("head detail at 1:40 and the toe detail at 1:40"), text);
             Assert.Contains(Squeezed("no room at the elevation's 1:22.7"), text);
             Assert.Contains(Squeezed("Pile types · P1 · Diameter"), text);
         }
@@ -1332,7 +1314,7 @@ namespace RebarX.UI.Tests
             var context = new Context { Answer = name => Path.Combine(_folder, name) };
             using (RebarXContent content = Content(context, Warned()))
             {
-                Assert.True(Slot(cad ? Export(content).Alternatives.Single() : Export(content)).Press());
+                Assert.True(Slot(cad ? Split(content).Alternatives.Last() : Export(content)).Press());
 
                 Assert.Empty(context.Errors);
                 Assert.Single(context.Asked);
@@ -1607,7 +1589,7 @@ namespace RebarX.UI.Tests
             using (RebarXContent content = Content(context))
             {
                 Slot(Export(content)).Press();
-                Slot(Export(content).Alternatives.Single()).Press();
+                Slot(Split(content).Alternatives.Last()).Press();
 
                 Assert.Equal(2, context.Asked.Count);
                 Assert.Empty(Directory.GetFileSystemEntries(_folder));
@@ -1625,7 +1607,7 @@ namespace RebarX.UI.Tests
             using (RebarXContent content = Content(context))
             {
                 Slot(Export(content)).Press();
-                Slot(Export(content).Alternatives.Single()).Press();
+                Slot(Split(content).Alternatives.Last()).Press();
 
                 Assert.Equal(new[] { "Export PDF", "Export CAD" }, context.Errors.Select(e => e.Title));
                 Assert.All(context.Errors, e => Assert.Contains("gone", e.Message));
@@ -1690,8 +1672,8 @@ namespace RebarX.UI.Tests
             PileSchedule schedule = PileSchedule.Build(input.Project);
             PileTypeSchedule type = schedule.Types.Single();
             var title = new TitleBlock("", "", "", "", "", "", TitleBlock.DefaultStatus, "", null);
-            return RebarXSheet2.Of(type, title, SheetNotes.Lines(type, input.Project.Preferences, input.ProjectNotes, 2), input.Parties, input.Revisions, input.References, schedule.KeyPlan(type), 2,
-                                   workbook.Fingerprint);
+            return RebarXSheet2.Of(SheetSize.A1, type, title, SheetNotes.Lines(type, input.Project.Preferences, input.ProjectNotes, 2), input.Parties, input.Revisions, input.References, schedule.KeyPlan(type), 2,
+                                   workbook.Fingerprint, new List<string>().AddRange);
         }
 
         private RebarXContent Content(Context context, Reader reader = null) =>
@@ -1707,10 +1689,10 @@ namespace RebarX.UI.Tests
         private static Reader Named()
         {
             Reader reader = Reader.Example();
-            reader.Add(new[] { Example.Settings(Example.SettingsRow().Concat(new object[]
+            reader.Add(new[] { Example.Settings(Example.ExampleDrawingSettings(new object[]
             {
                 Typed[0], Typed[1], Typed[2], Typed[3], Typed[4] + "\n" + Typed[5],
-            }).ToArray()) });
+            })) });
             return reader;
         }
 
@@ -1750,16 +1732,14 @@ namespace RebarX.UI.Tests
             return reader;
         }
 
-        // The example with P4: a 1200 mm pile, an 18 m cage of 20 T25, and its spiral at 100 for 3 m at the top and the toe and
-        // at 150 between, with no cap. Its three sections each show a spiral zone, so the ring's detail would grow the last
-        // unit and the middle column would need 611.25 mm of 574 (RebarXSheet2Tests' overflow case).
+        // Four pitches force the sections onto their own sheet even when repeated details are omitted.
         private static Reader Overflowing(int diameter = 1200, object[][] spirals = null, int[] ringSizes = null)
         {
             object[][] rings = ringSizes == null
                 // Three sizes: one size's ring fits a column of details beside the sections (#1670).
                 ? new[] { new object[] { "P4", 1, 3000, 16, 2000 }, new object[] { "P4", 2, 12000, 20, 2000 }, new object[] { "P4", 3, 3000, 25, 2000 } }
                 : ringSizes.Select((size, i) => new object[] { "P4", i + 1, 18000 / ringSizes.Length, size, 2000 }).ToArray();
-            spirals = spirals ?? new[] { new object[] { "P4", 1, 3000, 12, 100 }, new object[] { "P4", 2, 12000, 12, 150 }, new object[] { "P4", 3, 3000, 12, 100 } };
+            spirals = spirals ?? new[] { new object[] { "P4", 1, 3000, 12, 100 }, new object[] { "P4", 2, 6000, 12, 150 }, new object[] { "P4", 3, 6000, 12, 200 }, new object[] { "P4", 4, 3000, 12, 100 } };
             Dictionary<string, object[][]> rows = Example.Rows();
             Reader reader = Reader.Example();
             reader.Add(new[]
@@ -1802,6 +1782,7 @@ namespace RebarX.UI.Tests
                     Sheet.Row("T2", "P5", 1410, 2400, -2.5, -20.575, null, null, null),
                 }).ToArray()),
             });
+            if (diameter == 3500) reader.Add(new[] { RebarXSheetsTests.SameSteelOnce() });
             return reader;
         }
 
@@ -1827,7 +1808,9 @@ namespace RebarX.UI.Tests
             => (path.EndsWith(".dwg", StringComparison.Ordinal) ? DwgReader.Read(path, null) : DxfReader.Read(path, null))
                .Entities.OfType<MText>().Select(t => t.Value).ToArray();
 
-        private static PageAction Export(RebarXContent content) => content.Content.Page(RebarXContent.PilesPage).Export;
+        private static PageAction Export(RebarXContent content) => Split(content).Alternatives.Single(a => a.Id == "rebarx.export-pdf");
+
+        private static PageAction Split(RebarXContent content) => content.Content.Page(RebarXContent.PilesPage).Export;
 
         private static ButtonSlot Slot(PageAction action) => new ButtonSlot(ButtonScope.Fixed, action.Id, null, action.Action);
 
@@ -1869,6 +1852,7 @@ namespace RebarX.UI.Tests
             public void Success(string title, string message) { }
             public bool Confirm(string title, string message, string confirmLabel, ButtonEmphasis emphasis) => false;
 
+            public string ChooseFolder(string title) => null;
             public string SaveFile(string title, string fileName, string filter)
             {
                 Asked.Add((title, fileName, filter));

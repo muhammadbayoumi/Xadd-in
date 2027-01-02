@@ -21,6 +21,7 @@ namespace Window.Web.Tests
         private readonly List<string> sent = new();
         private readonly WindowFrame frame;
         private readonly FactsView view;
+        private readonly mbi.platform.drawing.pdf.TrueTypeFont font;
         private PageData body, list;
 
         public FactsViewTests()
@@ -28,8 +29,9 @@ namespace Window.Web.Tests
             project = DuctX.Sample(this);
             pages = new DuctX().CreatePages(project, project.Open);
             frame = new WindowFrame(_ => { }, later.Enqueue, new WindowRegions(1600, true, KeptParts.Install, _ => { }));
-            view = new FactsView(frame, sent.Add, new mbi.platform.drawing.pdf.TrueTypeFont(
-                File.ReadAllBytes(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Fonts), "segoeui.ttf"))));
+            font = new mbi.platform.drawing.pdf.TrueTypeFont(
+                File.ReadAllBytes(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Fonts), "segoeui.ttf")));
+            view = new FactsView(frame, sent.Add, font);
             frame.Add(new FrameProject(project, this, Array.Empty<string>()));
         }
 
@@ -38,7 +40,39 @@ namespace Window.Web.Tests
         public event Action StatusChanged { add { } remove { } }
         public event Action<PagePlace> Going { add { } remove { } }
         public event Action<string> BodyChanged;
-        public PageData Body(string id) => id == "drawing" ? body : id == "issues" && list != null ? list : pages.Body(id);
+        public PageData Body(string id) => id == DuctX.DuctsPage && tables != null ? tables : id == "drawing" ? body : id == "issues" && list != null ? list : pages.Body(id);
+        private TablesBody tables;
+
+        [Fact]
+        public void Table_sketch_follows_the_open_tab_and_refreshes_on_its_own()
+        {
+            var guide = DuctX.SizeGuide();
+            string caption = "Size";
+            tables = new TablesBody(null, new[] { new TablePart(DuctX.Ducts) },
+                () => new TableSketch("drawing", caption, guide.Says, guide.Scene, 480, 128, guide.Print));
+            using var viewOfTables = new TablesView(frame, sent.Add, later.Enqueue, System.Globalization.NumberFormatInfo.InvariantInfo,
+                font: font);
+            frame.Open(project.Key, DuctX.DuctsPage);
+            frame.ShowPane(false);
+            var first = Read();
+            Assert.True(Array.Exists(first, m => m.Contains("\"sketch\"") && m.Contains("Size")), "Closed pane left no sketch");
+            caption = "Changed width";
+            BodyChanged?.Invoke(DuctX.DuctsPage);
+            var update = Assert.Single(Read());
+            Assert.Contains("Changed width", update);
+            Assert.DoesNotContain("style=", update);
+            frame.ShowTab("drawing");
+            Assert.Contains("\"sketch\":null", Assert.Single(Read()));
+            frame.ShowTab("issues");
+            Assert.Contains("Changed width", Assert.Single(Read()));
+            void Pin(string tab, string action) => frame.Receive(PageMessage.Read(WebMessages.Message("pin")
+                .Add("project", project.Key).Add("tab", tab).Add("action", action).ToString()));
+            Pin("drawing", "show");
+            Assert.Contains("\"sketch\":null", Assert.Single(Read()));
+            Pin("", "page");
+            Assert.Contains("Changed width", Assert.Single(Read()));
+        }
+
         public PagePlace PlaceOf(string tableId, RowSnapshot row) => pages.PlaceOf(tableId, row);
         void IProductPages.Opened(string pageId) { }
         void IProductPages.Typing(TypedRow row) { }

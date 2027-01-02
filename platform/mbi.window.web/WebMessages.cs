@@ -109,11 +109,17 @@ namespace mbi.window.web
         /// </summary>
         public const string Settings = "settings";
 
+        /// <summary>Whether the page draws a mark beside the open row.</summary>
+        public const string PageBar = "pageBar";
+
         /// <summary>The topics of a record and what their rows show.</summary>
         public const string Record = "record";
 
         /// <summary>A topic opened on the page or reached through history.</summary>
         public const string Topic = "topic";
+
+        /// <summary>The optional picture over the tables, independent of their contents.</summary>
+        public const string Sketch = "sketch";
 
         /// <summary>A whole table: its columns and its rows.</summary>
         public const string Table = "table";
@@ -159,7 +165,7 @@ namespace mbi.window.web
         public static readonly IReadOnlyList<string> ToPage = Array.AsReadOnly(new[]
         {
             Theme, Drawing, Words, Frame, Widths, Settings, Record, Topic, Table, Rows,
-            Answer, Go, Pane, Marked, Caption, Finish, Findings, Facts, Pressed, Standalone
+            Answer, Go, Pane, Marked, Caption, Finish, Findings, Facts, Pressed, Standalone, PageBar, Sketch
         });
 
         /// <summary>Writes the state of the title bar buttons for the page to draw.</summary>

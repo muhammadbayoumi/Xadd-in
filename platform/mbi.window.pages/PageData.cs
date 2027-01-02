@@ -154,6 +154,44 @@ namespace mbi.window.pages
         public bool Current { get; }
     }
 
+    /// <summary>A foldable scene above tables when its side tab is out of sight.</summary>
+    public sealed class TableSketch
+    {
+        /// <summary>Specifies the tab, heading, accessible name and logical pixel frame.</summary>
+        public TableSketch(string tab, string caption, string says, Scene scene, int width, int height, PrintPalette print,
+                           IReadOnlyDictionary<EntityRef, PageSelection> links = null)
+        {
+            Links = links == null ? new Dictionary<EntityRef, PageSelection>() : links.ToDictionary(l => l.Key, l => l.Value);
+            Tab = FactsBody.Need(tab, nameof(tab));
+            Caption = FactsBody.Need(caption, nameof(caption));
+            Says = FactsBody.Need(says, nameof(says));
+            if (width < 1) throw new ArgumentOutOfRangeException(nameof(width));
+            if (height < 1) throw new ArgumentOutOfRangeException(nameof(height));
+            if (print == null) throw new ArgumentNullException(nameof(print));
+            Scene = scene ?? throw new ArgumentNullException(nameof(scene));
+            Width = width;
+            Height = height;
+            Print = print;
+        }
+
+        /// <summary>Cells to visit when their shapes are pressed.</summary>
+        public IReadOnlyDictionary<EntityRef, PageSelection> Links { get; }
+        /// <summary>The tab this sketch stands in for.</summary>
+        public string Tab { get; }
+        /// <summary>The fold button's text.</summary>
+        public string Caption { get; }
+        /// <summary>The accessible name of the picture.</summary>
+        public string Says { get; }
+        /// <summary>The picture in logical pixels.</summary>
+        public Scene Scene { get; }
+        /// <summary>The width in logical pixels.</summary>
+        public int Width { get; }
+        /// <summary>The height in logical pixels.</summary>
+        public int Height { get; }
+        /// <summary>The scene's print weights.</summary>
+        public PrintPalette Print { get; }
+    }
+
     /// <summary>One or more tables the user types in, in the order the page shows them.</summary>
     public sealed class TablesBody : PageData
     {
@@ -177,6 +215,15 @@ namespace mbi.window.pages
                 throw new ArgumentException("A page shows a table once.", nameof(tables));
         }
 
+        /// <summary>Creates a page with a sketch read alongside the current table values.</summary>
+        public TablesBody(RowChoice choice, TablePart[] tables, Func<TableSketch> sketch) : this(choice, tables)
+        {
+            Sketch = sketch;
+        }
+
+        /// <summary>Reads the optional sketch above the tables.</summary>
+        public Func<TableSketch> Sketch { get; }
+
         /// <summary>The row of choices over the tables, or null.</summary>
         public RowChoice Choice { get; }
 
@@ -191,9 +238,11 @@ namespace mbi.window.pages
         /// <param name="table">The table whose one row it is, with its lists and what a blank cell shows.</param>
         /// <param name="topics">The topics in display order, grouped together.</param>
         /// <param name="opening">The id of the topic shown first.</param>
+        /// <param name="faultsTab">The tab a row's finding opens, or null for plain text.</param>
+        /// <param name="onlyRecordTabs">Limit the docked pane to this record's Help and findings.</param>
         /// <exception cref="ArgumentNullException"><paramref name="table"/> is null.</exception>
         /// <exception cref="ArgumentException">Topics are missing, repeat an id, split a group, name an unknown column or omit the opening topic.</exception>
-        public RecordBody(TablePart table, IEnumerable<RecordTopic> topics, string opening)
+        public RecordBody(TablePart table, IEnumerable<RecordTopic> topics, string opening, string faultsTab = null, bool onlyRecordTabs = false)
         {
             Table = table ?? throw new ArgumentNullException(nameof(table));
             Topics = Copy(topics, nameof(topics));
@@ -217,6 +266,8 @@ namespace mbi.window.pages
             }
             if (!ids.Contains(opening)) throw new ArgumentException("The opening topic must be in the record.", nameof(opening));
             Opening = opening;
+            FaultsTab = faultsTab;
+            OnlyRecordTabs = onlyRecordTabs;
         }
 
         /// <summary>The table whose one row it is.</summary>
@@ -227,6 +278,16 @@ namespace mbi.window.pages
 
         /// <summary>The id of the topic shown first.</summary>
         public string Opening { get; }
+
+        /// <summary>The id of the tab that lists the record's findings, or null.</summary>
+        public string FaultsTab { get; }
+
+        /// <summary>Whether the docked pane offers only this table's Help and findings.</summary>
+        public bool OnlyRecordTabs { get; }
+
+        /// <summary>Keep the findings available until checks succeed with nothing to review.</summary>
+        public static bool ShowFindings(FindingSet set) =>
+            set.ChecksFailed || set.InputFingerprint == null || set.Findings.Count > 0;
     }
 
     /// <summary>Drawings the user looks at and picks from: scenes, sheets, or both, each one view of the page.</summary>
@@ -513,14 +574,25 @@ namespace mbi.window.pages
         /// <param name="goTo">Where a press on a finding goes, or null for one that goes nowhere.</param>
         /// <param name="unreached">What the list says where the window could not reach that place, from how it ended.</param>
         /// <param name="options">Which rows go somewhere, the words of the list's states, and how the checks run again.</param>
+        /// <param name="notice">Information that stays visible independently of a navigation error.</param>
+        /// <param name="action">An explicit action label for a guided finding, or null for an ordinary row.</param>
         /// <exception cref="ArgumentNullException">An argument is null.</exception>
-        public FindingsBody(Func<Finding, string> place, Func<Finding, PagePlace> goTo, Func<Finding, TableGoTo, string> unreached, FindingsListOptions options)
+        public FindingsBody(Func<Finding, string> place, Func<Finding, PagePlace> goTo, Func<Finding, TableGoTo, string> unreached,
+            FindingsListOptions options, Func<string> notice = null, Func<Finding, string> action = null)
         {
             Place = place ?? throw new ArgumentNullException(nameof(place));
             GoTo = goTo ?? throw new ArgumentNullException(nameof(goTo));
             Unreached = unreached ?? throw new ArgumentNullException(nameof(unreached));
             Options = options ?? throw new ArgumentNullException(nameof(options));
+            Notice = notice;
+            Action = action;
         }
+
+        /// <summary>Information about the current checks that is independent of navigation.</summary>
+        public Func<string> Notice { get; }
+
+        /// <summary>The action label for a guided row. Other rows keep the ordinary presentation.</summary>
+        public Func<Finding, string> Action { get; }
 
         /// <summary>Where a finding is, in the user's words.</summary>
         public Func<Finding, string> Place { get; }

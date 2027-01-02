@@ -93,6 +93,26 @@ namespace mbi.rebarx.ui.results
                     detail = ZoneDifference(data, data.Number("to"), data.Number("from"), data.Text("role"));
                     return true;
                 case PileRules.ProjectNameTooLong:
+                    if (data.Has("printed") || data.Has("outside"))
+                    {
+                        var source = issue.Cells.First();
+                        if (source.Table == PileTables.Types)
+                        {
+                            title = "The pile type name is too long for the drawing title box.";
+                            detail = "Only the name prints (" + data.Text("printed") + "). Shorten Type in Pile types to bring back the drawing title.";
+                            return true;
+                        }
+                        string field = Cell(source.Table, source.Column);
+                        title = field + " is too long for its box on the drawing.";
+                        detail = "";
+                        if (data.Has("printed"))
+                            detail = (source.Table == PileTables.Parties ? "Legal owner shows " : "The drawing shows ")
+                                + "“" + data.Text("printed") + "”. ";
+                        if (data.Has("outside")) detail += source.Table == PileTables.Parties
+                            ? "The name prints past the edges of the party’s box. " : "The text prints past the edges of the box. ";
+                        detail += "Shorten " + field + ".";
+                        return true;
+                    }
                     title = "The project's name is too long for its block on the sheets.";
                     detail = "It prints past the block's edges. Shorten it in Settings.";
                     return true;
@@ -566,6 +586,7 @@ namespace mbi.rebarx.ui.results
         private static string NoneOf(string field)
             => field == PileTables.LapLongitudinal || field == PileTables.LapSpiral || field == PileTables.LapRing ? "the code's lap"
              : field == PileTables.SpiralIntoCapLength ? "the default height"
+             : field == PileTables.RaiseLapBy ? "Settings"
              : field == PileTables.MaxLiftedCageLength ? "the stock length" : "none";
 
         // V-01 on where a zone starts or ends, which no table holds: both come from the Lengths, its own and those above it.

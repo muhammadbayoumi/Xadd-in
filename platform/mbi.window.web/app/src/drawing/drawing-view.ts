@@ -317,10 +317,13 @@ export class DrawingView {
     if (this.several && !this.box.closest('.drawing-first')) band = undefined;
     // The user is looking at what they pressed: the drawing stays under the pointer.
     const pressed = !this.fromWindow && !!this.picked && entities.includes(this.picked);
+    // Another drawing's mark moved, and this one's did not: it stays where the user has it.
+    const held = (all: string[]) => all.filter(one => this.box.querySelector(`[data-entity="${CSS.escape(one)}"]`)).join('\n');
+    const same = this.fromWindow && !band && !this.band && !this.asked?.length && held(this.entities) === held(entities);
     this.asked = this.waits && entities;
     this.pick(entities[0] ?? '', true, false, entities, band);
     this.fromWindow = !!this.picked;
-    if (pressed || !this.marks.length) return;
+    if (pressed || same || !this.marks.length) return;
     // A later part can have scrolled the first one away even at Fit.
     // Drawings in groups stay where the user is reading.
     const stack = band && this.box.closest('.drawings:not([data-grouped])')?.getBoundingClientRect();

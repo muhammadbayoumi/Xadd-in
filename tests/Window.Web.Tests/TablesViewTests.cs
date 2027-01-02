@@ -161,10 +161,12 @@ namespace Window.Web.Tests
             var row = project.Edits.Current.Tables["settings"].Rows.Single();
             project.Edits.Submit(new EditBatch("Delete").DeleteRow("settings", new RowRef(row.Key, row.SheetRow)));
             Assert.NotEmpty(Run());
-            Assert.Empty(session.Rows);
+            // The page still shows the row, with nothing filled in, and a value typed there makes it again (#2974).
+            Assert.Equal("", session.CellsOf(Assert.Single(session.Rows)).First().Text);
             Assert.Equal(FrameAnswer.Done, Type(1, At(project, DuctX.SettingsPage), 1, "Project name", "Late", "settings"));
             Run();
-            Assert.Empty(project.Edits.Current.Tables["settings"].Rows);
+            Assert.Equal("Late", project.Edits.Current.Tables["settings"].Rows.Single()["Project name"].Text);
+            project.Edits.Undo();
             project.Edits.Undo();
             Run();
             Assert.Same(session, view.SessionOf("settings"));

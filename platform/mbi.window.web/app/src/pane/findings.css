@@ -34,6 +34,12 @@
 .findings [data-kind="warning"] > svg:first-child { color: var(--color-warning); }
 .findings [data-kind="info"] > svg:first-child { color: var(--color-info); }
 .findings .detail { color: var(--color-tertiary-foreground); }
+.findings li.guided { margin: 12px; border: 0; }
+.findings li.guided button { border: 1px solid var(--color-border); border-radius: var(--button-corner); background: var(--color-card); }
+.findings li.guided .detail { color: var(--color-muted-foreground); }
+.finding-place { margin: 2px 0 6px; color: var(--color-muted-foreground); }
+.finding-action { display: flex; align-items: center; gap: 6px; margin-top: 8px; font-weight: 600; }
+.finding-notice { padding: 10px 16px; font-size: 12px; color: var(--color-muted-foreground); overflow-wrap: anywhere; }
 .findings li button:not([aria-disabled]) { cursor: pointer; }
 .findings li button:hover { background: var(--color-accent); }
 .findings li button:hover .detail { color: var(--color-muted-foreground); }

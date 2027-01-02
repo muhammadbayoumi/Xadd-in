@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
 using System.Linq;
@@ -11,30 +12,148 @@ using ACadSharp.Types.Units;
 using ACadSharp.XData;
 using CSMath;
 using mbi.platform.drawing;
+using BlockRecord = ACadSharp.Tables.BlockRecord;
 using CadViewport = ACadSharp.Entities.Viewport;
 using Viewport = mbi.platform.drawing.Viewport;
 
 namespace mbi.cad
 {
-    /// <summary>Writes a complete model and its paper layouts from a plan, with each frame embedded.</summary>
+    /// <summary>Writes a model and paper layouts with a shared DWG frame per size or embedded frames.</summary>
     public static class LayoutCad
     {
-        /// <summary>Writes a complete DWG. The writer may close the stream.</summary>
-        public static void WriteDwg(Stream stream, LayoutPlan plan)
+        /// <summary>Save these files beside the main drawing and its frame DWGs, once per distinct image.</summary>
+        public static IReadOnlyDictionary<string, byte[]> ImageFiles(LayoutPlan plan)
         {
-            if (stream == null) throw new ArgumentNullException(nameof(stream));
-            DwgWriter.Write(stream, Build(plan), null, null);
+            if (plan == null) throw new ArgumentNullException(nameof(plan));
+            var frames = plan.Set.Pages.Select(p => p.Size).Distinct()
+                .Select(s => Viewport.PaperSpace("frame", plan.Set.Frames[s.Name], s));
+            var pages = plan.Set.Pages.Where(p => p.Paper != null)
+                .Select(p => Viewport.PaperSpace("paper", p.Paper, p.Size));
+            return SheetCad.ImageFiles(frames.Concat(pages).SelectMany(SheetCad.VisibleImages)
+                .Concat(plan.Places.SelectMany(p => SheetCad.Images(p.Drawing.Scene))));
         }
 
-        /// <summary>Writes a complete ASCII DXF. The writer may close the stream.</summary>
-        public static void WriteDxf(Stream stream, LayoutPlan plan)
+        // The frame's name is also its block's name in the drawing. These a file name allows and a CAD name does not.
+        private static readonly char[] BlockNameRefuses = { ',', ';', '=', '`' };
+
+        private static readonly HashSet<string> DeviceNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+        {
+            "CON", "PRN", "AUX", "NUL",
+            "COM1", "COM2", "COM3", "COM4", "COM5", "COM6", "COM7", "COM8", "COM9",
+            "LPT1", "LPT2", "LPT3", "LPT4", "LPT5", "LPT6", "LPT7", "LPT8", "LPT9"
+        };
+
+        /// <summary>
+        /// Writes a DWG. Supply a base name and stream per used SheetSize.Name. Save each frame beside
+        /// the drawing as Name.dwg (for example, "Frame A1" becomes ".\Frame A1.dwg").
+        /// For one complete drawing pass complete: true and omit frames. Supply distinct empty, writable,
+        /// seekable streams that support truncation on failure. The caller closes and publishes them on success.
+        /// </summary>
+        public static void WriteDwg(Stream stream, LayoutPlan plan,
+            IReadOnlyDictionary<string, (string Name, Stream Output)> frames = null, bool complete = false)
+            => Write(stream, plan, frames, complete, true);
+
+        /// <summary>
+        /// Writes an ASCII DXF. Supply a base name and stream per used SheetSize.Name. Save each frame beside
+        /// the drawing as Name.dwg (for example, "Frame A1" becomes ".\Frame A1.dwg").
+        /// For one complete drawing pass complete: true and omit frames. Supply distinct empty, writable,
+        /// seekable streams that support truncation on failure. The caller closes and publishes them on success.
+        /// </summary>
+        public static void WriteDxf(Stream stream, LayoutPlan plan,
+            IReadOnlyDictionary<string, (string Name, Stream Output)> frames = null, bool complete = false)
+            => Write(stream, plan, frames, complete, false);
+
+        private static void Write(Stream stream, LayoutPlan plan,
+            IReadOnlyDictionary<string, (string Name, Stream Output)> frames, bool complete, bool dwg)
         {
             if (stream == null) throw new ArgumentNullException(nameof(stream));
-            DxfWriter.Write(stream, Build(plan), false, null, null);
+            if (plan == null) throw new ArgumentNullException(nameof(plan));
+            if (!complete && frames == null) throw new ArgumentNullException(nameof(frames));
+            if (complete && frames != null) throw new ArgumentException("A complete drawing embeds its frames.", nameof(frames));
+
+            var references = new Dictionary<string, BlockRecord>(StringComparer.Ordinal);
+            var files = new List<(Stream Output, byte[] Bytes)>();
+            var outputs = new HashSet<Stream>();
+            CheckOutput(stream, outputs);
+            if (!complete)
+            {
+                var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                foreach (SheetPage page in plan.Set.Pages)
+                {
+                    SheetSize size = page.Size;
+                    if (references.ContainsKey(size.Name)) continue;
+                    if (!frames.TryGetValue(size.Name, out var frame))
+                        throw new ArgumentException("Missing frame output for " + size.Name, nameof(frames));
+                    string name = frame.Name;
+                    if (string.IsNullOrWhiteSpace(name) || name.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0 ||
+                        name.IndexOfAny(BlockNameRefuses) >= 0 || DeviceNames.Contains(name.Split('.')[0].TrimEnd(' ')) ||
+                        name != name.Trim() || name.EndsWith(".", StringComparison.Ordinal) ||
+                        name.EndsWith(".dwg", StringComparison.OrdinalIgnoreCase) || !names.Add(name))
+                        throw new ArgumentException("Each size needs a unique frame base name without a path, .dwg or any of , ; = `. Windows device names are reserved.", nameof(frames));
+                    CheckOutput(frame.Output, outputs);
+                    references.Add(size.Name, new BlockRecord(name, @".\" + name + ".dwg"));
+                    var writer = new SheetCad.Writer(null, plan.Set.Print);
+                    // Its lengths are paper millimetres, as a layout's are. The header names the drawing's unit all the
+                    // same: a CAD program scales an xref by the two headers' units, and equal ones leave the frame at 1.
+                    if (plan.Set.Unit == ModelUnit.Metres) writer.Document.Header.InsUnits = UnitsType.Meters;
+                    writer.DrawPaper(Viewport.PaperSpace("frame", plan.Set.Frames[size.Name], size), writer.Document.ModelSpace);
+                    files.Add((frame.Output, Serialize(writer.Document, true)));
+                }
+            }
+
+            // The CAD writers may close their streams. Finish serialization before writing any bytes.
+            files.Add((stream, Serialize(Build(plan, references), dwg)));
+            try
+            {
+                foreach (var file in files)
+                {
+                    file.Output.Write(file.Bytes, 0, file.Bytes.Length);
+                    file.Output.Flush();
+                }
+            }
+            catch
+            {
+                foreach (var file in files)
+                {
+                    try
+                    {
+                        file.Output.SetLength(0);
+                        file.Output.Position = 0;
+                    }
+                    catch (Exception)
+                    {
+                        // Try the remaining outputs and preserve the original write failure.
+                    }
+                }
+                throw;
+            }
         }
 
-        /// <summary>Builds one model drawing per place and one layout per page, in tab order.</summary>
+        private static void CheckOutput(Stream output, HashSet<Stream> outputs)
+        {
+            if (output == null || !output.CanWrite || !output.CanSeek || output.Length != 0 ||
+                output.Position != 0 || !outputs.Add(output))
+                throw new ArgumentException("Use a separate empty, writable, seekable stream for each file.", nameof(output));
+            // CanSeek does not guarantee that a partial write can be truncated.
+            output.SetLength(0);
+        }
+
+        private static byte[] Serialize(CadDocument document, bool dwg)
+        {
+            if (document.ImageDefinitions.Any()) document.UpdateImageReactors();
+            using (var buffer = new MemoryStream())
+            {
+                if (dwg) DwgWriter.Write(buffer, document, null, null);
+                else DxfWriter.Write(buffer, document, false, null, null);
+                return buffer.ToArray();
+            }
+        }
+
+        /// <summary>Builds a complete drawing with embedded frames and one layout per page, in tab order.</summary>
         public static CadDocument Build(LayoutPlan plan)
+            => Build(plan, new Dictionary<string, BlockRecord>());
+
+        private static CadDocument Build(LayoutPlan plan, Dictionary<string, BlockRecord> references)
         {
             if (plan == null) throw new ArgumentNullException(nameof(plan));
             SheetSet set = plan.Set;
@@ -45,6 +164,7 @@ namespace mbi.cad
             document.Header.PaperSpaceLineTypeScaling = SpaceLineTypeScaling.Normal;
             var hidden = new ACadSharp.Tables.Layer(set.Print.LayerPrefix + "VIEWPORT") { PlotFlag = false };
             document.Layers.Add(hidden);
+            foreach (BlockRecord reference in references.Values) document.BlockRecords.Add(reference);
 
             foreach (DrawingPlace place in plan.Places)
             {
@@ -59,7 +179,10 @@ namespace mbi.cad
                 PagePlan page = plan.Pages[i];
                 SheetSize size = page.Page.Size;
                 Layout layout = LayoutOf(document, page.Page.TabName, i, size);
-                writer.DrawPaper(Viewport.PaperSpace("frame", set.Frames[size.Name], size), layout.AssociatedBlock);
+                if (references.TryGetValue(size.Name, out BlockRecord reference))
+                    layout.AssociatedBlock.Entities.Add(new Insert(reference) { InsertPoint = XYZ.Zero });
+                else
+                    writer.DrawPaper(Viewport.PaperSpace("frame", set.Frames[size.Name], size), layout.AssociatedBlock);
                 if (page.Page.Paper != null)
                     writer.DrawPaper(Viewport.PaperSpace("paper", page.Page.Paper, size), layout.AssociatedBlock);
                 foreach (ViewPlan view in page.Views)

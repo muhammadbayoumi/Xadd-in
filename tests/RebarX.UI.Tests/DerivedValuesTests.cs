@@ -62,7 +62,7 @@ namespace RebarX.UI.Tests
             // has no To, so it shows no span, though its From is the To of the zone above it.
             if (table == PileTables.Longitudinal)
             {
-                Assert.Equal(new[] { "6000\u201310000", "10000\u201318000", "0\u201310000", "0\u20136000", "10000\u201313000" },
+                Assert.Equal(new[] { "6,000\u201310,000", "10,000\u201318,000", "0\u201310,000", "0\u20136,000", "10,000\u201313,000" },
                              spans.Take(5).Select(v => v.Text));
                 Assert.Equal(CellValue.Empty, spans[5]);
                 Assert.Equal(18000.0, zones.Single(z => z.Row == 5).From);
@@ -73,7 +73,7 @@ namespace RebarX.UI.Tests
         public void A_span_writes_its_numbers_as_the_grid_writes_a_Length()
         {
             // #1395: the grid writes a Length in its general format with the current culture's separators. A span writes its
-            // two numbers the same way, so a Length cell's «2500,125» reads «0–2500,125» beside it, unrounded and ungrouped.
+            // two numbers the same way, so a Length cell's «2.500,125» reads «0–2.500,125» beside it, unrounded and grouped.
             // Three decimals, so a span or a grid that rounds to two places («2500,13») fails here (#1562's gate).
             CultureInfo original = Thread.CurrentThread.CurrentCulture;
             try
@@ -88,7 +88,7 @@ namespace RebarX.UI.Tests
                     string Cell(double length) => editor.Shown(CellValue.FromNumber(length), format);
 
                     IReadOnlyList<CellValue> spans = Assert.Single(RebarXDerived.ZoneSpans(schema, () => editor.NumberFormat)).Values(editor.EditorRows);
-                    Assert.Equal("0\u20132500,125", spans[0].Text);
+                    Assert.Equal("0\u20132.500,125", spans[0].Text);
                     Assert.Equal(Cell(0) + "\u2013" + Cell(2500.125), spans[0].Text);
                     Assert.Equal(Cell(2500.125) + "\u2013" + Cell(14500.125), spans[1].Text);
                 }
@@ -212,7 +212,7 @@ namespace RebarX.UI.Tests
 
         // A zone's span as the window shows it, from the reading's From and To: blank where the reading gives no To.
         private static CellValue Span(double from, double to) =>
-            double.IsNaN(to) ? CellValue.Empty : CellValue.FromText(from + "\u2013" + to);
+            double.IsNaN(to) ? CellValue.Empty : CellValue.FromText(from.ToString("#,##0.##########") + "\u2013" + to.ToString("#,##0.##########"));
 
         // The rows as a window's grid holds them, bound to the read.
         private static IReadOnlyList<TableEditorRow> Rows(TableSchema schema, TableSnapshot read)

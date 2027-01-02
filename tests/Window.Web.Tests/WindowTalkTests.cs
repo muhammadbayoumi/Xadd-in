@@ -599,6 +599,39 @@ namespace Window.Web.Tests
             Assert.Equal(before, child.Count);
         }
 
+        [Fact]
+        public void A_sketch_over_the_tables_goes_while_its_tab_has_a_window_of_its_own()
+        {
+            project = DuctX.Sample(this);
+            ends.Add(project);
+            var pages = new DuctX().CreatePages(project, project.Open);
+            var guide = DuctX.SizeGuide();
+            var product = new WithBody(pages, id => id != DuctX.DuctsPage ? pages.Body(id)
+                : new TablesBody(null, new[] { new TablePart(DuctX.Ducts) },
+                    () => new TableSketch("drawing", "Overview", guide.Says, guide.Scene, 480, 128, guide.Print)));
+            ends.Add(product);
+            var talk = Talk(WindowSettings.Install.WithSidePaneAtStart(true));
+            talk.Add(new FrameProject(project, product, Array.Empty<string>()));
+            Ready(talk, Run);
+            Say(talk, "open", @",""project"":""" + project.Key + @""",""tab"":"""",""page"":""" + DuctX.DuctsPage + @"""");
+            bool Overview() => Run().Any(m => m.Contains("Overview"));
+            Assert.False(Overview());
+            DetachedTab view = null;
+            talk.Detaching += tab =>
+            {
+                view = tab;
+                tab.Connect(_ => { }, 1000, 720);
+                tab.Receive(PageMessage.Read(@"{""t"":""ready"",""v"":1,""protocol"":1}"));
+            };
+            Say(talk, "detach", @",""project"":""" + project.Key + @""",""tab"":""drawing""");
+            Assert.NotNull(view);
+            Assert.False(Overview());
+            view.Dispose();             // the drawing comes back to the pane
+            Assert.False(Overview());
+            Say(talk, "open", @",""project"":""" + project.Key + @""",""page"":"""",""tab"":""issues""");
+            Assert.True(Overview());
+        }
+
         private static int Button(string frame, string label)
         {
             int at = frame.IndexOf(@",""label"":""" + label + @"""", StringComparison.Ordinal);

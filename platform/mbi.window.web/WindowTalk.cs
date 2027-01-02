@@ -79,11 +79,11 @@ namespace mbi.window.web
             _settings = new SettingsView(_send, settings, _regions, theme, change, product, version);
             places = places ?? new FramePlaces();
             _frame = new WindowFrame(_send, _later, _regions, new FramePlaces(places.Top, places.Menu, () => _settings.Account(places.Account())));
-            _tables = new TablesView(_frame, _send, _later, separators, clipboard);
+            var face = _font = new TrueTypeFont(font);
+            _tables = new TablesView(_frame, _send, _later, separators, clipboard, face);
             _results = new ResultsView(_frame, _send, separators);
             _selections = new PageSelections(_frame, _tables.SessionOf, _send);
             _findings = new FindingsView(_frame, _selections, _send, _later);
-            var face = _font = new TrueTypeFont(font);
             _facts = new FactsView(_frame, _send, face);
             _pane = new PaneView(_frame, _regions, face, _send, _selections, page: false, availableHeight: () => Math.Max(1, _regions.SidePaneHeight - (_frame.TitleActive ? DrawingTools : RowsOverTheDrawing)),
                 colouredBars: () => _settings.ColouredBars);

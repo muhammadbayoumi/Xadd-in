@@ -15,6 +15,15 @@ namespace mbi.platform.window
         internal List<Dictionary<string, CellValue>> Inserted { get; } = new List<Dictionary<string, CellValue>>();
         internal PasteRefusedEventArgs Refusal { get; private set; }
         internal bool UsedShownNumbers { get; private set; }
+        internal bool SkippedHeadings { get; private set; }
+
+        internal string Warning(TableEditorWords words)
+        {
+            if (SkippedHeadings && UsedShownNumbers) return words.PasteWithoutHeadings + "\n" + words.PasteAsShown;
+            if (SkippedHeadings) return words.PasteWithoutHeadings;
+            if (UsedShownNumbers) return words.PasteAsShown;
+            return null;
+        }
         internal List<(TableEditorRow Row, string Header)> Covered { get; } = new List<(TableEditorRow, string)>();
 
         private static TablePaste Refuse(string header, TableEditorRow row, int line, string message) =>
@@ -44,7 +53,8 @@ namespace mbi.platform.window
             Func<TableEditorRow, string, bool> selected = null, bool canAdd = true, int[] fields = null)
         {
             int across = fields?.Length ?? (fillFrom == null ? block.Max(line => line.Length) : width);
-            int down = fillFrom == null ? block.Count : 1;
+            int skip = fillFrom == null && IsHeadingLine(schema, columns, block, across, fields) ? 1 : 0;
+            int down = fillFrom == null ? block.Count - skip : 1;
             width = Math.Max(width, across);
             height = Math.Max(height, down);
             if (width % across != 0 || height % down != 0)
@@ -62,7 +72,7 @@ namespace mbi.platform.window
 
             if (!canAdd && height > rows.Count) return Refuse(columns[0], first, 1, words.PastePastLastRow);
 
-            var plan = new TablePaste();
+            var plan = new TablePaste { SkippedHeadings = skip != 0 };
             bool mismatch = exact != null && !exact.Matches(block);
             NumberFormatInfo sourceFormat = exact?.SourceFormat(cells.Numbers);
             var numbers = exact != null && exact.Count > 0 && !mismatch
@@ -73,7 +83,7 @@ namespace mbi.platform.window
                 // A deleted selection still consumes its clipboard line. Only overflow can insert.
                 if (row == null && r < rows.Count) continue;
                 var inserted = row == null ? new Dictionary<string, CellValue>(TableHeaders.Comparer) : null;
-                int line = r % down;
+                int line = skip + r % down;
                 for (int c = 0; c < width; c++)
                 {
                     string header = columns[c];
@@ -122,6 +132,23 @@ namespace mbi.platform.window
                 if (inserted != null) plan.Inserted.Add(inserted);
             }
             return plan;
+        }
+
+        private static bool IsHeadingLine(TableSchema schema, IReadOnlyList<string> columns,
+            IReadOnlyList<string[]> block, int across, int[] fields)
+        {
+            if (block.Count < 2 || across > columns.Count) return false;
+            bool hasNonText = false;
+            for (int c = 0; c < across; c++)
+            {
+                string header = columns[c];
+                int source = fields == null ? c : fields[c];
+                if (source >= block[0].Length) return false;
+                string field = TableHeaders.Normalize(block[0][source]);
+                if (field.Length == 0 || !TableHeaders.Comparer.Equals(field, header)) return false;
+                if (schema.FindColumn(header)?.Type != ColumnType.Text) hasNonText = true;
+            }
+            return hasNonText;
         }
 
         internal static bool Agrees(double full, string text, NumberFormatInfo format) =>

@@ -29,20 +29,28 @@ namespace mbi.rebarx.ui.drawing
         /// <returns>The PDF's bytes; null where the type has no bar, as it has no page.</returns>
         /// <exception cref="ArgumentNullException">An argument is null.</exception>
         /// <param name="number">Project sheet of the bar schedule.</param>
-        public static byte[] Write(PileTypeSchedule type, PilePreferences preferences, TitleBlock title,
+        /// <param name="size">The project drawing paper.</param>
+        public static byte[] Write(SheetSize size, PileTypeSchedule type, PilePreferences preferences, TitleBlock title,
                                    IReadOnlyList<Revision> revisions, TrueTypeFont font, ScheduleIssues issues = null, int? number = null)
+        {
+            var pages = PagesOf(size, type, preferences, title, revisions, font, issues,
+                number ?? (type == null || type.Bars.Count == 0 ? (int?)null : ProjectSheets.ScheduleOf(size, type)));
+            return pages.Count == 0 ? null : PdfPages.Write(pages, font);
+        }
+
+        internal static IReadOnlyList<PdfPage> PagesOf(SheetSize size, PileTypeSchedule type, PilePreferences preferences,
+            TitleBlock title, IReadOnlyList<Revision> revisions, TrueTypeFont font, ScheduleIssues issues, int? number,
+            System.Threading.CancellationToken stop = default)
         {
             if (type == null) throw new ArgumentNullException(nameof(type));
             if (preferences == null) throw new ArgumentNullException(nameof(preferences));
             if (title == null) throw new ArgumentNullException(nameof(title));
             if (revisions == null) throw new ArgumentNullException(nameof(revisions));
             if (font == null) throw new ArgumentNullException(nameof(font));
-            if (type.Bars.Count == 0) return null;
+            if (type.Bars.Count == 0) return Array.Empty<PdfPage>();
             IReadOnlyList<BarScheduleForm> forms =
-                BarScheduleForm.Of(type, preferences, title, revisions, number ?? ProjectSheets.ScheduleOf(type), issues);
-            var pages = new Pages(font);
-            foreach (BarScheduleForm form in forms) pages.Add(form);
-            return pages.ToBytes();
+                BarScheduleForm.Of(type, preferences, title, revisions, number, issues);
+            return forms.Select(form => new Pages(font).Page(form, stop)).ToArray();
         }
 
         // Capitals in millimetres: ISO 3098's least size, the one the sheets take (#1469), and the firm's name's own.
@@ -85,41 +93,32 @@ namespace mbi.rebarx.ui.drawing
             return content.Stroke();
         }
 
-        // The pages as they are composed, top down. What is drawn is kept until ToBytes, as the font's subset is made of every page's text.
+        // Record each form's letters before the shared font subset is made.
         private sealed class Pages
         {
-            private readonly TrueTypeFont _font;
             private readonly Func<string, double> _width;
-            private readonly List<List<Action<PdfContent>>> _pages = new List<List<Action<PdfContent>>>();
             private readonly StringBuilder _text = new StringBuilder();
 
             internal Pages(TrueTypeFont font)
             {
-                _font = font;
                 _width = SheetFont.Width(font);
             }
 
-            internal void Add(BarScheduleForm form)
+            internal PdfPage Page(BarScheduleForm form, System.Threading.CancellationToken stop)
             {
+                stop.ThrowIfCancellationRequested();
                 var page = new List<Action<PdfContent>>();
-                _pages.Add(page);
                 Rules(page);
                 Header(page, form);
                 Table(page, form);
                 Foot(page, form);
-            }
-
-            internal byte[] ToBytes()
-            {
-                FontSubset subset = FontSubset.Of(_font, _text.ToString());
-                var file = new PdfFile(_font, subset, SheetPdf.FontName);
-                foreach (List<Action<PdfContent>> page in _pages)
+                return new PdfPage(WarningsPdf.Width, WarningsPdf.Height, _text.ToString(), subset =>
                 {
+                    stop.ThrowIfCancellationRequested();
                     var content = new PdfContent(subset);
                     foreach (Action<PdfContent> draw in page) draw(content);
-                    file.AddPage(WarningsPdf.Width, WarningsPdf.Height, content);
-                }
-                return file.ToBytes();
+                    return content;
+                });
             }
 
             // The frame and the three thick lines, 0.5 mm black; the grid, 0.25 mm gray, with all 21 rows ruled where the page has

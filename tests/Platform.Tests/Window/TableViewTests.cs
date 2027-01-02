@@ -588,7 +588,7 @@ namespace Platform.Tests.Window
 
         [Theory]
         [InlineData("1.234", 1.234, "1,234", false)]
-        [InlineData("1,234.5", 1234.5, "1234,5", false)]
+        [InlineData("1,234.5", 1234.5, "1.234,5", false)]
         [InlineData("1.234", 1.234, "1,234", true)]
         public void A_number_being_typed_when_Excel_s_signs_change_is_read_with_the_signs_it_was_typed_in(string text, double number, string shown, bool read)
         {

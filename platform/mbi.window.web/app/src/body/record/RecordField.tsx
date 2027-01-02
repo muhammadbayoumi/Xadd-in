@@ -1,4 +1,4 @@
-import { useEffectEvent, useLayoutEffect, useRef } from 'react';
+import { useEffectEvent, useLayoutEffect, useRef, useState } from 'react';
 import { putDropDownOn } from '../../controls/dropdown.js';
 import { Icon } from '../../Icon';
 import type { RecordRow } from '../messages';
@@ -30,7 +30,12 @@ export function RecordField({ row, column, description, unit }: Props) {
   const data = record()!.data!, head = data.columns.find(c => c.name === column);
   const cell = recordCell(column), refused = cell?.state === 'refused';
   const before = refused ? cell.text : cell?.open ?? cell?.text ?? '';
-  const value = data.draft?.column === column ? data.draft.text : before;
+  const [focused, setFocused] = useState(false), field = useRef<HTMLInputElement & HTMLTextAreaElement>(null);
+  // A number shows a separator between its thousands until the keyboard is in its field. A blank shows none of its default here.
+  const shows = !focused && before ? cell!.text : before;
+  const value = data.draft?.column === column ? data.draft.text : row.control === 'list' || row.control === 'box' || unit ? before : shows;
+  // The text changes as the field opens, which loses what Tab selected.
+  useLayoutEffect(() => { if (focused && cell && before !== cell.text) field.current?.select(); }, [focused]);
   const said = {
     'aria-label': unit ? row.name + ' unit' : row.name,
     'aria-describedby': description,
@@ -60,12 +65,17 @@ export function RecordField({ row, column, description, unit }: Props) {
 
   const lines = row.control === 'lines';
   const input = {
-    ...said, value, spellCheck: false, autoComplete: 'off', maxLength: 32767,
+    ...said, value, ref: field, spellCheck: false, autoComplete: 'off', maxLength: 32767,
     onChange: (event: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) =>
       writeDraft(column, before, event.currentTarget.value),
+    onFocus: () => {
+      setFocused(true);
+      said.onFocus();
+    },
     onBlur: (event: React.FocusEvent) => {
       // When the window itself lost the keyboard, Edge still has this field as the active element: its text is not finished.
       if (document.activeElement === event.currentTarget) return;
+      setFocused(false);
       // The frame gives the focus back when the expanded pane closes.
       if (!event.currentTarget.closest('.frame[data-expanded]')) confirmRecord();
     },

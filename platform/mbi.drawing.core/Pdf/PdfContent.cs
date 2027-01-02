@@ -10,18 +10,35 @@ namespace mbi.platform.drawing.pdf
     /// The drawing operators of one PDF page, in paper millimetres from the page's lower left corner, x right and y up
     /// (#1106). It starts by scaling the page's points to millimetres, so every number written after is in millimetres.
     /// </summary>
-    public sealed class PdfContent : IPaperPage
+    public sealed class PdfContent : IPaperPage, IBoldPage, IImagePage
     {
         private readonly StringBuilder text = new StringBuilder();
 
         // The Save() calls still open. A Restore() past the last of them throws.
         private int saved;
 
+        internal List<ImageData> Images { get; } = new List<ImageData>();
+
+        void IImagePage.Picture(ImageData data, Bounds bounds)
+        {
+            int index = Images.FindIndex(item => item.Key == data.Key);
+            if (index < 0)
+            {
+                index = Images.Count;
+                Images.Add(data);
+            }
+            Save();
+            Line("cm", Number(bounds.Width), "0", "0", Number(bounds.Height), Number(bounds.MinX), Number(bounds.MinY));
+            Operator("/Im" + index + " Do");
+            Restore();
+        }
+
         // The fill opacities written so far, each once, in the order first written: /A0, /A1 and on.
         private readonly List<string> alphas = new List<string>();
 
         // The font subset ShowText writes in, or null for a content made without one.
         private readonly FontSubset font;
+        internal FontSubset BoldSubset { get; private set; }
 
         /// <summary>Starts the page: its points scaled to millimetres, and round caps and joins.</summary>
         public PdfContent()
@@ -208,6 +225,15 @@ namespace mbi.platform.drawing.pdf
         /// the subset was made without.
         /// </exception>
         public PdfContent ShowText(double x, double y, double sizeMm, double angle, string text)
+            => ShowLine(x, y, sizeMm, angle, text, font, "/F1");
+
+        void IBoldPage.ShowBold(double x, double y, double sizeMm, double angle, double width, string line, string typed, FontSubset subset)
+        {
+            BoldSubset = subset ?? throw new ArgumentException("A bold PDF line needs the file's bold subset.", nameof(subset));
+            ShowLine(x, y, sizeMm, angle, line, subset, "/F2");
+        }
+
+        private PdfContent ShowLine(double x, double y, double sizeMm, double angle, string text, FontSubset font, string resource)
         {
             if (font == null)
                 throw new InvalidOperationException("This content has no font: make it with the sheet's font subset.");
@@ -237,7 +263,7 @@ namespace mbi.platform.drawing.pdf
 
             string cos = Number(Math.Cos(turn)), sin = Number(Math.Sin(turn));
             Operator("BT");
-            Line("Tf", "/F1", size);
+            Line("Tf", resource, size);
             Line("Tm", cos, sin, Number(-Math.Sin(turn)), cos, written, height);
             Line("Tj", "<" + glyphs + ">");
             return Operator("ET");

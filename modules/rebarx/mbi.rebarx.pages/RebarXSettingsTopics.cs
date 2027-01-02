@@ -11,7 +11,9 @@ namespace mbi.rebarx.pages
     /// <summary>The settings index in display order, with the sections' original rows and sources.</summary>
     internal static class RebarXSettingsTopics
     {
-        internal static IReadOnlyList<RecordTopic> Of()
+        internal static IReadOnlyList<RecordTopic> Of() => Of(null);
+
+        internal static IReadOnlyList<RecordTopic> Of(RebarXRead read)
         {
             const string setup = "Project setup";
             const string design = "Design";
@@ -74,9 +76,13 @@ namespace mbi.rebarx.pages
                 Column(RebarXTables.DrawnBy), Column(RebarXTables.CheckedBy), Column(RebarXTables.ApprovedBy));
             Add(sheet, "notes", "Key plan & notes",
                 "M3 3h18v13l-5 5H3zM16 21v-5h5M7 8h10M7 12h6",
-                Column(KeyPlanPiles), Column(ShowLapSections), Column(ZoneLengths), Column(VaryingLevels),
+                Column(KeyPlanPiles), Column(CageSections), Column(LapSections), Column(ZoneLengths), Column(VaryingLevels),
                 Column(TestPileTitle), Column(SettingOutPiles), Column(CoordinateGrid), Column(RebarXTables.Notes));
 
+            topics.Add(RebarXNotesTopic.Of(read));
+            Add(sheet, "exported-files", "Exported files",
+                "M4 3h10l6 6v12H4zM14 3v6h6M12 11v7m-3-3 3 3 3-3",
+                Column(RebarXTables.PdfFiles));
             return topics.AsReadOnly();
         }
     }

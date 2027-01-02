@@ -61,7 +61,10 @@ namespace RebarX.Pages.Tests
             Assert.All(none, s => Assert.DoesNotContain("·", s.Caption));
             Assert.Equal(none.Select(g => g.Says), Guides(schema, -1).Select(g => g.Says));
             foreach (var column in schema.Columns.Where(c => !new[] { "Test pile", "On key plan" }.Contains(c.Header)))
-                if (column.Header != "Type" || schema == RebarXTables.Piles) Assert.Contains(column.Header, Texts(none.ToArray()));
+            {
+                if (schema == RebarXTables.SpiralZones && column.Header == "No.") Assert.DoesNotContain(column.Header, Texts(none.ToArray()));
+                else if (column.Header != "Type" || schema == RebarXTables.Piles) Assert.Contains(column.Header, Texts(none.ToArray()));
+            }
         }
 
         [Fact]
@@ -70,12 +73,14 @@ namespace RebarX.Pages.Tests
             Open("12-three-types");
             var row = _project.Edits.Current.Tables["SpiralZones"].Rows.Last();
             Write(new EditBatch("Delete").DeleteRow("SpiralZones", Ref(row)));
-            Assert.Contains("Pitch 150 mm", Texts(Guides(RebarXTables.SpiralZones)));
+            var before = Assert.Single(Guides(RebarXTables.SpiralZones));
+            // Help explains without numbers. The real ones are in Properties.
+            Assert.DoesNotMatch("[0-9]", string.Join("|", Texts(before)));
             _events.Clear();
             Cage.Choice.Choose("P3");
             Assert.Contains("rebarx.help", _events);
             var zone = Assert.Single(Help.Sections.Last().Sketches);
-            Assert.Equal("Spiral zones down the cage", zone.Caption);
+            Assert.Equal(before.Says, zone.Says);
             Assert.Contains("Pitch", Texts(zone));
         }
 
@@ -147,10 +152,23 @@ namespace RebarX.Pages.Tests
             Assert.StartsWith("Toe", Help.Sections.Last().Facts.Single(f => f.Current).Name);
         }
 
-        // #2959: Properties shows the values of the row and nothing else. On every page, with a row and without,
-        // every tab of the window is asked for its body: the guide sketches and the words of the columns are Help's alone.
         [Fact]
-        public void Only_Help_holds_the_sketches_and_the_words()
+        public void Selected_spiral_updates_in_Properties_and_clears_on_a_ring()
+        {
+            Open("16-bundled-bars");
+            _pages.Opened("cage");
+            var cursor = _pages.Content.Page("cage").Selection;
+            cursor.Select(ZoneCell("SpiralZones", 0), SelectionSource.Page);
+            Assert.Equal("(03) H16", Details.Sections[1].Sketches[0].Caption);
+            cursor.Select(ZoneCell("SpiralZones", 1), SelectionSource.Page);
+            Assert.Equal("(06) H12", Details.Sections[1].Sketches[0].Caption);
+            cursor.Select(ZoneCell("RingZones", 0), SelectionSource.Page);
+            Assert.Empty(Assert.Single(Details.Sections).Sketches);
+        }
+
+        // Only Properties for a scheduled spiral adds a drawing below the values.
+        [Fact]
+        public void Only_Help_holds_the_input_guides_and_the_words()
         {
             Open("12-three-types");
             var work = (RebarXProject)_project.Work;
@@ -181,11 +199,12 @@ namespace RebarX.Pages.Tests
                         if (tab.Id == RebarXTabs.HelpId)
                         {
                             // Help holds them where the page has a table.
-                            Assert.Equal(tables.Length > 0, sketch && word);
+                            Assert.Equal(tables.Length > 0, word);
+                            Assert.Equal(tables.Length > 0 && page.Id != "title-block", sketch);
                         }
                         else
                         {
-                            Assert.False(sketch, where + " holds a sketch.");
+                            Assert.Equal(tab.Id == RebarXTabs.DetailsId && place?.TableId == PileTables.Spiral, sketch);
                             Assert.False(word, where + " holds a word of Help.");
                             Assert.Equal(FactsLook.Values, body.Look);
                             // With a row chosen on a page of tables, Properties shows it; with none, it says so.
@@ -210,7 +229,7 @@ namespace RebarX.Pages.Tests
         public void Properties_shows_the_row_of_the_page_in_front()
         {
             Open("12-three-types");
-            const string elsewhere = "Select a row in Pile types, Cage, Piles, or Pile caps to see its properties.";
+            const string elsewhere = "Select a row in Pile types, Cage, Piles, Pile caps, or Title block to see its properties.";
             void Is(string title, string none) => Assert.Equal((title, none), (Details.Title, Details.None));
             string First() => Details.Sections.Single().Facts[0].Value;
             _pages.Opened("pile-types");
@@ -223,7 +242,7 @@ namespace RebarX.Pages.Tests
             var cap = Caps.Rows[0];
             _pages.Content.Page("pile-caps").Selection.Select(new PageSelection("PileCaps", cap.Key, cap.SheetRow, "Thickness"), SelectionSource.Page);
             Is("Pile cap PC1", null);
-            Assert.Equal(("Thickness", "1500 mm"), (Details.Sections.Single().Facts[0].Name, First()));
+            Assert.Equal(("Thickness", "1,500 mm"), (Details.Sections.Single().Facts[0].Name, First()));
             _pages.Opened("cage");
             Is("Properties", "Select a zone to see its properties.");
             _pages.Content.Page("cage").Selection.Select(ZoneCell("SpiralZones", 0), SelectionSource.Page);
@@ -369,7 +388,15 @@ namespace RebarX.Pages.Tests
             var none = RebarXHelp.Of(null, null);
             Assert.Equal(("Help", FactsLook.Words), (none.Title, none.Look));
             Assert.Empty(none.Sections);
-            Assert.Equal("Open Pile types, Cage, Piles or Pile caps to read about its columns.", none.None);
+            Assert.Equal("Open Pile types, Cage, Piles, Pile caps or Title block to read about its columns.", none.None);
+        }
+
+        [Fact]
+        public void Pdf_help_gives_both_choices_and_the_blank()
+        {
+            var help = mbi.rebarx.pages.RebarXSettingsHelp.Of("PDF files", _ => CellValue.Empty, null);
+            Assert.Contains("bar schedules", help.Sections[0].Facts[0].Value);
+            Assert.Equal(new[] { "One file", "One file · One file for each sheet" }, help.Sections[1].Facts.Select(f => f.Value));
         }
 
         [Fact]
@@ -401,6 +428,7 @@ namespace RebarX.Pages.Tests
             Check(RebarXTables.LongitudinalZones, "Count", "How many longitudinal bars run in the zone, bundled or not.");
             Check(RebarXTables.LongitudinalZones, "Bar", "The bar diameter. A change between zones is lapped as Settings says.");
             Check(RebarXTables.LongitudinalZones, "Bars per bundle", "2 or 3 where bars stand side by side in bundles. Left blank, single bars.");
+            Check(RebarXTables.LongitudinalZones, "Raise lap by", "Raises the lap at this zone's end, where the bar size changes. Enter up to the whole lap. Leave blank to use Settings.");
             Check(RebarXTables.SpiralZones, "Bar", "The spiral bar's diameter.");
             Check(RebarXTables.SpiralZones, "Pitch", "The height of one turn.");
             Check(RebarXTables.RingZones, "Bar", "The ring bar's diameter.");
@@ -416,6 +444,18 @@ namespace RebarX.Pages.Tests
             Check(RebarXTables.Piles, "Cap", "The pile cap it stands under, one of Pile caps. Left blank, none.");
             Check(RebarXTables.PileCaps, "Cap", "The cap's name, which Piles uses.");
             Check(RebarXTables.PileCaps, "Thickness", "The cap's thickness, typed once for every pile under it.");
+            Check(RebarXTables.Parties, "Role", "Which party this is. Each has its own block on the sheet.");
+            Check(RebarXTables.Parties, "Name", "The party's name, as its block prints it.");
+            Check(RebarXTables.Parties, "Arabic name", "Optional. Printed under the name.");
+            Check(RebarXTables.Parties, "Address", "Optional. Printed under the names.");
+            Check(RebarXTables.Revisions, "Rev", "The revision's number or letter.");
+            Check(RebarXTables.Revisions, "Date", "The revision's date, as a date or as text.");
+            Check(RebarXTables.Revisions, "Description", "What this revision changed.");
+            Check(RebarXTables.Revisions, "By", "Who drew it.");
+            Check(RebarXTables.Revisions, "Checked", "Who checked it.");
+            Check(RebarXTables.Revisions, "Approved", "Who approved it.");
+            Check(RebarXTables.References, "Type", "What kind of document it is, such as GENERAL ARRANGEMENT.");
+            Check(RebarXTables.References, "Document no.", "Its number, as the sheet prints it.");
             Check(RebarXTables.PileTypes, "Mass", RebarXColumnWords.Mass);
             Assert.Equal("Cover (mm)", RebarXHelp.Of(Types, "Cover").Sections[0].Facts[0].Name);
             Assert.Equal("Mass (kg)", RebarXHelp.Of(Types, "Mass").Sections[0].Facts[0].Name);
@@ -424,8 +464,8 @@ namespace RebarX.Pages.Tests
         [Fact]
         public void RebarXHelpTests_names_match_pages_columns_and_choices()
         {
-            Assert.Equal(new[] { "Pile types", "Cage", "Piles", "Pile caps", "Settings" },
-                new[] { RebarXPages.PileTypesPage, RebarXPages.CagePage, RebarXPages.PilesPage, RebarXPages.PileCapsPage, RebarXPages.SettingsPage }
+            Assert.Equal(new[] { "Pile types", "Cage", "Piles", "Pile caps", "Title block", "Settings" },
+                new[] { RebarXPages.PileTypesPage, RebarXPages.CagePage, RebarXPages.PilesPage, RebarXPages.PileCapsPage, RebarXPages.TitleBlockPage, RebarXPages.SettingsPage }
                     .Select(id => RebarXPages.Of(id).Title));
             Assert.Equal("Key plan piles", RebarXTables.HeaderOf(PileTables.Settings, PileTables.KeyPlanPiles));
             Assert.Equal("Chosen piles", RebarXTables.ChoiceText(PileTables.Settings, PileTables.KeyPlanPiles, (int)KeyPlanPiles.ChosenPiles));

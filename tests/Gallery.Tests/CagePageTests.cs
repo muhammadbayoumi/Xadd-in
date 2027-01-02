@@ -49,6 +49,8 @@ namespace Gallery.Tests
         [InlineData("clay.dark")]
         [InlineData("supabase.light")]
         [InlineData("supabase.dark")]
+        [InlineData("mbi.light")]
+        [InlineData("mbi.dark")]
         public void Selected_zone(string theme) => Run("05-two-spiral-pitches.xlsx", p =>
         {
             Open(p);
@@ -136,10 +138,10 @@ namespace Gallery.Tests
                 p.Paint();
                 Assert.True(p.Is(Options + ".every(e=>{const r=e.getBoundingClientRect();return r.top>=0&&r.bottom<=innerHeight})"));
                 Assert.True(p.Is($"Math.abs({Options}[0].closest('.list').getBoundingClientRect().left-document.querySelectorAll('.settings .dropdown')[{row}].getBoundingClientRect().left)<1"));
-                if (row == 4) Shot("list");
+                if (row == 3) Shot("list");
                 p.Click(Options + $".find(e=>e.textContent==='{value}')");
                 Until(() => p.Is($"document.querySelectorAll('.settings .dropdown')[{row}].textContent==='{value}'"));
-                if (row == 4) Shot("card");
+                if (row == 3) Shot("card");
                 p.Press("Escape");
                 Until(() => p.Is("document.querySelector('.settings') == null"));
             }
@@ -154,10 +156,10 @@ namespace Gallery.Tests
             string selected = p.Read<string>(Mark);
             Shot("standard");
             p.Read("window.drawn = " + First + ".querySelector('svg')");
-            Choose(2, "Ochre");
+            Choose(1, "Ochre");
             Assert.Equal(new[] { chosen[0], standard[1], standard[2] }, Strokes(First));
-            Choose(3, "Teal");
-            Choose(4, "Magenta");
+            Choose(2, "Teal");
+            Choose(3, "Magenta");
             Assert.Equal(chosen, Strokes(First));
             Assert.Equal(selected, p.Read<string>(Mark));
             Assert.True(p.Is("window.drawn.isConnected"));
@@ -166,7 +168,7 @@ namespace Gallery.Tests
             Until(() => p.Is("document.querySelector('.page svg.sheet') != null"));
             Assert.Equal(light, Strokes("document.querySelector('.page svg.sheet')"));
             Shot("sheet");
-            Choose(2, "Standard");
+            Choose(1, "Standard");
             string[] back = Strokes("document.querySelector('.page svg.sheet')");
             Assert.NotEqual(light[0], back[0]);
             Assert.Equal(light.Skip(1), back.Skip(1));
@@ -179,12 +181,14 @@ namespace Gallery.Tests
         [InlineData("clay.dark")]
         [InlineData("supabase.light")]
         [InlineData("supabase.dark")]
+        [InlineData("mbi.light")]
+        [InlineData("mbi.dark")]
         public void Dense_marks(string theme) => Run(Tower, p =>
         {
             Open(p);
             ColouredBars(p);
             p.Click(Pane);
-            Until(() => p.Is("!!document.querySelector('.drawing .mark.ink path')"));
+            Until(() => p.Is("!!document.querySelector('.drawing-first .mark.ink path')"));
             p.Size(1100, 640);
             void Focus(string target, string zone)
             {
@@ -200,20 +204,20 @@ namespace Gallery.Tests
             }
             Focus(Table(0) + ".querySelectorAll('tr[data-row]')[1].querySelector('[data-at=\"2\"]')", "long");
             Focus(Cell(1, 2), "spiral");
-            string colour = p.Read("getComputedStyle(document.querySelector('.mark.ink path')).stroke");
+            string colour = p.Read("getComputedStyle(document.querySelector('.drawing-first .mark.ink path')).stroke");
             foreach (string role in new[] { "spiral", "ring", "bar-1" })
-                Assert.NotEqual(colour, p.Read($"getComputedStyle(document.querySelector('path[data-entity][stroke*=\"--drawing-{role}\"]')).stroke"));
+                Assert.NotEqual(colour, p.Read($"getComputedStyle(document.querySelector('.drawing-first path[data-entity][stroke*=\"--drawing-{role}\"]')).stroke"));
             // Skip the tighter end turns. Each turn is a solid path and a dashed return.
             const string Measure = @"(() => {
-                const paths = document.querySelectorAll('.mark.ink path');
+                const paths = document.querySelectorAll('.drawing-first .mark.ink path');
                 const width = e => parseFloat(getComputedStyle(e).strokeWidth)*e.getScreenCTM().a;
                 const top = i => paths[i].getBoundingClientRect().top;
                 return [top(6)-top(4),paths[4].getScreenCTM().a*Number(paths[4].getAttribute('stroke-width')),
-                    width(paths[4]),width(document.querySelectorAll('.mark.halo path')[4]),
-                    width(paths[5]),width(document.querySelectorAll('.mark.halo path')[5])];
+                    width(paths[4]),width(document.querySelectorAll('.drawing-first .mark.halo path')[4]),
+                    width(paths[5]),width(document.querySelectorAll('.drawing-first .mark.halo path')[5])];
             })()";
             var fit = p.Read<double[]>(Measure);
-            p.Read("document.querySelector('.mark.ink').closest('svg').parentElement.dispatchEvent(new KeyboardEvent('keydown',{key:'+',bubbles:true}))");
+            p.Read("document.querySelector('.drawing-first .mark.ink').closest('svg').parentElement.dispatchEvent(new KeyboardEvent('keydown',{key:'+',bubbles:true}))");
             var zoom = p.Read<double[]>(Measure);
             Assert.True(zoom[0] > fit[0]);
             foreach (var widths in new[] { fit, zoom })
@@ -259,7 +263,7 @@ namespace Gallery.Tests
                 string id = name == Tower ? "18" : name.Substring(0, 2);
                 SaveDrawing(p, theme, expanded == 0 ? id : "expanded-" + id, height);
                 var report = p.Read(@"(() => {
-                    const room = document.querySelector('.pane .drawings'), box = room.querySelector('.drawing');
+                    const room = document.querySelector('.pane .drawings'), box = room.querySelector('.drawing-first .drawing');
                     const r = box.getBoundingClientRect();
                     const labels = [...box.querySelectorAll('text')].filter(t => !t.closest('.mark'));
                     const problems = [];
@@ -274,7 +278,7 @@ namespace Gallery.Tests
                         }
                     }
                     const sizes = labels.map(t => parseFloat(getComputedStyle(t).fontSize) * t.getScreenCTM().a);
-                    return [room.clientHeight,box.clientHeight,labels.length,problems,Math.min(...sizes),room.scrollTop];
+                    return [room.clientHeight,box.clientHeight,labels.length,problems,Math.min(...sizes),Math.round(r.top-room.getBoundingClientRect().top)];
                 })()");
                 output.WriteLine(height + " " + report);
                 var values = Newtonsoft.Json.Linq.JArray.Parse(report);
@@ -282,9 +286,10 @@ namespace Gallery.Tests
                 Assert.Empty(values[3]);
                 Assert.Equal(11, (double)values[4], 1);
                 Assert.Equal(0, (int)values[5]);
-                // The two capped drawings need room for the levels beside the upright strokes.
-                if (height == 400 && name != Tower)
-                    Assert.InRange((int)values[1], (int)values[0] + 1, name.StartsWith("03") ? 446 : 415);
+                // The jump row leaves less height. Labels keep their minimum size and the drawing scrolls.
+                if (name == Tower && height == 400) Assert.Equal(209, (int)values[1]);
+                else if (name.StartsWith("03")) Assert.Equal(446, (int)values[1]);
+                else if (height == 400) Assert.InRange((int)values[1], (int)values[0] + 1, 415);
                 else Assert.Equal((int)values[0], (int)values[1]);
                 if (expanded != 0) CheckScroll(p, height == 640, name == Tower);
             }
@@ -295,32 +300,32 @@ namespace Gallery.Tests
             const string Room = "document.querySelector('.pane .drawings')";
             const string Fit = "document.querySelector('.pane .pane-tools > button')";
             const string Whole = @"((room) => {
-                const r = room.getBoundingClientRect(), b = room.querySelector('.drawing').getBoundingClientRect();
+                const r = room.getBoundingClientRect(), b = room.querySelector('.drawing-first .drawing').getBoundingClientRect();
                 return b.top >= r.top && b.bottom <= r.bottom;
             })(" + Room + ")";
             if (tower)
             {
-                Assert.True(p.Is(Whole));
-                Assert.True(p.Is(Room + ".querySelector('.drawing-column').lastElementChild.textContent.includes('Section D, P1')"));
+                Assert.Equal(wide, p.Is(Whole));
+                Assert.True(p.Is(Room + ".querySelectorAll('[data-group=sections]')[3].textContent.includes('Section D, P1')"));
             }
-            if (!wide && !tower)
+            if (!wide)
             {
-                p.Read(Room + ".scrollTop = " + Room + ".querySelector('.drawing').clientHeight - " + Room + ".clientHeight");
-                Assert.True(p.Is(Room + ".querySelector('.drawing').getBoundingClientRect().bottom <= " +
+                p.Read(Room + ".querySelector('.drawing-first').scrollIntoView({block:'end'})");
+                Assert.True(p.Is(Room + ".querySelector('.drawing-first').getBoundingClientRect().bottom <= " +
                     Room + ".getBoundingClientRect().bottom + 1"));
             }
             string scroller = wide ? Room + ".querySelector('.drawing-column')" : Room;
             p.Read($"({scroller}).scrollTop = {scroller}.scrollHeight");
             p.Paint();
             Assert.True(p.Is(scroller + ".scrollTop > 0"));
-            double bottom = p.Read<double>(Room + ".querySelector('.drawing-column').lastElementChild.getBoundingClientRect().bottom - " +
-                Room + ".getBoundingClientRect().bottom");
-            output.WriteLine("Last section bottom relative to room: " + bottom);
-            Assert.InRange(bottom, -1, 1);
+            const string ends = "document.querySelector('[data-group=ends]')";
+            Assert.True(p.Is(ends + ".getBoundingClientRect().top <= " + Room + ".getBoundingClientRect().top + 1"));
+            Assert.True(p.Is(ends + ".nextElementSibling.getBoundingClientRect().bottom <= " + Room + ".getBoundingClientRect().bottom + 1"));
             if (wide && tower) Assert.True(p.Is(Whole));
-            Until(() => p.Is(Fit + ".ariaDisabled !== 'true'"));
-            p.Click(Fit);
-            Until(() => p.Is(scroller + ".scrollTop === 0 && " + Fit + ".ariaDisabled === 'true'"));
+            Assert.True(p.Is(Fit + ".ariaDisabled === 'true'"));
+            p.Click("document.querySelector('.drawing-jumps [value=sections]')");
+            Until(() => p.Is("Math.abs(document.querySelector('[data-group=sections]').getBoundingClientRect().top - " +
+                Room + ".getBoundingClientRect().top) <= 1"));
         }
 
         [RealBrowserTheory]
@@ -442,7 +447,7 @@ namespace Gallery.Tests
             p.Click(Pane);
             Until(() => p.Is($"document.querySelector('.pane').innerText.includes('Elevation, {mark}')"));
             string[] Labels(string area) => p.Read<string[]>($"[...document.querySelectorAll('.{area} .drawing svg text')].map(t=>t.textContent)");
-            var pane = Labels("pane");
+            var pane = Labels("pane :is([data-group=elevation],[data-group=sections])");
             p.Click(Nav("Drawing"));
             Until(() => p.Is($"document.querySelector('.page').textContent.includes('ELEVATION {mark} · NTS')"));
             var sheet = Labels("page");

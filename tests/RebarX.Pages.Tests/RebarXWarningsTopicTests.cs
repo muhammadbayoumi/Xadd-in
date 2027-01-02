@@ -52,9 +52,9 @@ namespace RebarX.Pages.Tests
         public void Groups_in_display_order()
         {
             var items = Choices.Items;
-            Assert.Equal(60, items.Count);
-            Assert.Equal(new[] { ("Piles", 15), ("Cage", 9), ("Laps and bars", 11), ("Rings and spiral", 9),
-                ("Code checks", 8), ("Pile cap", 7), ("Sheet", 1) }, items.GroupBy(i => i.Group).Select(g => (g.Key, g.Count())));
+            Assert.Equal(64, items.Count);
+            Assert.Equal(new[] { ("Piles", 15), ("Cage", 10), ("Laps and bars", 12), ("Rings and spiral", 10),
+                ("Code checks", 8), ("Pile cap", 7), ("Sheet", 2) }, items.GroupBy(i => i.Group).Select(g => (g.Key, g.Count())));
         }
 
         [Fact]
@@ -153,6 +153,7 @@ namespace RebarX.Pages.Tests
                 ("Z-03", "Bundle change", "Bundles do not line up at a zone boundary, or their bars change size there."),
                 ("Z-04", "Bars through a short zone", "Continuing bars change the count or size in a short zone."),
                 ("Z-10", "Bars outside their zone", "Bars start above or stop below the specified zone."),
+                ("Z-14", "Short lap at a size change", "The bars overlap by less than the lap for the larger bar."),
                 ("K-11", "Cage split at stock length", "The cage is split at the stock length because the project has no usable lift limit."),
                 ("K-12", "Cage over the lift limit", "A finished cage exceeds the maximum lifted length."),
                 ("K-01", "Long lap or limited stagger", "A lap uses at least half a stock bar or the bar cannot take the stagger."),
@@ -160,6 +161,7 @@ namespace RebarX.Pages.Tests
                 ("K-04", "Short last bar", "At least half of the last bar in a run is lap."),
                 ("K-05", "Overlapping laps", "The last bar in a run laps two bars at once."),
                 ("K-06", "Multiple stock bars", "A run needs several stock bars and less than half the last bar is lap."),
+                ("K-18", "Lap not raised as entered", "Raise lap by is more than the lap can rise, or its zone has no lap to raise."),
                 ("K-07", "Unknown steel grade", "Automatic lengths use the fallback steel grade."),
                 ("K-08", "Concrete grade needs review", "The concrete grade is low, or cannot be read and a fallback strength is used."),
                 ("K-09", "Cube strength assumed", "One number for the concrete grade is read as cube strength."),
@@ -172,6 +174,7 @@ namespace RebarX.Pages.Tests
                 ("Z-08", "Empty spiral zone", "One spiral zone makes no turn while another makes turns."),
                 ("Z-09", "Ring spacing", "The rings of a zone are closer together than the spacing entered."),
                 ("Z-11", "Ties at the head", "The first ring or spiral turn starts at the pile head."),
+                ("Z-13", "Ring left out at the cage end", "One ring fewer keeps the spacing you entered."),
                 ("K-02", "Ring longer than stock", "A ring needs more than one stock length."),
                 ("K-16", "Spiral lap crosses a joint", "The lap between two spiral sizes extends past a cage joint."),
                 ("K-17", "Rounded ring lap", "Rounding changes the typed ring lap."),
@@ -191,6 +194,7 @@ namespace RebarX.Pages.Tests
                 ("C-06", "Cap reinforcement cannot fit", "Cap steel lacks room, exceeds the projection or has no working spiral at the head."),
                 ("K-13", "Automatic bar projection", "Bar projection is blank, so it is worked out. It may reach the top of the thinnest cap."),
                 ("V-07", "Long project name", "The name extends beyond the title block."),
+                ("V-08", "Missing letters", "The sheet's font can't print one or more characters."),
             };
             Assert.Equal(expected, Choices.Items.Select(i => (i.Id, i.Title, i.Words)));
         }

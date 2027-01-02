@@ -84,6 +84,21 @@ namespace RebarX.Pages.Tests
 
         private sealed class ExportProbe : mbi.rebarx.pages.ISheetExport
         {
+            public TaskCompletionSource<FolderResult> Finish = new TaskCompletionSource<FolderResult>();
+            public System.Threading.CancellationToken Token;
+            public int Calls;
+            public bool Apart;
+            public Task<FolderResult> Folder(mbi.rebarx.ui.RebarXSheets sheets, string mark, string projectName, bool apart,
+                Action<string> progress, System.Threading.CancellationToken stop)
+            {
+                Token = stop;
+                Calls++;
+                Apart = apart;
+                Mark = mark;
+                Written = sheets;
+                progress("12 of 123 files");
+                return Finish.Task;
+            }
             public Action Expire;
             /// <summary>What happens while the dialog is open, and what was saved; null for a cancel.</summary>
             public Func<string> Dialog = () => "Saved example.pdf.";
@@ -94,8 +109,17 @@ namespace RebarX.Pages.Tests
             public readonly List<Time> Times = new List<Time>();
             public mbi.rebarx.ui.RebarXSheets Written;
             public string Mark;
-            public bool Disabled;
-            public bool Can(mbi.rebarx.ui.RebarXSheets sheets, string mark) => !Disabled && sheets?.SheetOf(mark, out _) != null;
+            private readonly System.Collections.Concurrent.BlockingCollection<Action> _posted =
+                new System.Collections.Concurrent.BlockingCollection<Action>();
+            public void OnWindow(Action action) => _posted.Add(action);
+            public void Complete(FolderResult result)
+            {
+                Finish.SetResult(result);
+                Assert.True(_posted.TryTake(out var action, 10000));
+                action();
+            }
+            public bool Disabled, RefuseSecond;
+            public bool Can(mbi.rebarx.ui.RebarXSheets sheets, string mark) => !Disabled && sheets?.SheetOf(mark, out _) != null && !(RefuseSecond && mark == "P2");
             public string WhyNot(mbi.rebarx.ui.RebarXSheets sheets, string mark)
             {
                 if (sheets == null) return null;
@@ -130,12 +154,170 @@ namespace RebarX.Pages.Tests
             }
         }
 
+        private static ButtonSlot SlotOf(PageAction a) => new ButtonSlot(ButtonScope.PerProduct, a.Id, null, a.Action);
+
+        [Fact]
+        public void One_type_has_no_all_types_and_an_old_project_joins()
+        {
+            Open();
+            _ = Sheets;
+            var export = _pages.Content.Page("drawing").Export;
+            Assert.Equal("Export P1", export.Label);
+            Assert.Equal(new[] { "Export P1", "Export PDF", "Export CAD (DWG + DXF)" }, export.Alternatives.Select(a => a.Label));
+            Assert.True(SlotOf(export).Press());
+            Assert.Equal("P1", _export.Mark);
+            Assert.False(_export.Apart);
+            _export.Complete(new FolderResult(9, "Out", "", ""));
+            Assert.Equal("Saved 9 files to Out.", _pages.Content.StatusItems.Last().Text);
+        }
+
+        [Theory]
+        [InlineData(true)]
+        [InlineData(false)]
+        public void Folder_blocks_repeat_presses_and_cancels_on_stop_or_disposal(bool close)
+        {
+            Open("12-three-types");
+            Sheets.Choice.Choose("P2");
+            _ = Sheets;
+            var export = _pages.Content.Page("drawing").Export;
+            Assert.Equal(new[] { "Export P2", "Export all pile types", "Export PDF", "Export CAD (DWG + DXF)" },
+                export.Alternatives.Select(a => a.Label));
+            Assert.True(SlotOf(export.Alternatives[1]).Press());
+            Assert.Null(_export.Mark);
+            Assert.Equal("An export is running. Wait until it finishes, or select Stop.", Pdf().ReasonText);
+            Assert.False(SlotOf(export).Press());
+            Assert.All(export.Alternatives, a => Assert.False(SlotOf(a).Press()));
+            Assert.Equal(1, _export.Calls);
+            Assert.Contains(_pages.Content.StatusItems, i => i.Text == "12 of 123 files");
+            if (close) _pages.Dispose();
+            else Assert.True(_pages.Content.StatusItems.Single(i => i.Text == "Stop").Place.Press());
+            if (!close) Assert.Equal("The export is stopping.", _pages.Content.Status("rebarx.stop").Place.ReasonText);
+            Assert.True(_export.Token.IsCancellationRequested);
+            _export.Complete(new FolderResult(123, "Out", "", ""));
+            // Files that took their places before the Stop are told; a closed window is told nothing.
+            Assert.Equal(!close, _pages.Content.StatusItems.Any(i => i.Text == "Saved 123 files to Out."));
+        }
+
+        [Fact]
+        public void Calculate_and_switching_projects_keep_the_export_with_its_original_read()
+        {
+            Open("12-three-types");
+            Change("Settings", "PDF files", CellValue.FromText("One file for each sheet"));
+            using var talk = SettingsWindow(out var sent, out var say);
+            say(OpenPage("drawing"));
+            Assert.Contains("Export all pile types", sent.Last(m => m.StartsWith("{\"t\":\"frame\"")));
+            Assert.True(SlotOf(_pages.Content.Page("drawing").Export).Press());
+            Assert.True(_export.Apart);
+            var original = _export.Written;
+            Edit();
+            Assert.True(Calculate.Place.Press());
+            var other = _projects.New(_owner.Product);
+            using var pages = _owner.CreatePages(other, other.Work);
+            talk.Add(new mbi.window.web.FrameProject(other, pages, Array.Empty<string>()));
+            Assert.True(talk.Show(other.Key));
+            Assert.False(_export.Token.IsCancellationRequested);
+            Assert.Same(original, _export.Written);
+            _export.Complete(new FolderResult(9, "Out", "", ""));
+            Assert.Null(pages.Content.Status("rebarx.saved"));
+            Assert.Equal("Saved 9 files to Out.", _pages.Content.Status("rebarx.saved").Text);
+        }
+
+        [Fact]
+        public void A_long_mark_is_short_only_on_the_button()
+        {
+            Open();
+            const string mark = "North foundation pile 123456789";
+            Change("PileTypes", "Type", CellValue.FromText(mark));
+            _ = Sheets;
+            var export = _pages.Content.Page("drawing").Export;
+            Assert.EndsWith("…", export.Label);
+            Assert.Equal("Export " + mark, export.Alternatives[0].Label);
+        }
+
+        [Fact]
+        public void Folder_details_are_readable_above_the_drawing()
+        {
+            Open();
+            _ = Sheets;
+            var page = _pages.Content.Page("drawing");
+            Assert.True(SlotOf(page.Export).Press());
+            const string details = "1 file is still in the folder.";
+            _export.Complete(new FolderResult(9, "Out", "", details));
+            Assert.Equal("Saved 9 files to Out.", _pages.Content.Status("rebarx.saved").Text);
+            Assert.Contains(page.Banners, b => b.Text == details);
+            Assert.Equal(ButtonState.Active, SlotOf(page.Export).State);
+        }
+
+        [Theory]
+        [InlineData(9, false)]
+        [InlineData(9, true)]
+        [InlineData(0, true)]
+        public void Folder_notice_has_the_right_tone_and_stays_closed(int count, bool skip)
+        {
+            string skipped = skip ? "RebarX skipped P2." : "";
+            string kept = count > 0 ? "1 file is still in the folder." : "";
+            string details = string.Join(Environment.NewLine, new[] { skipped, kept }.Where(s => s.Length > 0));
+            var result = new FolderResult(count, "Out", skipped, kept);
+            Open("12-three-types");
+            _ = Sheets;
+            WindowPage Page() => _pages.Content.Page("drawing");
+            Assert.True(SlotOf(Page().Export.Alternatives[1]).Press());
+            _export.Complete(result);
+            Assert.Equal(count > 0 ? "Saved 9 files to Out." : null, _pages.Content.Status("rebarx.saved")?.Text);
+            var notice = Assert.Single(Page().Banners, b => b.Text == details);
+            Assert.Equal(skip ? BannerKind.Warning : BannerKind.Info, notice.Kind);
+            void Cancelled()
+            {
+                _export.Finish = new TaskCompletionSource<FolderResult>();
+                Assert.True(SlotOf(Page().Export).Press());
+                _export.Complete(new FolderResult(0, "Out", "", ""));
+            }
+            // A cancelled export keeps the notice of the one before, until the user closes it.
+            Cancelled();
+            Assert.Contains(Page().Banners, b => b.Text == details);
+            Assert.True(Page().Close(notice.Id));
+            Cancelled();
+            _pages.Opened("piles");
+            _pages.Opened("drawing");
+            _ = Sheets;
+            Assert.DoesNotContain(Page().Banners, b => b.Id == notice.Id);
+        }
+
+        [Theory]
+        [InlineData(true)]
+        [InlineData(false)]
+        public void Redrawing(bool refuse)
+        {
+            Open("12-three-types");
+            using var session = Session();
+            session.Delete(1, new[] { session.Rows.Last() });
+            _export.RefuseSecond = refuse;
+            Sheets.Choice.Choose("P2");
+            Assert.Equal("P2", Sheets.Choice.Chosen);
+            var sheets = ((RebarXProductPages)_pages).Sheets;
+            Assert.Equal(2, sheets.Schedule.Types.Count);
+            Assert.Equal(!refuse, Pdf().State == ButtonState.Active);
+            int made = sheets.Made;
+            for (int i = 0; i < 10; i++) _ = Sheets;
+            Assert.Equal(made, sheets.Made);
+        }
+
+        [Fact]
+        public void CancelAfterFolder()
+        {
+            Open();
+            _ = Sheets;
+            Assert.True(SlotOf(_pages.Content.Page("drawing").Export).Press());
+            _export.Complete(new FolderResult(0, "Bridge", "", ""));
+            Assert.Equal("Nothing was exported. The files in Bridge are unchanged.", _pages.Content.Status("rebarx.saved")?.Text);
+        }
+
         private ButtonSlot Pdf()
         {
-            var pdf = _pages.Content.Page("drawing").Export;
+            var pdf = _pages.Content.Page("drawing").Export.Alternatives.Single(a => a.Label == "Export PDF");
             Assert.NotNull(pdf);
             Assert.Equal("Export PDF", pdf.Label);
-            Assert.Equal("Export CAD (DWG + DXF)", Assert.Single(pdf.Alternatives).Label);
+            Assert.Equal("Export CAD (DWG + DXF)", _pages.Content.Page("drawing").Export.Alternatives.Last().Label);
             Assert.False(pdf.Action.RunsInBackground);
             return new ButtonSlot(ButtonScope.PerProduct, pdf.Id, "file", pdf.Action);
         }
@@ -158,7 +340,7 @@ namespace RebarX.Pages.Tests
 
         private ButtonSlot Cad()
         {
-            var cad = Assert.Single(_pages.Content.Page("drawing").Export.Alternatives);
+            var cad = _pages.Content.Page("drawing").Export.Alternatives.Last();
             return new ButtonSlot(ButtonScope.PerProduct, cad.Id, "file", cad.Action);
         }
 
@@ -251,6 +433,19 @@ namespace RebarX.Pages.Tests
             Assert.Equal(reason, Pdf().ReasonText);
             Assert.False(Pdf().Press());
             Assert.Null(_export.Written);
+            var export = _pages.Content.Page("drawing").Export;
+            Assert.Equal(reason, SlotOf(export).ReasonText);
+            Assert.True(SlotOf(export.Alternatives.Single(a => a.Label == "Export all pile types")).Press());
+            Assert.Null(_export.Mark);
+            _export.Complete(null);
+            // With no type left to draw, the project's export is off too, for the same reason.
+            foreach (var other in _project.Edits.Current.Tables[mbi.rebarx.core.PileTables.Types].Rows.Where(r => r.Key != mark).ToArray())
+                Assert.Equal(EditStatus.Written, _project.Edits.Submit(new EditBatch("Type").Set(mbi.rebarx.core.PileTables.Types,
+                    new RowRef(other.Key, other.SheetRow), "Diameter", CellValue.FromNumber(0))).Status);
+            reason = Sheets.Shown.WhyNone;
+            var all = SlotOf(_pages.Content.Page("drawing").Export.Alternatives.Single(a => a.Label == "Export all pile types"));
+            Assert.Equal(reason, all.ReasonText);
+            Assert.False(all.Press());
         }
 
         [Fact]
@@ -294,7 +489,6 @@ namespace RebarX.Pages.Tests
             Assert.All(changes, content => Assert.Same(original.Page("drawing"), content.Page("drawing")));
         }
 
-        private DrawingBody Plan => Assert.IsType<DrawingBody>(_pages.Body("rebarx.plan"));
         private DrawingBody Drawing => Assert.IsType<DrawingBody>(_pages.Body("rebarx.drawing"));
 
         private DrawingBody Sheets => Assert.IsType<DrawingBody>(_pages.Body("drawing"));
@@ -407,14 +601,14 @@ namespace RebarX.Pages.Tests
             Assert.Equal("rebarx.drawing", Assert.Single(_events, e => e != "rebarx.details" && e != "rebarx.help"));
             Assert.NotEmpty(Drawing.Marked);
             Assert.NotEqual(first.Marked.ToArray(), Drawing.Marked.ToArray());
-            Assert.Same(first.Shown.Parts.First().Scene, Drawing.Shown.Parts.First().Scene);
+            Assert.Same(first.MainPart.Scene, Drawing.MainPart.Scene);
             _events.Clear();
             _pages.Opened("pile-types");
             SelectType("P1");
             // The frame is told too, since the menu's Open this type's cage goes by the row (#2501).
             Assert.Equal("rebarx.drawing", Assert.Single(_events, e => !e.StartsWith("count") && e != "rebarx.details" && e != "rebarx.help"));
             Assert.Empty(Drawing.Marked);
-            Assert.Null(Drawing.Picked);
+            Assert.Null(Drawing.Picked(first.Marked.First()));
         }
 
         [Theory]
@@ -445,7 +639,8 @@ namespace RebarX.Pages.Tests
             var first = ZoneCell("SpiralZones", 0);
             var second = ZoneCell("SpiralZones", 1);
             var sheets = mbi.rebarx.ui.RebarXSheets.Of(((RebarXProject)_project.Work).Read, this);
-            DrawingBody At(PageSelection cell) => RebarXTabs.Drawing(sheets, "P1", _ => { }, cage: cell);
+            var bodies = new PileDrawingBodies();
+            DrawingBody At(PageSelection cell) => RebarXTabs.Drawing(sheets, "P1", _ => { }, cage: cell, bodies: bodies);
             var before = At(first);
             var after = At(second);
             Assert.True(sheets.Read.TryZone(second.TableId, 1, out _, out var zone));
@@ -453,7 +648,10 @@ namespace RebarX.Pages.Tests
             Assert.Equal(zone.Marks, after.Marked.Select(e => e.Key));
             Assert.NotEqual(before.Marked.ToArray(), after.Marked.ToArray());
             for (int i = 0; i < before.Shown.Parts.Count; i++)
+            {
                 Assert.Same(before.Shown.Parts[i].Scene, after.Shown.Parts[i].Scene);
+                Assert.Same(before.Shown.Parts[i].Viewport, after.Shown.Parts[i].Viewport);
+            }
             var bar = after.Marked.First();
             Assert.Equal(PileEntities.Bar, bar.Kind);
             var place = before.Picked(bar);
@@ -465,7 +663,7 @@ namespace RebarX.Pages.Tests
             Assert.Empty(At(new PageSelection(second.TableId, null, 999)).Marked);
             SelectType("P1");
             Assert.Empty(Drawing.Marked);
-            Assert.Null(Drawing.Picked);
+            Assert.Null(Drawing.Picked(bar));
         }
 
         [Fact]
@@ -840,16 +1038,20 @@ namespace RebarX.Pages.Tests
             Assert.Equal(("RebarX", "rebarx"), (group.Title, group.Glyph));
             var pages = Assert.Single(group.Elements).Pages;
             var work = (RebarXProject)_project.Work;
-            var offered = new ProductPage[] { new PileTypesPage(work), new CagePage(work, this, _ => { }), new PilesPage(work), new PileCapsPage() };
-            Assert.Equal(offered.Where(p => p.Offered).Select(p => p.Id).Concat(new[] { "schedule", "drawing" }), pages.Select(p => p.Id));
+            var offered = new ProductPage[] { new PileTypesPage(work), new CagePage(work, this, _ => { }), new PilesPage(work), new PileCapsPage(), new TitleBlockPage() };
+            Assert.Equal(offered.Where(p => p.Offered).Select(p => p.Id).Concat(new[] { "schedule", "drawing", "settings" }), pages.Select(p => p.Id));
             var types = pages.First();
             Assert.Equal(("pile-types", "Input", (int?)1, "rebarx.drawing"), (types.Id, types.Section, types.Count, types.OpensWithTab));
             var page = pages.Single(p => p.Id == "piles");
-            Assert.Equal(("piles", "Input", (int?)4, "rebarx.plan"), (page.Id, page.Section, page.Count, page.OpensWithTab));
-            Assert.Equal(new[] { "Drawing", "Plan", "Properties", "Help", "Issues" }, _pages.Content.Tabs.Select(t => t.Title));
+            Assert.Equal(("piles", "Input", (int?)4, "rebarx.drawing"), (page.Id, page.Section, page.Count, page.OpensWithTab));
+            Assert.Equal(new[] { "Drawing", "Properties", "Help", "Issues" }, _pages.Content.Tabs.Select(t => t.Title));
             Assert.Single(Assert.IsType<TablesBody>(_pages.Body("piles")).Tables);
-            Assert.Single(Plan.Shown.Parts);
-            Assert.StartsWith("Elevation", Drawing.Shown.Parts.First().Caption);
+            Assert.Throws<ArgumentException>(() => _pages.Body("rebarx.plan"));
+            Assert.Equal(new[] { "Plan", "Elevation", "Sections", "Head and toe" },
+                Drawing.Shown.Parts.Select(part => part.GroupTitle).Distinct());
+            _pages.Opened("piles");
+            Assert.Equal(Drawing.Shown.Parts[0].Group, Drawing.FirstGroup);
+            Assert.StartsWith("Elevation", Drawing.MainPart.Caption);
             Assert.True(Drawing.Shown.Parts.Count >= 2);
         }
 
@@ -872,13 +1074,13 @@ namespace RebarX.Pages.Tests
         public void Only_a_move_replaces_the_plan()
         {
             Open();
-            var before = Plan.Shown.Parts.Single().Scene;
+            var before = Drawing.Shown.Parts[0].Scene;
             Edit();
-            Assert.Equal(new[] { "count 4", "rebarx.plan", "rebarx.drawing", "drawing", "rebarx.details", "rebarx.help", "pile-types", "cage" }, _events);
-            var moved = Plan.Shown.Parts.Single().Scene;
+            Assert.Equal(new[] { "count 4", "rebarx.drawing", "drawing", "rebarx.details", "rebarx.help", "pile-types", "cage" }, _events);
+            var moved = Drawing.Shown.Parts[0].Scene;
             Assert.NotSame(before, moved);
             Edit("Cut-off");
-            Assert.Same(moved, Plan.Shown.Parts.Single().Scene);
+            Assert.Same(moved, Drawing.Shown.Parts[0].Scene);
         }
 
         // The sheets are made once for a reading of the tables, and again for the next one.
@@ -886,10 +1088,67 @@ namespace RebarX.Pages.Tests
         public void The_drawing_is_made_anew_after_an_edit_and_only_then()
         {
             Open();
-            var before = Drawing.Shown.Parts.First().Scene;
-            Assert.Same(before, Drawing.Shown.Parts.First().Scene);
+            var before = Drawing.MainPart.Scene;
+            Assert.Same(before, Drawing.MainPart.Scene);
+            mbi.platform.drawing.Viewport[] Ends() => Drawing.Shown.Parts.Where(p => p.Group == "ends").Select(p => p.Viewport).ToArray();
+            var ends = Ends();
+            Assert.Equal(2, ends.Length);
+            Assert.All(ends.Zip(Ends(), (a, b) => (a, b)), pair => Assert.Same(pair.a, pair.b));
             Edit("Cut-off");
-            Assert.NotSame(before, Drawing.Shown.Parts.First().Scene);
+            Assert.NotSame(before, Drawing.MainPart.Scene);
+            Assert.All(ends.Zip(Ends(), (a, b) => (a, b)), pair => Assert.NotSame(pair.a, pair.b));
+            Change("PileCaps", "Thickness", CellValue.FromNumber(1700));
+            Assert.Contains(Ends()[0].Scene.Layers.SelectMany(l => l.Primitives).OfType<mbi.platform.drawing.Dimension>(), d => d.Text == "1700");
+        }
+
+        [Theory]
+        [InlineData("pile-types")]
+        [InlineData("cage")]
+        [InlineData("pile-caps")]
+        [InlineData("title-block")]
+        public void The_tab_opens_at_the_pages_own_drawing(string page)
+        {
+            Open();
+            _pages.Opened(page);
+            foreach (var (next, group) in new[] { ("piles", "plan"), (page, "elevation") })
+            {
+                _events.Clear();
+                _pages.Opened(next);
+                Assert.Single(_events, e => e == "rebarx.drawing");
+                Assert.Equal(group, Drawing.FirstGroup);
+            }
+        }
+
+        [Fact]
+        public void A_pile_of_another_type_tells_the_tab_once_and_is_marked_at_the_press()
+        {
+            Open("12-three-types");
+            _pages.Opened("piles");
+            var rows = new[] { "P1", "P2" }.Select(type => Piles.Rows.First(r => r["Type"].Text == type)).ToArray();
+            var channel = _pages.Content.Page("piles").Selection;
+            void Select(RowSnapshot row) => channel.Select(new PageSelection("Piles", row.Key, row.SheetRow), SelectionSource.Page);
+            Select(rows[0]);
+            _events.Clear();
+            Select(rows[1]);
+            Assert.Single(_events, e => e == "rebarx.drawing");
+            // Before the cursor lands, the mark is on the pile pressed, and first: a crowded plan names the first.
+            var pressed = TableEntities.Row("Piles", rows[0].Key);
+            Assert.Equal("piles", Drawing.Picked(pressed).PageOrTabId);
+            Assert.Equal(pressed, Drawing.Marked.First());
+            _pages.Opened("cage");
+            _pages.Content.Page("cage").Selection.Select(ZoneCell("LongitudinalZones", 0), SelectionSource.Page);
+            Assert.Equal(pressed.Kind, Drawing.Marked.First().Kind);
+            Assert.True(Drawing.Marked.Count > 1);
+        }
+
+        [Fact]
+        public void The_types_lines_come_before_the_plans()
+        {
+            Open("12-three-types");
+            Change("PileTypes", "Diameter", CellValue.FromNumber(0));
+            Change("Piles", "Easting", CellValue.Empty);
+            Assert.Equal(new[] { "Not drawn", "Not on the plan" }, Drawing.Notes.Select(n => n.Text.Split(':')[0]));
+            Assert.Equal(new[] { "rebarx.issues", "piles" }, Drawing.Notes.Select(n => n.GoTo().PageOrTabId));
         }
 
         [Fact]
@@ -921,7 +1180,7 @@ namespace RebarX.Pages.Tests
             var row = Piles.Rows.First();
             var cell = new PageSelection("Piles", row.Key, row.SheetRow, "Easting");
             channel.Select(cell, SelectionSource.Opened);
-            Assert.EndsWith("/" + row.Key, Assert.Single(((DrawingBody)_pages.Body("rebarx.plan")).Marked).ToString());
+            Assert.EndsWith("/" + row.Key, Assert.Single(Drawing.Marked).ToString());
             Assert.Equal("P3", Drawing.Choice.Chosen);
             Edit();
             Assert.Equal("P3", Drawing.Choice.Chosen);
@@ -973,8 +1232,8 @@ namespace RebarX.Pages.Tests
             {
                 _pages.Opened(page.Id);
                 Assert.True(Details.None != null || Details.Sections.Count > 0, page.Id);
-                bool table = new[] { "pile-types", "cage", "piles", "pile-caps" }.Contains(page.Id);
-                Assert.Equal(table ? null : "Open Pile types, Cage, Piles or Pile caps to read about its columns.", Help.None);
+                bool table = new[] { "pile-types", "cage", "piles", "pile-caps", "title-block", "settings" }.Contains(page.Id);
+                Assert.Equal(table ? null : "Open Pile types, Cage, Piles, Pile caps or Title block to read about its columns.", Help.None);
             }
         }
 
@@ -987,7 +1246,6 @@ namespace RebarX.Pages.Tests
             _events.Clear();
             _pages.Opened("cage");
             _pages.Body("cage");
-            _ = Plan;
             _ = Drawing;
             _ = Issues;
             Assert.Empty(_events);
@@ -1016,14 +1274,14 @@ namespace RebarX.Pages.Tests
             Assert.Equal("Select a pile type to see its properties.", Details.None);
             Assert.StartsWith("About · ", Help.Title);
             _pages.Opened("drawing");
-            Assert.Equal("Open Pile types, Cage, Piles or Pile caps to read about its columns.", Help.None);
-            Assert.Equal("Select a row in Pile types, Cage, Piles, or Pile caps to see its properties.", Details.None);
+            Assert.Equal("Open Pile types, Cage, Piles, Pile caps or Title block to read about its columns.", Help.None);
+            Assert.Equal("Select a row in Pile types, Cage, Piles, Pile caps, or Title block to see its properties.", Details.None);
         }
 
         [Theory]
-        [InlineData("01-simple-pile", 31, 0)]
-        [InlineData("13-wrong-input", 33, 0)]
-        [InlineData("16-bundled-bars", 33, 3)]
+        [InlineData("01-simple-pile", 33, 0)]
+        [InlineData("13-wrong-input", 35, 0)]
+        [InlineData("16-bundled-bars", 36, 3)]
         public void Status_counts_only_errors_and_warnings_and_opens_issues(string file, int warnings, int infos)
         {
             Open(file, holdChecks: true);
@@ -1057,7 +1315,10 @@ namespace RebarX.Pages.Tests
             Open("12-three-types");
             var body = Issues;
             Finding At(EntityRef cell) => new Finding("Z-09", Severity.Warning, "Title", null, null, new[] { cell }, null, null);
-            Assert.False(body.Options.CanGoTo(At(TableEntities.Table(mbi.rebarx.ui.RebarXTables.Settings.TableId))));
+            var settings = mbi.rebarx.ui.RebarXTables.Settings.TableId;
+            Assert.True(body.Options.CanGoTo(At(TableEntities.Table(settings))));
+            Assert.True(body.GoTo(At(TableEntities.Column(settings, "Missing column"))).Entity.IsEmpty);
+            Assert.Equal(TableEntities.Column(settings, "Cover"), body.GoTo(At(TableEntities.Cell(settings, "", "Cover"))).Entity);
             var cell = TableEntities.Cell("RingZones", "p3\u001F1", "Spacing");
             var issue = At(cell);
             Assert.True(body.Options.CanGoTo(issue));
@@ -1123,9 +1384,9 @@ namespace RebarX.Pages.Tests
             SelectType("P1", SelectionSource.Opened);
             SelectType("P3");
             Assert.False(piles.Select(PileCell("P-08"), SelectionSource.Page));
-            Assert.EndsWith("/P-08", Assert.Single(Plan.Marked).ToString());
+            Assert.EndsWith("/P-08", Assert.Single(Drawing.Marked).ToString());
             Edit();
-            Assert.EndsWith("/P-08", Assert.Single(Plan.Marked).ToString());
+            Assert.EndsWith("/P-08", Assert.Single(Drawing.Marked).ToString());
             Assert.Equal("P3", Drawing.Choice.Chosen);
         }
 
@@ -1141,7 +1402,7 @@ namespace RebarX.Pages.Tests
             Assert.Equal("P1", Drawing.Choice.Chosen);
             piles.Select(PileCell("P-08"), SelectionSource.Page);
             Assert.Equal("P1", Drawing.Choice.Chosen);
-            Assert.EndsWith("/P-08", Assert.Single(Plan.Marked).ToString());
+            Assert.EndsWith("/P-08", Assert.Single(Drawing.Marked).ToString());
         }
 
         [Fact]
@@ -1183,10 +1444,24 @@ namespace RebarX.Pages.Tests
         }
 
         [Fact]
+        public void A_plan_without_types_keeps_the_other_three_places()
+        {
+            Open(null);
+            Write(new EditBatch("Pile").InsertRow("Piles", 0, new Dictionary<string, CellValue>
+            {
+                ["Pile"] = CellValue.FromText("A"), ["Easting"] = CellValue.FromNumber(1), ["Northing"] = CellValue.FromNumber(2)
+            }));
+            var parts = Drawing.Shown.Parts;
+            Assert.Equal(4, parts.Count);
+            Assert.NotNull(parts[0].Scene);
+            Assert.All(parts.Skip(1), part => Assert.Equal("Nothing to draw yet.", part.Words));
+        }
+
+        [Fact]
         public void Empty_project()
         {
             Open(null);
-            Assert.Equal("No piles yet.", Plan.Shown.WhyNone);
+            Assert.Empty(Drawing.Shown.Parts);
             Assert.Equal("Nothing to draw yet.", Drawing.Shown.WhyNone);
         }
 
@@ -1197,7 +1472,6 @@ namespace RebarX.Pages.Tests
             ((RebarXProject)_project.Work).Core.Make = (_, _) => throw new InvalidOperationException();
             Edit();
             const string failure = "RebarX could not draw the pile types. The log has the cause.";
-            Assert.Equal(failure, Plan.Shown.WhyNone);
             Assert.Equal(failure, Drawing.Shown.WhyNone);
             Assert.Equal(failure, CageLine().Line.Last().Words);
             Assert.Contains("RebarX could not work out the results (InvalidOperationException).", _warnings);
@@ -1221,10 +1495,10 @@ namespace RebarX.Pages.Tests
             var channel = _pages.Content.Page("piles").Selection;
             var row = Piles.Rows.First();
             channel.Select(new PageSelection("Piles", row.Key, row.SheetRow, "Easting"), SelectionSource.Page);
-            string marked = Assert.Single(((DrawingBody)_pages.Body("rebarx.plan")).Marked).ToString();
+            string marked = Assert.Single(Drawing.Marked).ToString();
             Assert.EndsWith("/" + row.Key, marked);
             _project.Edits.Submit(new EditBatch("Rename").Set("Piles", new RowRef(row.Key, row.SheetRow), Piles.Headers[0], CellValue.FromText("P-77")));
-            Assert.EndsWith("/P-77", Assert.Single(((DrawingBody)_pages.Body("rebarx.plan")).Marked).ToString());
+            Assert.EndsWith("/P-77", Assert.Single(Drawing.Marked).ToString());
             _pages.Dispose();
             _events.Clear();
             channel.Select(null, SelectionSource.Page);

@@ -4,6 +4,7 @@ using System.Globalization;
 using System.Linq;
 using System.Runtime.ExceptionServices;
 using mbi.platform;
+using mbi.platform.drawing.pdf;
 using mbi.platform.editing;
 using mbi.platform.modules;
 using mbi.platform.projects;
@@ -97,8 +98,10 @@ namespace mbi.window.web
         /// <param name="later">Runs something on the window's thread after what runs now.</param>
         /// <param name="separators">The user's separators.</param>
         /// <param name="clipboard">The window's clipboard, or null for an empty clipboard.</param>
-        internal TablesView(WindowFrame frame, Action<string> send, Action<Action> later, NumberFormatInfo separators, IWindowClipboard clipboard = null)
+        /// <param name="font">The window font for pages with sketches.</param>
+        internal TablesView(WindowFrame frame, Action<string> send, Action<Action> later, NumberFormatInfo separators, IWindowClipboard clipboard = null, TrueTypeFont font = null)
         {
+            this.font = font;
             this.clipboard = clipboard;
             this.frame = frame ?? throw new ArgumentNullException(nameof(frame));
             this.send = send ?? throw new ArgumentNullException(nameof(send));
@@ -241,15 +244,59 @@ namespace mbi.window.web
         internal static IReadOnlyList<TablePart> PartsOf(PageData data)
         {
             if (data is TablesBody tables) return tables.Tables;
-            if (data is RecordBody record) return new[] { record.Table };
+            if (data is RecordBody record) return new[] { record.Table.KeepingRow() };
             return null;
+        }
+
+        private readonly TrueTypeFont font;
+        private TablesBody sketchBody;
+        private TableSketch picture;
+        private string lastSketch;
+
+        private void ShowSketch(bool changed = false)
+        {
+            bool visible = picture != null && !frame.InSight(picture.Tab);
+            if (!changed && visible == (lastSketch != null)) return;
+            JsonText sketch = null;
+            if (visible)
+            {
+                var links = new List<JsonText>();
+                foreach (var link in picture.Links)
+                {
+                    var cell = link.Value;
+                    int row = TableMessages.VisibleRow(SessionOf(cell.TableId), cell);
+                    if (row == 0) continue;
+                    links.Add(new JsonText().Add("entity", link.Key.ToString()).Add("table", cell.TableId)
+                        .Add("row", row).Add("column", cell.Column));
+                }
+                sketch = new JsonText().Add("caption", picture.Caption).Add("says", picture.Says).Add("links", links)
+                    .Add("svg", FactsView.Svg(picture.Scene, picture.Width, picture.Height, font, picture.Print));
+            }
+            string text = sketch?.ToString();
+            if (lastSketch == text) return;
+            lastSketch = text;
+            send(WebMessages.Message(WebMessages.Sketch).Object("sketch", sketch).ToString());
         }
 
         private void Settled()
         {
             string project = frame.ProjectKey;
             string name = project == null || frame.PageId == null ? null : WindowFrame.PlaceOf(project, frame.PageId);
-            if (open?.Name != name) Turn(project, name);
+            if (open?.Name != name)
+            {
+                Turn(project, name);
+                // The picture belongs to the page just left: it never stands over the next one's tables.
+                sketchBody = null;
+                picture = null;
+                ShowSketch();
+            }
+            // A changed body needs its new sessions first. A tab change alone only changes the picture.
+            if (!(frame.PageBody is TablesBody))
+            {
+                sketchBody = null;
+                picture = null;
+            }
+            if (sketchBody == (frame.PageBody as TablesBody)) ShowSketch();
             // A row that is not shown can go and take the last typed text with it, and no session tells of it.
             LetGoOfKept();
             FollowReadOnly();
@@ -363,6 +410,9 @@ namespace mbi.window.web
                 if (table.Due) Send(table, table.Messages.Whole());
                 else if (table == recordTable) SendRecord();
             }
+            sketchBody = data as TablesBody;
+            picture = sketchBody?.Sketch?.Invoke();
+            ShowSketch(changed: true);
             ResumeFinishing();
         }
 
@@ -438,7 +488,7 @@ namespace mbi.window.web
             int row = answer.Row != null ? session.RowId(answer.Row) :
                 session.Part.Schema.KeyHeaders.Count == 0 ? session.Rows.FirstOrDefault() : 0;
             if (row == 0) return false;
-            go = table.Messages.Go(row, header, answer.Number);
+            go = table.Messages.Go(row, header, answer.Number, table.Record?.ChangedLine(row, header, answer.Previous));
             return true;
         }
 
@@ -726,6 +776,8 @@ namespace mbi.window.web
         /// <summary>The page was loaded again and has no table: each goes whole at its next body, or before it with an answer.</summary>
         internal void Ready()
         {
+            picture = null;
+            lastSketch = null;
             lastRecord = null;
             reload = true;
             drawn = false;

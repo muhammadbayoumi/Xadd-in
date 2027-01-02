@@ -19,11 +19,11 @@ namespace Gallery.Tests
             WebSheets sheets = RebarXScenarios.SampleSheets("supabase.light", "P2", log);
             var names = new List<string> { sheets.Name };
             for (int i = 0; i < 4; i++) { sheets.NextType(); names.Add(sheets.Name); }
-            for (int i = 0; i < 4; i++) { sheets.NextLook(); names.Add(sheets.Name); }
+            for (int i = 0; i < 6; i++) { sheets.NextLook(); names.Add(sheets.Name); }
             Assert.Equal(new[]
             {
                 "P2, supabase.light", "P3, supabase.light", "P4, supabase.light", "P1, supabase.light", "P2, supabase.light",
-                "P2, clay.dark", "P2, clay.light", "P2, supabase.dark", "P2, supabase.light",
+                "P2, clay.dark", "P2, clay.light", "P2, mbi.dark", "P2, mbi.light", "P2, supabase.dark", "P2, supabase.light",
             }, names);
 
             // P1 is the first type, and has no cage.
@@ -49,6 +49,8 @@ namespace Gallery.Tests
         [Theory]
         [InlineData("clay.light", false)]
         [InlineData("supabase.dark", true)]
+        [InlineData("mbi.dark", true)]
+        [InlineData("mbi.light", false)]
         public void A_look_is_its_packs_colours(string id, bool dark)
         {
             Pack pack = PackRegistry.All.Single(p => p.Id == id);

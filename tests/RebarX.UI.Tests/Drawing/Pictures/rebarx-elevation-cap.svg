@@ -302,8 +302,8 @@
 <g data-layer="section-cut" data-role="drawing.section-cut" data-hit-priority="1">
 <polyline points="250.55,197.09 268,197.09" fill="none" stroke="#111820" stroke-width="1.8" stroke-linejoin="round" data-role="drawing.section-cut" data-entity="type:P1"/>
 <polyline points="525.45,197.09 542.91,197.09" fill="none" stroke="#111820" stroke-width="1.8" stroke-linejoin="round" data-role="drawing.section-cut" data-entity="type:P1"/>
-<polyline points="250.55,490.42 268,490.42" fill="none" stroke="#111820" stroke-width="1.8" stroke-linejoin="round" data-role="drawing.section-cut" data-entity="type:P1"/>
-<polyline points="525.45,490.42 542.91,490.42" fill="none" stroke="#111820" stroke-width="1.8" stroke-linejoin="round" data-role="drawing.section-cut" data-entity="type:P1"/>
+<polyline points="250.55,463.76 268,463.76" fill="none" stroke="#111820" stroke-width="1.8" stroke-linejoin="round" data-role="drawing.section-cut" data-entity="type:P1"/>
+<polyline points="525.45,463.76 542.91,463.76" fill="none" stroke="#111820" stroke-width="1.8" stroke-linejoin="round" data-role="drawing.section-cut" data-entity="type:P1"/>
 <polyline points="250.55,890.42 268,890.42" fill="none" stroke="#111820" stroke-width="1.8" stroke-linejoin="round" data-role="drawing.section-cut" data-entity="type:P1"/>
 <polyline points="525.45,890.42 542.91,890.42" fill="none" stroke="#111820" stroke-width="1.8" stroke-linejoin="round" data-role="drawing.section-cut" data-entity="type:P1"/>
 </g>
@@ -318,20 +318,20 @@
 <text x="239.64" y="1077.09" font-size="11" text-anchor="end" fill="#2b2b2b" data-role="drawing.annotation" data-entity="type:P1"><tspan x="239.64" dy="0.35em">18.00</tspan></text>
 <text x="244" y="197.09" font-size="11" text-anchor="end" fill="#2b2b2b" data-role="drawing.annotation" data-entity="type:P1"><tspan x="244" dy="0.35em">A</tspan></text>
 <text x="549.45" y="197.09" font-size="11" text-anchor="start" fill="#2b2b2b" data-role="drawing.annotation" data-entity="type:P1"><tspan x="549.45" dy="0.35em">A</tspan></text>
-<text x="244" y="490.42" font-size="11" text-anchor="end" fill="#2b2b2b" data-role="drawing.annotation" data-entity="type:P1"><tspan x="244" dy="0.35em">B</tspan></text>
-<text x="549.45" y="490.42" font-size="11" text-anchor="start" fill="#2b2b2b" data-role="drawing.annotation" data-entity="type:P1"><tspan x="549.45" dy="0.35em">B</tspan></text>
+<text x="244" y="463.76" font-size="11" text-anchor="end" fill="#2b2b2b" data-role="drawing.annotation" data-entity="type:P1"><tspan x="244" dy="0.35em">B</tspan></text>
+<text x="549.45" y="463.76" font-size="11" text-anchor="start" fill="#2b2b2b" data-role="drawing.annotation" data-entity="type:P1"><tspan x="549.45" dy="0.35em">B</tspan></text>
 <text x="244" y="890.42" font-size="11" text-anchor="end" fill="#2b2b2b" data-role="drawing.annotation" data-entity="type:P1"><tspan x="244" dy="0.35em">C</tspan></text>
 <text x="549.45" y="890.42" font-size="11" text-anchor="start" fill="#2b2b2b" data-role="drawing.annotation" data-entity="type:P1"><tspan x="549.45" dy="0.35em">C</tspan></text>
 <text x="582.18" y="410.42" font-size="11" text-anchor="start" fill="#2b2b2b" data-role="drawing.annotation" data-entity="type:P1"><tspan x="582.18" dy="0.35em">20 H25</tspan></text>
 <text x="582.18" y="890.42" font-size="11" text-anchor="start" fill="#2b2b2b" data-role="drawing.annotation" data-entity="type:P1"><tspan x="582.18" dy="0.35em">10 H25</tspan></text>
-<text x="582.18" y="229.64" font-size="11" text-anchor="start" fill="#2b2b2b" data-role="drawing.annotation" data-entity="type:P1"><tspan x="582.18" dy="0.35em">H12@100</tspan></text>
-<text x="582.18" y="707.64" font-size="11" text-anchor="start" fill="#2b2b2b" data-role="drawing.annotation" data-entity="type:P1"><tspan x="582.18" dy="0.35em">H12@150</tspan></text>
+<text x="582.18" y="229.64" font-size="11" text-anchor="start" fill="#2b2b2b" data-role="drawing.annotation" data-entity="type:P1"><tspan x="582.18" dy="0.35em">(04, 05) H12@100</tspan></text>
+<text x="582.18" y="707.64" font-size="11" text-anchor="start" fill="#2b2b2b" data-role="drawing.annotation" data-entity="type:P1"><tspan x="582.18" dy="0.35em">(06, 07) H12@150</tspan></text>
 <text x="396.73" y="1116.36" font-size="11" text-anchor="middle" fill="#2b2b2b" data-role="drawing.annotation" data-entity="type:P1"><tspan x="396.73" dy="0.35em">P1 · rings H16 @ 2.00 m</tspan></text>
 <text x="396.73" y="1151.27" font-size="11" text-anchor="middle" fill="#2b2b2b" data-role="drawing.annotation" data-entity="type:P1"><tspan x="396.73" dy="0.35em">drawn 4× as tall as wide · vertical 0.27</tspan></text>
-<path d="M54.18,41.09 46.55,54.18 61.82,54.18Z" fill-rule="evenodd" fill="#2b2b2b" fill-opacity="0.35" data-fill-role="drawing.annotation" data-entity="type:P1"/>
-<text x="67.27" y="47.64" font-size="11" text-anchor="start" fill="#2b2b2b" data-role="drawing.annotation" data-entity="type:P1"><tspan x="67.27" dy="0.8em">CAP TOP −1.075</tspan></text>
-<path d="M739.27,121.09 731.64,108 746.91,108Z" fill-rule="evenodd" fill="#2b2b2b" fill-opacity="0.35" data-fill-role="drawing.annotation" data-entity="type:P1"/>
-<text x="726.18" y="114.55" font-size="11" text-anchor="end" fill="#2b2b2b" data-role="drawing.annotation" data-entity="type:P1"><tspan x="726.18" dy="0em">SOFFIT −2.575</tspan></text>
+<polygon points="250.55,41.09 242.91,54.18 258.18,54.18" fill="none" stroke="#2b2b2b" stroke-width="1" stroke-linejoin="round" data-role="drawing.annotation" data-entity="type:P1"/>
+<text x="237.45" y="47.64" font-size="11" text-anchor="end" fill="#2b2b2b" data-role="drawing.annotation" data-entity="type:P1"><tspan x="237.45" dy="0.8em">CAP TOP −1.075</tspan></text>
+<polygon points="556,121.09 548.36,108 563.64,108" fill="none" stroke="#2b2b2b" stroke-width="1" stroke-linejoin="round" data-role="drawing.annotation" data-entity="type:P1"/>
+<text x="569.09" y="114.55" font-size="11" text-anchor="start" fill="#2b2b2b" data-role="drawing.annotation" data-entity="type:P1"><tspan x="569.09" dy="0em">SOFFIT −2.575</tspan></text>
 </g>
 <g data-layer="bounds" fill="none" stroke="#9a9a9a" stroke-width="0.75" stroke-dasharray="3 2">
 <rect x="276.73" y="117.09" width="240" height="960"/>
@@ -622,16 +622,16 @@
 <rect x="419.66" y="650.42" width="0" height="106.67"/>
 <rect x="250.55" y="197.09" width="17.45" height="0"/>
 <rect x="525.45" y="197.09" width="17.45" height="0"/>
-<rect x="250.55" y="490.42" width="17.45" height="0"/>
-<rect x="525.45" y="490.42" width="17.45" height="0"/>
+<rect x="250.55" y="463.76" width="17.45" height="0"/>
+<rect x="525.45" y="463.76" width="17.45" height="0"/>
 <rect x="250.55" y="890.42" width="17.45" height="0"/>
 <rect x="525.45" y="890.42" width="17.45" height="0"/>
 <rect x="246.18" y="117.09" width="30.55" height="0"/>
 <rect x="246.18" y="277.09" width="30.55" height="0"/>
 <rect x="246.18" y="703.76" width="30.55" height="0"/>
 <rect x="246.18" y="1077.09" width="30.55" height="0"/>
-<rect x="46.55" y="41.09" width="15.27" height="13.09"/>
-<rect x="731.64" y="108" width="15.27" height="13.09"/>
+<rect x="242.91" y="41.09" width="15.27" height="13.09"/>
+<rect x="548.36" y="108" width="15.27" height="13.09"/>
 </g>
 <text x="28" y="1185.27" font-size="12" fill="#2b2b2b">P1&apos;s elevation under a 1500 mm cap, its bars 40Ø into it</text>
 <text x="28" y="1201.27" font-size="11" fill="#6b6b6b">extents [-1.844, -19.391 .. 1.844, 1.67] m; local origin (0, 0); vertical exaggeration 0.267; bounds</text>

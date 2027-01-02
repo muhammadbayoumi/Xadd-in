@@ -2,6 +2,7 @@ using System;
 using System.Globalization;
 using System.Linq;
 using mbi.platform;
+using mbi.platform.editing;
 using mbi.platform.validation;
 using mbi.platform.window;
 using mbi.window.core;
@@ -122,6 +123,17 @@ namespace mbi.window.web
             column = header;
             Follow(session);
             Publish();
+            if (message.Has("fault") && message.Flag("fault") && frame.PageBody is RecordBody record &&
+                record.FaultsTab != null && owner.Pages.Content.Page(page)?.Selection.Current?.Column == column)
+            {
+                bool Matches(EntityRef subject) => TableEntities.TryRead(subject, out var id, out _, out var field)
+                    && id == table && field != null && record.Table.Schema.FindColumn(field)?.Header == column;
+                // Prefer a card that leads here, keeping the list's order within each group.
+                var findings = FindingRows.Ordered(owner.Project.Findings.Current).Where(f => f.Severity != Severity.Info);
+                var match = findings.FirstOrDefault(f => Matches(f.Subjects.FirstOrDefault()))
+                    ?? findings.FirstOrDefault(f => f.Subjects.Any(Matches));
+                if (match != null) AtFinding?.Invoke(owner, match);
+            }
         }
 
         private void Follow(TableSession session)
@@ -146,15 +158,21 @@ namespace mbi.window.web
         {
             PageSelection selected = null;
             if (row != 0 && !string.IsNullOrWhiteSpace(column) && followed != null
-                && followed.Headers.Contains(column) && followed.Rows.Contains(row)
+                && (followed.Headers.Contains(column) || IsFixedSetting()) && followed.Rows.Contains(row)
                 && owner.Project.Edits.Current.Tables.TryGetValue(table, out var snapshot))
             {
                 int sheet = followed.SheetRowOf(row);
                 var current = snapshot.Rows.FirstOrDefault(r => r.SheetRow == sheet);
                 if (current != null) selected = new PageSelection(table, current.Key, sheet, column);
+                else if (followed.Part.KeepsRow && snapshot.Rows.Count == 0)
+                    selected = new PageSelection(table, null, snapshot.HeaderRow + 1, column);
             }
             owner.Pages.Content.Page(page)?.Selection.Select(selected, source);
         }
+
+        // A fixed record row has no table column. Only an id offered on this record can stand in for one in Help.
+        private bool IsFixedSetting() => frame.PageBody is RecordBody record && record.Table.Schema.TableId == table &&
+            record.Topics.Any(t => t.Settings.Any(s => s.Row.IsFixed && s.Id == column));
 
         private void Going(FrameProject project, PagePlace place) => Go(project, place);
 
@@ -166,7 +184,7 @@ namespace mbi.window.web
             cell.Key != null && TableEntities.Row(cell.TableId, cell.Key).Equals(place.Entity);
 
         // Detached: the press came from a tab in a window of its own, so the main window shows its project first.
-        internal TableGoTo Go(FrameProject project, PagePlace place, bool stay = false, bool detached = false)
+        internal TableGoTo Go(FrameProject project, PagePlace place, bool stay = false, bool detached = false, Finding finding = null)
         {
             if (place == null) return TableGoTo.NotThisTable;
             if (frame.ProjectKey != project.Project.Key && !(detached && frame.Show(project.Project.Key))) return TableGoTo.NotThisTable;
@@ -202,6 +220,15 @@ namespace mbi.window.web
                 var requested = TableEntities.Row(name, key);
                 var target = snapshot.Rows.FirstOrDefault(r => r.Key != null && TableEntities.Row(name, r.Key).Equals(requested));
                 if (target == null) return TableGoTo.Gone;
+                // A finding groups matching problems. Their sheet rows distinguish cells with the same key.
+                if (finding != null && header != null)
+                {
+                    var problem = snapshot.Problems.FirstOrDefault(p => p.RuleId == finding.RuleId
+                        && TableReading.KeyComparer.Equals(p.Key, key) && StringComparer.OrdinalIgnoreCase.Equals(p.Header, header));
+                    if (problem != null && problem.SheetRow != target.SheetRow)
+                        target = snapshot.Rows.FirstOrDefault(r => r.SheetRow == problem.SheetRow
+                            && TableReading.KeyComparer.Equals(r.Key, key)) ?? target;
+                }
                 line = session.Rows.FirstOrDefault(i => session.SheetRowOf(i) == target.SheetRow);
                 if (line == 0) return TableGoTo.Hidden;
             }

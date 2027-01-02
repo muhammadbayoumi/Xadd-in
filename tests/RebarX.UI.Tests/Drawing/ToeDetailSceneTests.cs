@@ -68,9 +68,9 @@ namespace RebarX.UI.Tests.Drawing
             Assert.True(RebarXSheet2Tests.OnPaper(view, name, SheetFont.Read(out _)).MaxX <= slot.MaxX + 1e-6);
         }
 
-        /// <summary>A bar's level on a second row takes the room of LAST, which the elevation gives too, and not the scale (#1920, #2244).</summary>
+        /// <summary>A shorter bar label leaves room for the last gap and the stop level at the same scale.</summary>
         [Fact]
-        public void A_level_that_takes_a_second_row_leaves_the_scale_and_drops_LAST()
+        public void Shorter_marks_leave_room_for_the_level_and_LAST()
         {
             var project = new PileProject(
                 new PilePreferences(12000, 60, 48, 48, 100, cover: 100, projection: 40, embedment: 75, bottomCover: 100),
@@ -80,10 +80,12 @@ namespace RebarX.UI.Tests.Drawing
                 Enumerable.Range(0, 4).Select(i => new PileRow(i, "P-" + i, "P1", 8.4 * i, 0, -2, -11.1)).ToArray(), null);
             Viewport view = Toe(PileSchedule.Build(project).Types.Single());
             string words = string.Join(" ", Labels(view));
-            Assert.Contains("DETAIL: PILE TOE   1:25", words);
+            Assert.Contains("DETAIL: PILE TOE   SCALE 1:25", words);
             Assert.Contains("BOTTOM \u221210.300", words);
             Assert.Contains("+1.5 TURNS", words);
-            Assert.DoesNotContain("LAST", words);
+            // Without the dot after a mark the toe has room for the last gap, so the elevation leaves it to the toe (#3114, #3139).
+            Assert.Contains("LAST 925", words);
+            Assert.DoesNotContain(Labels(PileBottomTests.Sheet(PileSchedule.Build(project).Types.Single()).Find("elevation")), t => t.Contains("LAST"));
         }
 
         private static Viewport Toe(PileTypeSchedule type) => PileBottomTests.Sheet(type).Find(RebarXSheet2.ToeDetailSlot);
@@ -168,7 +170,7 @@ namespace RebarX.UI.Tests.Drawing
         {
             var view = Toe(PileBottomTests.Type(new double?[] { 100 }));
             Assert.DoesNotContain(view.Scene.Layers, l => l.Id == "toe.lap");
-            Assert.Equal(new[] { "(01) \u00B7 12 H25", "(02, 03) \u00B7 H12 @150", "+1.5 TURNS", "(04) \u00B7 6 H20 @2000" },
+            Assert.Equal(new[] { "(01) 12 H25", "(03) H12 @150 +1.5 TURNS", "(04) 6 H20 @2000" },
                 Labels(view).Where(t => t.StartsWith("(") || t.StartsWith("+") || t.StartsWith("BOTTOM ")));
         }
 
@@ -232,6 +234,10 @@ namespace RebarX.UI.Tests.Drawing
             var small = Enumerable.Range(1, 40).Select(i => ToeDetailScene.PlanAt(type, 400, 200 - 5 * i, 20)).TakeWhile(p => p != null).ToArray();
             Assert.Contains(small, p => !p.Stops);
             Assert.All(small.Where(p => !p.Stops), p => Assert.False(ToeDetailScene.KeepsNotes(type, plan, p)));
+            // The same stretch of cage without its levels: only the flag tells, for a bar's own words are not compared there.
+            var silent = ToeDetailScene.PlanAt(type, 400, 200, 20);
+            silent.Stops = false;
+            Assert.False(ToeDetailScene.KeepsNotes(type, plan, silent));
             // With the levels, gaps and turns asked of neither, the words themselves decide: a short stretch loses some.
             plan.Stops = plan.Gaps = plan.Turns = false;
             Assert.Contains(small, p => !ToeDetailScene.KeepsNotes(type, plan, p));
@@ -248,13 +254,13 @@ namespace RebarX.UI.Tests.Drawing
             Assert.Equal(new[] { "BOTTOM −3.800", "BOTTOM −4.400" }, Labels(view).Where(t => t.StartsWith("BOTTOM ")));
 
             // The original slot still has no room for stop levels. Its full stretch of cage must survive enlargement.
-            var original = RebarXSheet2.Layout.BeforeEnlargement(type, SheetFont.Read(out _));
+            var original = RebarXSheet2.Layout.BeforeEnlargement(SheetSize.A1, type, SheetFont.Read(out _));
             var crowded = original.DetailViews(type, "v1").Single(v => v.Id == RebarXSheet2.ToeDetailSlot);
-            Assert.Equal(30, crowded.Transform.Ratio, 6);
+            Assert.Equal(25, crowded.Transform.Ratio, 6);
             Assert.Contains(crowded.Scene.Layers, l => l.Id == "toe.lap");
             Assert.DoesNotContain(Labels(crowded), t => t.StartsWith("BOTTOM "));
             double Top(Viewport v) => v.Scene.Layers.Single(l => l.Id == "toe.concrete").Primitives.OfType<Polygon>().Single().Outer.Max(p => p.Y);
-            Assert.Equal(-1.431087866, Top(crowded), 9);
+            Assert.Equal(-1.739926778, Top(crowded), 9);
             Assert.True(Top(view) >= Top(crowded) - 1e-9);
         }
 
@@ -266,7 +272,7 @@ namespace RebarX.UI.Tests.Drawing
             var plan = ToeDetailScene.PlanAt(type, 180, 65, 20);
             var words = ToeDetailScene.Draw(type, plan, "v").Layers.SelectMany(l => l.Primitives).OfType<Label>().Select(l => l.Text);
             Assert.Contains("BOTTOM \u221210.500", words);
-            Assert.DoesNotContain(words, t => t.Contains(" TURNS"));
+            Assert.Contains(words, t => t.EndsWith(" +1.5 TURNS"));
         }
 
         private static PileTypeSchedule Lapped(int count = 12) => PileBottomTests.Type(new double?[] { 100 }, cage: 11500, cap: 1500,
@@ -345,8 +351,8 @@ namespace RebarX.UI.Tests.Drawing
         public void Both_lapped_marks_keep_the_full_count()
         {
             var words = Labels(Toe(Lapped()));
-            Assert.Contains("(01) \u00B7 12 H25", words);
-            Assert.Contains("(02) \u00B7 12 H25", words);
+            Assert.Contains("(01) 12 H25", words);
+            Assert.Contains("(02) 12 H25", words);
         }
 
         /// <summary>Without a lap, an odd cage retains even the rear lines that have no front counterpart.</summary>
@@ -454,8 +460,8 @@ namespace RebarX.UI.Tests.Drawing
             var toe = sheet.Find(RebarXSheet2.ToeDetailSlot);
             Assert.Equal(25, toe.Transform.Ratio, 6);
             var texts = mbi.cad.SheetCad.Build(sheet).Entities.OfType<ACadSharp.Entities.MText>().Select(t => t.Value);
-            Assert.Contains("DETAIL: PILE HEAD   1:25", texts);
-            Assert.Contains("DETAIL: PILE TOE   1:25", texts);
+            Assert.Contains("DETAIL: PILE HEAD   SCALE 1:25", texts);
+            Assert.Contains("DETAIL: PILE TOE   SCALE 1:25", texts);
         }
 
         private static string[] Lengths(Viewport view) => All(view).OfType<Dimension>().Select(d => d.Text).OrderBy(t => t, StringComparer.Ordinal).ToArray();
@@ -485,7 +491,7 @@ namespace RebarX.UI.Tests.Drawing
             Point2[] pile = Assert.Single(Concrete(view));
             Assert.Equal(80, pile.Max(p => p.X) - pile.Min(p => p.X), 6);
             Assert.Equal(100 / 15.0, PaperY(view, 9000) - pile.Min(p => p.Y), 6);
-            Assert.Contains("DETAIL: PILE TOE   1:15", Labels(view));
+            Assert.Contains("DETAIL: PILE TOE   SCALE 1:15", Labels(view));
             Assert.Contains("CAGE BOTTOM \u221211.000", Labels(view));
             Assert.Contains("TOE \u221211.100", Labels(view));
             // The bottom cover, one pitch, and the side cover, from the pile's face to the spiral.
@@ -664,8 +670,8 @@ namespace RebarX.UI.Tests.Drawing
                 if (runs != null && diameter > 2200) continue;      // sheet 2 has no room for the three sections of so wide a pile
                 PileTypeSchedule type = PileBottomTests.Type(below, diameter, cutOffs: cutOffs, runs: runs);
                 Viewport view = Toe(type);
-                Assert.Contains("DETAIL: PILE TOE   1:" + view.Transform.Ratio, Labels(view));
-                Assert.True(view.Transform.Ratio <= RebarXSheet2.ElevationRatioOf(type) + 1e-9, "1:" + view.Transform.Ratio + " is smaller than the elevation, 1:" + RebarXSheet2.ElevationRatioOf(type));
+                Assert.Contains("DETAIL: PILE TOE   SCALE 1:" + view.Transform.Ratio, Labels(view));
+                Assert.True(view.Transform.Ratio <= RebarXSheet2.ElevationRatioOf(SheetSize.A1, type) + 1e-9, "1:" + view.Transform.Ratio + " is smaller than the elevation, 1:" + RebarXSheet2.ElevationRatioOf(SheetSize.A1, type));
                 (string Text, double X0, double X1, double Y0, double Y1)[] texts = All(view).Select(p =>
                 {
                     var d = p as Dimension;
@@ -705,7 +711,7 @@ namespace RebarX.UI.Tests.Drawing
                 new LongitudinalZoneRow(3, "P1", 3500, 6000, 16, 25), new LongitudinalZoneRow(4, "P1", 6000, 9000, 12, 25),
             }));
             Viewport view = sheet.Find(RebarXSheet2.ToeDetailSlot);
-            Assert.Equal(170.12, view.Paper.Width, 6);
+            Assert.Equal(163.411632, view.Paper.Width, 6);
             Assert.Equal(20, view.Transform.Ratio);
             Assert.Equal(sheet.Find(RebarXSheet2.HeadDetailSlot).Transform.Ratio, view.Transform.Ratio);
             Assert.Contains("CAGE BOTTOM\n\u221211.000", Labels(view));

@@ -66,7 +66,7 @@ namespace RebarX.UI.Tests
                                                    workbook: Workbook, creation: new Creation()))
             {
                 WindowPage[] pages = Pages(content).ToArray();
-                Assert.Equal(6, pages.Length);
+                Assert.Equal(7, pages.Length);
                 Assert.All(pages, p => Assert.Null(p.EmptyChoice));
             }
         }
@@ -129,7 +129,7 @@ namespace RebarX.UI.Tests
                 PageElement element = content.Content.Groups.Single().Elements.Single();
                 Assert.Equal("Piles", element.Title);
                 Assert.Equal(new[] { RebarXContent.PileTypesPage, RebarXContent.CagePage, RebarXContent.PilesPage,
-                                     RebarXContent.PileCapsPage, RebarXContent.SchedulePage, RebarXContent.SettingsPage },
+                                     RebarXContent.PileCapsPage, "title-block", RebarXContent.SchedulePage, RebarXContent.SettingsPage },
                              element.Pages.Select(p => p.Id));
                 Assert.Equal(1, context.Redraws);
                 Assert.Empty(context.Warnings);
@@ -500,6 +500,7 @@ namespace RebarX.UI.Tests
             public bool Confirm(string title, string message, string confirmLabel) => false;
             public void Success(string title, string message) { }
             public bool Confirm(string title, string message, string confirmLabel, ButtonEmphasis emphasis) => false;
+            public string ChooseFolder(string title) => null;
             public string SaveFile(string title, string fileName, string filter) => null;
             // Named as its interface's, since the log's Error of two other arguments stands in the way.
             void IDialogs.Error(string title, string message) { }

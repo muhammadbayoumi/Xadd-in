@@ -11,6 +11,9 @@ namespace mbi.window.web
 {
     internal sealed class FindingsView : IDisposable
     {
+        internal const string NotUpdatedText = "The list couldn't be updated, so it may be out of date. "
+            + "It tries again after your next change to the tables. The log has the cause.";
+
         private readonly TabSource frame;
         private readonly PageSelections selections;
         private readonly Action<string> send;
@@ -22,7 +25,8 @@ namespace mbi.window.web
         private FindingsShown shown;
         private FindingSet noted;
         private string tab, last, note, focus;
-        private bool running;
+        private bool running, outdated;
+        private Func<string, JsonText> told;
 
         internal FindingsView(TabSource frame, PageSelections selections, Action<string> send, Action<Action> later)
         {
@@ -50,7 +54,8 @@ namespace mbi.window.web
             body = null;
             shown = null;
             tab = last = null;
-            running = false;
+            told = null;
+            running = outdated = false;
             ids.Clear();
         }
 
@@ -98,9 +103,12 @@ namespace mbi.window.web
                 id = ++next;
                 ids.Add(finding.Key, id);
             }
-            return new JsonText().Add("id", id).Add("kind", finding.Severity.ToString().ToLowerInvariant())
+            var item = new JsonText().Add("id", id).Add("kind", finding.Severity.ToString().ToLowerInvariant())
                 .Add("name", row.Name).Add("title", finding.Title).Add("lines", row.Lines)
                 .Add("last", row.LastLines).Add("spoken", row.Spoken).Add("go", row.GoesTo);
+            if (row.GoesTo && body.Action?.Invoke(finding) is string action)
+                item.Add("action", action).Add("place", row.Place ?? string.Empty);
+            return item;
         }
 
         private static void Text(JsonText item, string key, string value)
@@ -110,11 +118,21 @@ namespace mbi.window.web
         }
 
         // The product words the list. Where that fails, the other listeners to the checks still hear them, and the frame still settles.
+        // The page keeps the rows it has, and says that they were not updated.
         private void Write(string at = null)
         {
             try { Tell(at); }
-            catch (Exception problem) { Throw(problem); }
+            catch (Exception problem)
+            {
+                Throw(problem);
+                outdated = true;
+                try { TellOutdated(NotUpdatedText); }
+                catch (Exception unsent) { Throw(unsent); }
+            }
         }
+
+        private void TellOutdated(string said) =>
+            Send(told?.Invoke(said) ?? Message(body.Options, null, new JsonText[0], null, said), null);
 
         private void Throw(Exception problem) => later(() => ExceptionDispatchInfo.Capture(problem).Throw());
 
@@ -124,30 +142,45 @@ namespace mbi.window.web
             var set = owner.Project.Findings.Current;
             if (set != noted) { noted = null; note = null; }
             var options = body.Options;
+            var now = FindingsShown.Of(set, body.Place, options);
+            var rows = now.Rows.Select(Row).ToArray();
+            string notice = body.Notice?.Invoke();
+            // All the product's words are in. What a press reaches changes only together with what the page shows.
+            shown = now;
+            outdated = false;
+            told = said => Message(options, now, rows, notice, said);
+            Send(told(note), now.Rows.Any(r => r.Finding.Key == at) ? at : null);
+        }
+
+        private JsonText Message(FindingsListOptions options, FindingsShown list, JsonText[] rows, string notice, string said)
+        {
             var words = options.Words;
-            shown = FindingsShown.Of(set, body.Place, options);
             var message = WebMessages.Message(WebMessages.Findings).Add("project", owner.Project.Key)
-                .Add("tab", tab).Add("rows", shown.Rows.Select(Row));
-            if (shown.Failed == null) message.AddNull("failed");
+                .Add("tab", tab).Add("rows", rows);
+            if (list?.Failed == null) message.AddNull("failed");
             else
             {
-                var failed = new JsonText().Add("text", shown.Failed);
+                var failed = new JsonText().Add("text", list.Failed);
                 Text(failed, "again", options.CheckAgain == null ? null : words.CheckAgain);
                 Text(failed, "off", running ? words.CheckingAgain : null);
                 message.Add("failed", failed);
             }
-            if (shown.IsChecking) message.Add("checking", new JsonText().Add("name", FindingsShown.CheckingName)
+            if (list?.IsChecking == true && !outdated) message.Add("checking", new JsonText().Add("name", FindingsShown.CheckingName)
                 .Add("slow", words.NoAnswer).Add("after", FindingsShown.AnswerWaitMs));
             else message.AddNull("checking");
-            Text(message, "empty", shown.Empty);
-            Text(message, "note", note);
+            Text(message, "empty", list?.Empty);
+            Text(message, "note", said);
+            if (notice != null) message.Add("notice", notice);
+            return message;
+        }
 
-            // Focus belongs to one request. Compare only what stays on the page.
+        // Focus belongs to one request. Compare only what stays on the page.
+        private void Send(JsonText message, string at)
+        {
             string content = message.ToString();
-            bool focused = at != null && shown.Rows.Any(r => r.Finding.Key == at);
-            if (!focused && last == content) return;
+            if (at == null && last == content) return;
             last = content;
-            if (focused) message.Add("at", ids[at]);
+            if (at != null) message.Add("at", ids[at]);
             else message.AddNull("at");
             send(message.ToString());
         }
@@ -157,17 +190,17 @@ namespace mbi.window.web
             if (message.Name != WebMessages.Choose || message.Text("tab").Length == 0) return FrameAnswer.NotMine;
             if (!frame.BringUpToDate()) return FrameAnswer.Dropped;
             if (body == null || message.Text("tab") != tab) return FrameAnswer.NotMine;
-            if (shown == null || !frame.Shows(tab) || message.Text("project") != owner.Project.Key) return FrameAnswer.Dropped;
+            if (!frame.Shows(tab) || message.Text("project") != owner.Project.Key) return FrameAnswer.Dropped;
             string value = message.Text("value");
             switch (message.Text("what"))
             {
                 case "finding":
                     if (!int.TryParse(value, NumberStyles.None, CultureInfo.InvariantCulture, out int id)) return FrameAnswer.Dropped;
-                    var row = shown.Rows.FirstOrDefault(r => ids[r.Finding.Key] == id);
+                    var row = shown?.Rows.FirstOrDefault(r => ids[r.Finding.Key] == id);
                     if (row == null || !row.GoesTo) return FrameAnswer.Dropped;
                     Go(owner, body, row.Finding);
                     break;
-                case "again" when shown.Failed != null && !running && body.Options.CheckAgain != null:
+                case "again" when shown?.Failed != null && !running && body.Options.CheckAgain != null:
                     var check = body.Options.CheckAgain;
                     running = true;
                     Write();
@@ -182,7 +215,8 @@ namespace mbi.window.web
                 case "close":
                     note = null;
                     noted = null;
-                    Write();
+                    if (outdated) TellOutdated(null);
+                    else Write();
                     break;
                 default:
                     return FrameAnswer.Dropped;
@@ -197,7 +231,7 @@ namespace mbi.window.web
             PagePlace place = null;
             try { place = list.GoTo(finding); }
             catch (Exception problem) { Throw(problem); }
-            var outcome = selections.Go(project, place, detached: frame.Detached);
+            var outcome = selections.Go(project, place, detached: frame.Detached, finding: finding);
             note = null;
             try { if (outcome != TableGoTo.Shown) note = list.Unreached(finding, outcome); }
             catch (Exception problem) { Throw(problem); }

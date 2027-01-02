@@ -16,7 +16,7 @@ namespace Window.Web.Tests
     public class SettingsViewTests
     {
         private static readonly string[] Ids =
-            { "look", "theme", "bar-colour", "spiral-colour", "ring-colour", "zone", "pane-side", "sidebar-at-start", "pane-at-start", "reset", "version" };
+            { "look", "theme", "page-bar", "bar-colour", "spiral-colour", "ring-colour", "zone", "pane-side", "sidebar-at-start", "pane-at-start", "reset", "version" };
 
         private readonly List<string> sent = new();
         private readonly List<Func<WindowSettings, WindowSettings>> kept = new();
@@ -99,13 +99,14 @@ namespace Window.Web.Tests
                 sections.Select(s => Of(s, "title") + " " + Of(s, "glyph")));
             Assert.Equal("A Windows contrast theme is on, so its colours are used.", Of(sections[0], "note"));
             Assert.All(sections.Skip(1), s => Assert.Equal("null", (string)s.Element("note").Attribute("type")));
-            Assert.Equal(new[] { 6, 4, 1 }, sections.Select(s => s.Element("rows").Elements().Count()));
+            Assert.Equal(new[] { 7, 4, 1 }, sections.Select(s => s.Element("rows").Elements().Count()));
 
             var rows = Rows(sent[0]);
             Assert.Equal(Ids, rows.Select(r => Of(r, "id")));
             Assert.Equal(new[] {
-                "Look | The colours of the window. | list | clay | clay Clay, mint Mint",
+                "Look | The colours of the window. | list | clay | clay Clay, mint Mint, mbi mbi",
                 "Theme | The same as Office, until you choose. | list | system | system Same as Office, light Light, dark Dark",
+                "Bar beside the open page | Marks the open page in the sidebar. | switch | false | ",
                 "Main bars in the drawing | On the screen. The PDF and CAD files keep theirs. | list | standard | standard Standard, ochre Ochre, teal Teal, magenta Magenta",
                 "Spiral in the drawing |  | list | standard | standard Standard, ochre Ochre, teal Teal, magenta Magenta",
                 "Rings in the drawing |  | list | standard | standard Standard, ochre Ochre, teal Teal, magenta Magenta",
@@ -126,6 +127,31 @@ namespace Window.Web.Tests
         }
 
         [Fact]
+        public void The_page_mark_follows_changes_and_returns_after_the_look()
+        {
+            const string on = """{"t":"pageBar","v":1,"shown":true}""";
+            const string off = """{"t":"pageBar","v":1,"shown":false}""";
+            Choose("page-bar", "true");
+            Assert.Equal(on, sent[0]);
+            Assert.Equal("true", Value(sent[1], "page-bar"));
+            Start(regions, Assert.Single(kept)(WindowSettings.Install));
+            view.Ready();
+            Assert.Equal(new[] { "Clay System", on }, sent);
+            sent.Clear();
+            Choose("page-bar", "true");
+            Choose("theme", "dark");
+            Assert.DoesNotContain("pageBar", Sent());
+            sent.Clear();
+            Choose("page-bar", "false");
+            Assert.Equal(off, sent[0]);
+            Choose("page-bar", "true");
+            sent.Clear();
+            Choose("reset");
+            Assert.Equal(off, Assert.Single(sent.Where(s => s.Contains("pageBar"))));
+            Assert.Equal("false", Value(Opened(), "page-bar"));
+        }
+
+        [Fact]
         public void The_shared_sample()
         {
             string path = Path.Combine(AppContext.BaseDirectory, "../../../../Web.Tests/js/settings.data.js");
@@ -133,14 +159,16 @@ namespace Window.Web.Tests
             Assert.True(File.Exists(path) && File.ReadAllText(path).Replace("\r\n", "\n") == sample, sample);
         }
 
-        [Fact]
-        public void A_look_is_seen_before_it_is_kept_and_only_it_is_kept()
+        [Theory]
+        [InlineData("mint", WindowLook.Mint)]
+        [InlineData("mbi", WindowLook.Mbi)]
+        public void A_look_is_seen_before_it_is_kept_and_only_it_is_kept(string value, WindowLook look)
         {
-            Choose("look", "mint");
-            Assert.Equal(new[] { "Mint System", "settings", "kept" }, Sent());
+            Choose("look", value);
+            Assert.Equal(new[] { look + " System", "settings", "kept" }, Sent());
             Assert.Equal("false", Of(Read(sent[1]), "open"));
-            Assert.Equal("mint", Value(sent[1], "look"));
-            Assert.Equal(Other.WithLook(WindowLook.Mint), Assert.Single(kept)(Other));
+            Assert.Equal(value, Value(sent[1], "look"));
+            Assert.Equal(Other.WithLook(look), Assert.Single(kept)(Other));
         }
 
         // Values that are all unlike those at install, as another Excel may have written them.
@@ -211,7 +239,7 @@ namespace Window.Web.Tests
         {
             Start(Regions(new KeptParts(null, null, true)), Other);
             string card = Opened();
-            Assert.Equal(new[] { "mint", "dark", "ochre", "teal", "magenta", "bars", "left", "false", "true", "", "Version 1.2.3" }, Ids.Select(id => Value(card, id)));
+            Assert.Equal(new[] { "mint", "dark", "false", "ochre", "teal", "magenta", "bars", "left", "false", "true", "", "Version 1.2.3" }, Ids.Select(id => Value(card, id)));
         }
 
         [Fact]
@@ -279,7 +307,7 @@ namespace Window.Web.Tests
             Choose("reset");
             Assert.Equal(new[] { "Clay System", "kept", "widths", "settings", "kept" }, Sent());
             Assert.Equal(Regions(KeptParts.Install).Message(), sent[2]);
-            Assert.Equal(new[] { "clay", "system", "standard", "standard", "standard", "bars", "right", "true", "false" }, Ids.Take(9).Select(id => Value(sent[3], id)));
+            Assert.Equal(new[] { "clay", "system", "false", "standard", "standard", "standard", "bars", "right", "true", "false" }, Ids.Take(10).Select(id => Value(sent[3], id)));
             Assert.Equal(WindowSettings.Install, Assert.Single(kept)(Other));
             Assert.Equal(KeptParts.Install, Assert.Single(parts)(new KeptParts(270, 410, true)));
         }
@@ -310,7 +338,7 @@ namespace Window.Web.Tests
             var error = Assert.Throws<PageMessageException>(() => view.Receive(Setting(id, value)));
             Assert.Equal("The page's message \"setting\" has " + reason, error.Message);
             Assert.Empty(sent);
-            Assert.Equal(new[] { "clay", "system", "standard", "standard", "standard", "bars", "right", "true", "false" }, Ids.Take(9).Select(row => Value(Opened(), row)));
+            Assert.Equal(new[] { "clay", "system", "false", "standard", "standard", "standard", "bars", "right", "true", "false" }, Ids.Take(10).Select(row => Value(Opened(), row)));
         }
 
         [Fact]

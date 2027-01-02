@@ -17,6 +17,44 @@ namespace Platform.Tests.Drawing
     /// </summary>
     public class SceneRendererTests
     {
+        [Fact]
+        public void Image_is_upright_and_centred()
+        {
+            using var pixels = new Bitmap(40, 20);
+            using (var g = Graphics.FromImage(pixels)) g.FillRectangle(Brushes.Red, 0, 0, 40, 10);
+            using var stream = new System.IO.MemoryStream();
+            pixels.Save(stream, ImageFormat.Png);
+            var image = new SceneImage(new Bounds(-40, -40, 40, 40), new ImageData(stream.ToArray()));
+            using var picture = Draw(Scene(image), View(100, 100, 0, 0, 1));
+            AssertColour(Color.Red, picture.GetPixel(50, 40));
+            AssertColour(Paper, picture.GetPixel(50, 60));
+            AssertColour(Paper, picture.GetPixel(50, 20));
+        }
+
+        [Theory]
+        [InlineData(0)]
+        [InlineData(2)]
+        [InlineData(4)]
+        [InlineData(6)]
+        public void Image_with_sixteen_bit_samples_is_visible(int type)
+        {
+            var data = new ImageData(KindSamples.Png(16, 8, type, 16));
+            var image = new SceneImage(new Bounds(-40, -40, 40, 40), data);
+            using var picture = Draw(Scene(image), View(100, 100, 0, 0, 1));
+            Assert.NotEqual(Paper.ToArgb(), picture.GetPixel(50, 45).ToArgb());
+        }
+
+        [Fact]
+        public void Image_is_cut_at_the_sheet_viewport_edge()
+        {
+            var image = new SceneImage(new Bounds(90, 40, 110, 60), new ImageData(KindSamples.Png(20, 20)));
+            var transform = new PaperTransform(new Bounds(0, 0, 100, 100), 1, 1, new Point2(50, 50));
+            var sheet = new Sheet(SheetSize.A4, new[] { new Viewport("model", Scene(image), transform) }, PrintPalette.Default);
+            using var picture = Draw(SheetScene.Of(sheet), View(100, 100, 100, 50, 4));
+            Assert.NotEqual(Paper.ToArgb(), picture.GetPixel(30, 50).ToArgb());
+            AssertColour(Paper, picture.GetPixel(70, 50));
+        }
+
         private static readonly Color Paper = Color.FromArgb(250, 249, 245);
         private static readonly Color Ink = Color.FromArgb(20, 20, 19);
         private static readonly Color Selected = Color.FromArgb(174, 86, 48);
@@ -30,6 +68,20 @@ namespace Platform.Tests.Drawing
         });
 
         private static readonly EntityRef P1 = new EntityRef("pile", "P1");
+
+        /// <summary>Checks the renderer's font cache and the height of a bold capital.</summary>
+        [Fact]
+        public void Bold_uses_its_own_advance_and_preserves_capital_height()
+        {
+            var label = new DrawingLabel(P1, default, "Heading", 60, SizeUnit.Device, LabelAlignment.Centre, 0, "drawing.bar.1");
+            using var renderer = new SceneRenderer(Palette);
+            var regular = renderer.Measure(label, label.Em);
+            Assert.True(renderer.Measure(label.WithBold(), label.Em).Width > regular.Width);
+            Assert.Equal(regular, renderer.Measure(label, label.Em));
+            var capital = new DrawingLabel(P1, default, "H", 60, SizeUnit.Device, LabelAlignment.Centre, 0, "drawing.bar.1");
+            using var picture = Draw(Scene(capital.WithBold()), View(200, 200, 0, 0, 1));
+            Assert.InRange(InkedArea(picture).Height, 58, 62);
+        }
 
         [Fact]
         public void Capitals_are_drawn_the_labels_size_tall()

@@ -73,14 +73,14 @@ namespace RebarX.UI.Tests
                 var row = Assert.Single(type.Bars, b => b.Role == BarRole.Ring);
                 Assert.Equal(("P1-04", 3850, 7), (row.Mark, row.Length, row.PerPile));
                 Assert.Equal(new[] { 4, 3 }, type.Placements.Where(p => p.Bar == row).Select(p => p.PerPile));
-                var scene = ElevationScene.Draw(type, "v1", RebarXSheet2.ElevationExaggeration(type), null, 100);
+                var scene = ElevationScene.Draw(type, "v1", RebarXSheet2.ElevationExaggeration(SheetSize.A1, type), null, 100);
                 var texts = scene.Layers.SelectMany(l => l.Primitives).OfType<Label>().Select(l => l.Text);
-                Assert.Contains("(04) \u00B7 4 H20 @1000,", texts);
+                Assert.Contains("(04) 4 H20 @1000,", texts);
                 Assert.Contains("LAST 925", texts);
-                Assert.Contains("(04) \u00B7 3 H20 @2000", texts);
+                Assert.Contains("(04) 3 H20 @2000", texts);
                 return;
             }
-            Assert.Equal(new[] { CellValue.FromText("9 (last 4125)"), CellValue.FromText("6 (last 5625)"), CellValue.FromText("9 (last 7025)") },
+            Assert.Equal(new[] { CellValue.FromText("9 (last 4,125)"), CellValue.FromText("6 (last 5,625)"), CellValue.FromText("9 (last 7,025)") },
                          Values(Results(reads), PileTables.Spiral, RebarXResults.Bars, reads));
             Assert.Equal(16, Assert.Single(type.Bars, b => b.Mark == "P1-03").PerPile);
             for (int i = 0; i < 3; i++)
@@ -88,7 +88,7 @@ namespace RebarX.UI.Tests
                 var zone = type.SpiralZones[i];
                 var scene = DetailsScene.Draw(type, new[] { new DetailItem(DetailKind.Spiral, zone, zone.From) }, 10, "v1");
                 var texts = scene.Layers.SelectMany(l => l.Primitives).OfType<Label>().Select(l => l.Text);
-                Assert.Contains((i == 1 ? "(05) \u00B7 5" : "(03) \u00B7 8") + " H12 \u00B7 L = 12000", texts);
+                Assert.Contains((i == 1 ? "(05) 5" : "(03) 16") + " H12 \u00B7 L = 12000", texts);
             }
         }
 
@@ -116,7 +116,7 @@ namespace RebarX.UI.Tests
 
             Assert.Equal(new[] { "Mass per pile", "Mass", "Checks" }, columns.Select(c => c.Header));
             // The sheet's own formats for its masses (BbsMasses.ByTypeColumns), found by their words.
-            Assert.Equal(new[] { "0.0", "0.0", null }, columns.Select(c => c.NumberFormat));
+            Assert.Equal(new[] { "#,##0.0", "#,##0.0", null }, columns.Select(c => c.NumberFormat));
             // Masses in kg, as the owner answered (#1378 -7945365417) and the sheet's own line says (RebarXBbs.Units); the
             // window's header shows it after the words (#1377 Q2 A). Checks is words, with no unit.
             Assert.Equal(new[] { "kg", "kg", null }, columns.Select(c => c.Unit));
@@ -127,7 +127,7 @@ namespace RebarX.UI.Tests
 
         [Theory]
         [InlineData(PileTables.Longitudinal, new[] { "Clear spacing" }, new[] { TableEditor.WholeNumberFormat }, new[] { "mm" })]
-        [InlineData(PileTables.Spiral, new[] { "Turns", "Spiral length", "Bars" }, new[] { "0.0", TableEditor.WholeNumberFormat, null },
+        [InlineData(PileTables.Spiral, new[] { "Turns", "Spiral length", "Bars" }, new[] { "#,##0.0", TableEditor.WholeNumberFormat, null },
                     new[] { null, "mm", null })]
         [InlineData(PileTables.Rings, new[] { "Rings", "Cut length" }, new[] { TableEditor.WholeNumberFormat, TableEditor.WholeNumberFormat },
                     new[] { null, "mm" })]
@@ -181,7 +181,7 @@ namespace RebarX.UI.Tests
             Assert.Equal(new[] { 30.75, 101.94111954104861 }, turns.Select(v => v.Number));
             Assert.Equal(p1.Zones.Where(z => z.Table == PileTables.Spiral).Select(z => CellValue.FromNumber(z.SpiralLength.Value)), length);
             Assert.Equal(new[] { 100322.0, 332779 }, length.Select(v => Math.Round(v.Number)));
-            Assert.Equal(new[] { CellValue.FromText("9 (last 10100)"), CellValue.FromText("30 (last 5550, 11400)") }, bars);
+            Assert.Equal(new[] { CellValue.FromText("9 (last 10,100)"), CellValue.FromText("30 (last 5,550, 11,400)") }, bars);
 
             Assert.Equal(new[] { CellValue.FromNumber(10) }, Values(results, PileTables.Rings, RebarXResults.Rings, reads));
             Assert.Equal(new[] { CellValue.FromNumber(4225) }, Values(results, PileTables.Rings, RebarXResults.CutLength, reads));
@@ -410,7 +410,7 @@ namespace RebarX.UI.Tests
             RebarXInputs.SnapshotOf(reads, 0, TextHasher.Instance);
 
         private static ProjectWarnings Warnings(IReadOnlyDictionary<TableSchema, ReadResult> reads) =>
-            ProjectWarnings.Of(RebarXRead.Of(reads, TextHasher.Instance), PileDrawings.LeftOutOf(Schedule(reads)));
+            ProjectWarnings.Of(SheetSize.A1, RebarXRead.Of(reads, TextHasher.Instance), PileDrawings.LeftOutOf(Schedule(reads)));
 
         // The Errors and Warnings the Issues tab lists and the status bar counts: the tables' own and the module's, one for
         // each key, as the validator joins them.
@@ -473,7 +473,7 @@ namespace RebarX.UI.Tests
             RebarXResults results = Results(reads);
 
             Assert.Equal(new[] { CellValue.FromNumber(10) }, Values(results, PileTables.Rings, RebarXResults.Rings, reads));
-            Assert.Equal(new[] { CellValue.FromText("4175, 4225") }, Values(results, PileTables.Rings, RebarXResults.CutLength, reads));
+            Assert.Equal(new[] { CellValue.FromText("4,175, 4,225") }, Values(results, PileTables.Rings, RebarXResults.CutLength, reads));
         }
 
         // Main bars of 25 mm, then 22: two ring marks, which the code's 25 mm rounding gives one cut length (the box beside the code,
@@ -520,7 +520,7 @@ namespace RebarX.UI.Tests
             RebarXResults results = Results(reads);
 
             Assert.Equal(new[] { CellValue.FromNumber(6), CellValue.FromNumber(4) }, Values(results, PileTables.Rings, RebarXResults.Rings, reads));
-            Assert.Equal(new[] { CellValue.FromNumber(3950), CellValue.FromText("3950, 3975") },
+            Assert.Equal(new[] { CellValue.FromNumber(3950), CellValue.FromText("3,950, 3,975") },
                          Values(results, PileTables.Rings, RebarXResults.CutLength, reads));
         }
 

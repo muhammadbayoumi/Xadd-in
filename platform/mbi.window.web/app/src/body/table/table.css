@@ -12,6 +12,22 @@
   isolation: isolate;                        /* its headings and keys lie over its rows, not over the line above it */
 }
 
+.table-sketch {
+  flex: none;
+  min-width: 0;
+}
+
+.table-sketch svg[role="img"] {
+  display: block;
+  width: 100%;
+  max-width: 600px;
+  height: auto;
+}
+
+.table-sketch [data-entity] { cursor: pointer; }
+.table-sketch [data-entity][fill]:hover { fill-opacity: .45; }
+.table-sketch svg text { pointer-events: none; }
+
 .table {
   --table-corner: 12px;                      /* Clay, and 8 in Mint: the drawn frame's cards */
   --table-warning-words: var(--color-warning-600);
@@ -433,15 +449,16 @@
   visibility: hidden;
 }
 
-.table:is(:only-child, :focus-within) .table-grid tr[data-current] > td:not(.table-left) {
+/* The row's shade and marker start at its left edge, including the optional row selector. */
+.table:is(:only-child, :focus-within) .table-grid tr[data-current] > td {
   background-image: linear-gradient(var(--color-tertiary), var(--color-tertiary));
 }
 
-.table:is(:only-child, :focus-within) .table-grid tr[data-current]:not([data-fault]) > td:not(.table-left, [data-picked]:not([data-cursor])):is([data-kind="inherited"], .table-new > *) {
+.table:is(:only-child, :focus-within) .table-grid tr[data-current]:not([data-fault]) > td:not([data-picked]:not([data-cursor])):is([data-kind="inherited"], .table-new > *) {
   color: var(--color-muted-foreground);
 }
 
-.table:is(:only-child, :focus-within) .table-grid tr[data-current]:not([data-fault]) > td[data-at="0"] {
+.table:is(:only-child, :focus-within) .table-grid tr[data-current]:not([data-fault]) > td:first-child {
   --edge: inset 3px 0 var(--color-brand-link);
 }
 

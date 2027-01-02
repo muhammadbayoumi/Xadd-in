@@ -15,6 +15,8 @@ namespace mbi.window.web
         private bool paneBeforeTitle;
         internal bool TitleActive => titleTab != null;
 
+        internal bool InSight(string id) => tab == id || floating.ContainsKey((current, id));
+
         private bool Pinned(string id) => current != null && pins.TryGetValue(current, out var list) && list.Contains(id);
 
         private bool Docked(string id) => Active(id) && !Pinned(id) && !floating.ContainsKey((current, id));

@@ -308,6 +308,43 @@ namespace Window.Pages.Tests
         }
 
         [Fact]
+        public void Paste_with_a_heading_row_warns_and_undoes_as_one_step()
+        {
+            var d = TakingRows();
+            var words = new TableEditorWords();
+            Paste(d, 2, Pile, "Pile\tLength\nP2\t20\nP3\t30\nP4\t40");
+            Assert.Equal(new[] { T("P1"), T("P2"), T("P3"), T("P4") }, Enumerable.Range(0, 4).Select(i => d.Held(Pile, i)));
+            Assert.Contains(words.PasteWithoutHeadings, d.Cell(2, Pile));
+            d.Edits.Undo();
+            Assert.Equal(new[] { T("P1"), T("P2") }, d.Edits.Current.Tables[Piles].Rows.Select(r => r[Pile]));
+            Assert.Equal(N(12), d.Held(Length, 1));
+        }
+
+        [Fact]
+        public void Paste_without_headings_warning_goes_at_the_next_edit_in_that_cell()
+        {
+            var d = TakingRows();
+            var words = new TableEditorWords();
+            Paste(d, 1, Length, "Length\n13");
+            Assert.Contains(words.PasteWithoutHeadings, d.Cell(1, Length));
+            d.Type(2, 1, Length, "14");
+            Assert.Null(d.Session.CellsOf(1).Single(c => c.Header == Length).Mark);
+        }
+
+        [Fact]
+        public void A_lone_heading_is_refused_without_saying_it_was_left_out()
+        {
+            var d = TakingRows();
+            var words = new TableEditorWords();
+            var answer = Paste(d, 1, Length, "Length");
+            Assert.Equal(CellState.Refused, answer.Became);
+            Assert.Equal(0, d.Writes);
+            Assert.Contains("Length", answer.Reason);
+            Assert.Contains("number", answer.Reason);
+            Assert.DoesNotContain(words.PasteWithoutHeadings, answer.Reason);
+        }
+
+        [Fact]
         public void Paste_keeps_what_was_written_and_the_unsaved_row_after_a_conflict()
         {
             var d = TakingRows();

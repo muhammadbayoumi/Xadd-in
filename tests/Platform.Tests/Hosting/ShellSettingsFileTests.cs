@@ -317,12 +317,17 @@ namespace Platform.Tests.Hosting
         // The window's settings (W-S6 part 5b, #961): the windowSettings entry of the shared file, which is
         // the web window's and no module's (#1969, 2.11).
 
-        [Fact]
-        public void A_settings_write_then_a_read_gives_the_same_settings()
+        [Theory]
+        [InlineData(WindowLook.Clay, "Clay")]
+        [InlineData(WindowLook.Mint, "Mint")]
+        [InlineData(WindowLook.Mbi, "Mbi")]
+        public void A_settings_write_then_a_read_gives_the_same_settings(WindowLook look, string storedName)
         {
-            _store.ChangeWindowSettings(_ => Apart);
+            var settings = Apart.WithLook(look);
+            _store.ChangeWindowSettings(_ => settings);
 
-            Assert.Equal(Apart, _store.ReadWindowSettings());
+            Assert.Equal(storedName, (string)JObject.Parse(File.ReadAllText(SharedPath))["windowSettings"]["look"]);
+            Assert.Equal(settings, _store.ReadWindowSettings());
             Assert.Empty(_log.Warnings);
         }
 
@@ -508,6 +513,20 @@ namespace Platform.Tests.Hosting
         public void A_null_change_is_refused()
         {
             Assert.Throws<ArgumentNullException>(() => _store.ChangeWindowSettings(null));
+        }
+
+        [Fact]
+        public void The_page_mark_defaults_off_and_round_trips()
+        {
+            WriteShared("""{"windowSettings":{"theme":"Dark"}}""");
+            Assert.False(_store.ReadWindowSettings().PageBar);
+            _store.ChangeWindowSettings(s => s.WithPageBar(true));
+            var saved = JObject.Parse(File.ReadAllText(SharedPath))["windowSettings"];
+            Assert.Equal("Dark", (string)saved["theme"]);
+            Assert.True((bool)saved["pageBar"]);
+            Assert.True(_store.ReadWindowSettings().PageBar);
+            _store.ChangeWindowSettings(s => s.Reset());
+            Assert.False(_store.ReadWindowSettings().PageBar);
         }
 
         [Fact]

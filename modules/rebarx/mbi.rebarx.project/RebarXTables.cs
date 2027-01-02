@@ -83,8 +83,32 @@ namespace mbi.rebarx.ui
         /// </summary>
         internal const string LegalOwner = "LegalOwner";
 
+        internal const string CageSectionsNote = "Draw a section in every cage, or one for all cages with the same steel.";
+        internal const string LapSectionsNote = "Add a section at laps with short spacing or a changed bar count, or at every lap. None by default.";
+
         /// <summary>The rules the project turns off for reports.</summary>
         internal const string WarningChoices = "WarningChoices";
+
+        /// <summary>Generated notes the project omits from drawing sheets.</summary>
+        internal const string NoteChoices = "NoteChoices";
+
+        internal const string PdfFiles = "PdfFiles";
+        private enum PdfLayout { Joined, Separate }
+
+        internal static bool SeparatePdfs(PileInput input) =>
+            ChoiceNumber(PileTables.Settings, PdfFiles, CellValue.FromText(input.SettingText(PdfFiles))) == (int)PdfLayout.Separate;
+
+        /// <summary>The fixed part of the drawing number.</summary>
+        public const string DrawingNumberPrefix = "DrawingNumberPrefix";
+
+        /// <summary>The document type in the title block.</summary>
+        public const string DocumentType = "DocumentType";
+
+        /// <summary>The title words before the pile type's mark.</summary>
+        public const string DrawingTitle = "DrawingTitle";
+
+        /// <summary>The scale printed in the title block.</summary>
+        public const string Scale = "Scale";
 
         /// <summary>
         /// The Settings column the project's bar sizes are typed in, a list separated by commas (#1301, part a): each entry
@@ -145,7 +169,8 @@ namespace mbi.rebarx.ui
 
         /// <summary>
         /// The number formats the input tables' page draws (<c>shown</c> in its template.html): a pile's coordinates in
-        /// metres to three decimals, its levels to two. Every other column keeps Excel's General.
+        /// metres to three decimals, its levels to two. They have no separator between the
+        /// thousands. Every other number column has one (<see cref="TableSheetDraft.GroupedFormat"/>, #1395).
         /// </summary>
         private const string Coordinate = "0.000";
         private const string Level = "0.00";
@@ -167,7 +192,6 @@ namespace mbi.rebarx.ui
                 [PileTables.Projection] = ("Bar projection", BarDiameters),
                 [PileTables.MinClearSpacing] = ("Minimum clear spacing", Millimetres),
                 [PileTables.MaxAggregateSize] = ("Maximum aggregate size", Millimetres),
-                [PileTables.ShowLapSections] = ("Show lap sections", null),
                 [PileTables.SpiralIntoCap] = ("Spiral into the pile cap", null),
                 [PileTables.TransverseBelowHead] = ("Spiral and rings 75 mm from head", null),
                 [PileTables.SpiralIntoCapLength] = ("Spiral height in the pile cap", Millimetres),
@@ -182,6 +206,7 @@ namespace mbi.rebarx.ui
                 [PileTables.Count] = ("Count", null),
                 [PileTables.Bar] = ("Bar", Millimetres),
                 [PileTables.BarsPerBundle] = ("Bars per bundle", null),
+                [PileTables.RaiseLapBy] = ("Raise lap by", Millimetres),
                 [PileTables.Pitch] = ("Pitch", Millimetres),
                 [PileTables.Spacing] = ("Spacing", Millimetres),
                 [PileTables.Pile] = ("Pile", null),
@@ -259,9 +284,11 @@ namespace mbi.rebarx.ui
                                                       + Header(PileTables.Projection) + " above it, into the pile cap. Blank uses ACI 318-25 tension development length. Enter 0 for none. Every pile's head enters its cap by the "
                                                       + Header(PileTables.Embedment) + "; a blank one by none. The drawing sheets' title block prints "
                                                       + Header(ProjectName) + ", " + Words(LegalOwner) + ", " + Header(DrawnBy) + ", " + Header(CheckedBy) + " and "
-                                                      + Header(ApprovedBy) + ". Each line of " + Header(Notes) + " prints as one note under the sheet's own notes."
+                                                      + Header(ApprovedBy) + ". Set Drawing number prefix, Document type, Drawing title and Scale here. "
+                                                      + "Each line of " + Header(Notes) + " prints as one note under the sheet's own notes."
                                                       + " " + Header(PileTables.MaxLiftedCageLength) + " is the longest cage the crane lifts; a blank one takes the "
                                                       + Header(PileTables.StockLength) + "."
+                                                      + " Cage sections. " + CageSectionsNote + " Lap sections. " + LapSectionsNote
                                                       + (!ShowsUnreadInputs ? string.Empty :
                                                          " The CSL tubes run " + Header(PileTables.CslAboveCutOff) + " above the cut-off, and the concrete is cast "
                                                          + Header(PileTables.OverCasting) + " above it. A blank " + Header(PileTables.CslTubeDiameter) + ", "
@@ -342,7 +369,7 @@ namespace mbi.rebarx.ui
                 Option<ProjectionUnit>(PileTables.ProjectionUnit, u => u == ProjectionUnit.Millimetres ? Millimetres : BarDiameters,
                                        header: "Bar projection unit"),
                 Number(PileTables.MaxAggregateSize, required: false),
-                Flag(PileTables.ShowLapSections, PilePreferences.DefaultShowLapSections),
+                Option<LapSections>(PileTables.LapSections, warnOnInvalidChoice: true),
                 // Keep existing workbook columns in place. A missing joint column gives the original lap (#1222, #1936).
                 Number(PileTables.MaxLiftedCageLength, required: false),
                 Option<SpiralAtCageJoint>(PileTables.SpiralAtCageJoint, header: "Spiral at a cage joint", warnOnInvalidChoice: true),
@@ -354,7 +381,15 @@ namespace mbi.rebarx.ui
                 LegalOwnerColumn,
                 Option<ZoneLengths>(PileTables.ZoneLengths, ZoneLengthsName, header: "Zone lengths", warnOnInvalidChoice: true),
                 Option<VaryingLevels>(PileTables.VaryingLevels, VaryingLevelsName, header: "Levels where cut-offs differ", warnOnInvalidChoice: true),
-                new Column(WarningChoices, new ColumnSpec(Words(WarningChoices), ColumnType.Text, required: false, quietWhenMissing: true)),
+                Option<CageSections>(PileTables.CageSections, warnOnInvalidChoice: true),
+                OptionalText(WarningChoices),
+                OptionalText(DrawingNumberPrefix, keepsTyped: true),
+                OptionalText(DocumentType, keepsTyped: true),
+                OptionalText(DrawingTitle, keepsTyped: true),
+                OptionalText(Scale, keepsTyped: true),
+                OptionalText(NoteChoices),
+                Option<PdfLayout>(PdfFiles, value => value == PdfLayout.Joined ? "One file" : "One file for each sheet",
+                    header: "PDF files", warnOnInvalidChoice: true, quietWhenMissing: true),
             });
 
             PileTypes = Add(PileTables.Types, "One row for each pile type. Its " + Header(PileTables.Type) + " starts every bar mark, such as P1-04. A blank "
@@ -380,9 +415,12 @@ namespace mbi.rebarx.ui
             // #1494 -7955087371): blank or 1 is single bars. Appended last, so every column before it keeps its place.
             LongitudinalZones = Add(PileTables.Longitudinal, Zones("longitudinal bars") + " Its " + Header(PileTables.Count)
                                     + " is every bar, bundled or not; " + Header(PileTables.BarsPerBundle)
-                                    + " is 2 or 3 where they stand side by side in bundles, and blank for single bars.",
+                                    + " is 2 or 3 where they stand side by side in bundles, and blank for single bars. "
+                                    + Header(PileTables.RaiseLapBy) + " raises the lap at the end of the zone, where the bar size changes, "
+                                    + "and is blank to use Settings.",
                                     ZoneColumns(Number(PileTables.Count), Number(PileTables.Bar))
-                                        .Concat(new[] { Number(PileTables.BarsPerBundle, required: false) }).ToArray(),
+                                        .Concat(new[] { Number(PileTables.BarsPerBundle, required: false),
+                                                        Number(PileTables.RaiseLapBy, required: false) }).ToArray(),      // #1628
                                     PileTables.Type, Zone);
 
             SpiralZones = Add(PileTables.Spiral, Zones("spiral"),
@@ -639,6 +677,10 @@ namespace mbi.rebarx.ui
         private static Column Mark(string core, bool required = true)
             => new Column(core, new ColumnSpec(Header(core), ColumnType.Text, required, keepsTyped: true));
 
+        // Older workbooks lack these fields. Preserve leading zeroes and scales such as 1:50 in Excel.
+        private static Column OptionalText(string name, bool keepsTyped = false)
+            => new Column(name, new ColumnSpec(Words(name), ColumnType.Text, required: false, keepsTyped: keepsTyped, quietWhenMissing: true));
+
         private static Column Number(string core, CellValue start = default(CellValue), bool required = true, string format = null)
             => new Column(core, new ColumnSpec(Header(core), ColumnType.Number, required, Named[core].Unit, numberFormat: format), start);
 
@@ -727,13 +769,14 @@ namespace mbi.rebarx.ui
         /// it has no starting value. A <paramref name="header"/> takes the place of the name in words, where the owner gave one.
         /// </summary>
         private static Column Option<T>(string core, Func<T, string> name = null, bool required = false, string header = null,
-                                        bool warnOnInvalidChoice = false) where T : struct, Enum
+                                        bool warnOnInvalidChoice = false, bool quietWhenMissing = false) where T : struct, Enum
         {
             Func<T, string> text = name ?? (v => Words(v.ToString()));
             var choices = Enum.GetValues(typeof(T)).Cast<T>()
                               .ToDictionary(text, v => Convert.ToInt32(v, CultureInfo.InvariantCulture), StringComparer.Ordinal);
             string[] words = choices.OrderBy(c => c.Value).Select(c => c.Key).ToArray();
-            var spec = new ColumnSpec(header ?? Words(core), ColumnType.Choice, required, choices: words, warnOnInvalidChoice: warnOnInvalidChoice);
+            var spec = new ColumnSpec(header ?? Words(core), ColumnType.Choice, required, choices: words, warnOnInvalidChoice: warnOnInvalidChoice,
+                                      quietWhenMissing: quietWhenMissing);
             CellValue start = required ? CellValue.Empty : CellValue.FromText(words.First(w => choices[w] == 0));
             return new Column(core, spec, start, choices);
         }

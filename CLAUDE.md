@@ -1,5 +1,7 @@
 # Xadd-in: rules every session follows
 
+@AGENTS.md
+
 ## Releases: only when the owner asks, only from the release session
 
 The owner's decision, 2026-12-14, recorded on #358: «… خلى الاصدارات لجلسة منفصلة … بحيث نقدر نعمل اصدار

@@ -55,8 +55,8 @@ namespace RebarX.Pages.Tests
         }
 
         [Theory]
-        [InlineData("elevation", 0)]
-        [InlineData("section", 1)]
+        [InlineData("elevation", 1)]
+        [InlineData("section", 2)]
         [InlineData("guide", 0)]
         public void Page_stroke_weights(string drawing, int index)
         {
@@ -77,11 +77,40 @@ namespace RebarX.Pages.Tests
             }
             Width(guide ? "structure" : "concrete", "0.25");
             // Longitudinal bars are filled dots in section. The ring bar has a stroke.
-            Width(guide ? "bar" : drawing == "section" ? "ring" : "bar-1", "0.5");
+            Width(guide ? "bar" : drawing == "section" ? "ring" : "bar-1", drawing == "section" ? "2" : "0.5");
         }
 
         private void Pick(WindowTalk talk, string key) =>
             Send(talk, "picked", $",\"room\":\"side\",\"project\":\"{_project.Key}\",\"page\":\"\",\"tab\":\"rebarx.drawing\",\"entity\":\"{key}\"");
+
+        [Fact]
+        public void Moving_between_two_of_five_hundred_piles_sends_only_marks_for_the_drawings()
+        {
+            using var talk = CageDrawing("01-simple-pile");
+            var add = new EditBatch("More piles");
+            for (int i = Piles.Rows.Count; i < 500; i++)
+                add.InsertRow("Piles", Piles.BodyRowCount, new Dictionary<string, CellValue>
+                {
+                    ["Pile"] = CellValue.FromText("Extra-" + i), ["Type"] = CellValue.FromText("P1"),
+                    ["Easting"] = CellValue.FromNumber(i), ["Northing"] = CellValue.FromNumber(1)
+                });
+            Write(add);
+            Assert.Equal(500, Piles.Rows.Count);
+            while (_later.Count > 0) _later.Dequeue()();
+            Show(talk, "piles");
+            void Select(int row) => Send(talk, "select",
+                $",\"page\":\"{_project.Key.Length}:{_project.Key}piles\",\"table\":\"Piles\",\"here\":true,\"went\":false,\"row\":{row},\"column\":\"Pile\"");
+            Select(1);
+            Select(2);
+            Assert.Contains("row:Piles/" + Piles.Rows[1].Key, Marks());
+            Assert.DoesNotContain(_sent, m => m.StartsWith("{\"t\":\"drawing\""));
+            Show(talk, "cage");
+            Cell(talk, "SpiralZones", 1);
+            Assert.Contains(TableEntities.Row("Piles", Piles.Rows[1].Key), Drawing.Marked);
+            Assert.Contains(Drawing.Marked, e => e.Kind == "bar");
+            Assert.Equal("Elevation", Drawing.MainPart.GroupTitle);
+            Assert.NotNull(Drawing.Range);
+        }
 
         [Theory]
         [InlineData("LongitudinalZones", 1, 0, 9)]
@@ -147,7 +176,7 @@ namespace RebarX.Pages.Tests
             Assert.Contains("\"entities\":[]", Marks());
             Pick(talk, bar);
             Assert.DoesNotContain(_sent, m => m.Contains("\"page\":\"cage\"") || m.StartsWith("{\"t\":\"go\""));
-            Assert.Null(Drawing.Picked);
+            Assert.Null(Drawing.Picked(TableEntities.Row("PileTypes", "P1")));
         }
 
         [Fact]
@@ -176,15 +205,15 @@ namespace RebarX.Pages.Tests
             Show(talk, "cage");
             Cell(talk, "RingZones", 1);
             Send(talk, "open", $",\"project\":\"{_project.Key}\",\"page\":\"\",\"tab\":\"rebarx.help\"");
-            Assert.Contains("Spacing 2000 mm", Facts());
+            Assert.Contains("Spacing 2,000 mm", Facts());
             _sent.Clear();
             Change("RingZones", "Spacing", CellValue.FromNumber(1500));
             while (_later.Count > 0) _later.Dequeue()();
-            Assert.Contains("Spacing 1500 mm", Facts());
+            Assert.Contains("Spacing 1,500 mm", Facts());
             _sent.Clear();
             Cage.Choice.Choose("P3");
             while (_later.Count > 0) _later.Dequeue()();
-            Assert.DoesNotContain("Spacing 1500 mm", _sent.Last(m => m.StartsWith("{\"t\":\"facts\"")));
+            Assert.DoesNotContain("Spacing 1,500 mm", _sent.Last(m => m.StartsWith("{\"t\":\"facts\"")));
         }
 
         // Each page that opens sends the pane's Properties or Help once, and only the tab that is shown.

@@ -11,28 +11,38 @@
 // Contents:
 //   * UpdateStatus       — the Update lane's status enum (namespace mbiXaddin.Core, like IconSyncStatus).
 //   * UpdatePolicy       — version-compare + required classification, with a malformed-version guard.
+//   * BackgroundUpdatePolicy — eligibility for unattended download of an available release.
 //   * UpdateAvailability — immutable carrier passed to IAddinState.SetUpdateResult.
 //   * SafeZipPath        — ZipSlip confinement check.
-//   * HashVerification   — SHA-256 skip/match policy.
-//   * PurgeRules         — which registry entries the purge deletes before a fresh install.
+//   * HashVerification   — mandatory SHA-256 validation.
+//   * PurgeRules         — legacy registry matching rules, isolated from the updater.
 
 using System;
 using System.IO;
+using mbiXaddin.Core.Updates;
 
 namespace mbiXaddin.Core
 {
+    public interface IUpdateState
+    {
+        void SetUpdateStatus(UpdateStatus status);
+        void SetUpdateResult(UpdateAvailability info, UpdateStatus status = UpdateStatus.UpdateAvailable);
+        void SetUpdateError(string error);
+    }
+
     // UpToDate: a live check genuinely SUCCEEDED and found no newer version. Kept distinct from Idle,
     // which now means "not verified this session" (never checked, server unreachable, version
     // unresolved, or a reset) — so the button never claims "Up to Date" without a real verification.
-    public enum UpdateStatus { Idle, Checking, UpdateAvailable, Installing, Error, RestartRequired, UpToDate }
+    // RequirementWithdrawn is a cached decision from a peer. It clears a stale
+    // mandate without claiming a live check succeeded or authorizing a download.
+    public enum UpdateStatus { Idle, Checking, UpdateAvailable, Installing, Error, RestartRequired, UpToDate, BackgroundReady, RequirementWithdrawn }
 }
 
 namespace mbiXaddin.Core.Updates
 {
     // ══════════════════════════════════════════════════════════════════════════════════════════════
-    // Update decision (2A + 6A). The "silent patch" update type was removed — updates are Normal
-    // (ribbon button only) or Required (locks the UI). Any isSilentPatch flag the server may still
-    // send is ignored by the caller and never reaches this policy.
+    // Update decision (2A + 6A). Required updates lock the UI. Background staging is a separate
+    // decision for optional updates. The legacy isSilentPatch field remains ignored.
     // ══════════════════════════════════════════════════════════════════════════════════════════════
 
     /// <summary>The three possible outcomes of a version check.</summary>
@@ -107,6 +117,32 @@ namespace mbiXaddin.Core.Updates
         }
     }
 
+    /// <summary>Checks manifest metadata after UpdatePolicy has found a newer version.</summary>
+    public static class BackgroundUpdatePolicy
+    {
+        private const string ReleaseRoot = "https://github.com/muhammadbayoumi/mbiX-hub/releases/download/";
+
+        public static bool ShouldStage(object isBackground, bool isRequired, string version, string url, string sha256)
+        {
+            // Only the literal JSON boolean true enables an unattended download.
+            return isBackground is true && !isRequired && IsValidPackage(version, url, sha256);
+        }
+
+        // Manual, required and background updates all consume the same published package.
+        public static bool IsValidPackage(string version, string url, string sha256)
+        {
+            // Round-trip to exclude abbreviated versions, signs, whitespace and zero padding.
+            if (!Version.TryParse(version, out var parsed) || parsed.Revision < 0 ||
+                !string.Equals(version, parsed.ToString(4), StringComparison.Ordinal))
+                return false;
+
+            var expectedUrl = $"{ReleaseRoot}v{version}/{version}.zip";
+            if (!string.Equals(url, expectedUrl, StringComparison.Ordinal)) return false;
+
+            return HashVerification.IsValid(sha256);
+        }
+    }
+
     // ══════════════════════════════════════════════════════════════════════════════════════════════
     // Available-update carrier (8A) — replaces a positional SetUpdateResult(...) argument list.
     // ══════════════════════════════════════════════════════════════════════════════════════════════
@@ -119,6 +155,16 @@ namespace mbiXaddin.Core.Updates
         public string Notes { get; }
         public string Sha256 { get; }
         public bool IsRequired { get; }
+
+        // A decision about a verified package cannot be reused for a replacement ZIP.
+        public bool SamePackage(UpdateAvailability other)
+            => other != null && Version == other.Version && DownloadUrl == other.DownloadUrl
+               && HashVerification.Matches(Sha256, other.Sha256);
+
+        // A click on an advertised offer covers only that package and that policy.
+        // A retry after an error is a check and carries no install approval.
+        public bool MatchesInstallRequest(UpdateAvailability requested)
+            => SamePackage(requested) && IsRequired == requested.IsRequired;
 
         public UpdateAvailability(string version, string downloadUrl, string notes, string sha256, bool isRequired)
         {
@@ -144,6 +190,16 @@ namespace mbiXaddin.Core.Updates
         /// </summary>
         public static bool IsWithinTarget(string targetDir, string entryFullName, out string resolvedFullPath)
         {
+            // A ZIP made on Windows can contain either separator even on a Unix test host.
+            if (Path.DirectorySeparatorChar == '/')
+            {
+                entryFullName = entryFullName.Replace('\\', '/');
+                if (entryFullName.Length > 1 && entryFullName[1] == ':')
+                {
+                    resolvedFullPath = null;
+                    return false;
+                }
+            }
             string safeRoot = Path.GetFullPath(targetDir);
             if (!safeRoot.EndsWith(Path.DirectorySeparatorChar.ToString()))
                 safeRoot += Path.DirectorySeparatorChar;
@@ -156,14 +212,13 @@ namespace mbiXaddin.Core.Updates
     /// <summary>SHA-256 checksum policy for the downloaded package.</summary>
     public static class HashVerification
     {
-        /// <summary>
-        /// True when verification is deliberately skipped: the server sent no checksum, or the
-        /// sentinel "SKIP"/"NONE". (Kept as-is per review decision 3C; the caller logs it.)
-        /// </summary>
-        public static bool IsSkipped(string expected)
-            => string.IsNullOrWhiteSpace(expected)
-               || expected.Equals("SKIP", StringComparison.OrdinalIgnoreCase)
-               || expected.Equals("NONE", StringComparison.OrdinalIgnoreCase);
+        public static bool IsValid(string digest)
+        {
+            if (digest == null || digest.Length != 64) return false;
+            foreach (char c in digest)
+                if (!Uri.IsHexDigit(c)) return false;
+            return true;
+        }
 
         /// <summary>Case-insensitive, whitespace-trimmed comparison of the expected vs actual hex digest.</summary>
         public static bool Matches(string expected, string actual)
@@ -173,9 +228,8 @@ namespace mbiXaddin.Core.Updates
     }
 
     // ══════════════════════════════════════════════════════════════════════════════════════════════
-    // Purge rules (U-1, #134). Before a fresh install, UpdateService.PurgeSystem deletes what the old
-    // install left in the registry. Which entries go is decided here, so it can be tested without a
-    // registry; the service keeps the walk over the keys and the delete itself.
+    // Legacy purge rules (U-1, #134). Kept for standalone maintenance. Normal updates
+    // never walk, clear or remove registry entries (#3165).
     // ══════════════════════════════════════════════════════════════════════════════════════════════
 
     /// <summary>

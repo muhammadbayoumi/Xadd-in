@@ -40,11 +40,12 @@ namespace mbi.rebarx.ui.results
             PileSchedule schedule = PileSchedule.Build(input.Project);
             cancellation.ThrowIfCancellationRequested();
             // The core counts no passed checks, and the validator puts the snapshot's fingerprint on the set it shows.
-            return new FindingSet(TypedRow.Quiet(Of(input, schedule), snapshot, typed).Select(f => f.Finding).ToList(), 0, "");
+            return new FindingSet(TypedRow.Quiet(Of(input, schedule, cancellation: cancellation), snapshot, typed).Select(f => f.Finding).ToList(), 0, "");
         }
 
         /// <summary>The same findings from an input already read and its schedule, each with every issue it was made of.</summary>
-        internal static IReadOnlyList<(Finding Finding, IReadOnlyList<Issue> Issues)> Of(PileInput input, PileSchedule schedule)
+        internal static IReadOnlyList<(Finding Finding, IReadOnlyList<Issue> Issues)> Of(PileInput input, PileSchedule schedule,
+            Func<IReadOnlyList<Finding>> letters = null, CancellationToken cancellation = default)
         {
             var findings = new List<(Finding Finding, Issue Issue)>();
             // Each finding's issues, by its place.
@@ -96,8 +97,11 @@ namespace mbi.rebarx.ui.results
                 findings[merged.Key] = (merged.Value.Merged(IsOnPiles(findings[merged.Key].Issue) ? MostOfPiles : int.MaxValue), findings[merged.Key].Issue);
             CellFaults.Join(findings, input, issues);
             KeyFaults.Join(findings, input, at => told.TryGetValue(at, out Told all) ? all.Details : null);
+            var extra = CellFaults.UnreadFindings(input, schedule.Issues);
+            if (input.Warnings.IsOn(WarningChoices.MissingLetters))
+                extra = extra.Concat(letters == null ? SheetFontWarnings.Of(input, schedule, RebarXSheets.DefaultSize, cancellation) : letters());
             return findings.Select((f, i) => (f.Finding, (IReadOnlyList<Issue>)issues[i]))
-                           .Concat(CellFaults.UnreadFindings(input, schedule.Issues).Select(f => (f, (IReadOnlyList<Issue>)new Issue[0]))).ToList();
+                           .Concat(extra.Select(f => (f, (IReadOnlyList<Issue>)new Issue[0]))).ToList();
         }
 
         // The issue as a finding; worded when IssueWords words its rule.

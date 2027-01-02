@@ -20,9 +20,9 @@ namespace RebarX.UI.Tests
         [Fact]
         public void The_columns_are_in_order_with_their_kinds_and_formats()
         {
-            Assert.Equal(new[] { "Type and size Text @", "Mass Number 0.0" },
+            Assert.Equal(new[] { "Type and size Text @", "Mass Number #,##0.0" },
                          BbsMasses.BySizeColumns.Select(c => c.Header + " " + c.Kind + " " + c.NumberFormat));
-            Assert.Equal(new[] { "Member Text @", "No. of members Number 0", "Mass per pile Number 0.0", "Mass Number 0.0", "Not calculated Text @" },
+            Assert.Equal(new[] { "Member Text @", "No. of members Number #,##0", "Mass per pile Number #,##0.0", "Mass Number #,##0.0", "Not calculated Text @" },
                          BbsMasses.ByTypeColumns.Select(c => c.Header + " " + c.Kind + " " + c.NumberFormat));
         }
 
@@ -35,7 +35,7 @@ namespace RebarX.UI.Tests
                 new[] { new LongitudinalZoneRow(0, "P1", 0, 12000, 16, 16), new LongitudinalZoneRow(1, "P2", 0, 12000, 16, 20) },
                 new[] { new SpiralZoneRow(0, "P1", 0, 12000, 16, 150), new SpiralZoneRow(1, "P2", 0, 12000, 16, 150) },
                 new[] { new RingZoneRow(0, "P1", 0, 12000, 16, 2500), new RingZoneRow(1, "P2", 0, 12000, 16, 2500) });
-            Assert.Empty(Cutting.ButNotices(schedule.Issues));
+            Assert.Empty(schedule.Issues);
             List<ScheduleBar> bars = schedule.Types.SelectMany(t => t.Bars).ToList();
             double kg16 = Printed(bars.Where(b => b.Bar == 16)), kg20 = Printed(bars.Where(b => b.Bar == 20));
             Assert.Equal(2, bars.Where(b => b.Bar == 16).Select(b => b.Type).Distinct().Count());
@@ -116,7 +116,7 @@ namespace RebarX.UI.Tests
                 new[] { new LongitudinalZoneRow(0, "P1", 0, 12000, bars, size) },
                 new[] { new SpiralZoneRow(0, "P1", 0, 12000, spiral, 150) },
                 new[] { new RingZoneRow(0, "P1", 0, 12000, 16, 2500) });
-            Assert.Empty(Cutting.ButNotices(schedule.Issues));
+            Assert.Empty(schedule.Issues);
             PileTypeSchedule type = schedule.Types.Single();
             Assert.NotEqual(BbsSchedule.Kg(type.KgPerPile), BbsSchedule.Kg(Printed(type.Bars) / piles));
 
@@ -157,7 +157,7 @@ namespace RebarX.UI.Tests
                 new[] { new LongitudinalZoneRow(0, "P1", 0, 12000, 16, 16), new LongitudinalZoneRow(1, "P2", 0, 12000, 16, 16.000000000000004) },
                 new[] { new SpiralZoneRow(0, "P1", 0, 12000, 10, 150), new SpiralZoneRow(1, "P2", 0, 12000, 10, 150) },
                 new[] { new RingZoneRow(0, "P1", 0, 12000, 10, 2500), new RingZoneRow(1, "P2", 0, 12000, 10, 2500) });
-            Assert.Empty(Cutting.ButNotices(schedule.Issues));
+            Assert.Empty(schedule.Issues);
             double kg16 = Printed(schedule.Types.SelectMany(t => t.Bars).Where(b => b.Bar > 15));
 
             ResultTable table = BbsMasses.Of(BbsSchedule.Of(schedule)).BySize;
@@ -395,7 +395,8 @@ namespace RebarX.UI.Tests
                 marks.Select((m, i) => new LongitudinalZoneRow(i, m, 0, 12000, 10 + i, sizes[i % 4])).ToArray(),
                 marks.Select((m, i) => new SpiralZoneRow(i, m, 0, 12000, 10 + 2 * (i % 2), 100 + 10 * i)).ToArray(),
                 marks.Select((m, i) => new RingZoneRow(i, m, 0, 12000, 16, 2000 + 100 * i)).ToArray());
-            Assert.Empty(Cutting.ButNotices(schedule.Issues));
+            // Their ring spacings, 2,000 to 3,100, leave some cages less than half a gap over (#298).
+            Assert.All(Cutting.ButNotices(schedule.Issues), i => Assert.Equal(PileRules.CageEndRingLeftOut, i.RuleId));
 
             AssertAllPrinted(BbsMasses.Of(BbsSchedule.Of(schedule)));
             AssertAllPrinted(BbsMasses.Of(BbsSchedule.Of(PileSchedule.Build(Example.InCode()))));

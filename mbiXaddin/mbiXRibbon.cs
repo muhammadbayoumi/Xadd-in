@@ -797,15 +797,9 @@ namespace mbiXaddin
                 // dead for the rest of the session, because a disabled dynamic menu never raises
                 // ItemsLoading and so cannot re-enable itself.
                 //
-                // But `blocked` is NOT the release signal. It is
-                // `UpdateState == UpdateAvailable && IsUpdateRequired`, so it drops the moment the state
-                // machine leaves UpdateAvailable — for Checking, Installing, Error and Idle, none of
-                // which means the required update went away. Releasing on it produced three ways to end
-                // up with a live ribbon on a build the server called mandatory: clicking install (which
-                // sets Checking BEFORE awaiting the network), a failed install landing on Error, and a
-                // reconnect check against an unreachable server landing on Idle with no user action at
-                // all. RequiredUpdateLock latches instead, and releases only on UpToDate — the one
-                // status that means a check reached the server and found nothing newer.
+                // Checking or installing temporarily clears the raw flag. The latch survives
+                // those transitions and offline checks. A verified optional background update
+                // must release it because its passive ribbon button cannot start an installation.
                 bool lockRibbon = _requiredUpdateLock.Observe(blocked, snap.UpdateState);
 
                 if (lockRibbon)

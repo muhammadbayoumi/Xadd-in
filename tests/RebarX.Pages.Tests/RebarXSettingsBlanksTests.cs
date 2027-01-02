@@ -54,7 +54,8 @@ namespace RebarX.Pages.Tests
         }
 
         private static readonly string[] NoDefault = { RebarXTables.ProjectName, RebarXTables.DrawnBy, RebarXTables.CheckedBy,
-            RebarXTables.ApprovedBy, RebarXTables.Notes, Slump, ConcreteMethod, ConcreteTests, RebarXTables.WarningChoices };
+            RebarXTables.ApprovedBy, RebarXTables.Notes, Slump, ConcreteMethod, ConcreteTests, RebarXTables.WarningChoices, RebarXTables.NoteChoices,
+            RebarXTables.DrawingNumberPrefix, RebarXTables.DocumentType, RebarXTables.DrawingTitle, RebarXTables.Scale };
 
         [Fact]
         public void Empty_text_and_warnings_have_no_substitute()
@@ -81,11 +82,25 @@ namespace RebarX.Pages.Tests
                 Check(column, pair.Value);
                 if (column == RebarXTables.LegalOwner)
                     Assert.Equal(input.LegalOwner, RebarXTables.LegalOwnerChoice(pair.Value));
+                else if (column == RebarXTables.PdfFiles)
+                    Assert.False(RebarXTables.SeparatePdfs(input));
                 else if (pair.Value.Kind == CellKind.Boolean)
                     Assert.Equal(Options.Of(prefs, column), Convert.ToInt32(pair.Value.Boolean));
                 else
                     Assert.Equal(Options.Of(prefs, column), RebarXTables.ChoiceNumber(Settings, column, pair.Value));
             });
+        }
+
+        [Theory]
+        [InlineData(null, false)]
+        [InlineData("One file", false)]
+        [InlineData("One file for each sheet", true)]
+        [InlineData("many", false)]
+        public void Pdf_choice(string text, bool apart)
+        {
+            var input = Read((RebarXTables.PdfFiles, text));
+            Assert.Equal(apart, RebarXTables.SeparatePdfs(input));
+            Assert.True(RebarXTables.Settings.FindColumn("PDF files").WarnOnInvalidChoice);
         }
 
         [Fact]
@@ -179,7 +194,7 @@ namespace RebarX.Pages.Tests
                 : stock is int n ? CellValue.FromNumber(n) : CellValue.FromText((string)stock));
             double limit = Read((StockLength, stock)).Project.Preferences.CageLimit;
             Assert.Equal(double.IsNaN(limit) ? CellValue.Empty : CellValue.FromNumber(limit), blank.Value);
-            Assert.Equal(double.IsNaN(limit) ? "Stock length" : "Stock length \u00b7 " + limit + " mm", blank.Words);
+            Assert.Equal(double.IsNaN(limit) ? "Stock length" : "Stock length \u00b7 " + limit.ToString("#,##0", CultureInfo.InvariantCulture) + " mm", blank.Words);
         }
 
         [Theory]
@@ -195,7 +210,7 @@ namespace RebarX.Pages.Tests
             var blank = Of(Header(MaxLiftedCageLength))(h => h == Header(StockLength) ? CellValue.FromNumber(stock)
                 : h == Header(RoundAsCode) ? CellValue.FromBoolean(roundAsCode) : CellValue.Empty);
             Assert.Equal(CellValue.FromNumber(used), blank.Value);
-            Assert.Equal("Stock length \u00b7 " + used + " mm", blank.Words);
+            Assert.Equal("Stock length \u00b7 " + used.ToString("#,##0", CultureInfo.InvariantCulture) + " mm", blank.Words);
         }
     }
 }

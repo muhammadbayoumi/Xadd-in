@@ -82,7 +82,7 @@ jobs:
       # WHAT COUNTS AS DOCS, and nothing else does. None of it is built, linked into a project or published:
       #   docs/**                    the record and its pages (release.yml builds from mbiXaddin/, platform/,
       #                              modules/; no test under tests/ reads a file under docs/)
-      #   BACKLOG.md, CLAUDE.md      at the root
+      #   BACKLOG.md, CLAUDE.md, AGENTS.md      at the root
       #   .claude/*.md               the skills' profiles
       #   tests/TESTING.md, tools/<folder>/README.md
       # Not docs: RELEASE_NOTES.md (release.yml publishes its top section), the .md files under mbiXaddin/
@@ -90,13 +90,14 @@ jobs:
       #
       # THE DOCS' OWN TESTS: a folder under docs/ that holds test_*.py is tested whenever a file in it, or
       # in a folder below it, changes, whatever else the PR changes. A push to main runs all of them.
+      # The pointer to the platform architecture sits in AGENTS.md and CLAUDE.md, so they run its test.
       #
       # A push to main, a manual run, or a PR whose list cannot be read runs everything.
       - name: Decide what this run tests
         id: scope
         shell: pwsh
         run: |
-          $docs = @('^docs/', '^BACKLOG\.md$', '^CLAUDE\.md$', '^\.claude/[^/]+\.md$', '^tests/TESTING\.md$', '^tools/[^/]+/README\.md$')
+          $docs = @('^docs/', '^BACKLOG\.md$', '^CLAUDE\.md$', '^AGENTS\.md$', '^\.claude/[^/]+\.md$', '^tests/TESTING\.md$', '^tools/[^/]+/README\.md$')
 
           # Paths as they are: git quotes a non-ASCII name ("docs/...\330...") unless core.quotePath is off, and
           # a quoted path matches no pattern. Arabic file names are common here.
@@ -111,6 +112,7 @@ jobs:
                   $notDocs = @($changed | Where-Object { $f = $_; -not ($docs | Where-Object { $f -match $_ }) })
                   $code = $notDocs.Count -gt 0
                   Write-Host "$($changed.Count) changed file(s), $($notDocs.Count) of them not docs."
+                  if ($changed | Where-Object { $_ -in 'AGENTS.md', 'CLAUDE.md' }) { $docTests += 'docs/platform/architecture-pointer' }
                   foreach ($f in $changed | Where-Object { $_ -like 'docs/*' }) {
                       $dir = $f.Substring(0, $f.LastIndexOf('/'))
                       while ($dir) {

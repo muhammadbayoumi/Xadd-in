@@ -77,6 +77,7 @@ namespace mbi.rebarx.pages
             yield return Rule(BundleChange, "Cage", "Bundle change", "Bundles do not line up at a zone boundary, or their bars change size there.");
             yield return Rule(BarsContinue, "Cage", "Bars through a short zone", "Continuing bars change the count or size in a short zone.");
             yield return Rule(BarsOutsideZone, "Cage", "Bars outside their zone", "Bars start above or stop below the specified zone.");
+            yield return Rule(ShortSizeLap, "Cage", "Short lap at a size change", "The bars overlap by less than the lap for the larger bar.");
             yield return Rule(CageSplitByStock, "Cage", "Cage split at stock length", "The cage is split at the stock length because the project has no usable lift limit.", "Info");
             yield return Rule(CageOverLimit, "Cage", "Cage over the lift limit", "A finished cage exceeds the maximum lifted length.");
 
@@ -85,6 +86,7 @@ namespace mbi.rebarx.pages
             yield return Rule(LastBarHalfLap, "Laps and bars", "Short last bar", "At least half of the last bar in a run is lap.", "Info");
             yield return Rule(LapOnLap, "Laps and bars", "Overlapping laps", "The last bar in a run laps two bars at once.", "Info");
             yield return Rule(RunOverStock, "Laps and bars", "Multiple stock bars", "A run needs several stock bars and less than half the last bar is lap.", "Info");
+            yield return Rule(LapNotRaised, "Laps and bars", "Lap not raised as entered", "Raise lap by is more than the lap can rise, or its zone has no lap to raise.");
             yield return Rule(SteelGradeUnknown, "Laps and bars", "Unknown steel grade", "Automatic lengths use the fallback steel grade.");
             yield return Rule(ConcreteGradeUnusable, "Laps and bars", "Concrete grade needs review", "The concrete grade is low, or cannot be read and a fallback strength is used.");
             yield return Rule(ConcreteGradeAsCube, "Laps and bars", "Cube strength assumed", "One number for the concrete grade is read as cube strength.");
@@ -100,6 +102,7 @@ namespace mbi.rebarx.pages
                 "The rings of a zone are closer together than the spacing entered.",
                 new[] { "Only where it matters", "Every difference", "Off" }, 0, null);
             yield return Rule(TransverseAtHead, "Rings and spiral", "Ties at the head", "The first ring or spiral turn starts at the pile head.");
+            yield return Rule(CageEndRingLeftOut, "Rings and spiral", "Ring left out at the cage end", "One ring fewer keeps the spacing you entered.");
             yield return Rule(RingLongerThanStock, "Rings and spiral", "Ring longer than stock", "A ring needs more than one stock length.");
             yield return Rule(SpiralLapPastJoint, "Rings and spiral", "Spiral lap crosses a joint", "The lap between two spiral sizes extends past a cage joint.");
             yield return Rule(RingLapRounded, "Rings and spiral", "Rounded ring lap", "Rounding changes the typed ring lap.");
@@ -122,6 +125,7 @@ namespace mbi.rebarx.pages
             yield return Rule(AutomaticProjection, "Pile cap", "Automatic bar projection", "Bar projection is blank, so it is worked out. It may reach the top of the thinnest cap.");
 
             yield return Rule(ProjectNameTooLong, "Sheet", "Long project name", "The name extends beyond the title block.");
+            yield return Rule(WarningChoices.MissingLetters, "Sheet", "Missing letters", "The sheet's font can't print one or more characters.");
         }
     }
 }

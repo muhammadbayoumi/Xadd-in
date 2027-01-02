@@ -1,6 +1,7 @@
 using System;
 using System.Drawing;
 using System.Linq;
+using mbi.platform.designsystem;
 using mbi.platform.drawing;
 using Oxygen.Tokens;
 using Xunit;
@@ -17,8 +18,8 @@ namespace Platform.Tests.Drawing
         private static readonly DrawingPalette Light = DrawingPalettes.From(PackRegistry.ClayLight);
         private static readonly DrawingPalette Dark = DrawingPalettes.From(PackRegistry.ClayDark);
 
-        // The roles a line, a mark or a label is drawn in: every role but the concrete's area, which is a tint.
-        private static readonly string[] LineRoles = DrawingPalettes.Roles.Where(r => r != DrawingPalettes.ConcreteArea).ToArray();
+        // The roles a line, a mark or a label is drawn in: every role but the concrete's area and the lap, which are tints.
+        private static readonly string[] LineRoles = DrawingPalettes.Roles.Where(r => r != DrawingPalettes.ConcreteArea && r != "drawing.lap").ToArray();
 
         [Fact]
         public void The_paper_ink_and_selection_are_Clays()
@@ -62,9 +63,11 @@ namespace Platform.Tests.Drawing
         [InlineData("clay.dark")]
         [InlineData("supabase.light")]
         [InlineData("supabase.dark")]
+        [InlineData("mbi.light")]
+        [InlineData("mbi.dark")]
         public void Every_line_role_holds_the_3_10_margin_on_the_paper(string theme)
         {
-            DrawingPalette palette = DrawingPalettes.From(PackRegistry.All.Single(p => p.Id == theme));
+            DrawingPalette palette = DrawingPalettes.From(PackOf(theme));
             foreach (string role in LineRoles)
             {
                 double ratio = Ratio(palette.Of(role), palette.Background);
@@ -77,7 +80,6 @@ namespace Platform.Tests.Drawing
         {
             AssertSteel(Dark, 0xC2C0B6, 0x9C9A92, 0x737169);
             Assert.Equal(0x256EDC, Rgb(Dark.Of("drawing.alignment")));
-            Assert.Equal(0x256EDC, Rgb(Dark.Of("drawing.lap")));
             Assert.Equal(0xFAF9F5, Rgb(Dark.Of("drawing.section-cut")));
             Assert.Equal(0xFAF9F5, Rgb(Dark.Of("drawing.annotation")));
             Assert.Equal(0xFAF9F5, Rgb(Dark.Of("drawing.structure")));
@@ -89,10 +91,30 @@ namespace Platform.Tests.Drawing
         {
             AssertSteel(Light, 0x3D3D3A, 0x73726C, 0x76756F);
             Assert.Equal(0x1F5FBF, Rgb(Light.Of("drawing.alignment")));
-            Assert.Equal(0x1F5FBF, Rgb(Light.Of("drawing.lap")));
             Assert.Equal(0x2B2B2B, Rgb(Light.Of("drawing.annotation")));
             Assert.Equal(0x2B2B2B, Rgb(Light.Of("drawing.structure")));
             Assert.Equal(0x111820, Rgb(Light.Of("drawing.section-cut")));
+        }
+
+        [Theory]
+        [InlineData("clay.light")]
+        [InlineData("clay.dark")]
+        [InlineData("supabase.light")]
+        [InlineData("supabase.dark")]
+        [InlineData("mbi.light")]
+        [InlineData("mbi.dark")]
+        public void A_lap_is_one_grey_that_shows_on_the_concrete_and_the_band_and_leaves_the_spiral_to_read(string theme)
+        {
+            DrawingPalette palette = DrawingPalettes.From(PackOf(theme));
+            Color lap = palette.Of("drawing.lap");
+            Assert.Equal(0x707070, Rgb(lap));
+            var (area, band) = Grounds(theme);
+            foreach (Color ground in new[] { area, band })
+            {
+                Color tint = Over(ground, Color.FromArgb((int)Math.Round(255 * Polygon.FillOpacity), lap));
+                Assert.True(Ratio(tint, ground) >= 1.40, $"{theme} lap: {Ratio(tint, ground):0.00}");
+                Assert.True(Ratio(palette.Of("drawing.spiral"), tint) >= 2, $"{theme} spiral on the lap: {Ratio(palette.Of("drawing.spiral"), tint):0.00}");
+            }
         }
 
         [Fact]
@@ -118,20 +140,56 @@ namespace Platform.Tests.Drawing
             AssertSteel(DrawingPalettes.From(PackRegistry.SupabaseDark), 0xBCBDBC, 0x989A99, 0x696B6A);
         }
 
+        [Fact]
+        public void Mbi_steel_has_greys_of_its_own()
+        {
+            AssertSteel(DrawingPalettes.From(PackRegistry.MbiLight), 0x616161, 0x6F6F6F, 0x777777);
+            AssertSteel(DrawingPalettes.From(PackRegistry.MbiDark), 0xCCCCCC, 0x9D9D9D, 0x777777);
+        }
+
+        [Theory]
+        [InlineData("mbi.light")]
+        [InlineData("mbi.dark")]
+        public void Mbi_draws_from_white_to_black_with_no_hue(string theme)
+        {
+            DrawingPalette palette = DrawingPalettes.From(PackOf(theme));
+            foreach (string role in DrawingPalettes.Roles) AssertNoHue(theme + " " + role, palette.Of(role));
+            AssertNoHue(theme + " paper", palette.Background);
+            AssertNoHue(theme + " ink", palette.Ink);
+            AssertNoHue(theme + " selection", palette.Selection);
+            AssertNoHue(theme + " focus", palette.Ring);
+            // Nothing is told apart by hue, so the alignment must not have the selection's shade.
+            Assert.NotEqual(Rgb(palette.Selection), Rgb(palette.Of("drawing.alignment")));
+        }
+
+        private static void AssertNoHue(string what, Color c) =>
+            Assert.True(c.R == c.G && c.G == c.B, $"{what}: #{Rgb(c):X6}");
+
+        // The concrete as drawn, and the light band over it.
+        private static (Color Area, Color Band) Grounds(string id)
+        {
+            bool dark = PackOf(id).Appearance == "dark";
+            DrawingPalette palette = DrawingPalettes.From(PackOf(id));
+            Color concrete = palette.Of(DrawingPalettes.ConcreteArea);
+            Color area = Over(palette.Background, Color.FromArgb((int)Math.Round(255 * Polygon.FillOpacity), concrete));
+            Color ground = Over(area, Color.FromArgb((int)Math.Round(255 * (dark ? .65 : .85)), dark ? concrete : palette.Background));
+            return (area, Over(ground, Color.FromArgb((int)Math.Round(255 * .15), palette.Selection)));
+        }
+
+        private static Pack PackOf(string id) => PackRegistry.All.Single(p => p.Id == id);
+
         [Theory]
         [InlineData("clay.light")]
         [InlineData("clay.dark")]
         [InlineData("supabase.light")]
         [InlineData("supabase.dark")]
+        [InlineData("mbi.light")]
+        [InlineData("mbi.dark")]
         public void Lines_hold_on_concrete_and_steel_holds_on_the_band(string id)
         {
-            Pack pack = PackRegistry.All.Single(p => p.Id == id);
-            bool dark = pack.Appearance == "dark";
-            DrawingPalette palette = DrawingPalettes.From(pack);
-            Color concrete = palette.Of(DrawingPalettes.ConcreteArea);
-            Color area = Over(palette.Background, Color.FromArgb((int)Math.Round(255 * Polygon.FillOpacity), concrete));
-            Color ground = Over(area, Color.FromArgb((int)Math.Round(255 * (dark ? .65 : .85)), dark ? concrete : palette.Background));
-            Color band = Over(ground, Color.FromArgb((int)Math.Round(255 * .15), palette.Selection));
+            bool dark = PackOf(id).Appearance == "dark";
+            DrawingPalette palette = DrawingPalettes.From(PackOf(id));
+            var (area, band) = Grounds(id);
             foreach (string role in LineRoles)
             {
                 Color line = palette.Of(role);

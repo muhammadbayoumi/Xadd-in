@@ -40,6 +40,54 @@ namespace Platform.Tests.Cad
 
         public static IEnumerable<object[]> Formats => new[] { new object[] { "dwg" }, new object[] { "dxf" } };
 
+        [Theory]
+        [MemberData(nameof(Formats))]
+        public void Image_uses_relative_file_and_uniform_pixel_scale(string format)
+        {
+            using var pixels = new System.Drawing.Bitmap(24, 12);
+            using var encoded = new MemoryStream();
+            pixels.Save(encoded, System.Drawing.Imaging.ImageFormat.Jpeg);
+            var sheet = With(2, new SceneImage(new Bounds(-1, -1, 1, 1), new ImageData(encoded.ToArray())));
+            var file = Assert.Single(SheetCad.ImageFiles(sheet));
+            var image = Assert.Single(RoundTrip(format, sheet).Entities.OfType<RasterImage>());
+            Assert.Equal(@".\" + file.Key, image.Definition.FileName);
+            Assert.Equal(encoded.ToArray(), file.Value);
+            Assert.Equal(120, image.InsertPoint.X, 6);
+            Assert.Equal(150, image.InsertPoint.Y, 6);
+            Assert.Equal(40, image.UVector.X * image.Size.X, 6);
+            Assert.Equal(20, image.VVector.Y * image.Size.Y, 6);
+        }
+
+        [Theory]
+        [MemberData(nameof(Formats))]
+        public void Image_boundary_clips_to_viewport_without_changing_pixels(string format)
+        {
+            var data = new ImageData(Drawing.KindSamples.Png(20, 20));
+            var sheet = With(1, new SceneImage(new Bounds(4.5, 4.25, 5.5, 5.25), data));
+            var image = Assert.Single(RoundTrip(format, sheet).Entities.OfType<RasterImage>());
+            Assert.Equal(data.Bytes, Assert.Single(SheetCad.ImageFiles(sheet)).Value);
+            Assert.True(image.ClippingState);
+            Assert.True(image.Flags.HasFlag(ImageDisplayFlags.UseClippingBoundary));
+            Assert.Equal(ClipMode.Outside, image.ClipMode);
+            Assert.Equal(2, image.ClipBoundaryVertices.Count);
+            Assert.Equal(-0.5, image.ClipBoundaryVertices[0].X, 6);
+            Assert.Equal(4.5, image.ClipBoundaryVertices[0].Y, 6); // the top quarter is cut, and rows count down
+            Assert.Equal(9.5, image.ClipBoundaryVertices[1].X, 6);
+            Assert.Equal(19.5, image.ClipBoundaryVertices[1].Y, 6);
+        }
+
+        [Fact]
+        public void Image_files_exclude_hidden_pixels_and_empty_slot_margins()
+        {
+            var visible = new ImageData(Drawing.KindSamples.Png(4, 4));
+            var hidden = new ImageData(Drawing.KindSamples.Png(2, 2));
+            var sheet = With(1, new SceneImage(new Bounds(4, 0, 6, 2), visible),
+                new SceneImage(new Bounds(6, 0, 7, 1), hidden),
+                new SceneImage(new Bounds(4, 0, 9, 1), new ImageData(Drawing.KindSamples.Png(3, 3))));
+            Assert.Equal(visible.Bytes, Assert.Single(SheetCad.ImageFiles(sheet)).Value);
+            Assert.Single(SheetCad.Build(sheet).Entities.OfType<RasterImage>());
+        }
+
         private static Sheet Sample(double exaggeration = 1)
         {
             SheetSize size = SheetSize.A3;
@@ -224,6 +272,27 @@ namespace Platform.Tests.Cad
                 Assert.Equal(TableStyle.CellAlignmentType.MiddleCenter, cell.CellAlignment);
                 Assert.Equal((int)cell.CellAlignment, cell.Alignment);
             }
+        }
+
+        /// <summary>A bold label takes the bold style, which the drawing holds once and only where a label asks for it (#2912).</summary>
+        [Theory]
+        [MemberData(nameof(Formats))]
+        public void Bold_labels_take_a_style_of_their_own(string format)
+        {
+            Sheet sample = Sample();
+            Label Line(string text) => new Label(default, new Point2(20, 20), text, 5, SizeUnit.Paper, LabelAlignment.BottomLeft, 0, SheetRoles.Text);
+            Sheet With(params Label[] labels) => new Sheet(sample.Size, new[]
+            {
+                Viewport.PaperSpace("words", new Scene(default, new[] { new Layer("words", SheetRoles.Text, labels, 0) }, 1, "words"), sample.Size),
+            }, sample.Print);
+
+            CadDocument read = RoundTrip(format, With(Line("PLAIN"), Line("FIRST").WithBold(), Line("SECOND").WithBold()));
+
+            Assert.Equal("segoeuib.ttf", Assert.Single(read.TextStyles, s => s.Name == "T-Segoe UI Bold").Filename);
+            Assert.Equal(new[] { "FIRST:T-Segoe UI Bold", "PLAIN:T-Segoe UI", "SECOND:T-Segoe UI Bold" },
+                         read.Entities.OfType<MText>().Select(t => t.Value + ":" + t.Style.Name).OrderBy(t => t, StringComparer.Ordinal));
+            Assert.Equal("T-Segoe UI", read.Header.CurrentTextStyleName);
+            Assert.DoesNotContain(RoundTrip(format, With(Line("PLAIN"))).TextStyles, s => s.Name.EndsWith("Bold", StringComparison.Ordinal));
         }
 
         [Theory]
@@ -751,6 +820,10 @@ namespace Platform.Tests.Cad
             // Cut by the viewport's right edge, at 5 m, it is as see-through (#1799).
             var cut = new Polygon(default(EntityRef), Square(4, -1, 6, 1), null, Bars, null, FillPattern.Solid);
             Assert.Equal(65, RoundTrip(format, With(1, cut)).Entities.OfType<Hatch>().Single().Transparency.Value);
+
+            // An opaque fill is a solid hatch that hides what is under it (#2953).
+            Hatch opaque = RoundTrip(format, With(1, new Polygon(default(EntityRef), Square(-1, -1, 1, 1), null, Bars, null, FillPattern.Opaque))).Entities.OfType<Hatch>().Single();
+            Assert.Equal((true, true), (opaque.IsSolid, opaque.Transparency.IsByLayer));
         }
 
         [Fact]

@@ -1,6 +1,7 @@
 import { click, equal, press, test, type } from './run.js';
 import { openPage } from './page.js';
 import { editing, inputs, searchable } from './record.data.js';
+import { changed } from './tables.js';
 
 async function start(table = inputs) {
   const page = await openPage(960, 640);
@@ -26,6 +27,23 @@ test('Record Tab takes changed text once', async () => {
   cover.focus();
   await press('Tab');
   equal(sent('typed').length, 1);
+});
+
+test('Record number opens with no separator', async () => {
+  const { page, cover, length, sent } = await start();
+  // The record opens with the keyboard in its first field.
+  equal(page.document.activeElement === cover, true);
+  length.focus();
+  page.say(changed({ id: inputs.id, cells: [{ row: 7, at: 0, text: '12,000', open: '12000' }] }));
+  equal(cover.value, '12,000');
+  await click(cover);
+  equal(cover.value, '12000');
+  await press('Tab');
+  equal([cover.value, sent('typed')], ['12,000', []]);
+  await press('Shift+Tab');
+  await type('9000');
+  await press('Enter');
+  equal(sent('typed').map(m => m.text), ['9000']);
 });
 
 test('Record Escape and clearing a cell', async () => {

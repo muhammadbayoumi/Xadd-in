@@ -74,7 +74,7 @@ const topics = [
   ] },
   { group: "Drawing sheet", id: "notes", title: "Key plan & notes", icon: "notes", rows: [
     {"name":"Key plan piles","type":"Choice","choices":["Type","Project","Chosen piles"],"start":"Type","blank":"Type"},
-    {"name":"Show lap sections","type":"Boolean","source":"Show the tightest gap where spacing fails or the bar count changes within a lap.","start":"On","blank":"On"},
+    {"name":"Show lap sections","type":"Boolean","source":"Add a section at the tightest gap if lap spacing fails or the bar count changes. Off by default.","start":"Off","blank":"Off"},
     {"name":"Test pile title","type":"Choice","choices":["TEST PILE TYPE <type>","PILE TYPE <type> (TEST PILE)"],"start":"TEST PILE TYPE <type>","blank":"TEST PILE TYPE <type>","debug":true},
     {"name":"Setting-out piles","type":"Choice","choices":["Key plan piles","Project","Type"],"start":"Key plan piles","blank":"Key plan piles","debug":true},
     {"name":"Coordinate grid","type":"Choice","choices":["WGS 84 / UTM zone 38N"],"start":"WGS 84 / UTM zone 38N","blank":"WGS 84 / UTM zone 38N","debug":true},

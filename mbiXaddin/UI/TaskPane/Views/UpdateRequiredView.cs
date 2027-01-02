@@ -37,6 +37,7 @@ namespace mbiXaddin.UI.TaskPane.Views
         private readonly System.Func<System.Threading.Tasks.Task> _onInstall;
 
         private Button _btnInstall;
+        private readonly IAddinState _state;
         private bool _installStarted;
 
         // Fonts are owned by this control and disposed below — WinForms does NOT dispose a Font that
@@ -49,6 +50,8 @@ namespace mbiXaddin.UI.TaskPane.Views
 
         // Labels that wrap. Their MaximumSize is bound to the live content width on every layout pass;
         // an AutoSize label with no MaximumSize takes its one-line preferred width and does not wrap.
+        private Label _heading;
+        private Label _lblAvailable;
         private Label _lblReason;
         private Label _lblInstruction;
         private Label _lblNotes;
@@ -57,12 +60,13 @@ namespace mbiXaddin.UI.TaskPane.Views
         /// Runs the update. Null when the caller has no way to start one — the pane then points at the
         /// ribbon instead of showing a button it cannot honour.
         /// </param>
-        public SimpleUpdateView(UpdateCheckResult updateInfo, ILoggerService logger,
+        public SimpleUpdateView(UpdateCheckResult updateInfo, ILoggerService logger, IAddinState state,
                                 System.Func<System.Threading.Tasks.Task> onInstall = null)
         {
             _updateInfo = updateInfo;
             _logger = logger;
             _onInstall = onInstall;
+            _state = state;
 
             // DoubleBuffered alone only buffers this control's own painting. OptimizedDoubleBuffer plus
             // AllPaintingInWmPaint stops WinForms erasing the background in a separate message first —
@@ -71,6 +75,8 @@ namespace mbiXaddin.UI.TaskPane.Views
             SetStyle(ControlStyles.OptimizedDoubleBuffer | ControlStyles.AllPaintingInWmPaint, true);
 
             InitializeUI();
+            _state.Changed += RefreshInstallButton;
+            RefreshInstallButton(_state.Snapshot);
         }
 
         private void InitializeUI()
@@ -91,7 +97,8 @@ namespace mbiXaddin.UI.TaskPane.Views
             var stack = NewStack(1);
             stack.Dock = DockStyle.Top;
 
-            stack.Controls.Add(BuildHeader());
+            _heading = BuildHeader();
+            stack.Controls.Add(_heading);
             stack.Controls.Add(BuildFactsCard());
             stack.Controls.Add(BuildAction());
 
@@ -112,7 +119,7 @@ namespace mbiXaddin.UI.TaskPane.Views
         /// No summary line either — it read "Version 1.0.1.75 is ready" directly above a card whose
         /// Available row states the same number, beside the version you are actually on.
         /// </summary>
-        private Control BuildHeader() => new Label
+        private Label BuildHeader() => new Label
         {
             Text = RequiredUpdateCopy.Title,
             Font = _titleFont,
@@ -151,7 +158,7 @@ namespace mbiXaddin.UI.TaskPane.Views
             // Conditional, never hidden: an invisible control still contributes its margins.
             string offered = _updateInfo?.NewVersion;
             if (!string.IsNullOrWhiteSpace(offered))
-                card.Controls.Add(NewFieldRow(RequiredUpdateCopy.FieldAvailable, offered));
+                card.Controls.Add(NewFieldRow(RequiredUpdateCopy.FieldAvailable, offered, true));
 
             // No "Why this is required" label above it. The sentence explains itself, and a caption
             // that only restates what follows costs a line and adds a division.
@@ -219,30 +226,46 @@ namespace mbiXaddin.UI.TaskPane.Views
 
         private async void OnInstallClicked(object sender, System.EventArgs e)
         {
-            if (_onInstall == null || _installStarted) return;
+            if (_onInstall == null || _installStarted || !_btnInstall.Enabled) return;
 
-            // Latch before awaiting. Without it a second click during the download starts a second
-            // install; the button is disabled below, but the latch is what makes that a guarantee
-            // rather than a timing assumption.
             _installStarted = true;
-            _btnInstall.Enabled = false;
-            _btnInstall.Text = RequiredUpdateCopy.ButtonInstalling;
-
+            RefreshInstallButton(_state.Snapshot);
             try
             {
                 await _onInstall();
             }
             catch (System.Exception ex)
             {
-                // The command owns user-facing error reporting; re-arm so the user can retry.
                 _logger?.LogError("Install from the update pane failed.", ex, "UpdatePane");
-                _installStarted = false;
-                if (!_btnInstall.IsDisposed)
-                {
-                    _btnInstall.Enabled = true;
-                    _btnInstall.Text = RequiredUpdateCopy.ButtonInstall;
-                }
             }
+            finally
+            {
+                // The command handles offline, cancellation and installer failures itself.
+                // Its Task completing normally does not mean a deployment is pending.
+                _installStarted = false;
+                RefreshInstallButton(_state.Snapshot);
+            }
+        }
+
+        private void RefreshInstallButton(AddinSnapshot snapshot)
+        {
+            if (IsDisposed) return;
+            // The pane can outlive the mandatory offer after a reconnect.
+            bool optional = !snapshot.IsUpdateRequired;
+            var button = RequiredUpdateCopy.InstallButton(snapshot.UpdateState, _installStarted);
+            _heading.Text = optional ? RequiredUpdateCopy.OptionalTitle(snapshot.UpdateState) : RequiredUpdateCopy.Title;
+            if (_lblAvailable != null) _lblAvailable.Text = snapshot.NewVersion ?? "";
+            if (_lblNotes != null) _lblNotes.Text = RequiredUpdateCopy.Notes(snapshot.UpdateNotes);
+            if (_lblInstruction != null) _lblInstruction.Visible = !optional;
+            if (_btnInstall != null && !_btnInstall.IsDisposed)
+            {
+                _btnInstall.Visible = !optional;
+                _btnInstall.Enabled = !optional && button.Enabled;
+                _btnInstall.Text = button.Label;
+            }
+            _lblReason.Text = !string.IsNullOrEmpty(button.ScreenTip) ? button.ScreenTip
+                : snapshot.UpdateState == UpdateStatus.UpToDate ? UpdateLabels.UpToDate
+                : optional ? RequiredUpdateCopy.NoLongerRequired : RequiredUpdateCopy.LockExplanation;
         }
 
         private Control BuildRibbonPointer()
@@ -356,7 +379,7 @@ namespace mbiXaddin.UI.TaskPane.Views
         }
 
         /// <summary>A short key/value pair side by side — for values that cannot wrap, like a version.</summary>
-        private Control NewFieldRow(string key, string value)
+        private Control NewFieldRow(string key, string value, bool available = false)
         {
             var row = new BufferedTable
             {
@@ -382,7 +405,7 @@ namespace mbiXaddin.UI.TaskPane.Views
                 Margin = Padding.Empty
             }, 0, 0);
 
-            row.Controls.Add(new Label
+            var field = new Label
             {
                 Text = value,
                 Font = _bodyStrongFont,
@@ -390,7 +413,9 @@ namespace mbiXaddin.UI.TaskPane.Views
                 AutoSize = true,
                 Anchor = AnchorStyles.Right,
                 Margin = Padding.Empty
-            }, 1, 0);
+            };
+            if (available) _lblAvailable = field;
+            row.Controls.Add(field, 1, 0);
 
             return row;
         }
@@ -450,6 +475,7 @@ namespace mbiXaddin.UI.TaskPane.Views
         {
             if (disposing)
             {
+                _state.Changed -= RefreshInstallButton;
                 _titleFont?.Dispose();
                 _bodyFont?.Dispose();
                 _bodyStrongFont?.Dispose();

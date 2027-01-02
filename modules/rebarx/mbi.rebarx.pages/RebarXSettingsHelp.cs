@@ -21,7 +21,7 @@ namespace mbi.rebarx.pages
             var row = RebarXSettings.Sections.SelectMany(s => s.Rows).FirstOrDefault(r => r.Header == header);
             string source = row?.SourceOf?.Invoke(values) ?? row?.Source;
             string description = Description(header);
-            var cells = new TableCells(schema, NumberFormatInfo.InvariantInfo);
+            var cells = new TableCells(schema, NumberFormatInfo.CurrentInfo);
             string unit = column.Unit;
             if (row?.UnitHeader != null && !values(row.UnitHeader).IsBlank)
                 unit = cells.Shown(row.UnitHeader, values(row.UnitHeader));
@@ -60,7 +60,7 @@ namespace mbi.rebarx.pages
                 int count = input?.Project.Types.Count(t => (header == "Cover" ? t.Cover : t.BottomCover).HasValue) ?? 0;
                 string words = "A pile type’s value overrides the project value.";
                 if (count == 1) words += " 1 pile type uses its own " + header + ".";
-                if (count > 1) words += " " + count.ToString(CultureInfo.InvariantCulture) + " pile types use their own " + header + ".";
+                if (count > 1) words += " " + count.ToString(TableNumbers.Whole, CultureInfo.InvariantCulture) + " pile types use their own " + header + ".";
                 facts.Add(new Fact("Pile types", words));
             }
             if (header == "Longitudinal lap" || header == "Spiral lap" || header == "Ring lap")
@@ -92,7 +92,13 @@ namespace mbi.rebarx.pages
                 case "Cover": return "Clear distance from the pile face to the outside of the cage.";
                 case "Bottom cover": return "Clear distance between the cage and the pile toe.";
                 case "Legal owner": return "Whose name to print on the drawing. Leave blank for the contractor.";
+                case "Drawing number prefix": return "The fixed part before the sheet number and revision.";
+                case "Document type": return "The kind of document printed on every sheet.";
+                case "Drawing title": return "The words printed before each pile type's mark.";
+                case "Scale": return "The scale printed in the title block. It does not change the views.";
                 case "Project": return "Project name in the title block.";
+                case "Zone lengths": return "Where to show zone lengths on the drawing.";
+                case "Levels where cut-offs differ": return "How to label levels when piles of the same type have different cut-offs.";
                 case "Project notes": return "Each line adds one note below the drawing’s own notes.";
                 case "Spiral at a cage joint": return "How to join the spiral between cages.";
                 case "Bar sizes": return "Bar sizes in millimetres, separated by commas.";
@@ -100,6 +106,8 @@ namespace mbi.rebarx.pages
                 case "Length past zone change": return "Used when Bars past zone change is set to Typed length.";
                 case "Spiral height in the pile cap": return "Used when Spiral into the pile cap is on.";
                 case "Coordinate grid": return "Grid for setting-out coordinates.";
+                case "PDF files": return "Choose One file to save the drawings in one PDF and the bar schedules in another. Choose One file for each sheet to save them separately.";
+                case "Note choices": return RebarXNotesTopic.Introduction;
                 case "Warning choices": return "Which warnings to show for this project. Checks still run. Errors always show.";
                 default: return null;
             }

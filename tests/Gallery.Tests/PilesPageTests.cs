@@ -251,7 +251,7 @@ namespace Gallery.Tests
             const past = (a, b) => a.left < b.left - 1 || a.top < b.top - 1 || a.right > b.right + 1 || a.bottom > b.bottom + 1;
             all.replaceSync('* { pointer-events: auto !important }');
             document.adoptedStyleSheets.push(all);
-            const open = !!document.querySelector(':popover-open, .frame[data-over]'), plan = document.querySelector('.pane [aria-selected=true]')?.textContent === 'Plan', text = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+            const open = !!document.querySelector(':popover-open, .frame[data-over]'), text = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
             while (text.nextNode()) {
                 const e = text.currentNode.parentElement, say = text.currentNode.data.trim().slice(0, 40), range = new Range();
                 // A name that the plan hides has no box of its own, though checkVisibility says that it is seen.
@@ -277,7 +277,7 @@ namespace Gallery.Tests
                 if (seen.right - seen.left < 1 || seen.bottom - seen.top < 1) continue;
                 const hit = document.elementFromPoint((seen.left + seen.right) / 2, (seen.top + seen.bottom) / 2);
                 if (!hit?.contains(e) && !e.contains(hit) && !(svg && svg.contains(hit))) { if (!open && !scrolls) bad.push('covered: ' + say); continue; }
-                if (plan && svg && !e.closest('.mark')) {
+                if (svg?.closest('[data-group=plan]') && !e.closest('.mark')) {
                     for (const [other, what] of labels) if (at.left < other.right - 1 && other.left < at.right - 1 && at.top < other.bottom - 4 && other.top < at.bottom - 4) bad.push('on each other: ' + say + ' | ' + what);
                     labels.push([at, say]);
                 }
@@ -327,9 +327,21 @@ namespace Gallery.Tests
         private static void OpenPlan(PilesPage page)
         {
             if (page.Is(Tab + ".length === 0")) page.Click(PaneButton);
-            Until(() => page.Is(Tab + ".some(t=>t.textContent === 'Plan')"));
-            page.Click(Tab + ".find(t=>t.textContent === 'Plan')");
-            Until(() => page.Is("document.querySelector('.pane [aria-selected=true]')?.textContent === 'Plan' && !!document.querySelector('.drawing path[data-entity]')"));
+            Until(() => page.Is(Tab + ".some(t=>t.textContent === 'Drawing')"));
+            page.Click(Tab + ".find(t=>t.textContent === 'Drawing')");
+            const string plan = "document.querySelector('.drawing-jumps [value=plan]')";
+            Until(() => page.Is("!!" + plan));
+            const string dropdown = "document.querySelector('.drawing-jumps .dropdown')";
+            if (page.Is(dropdown + ".hidden")) page.Click(plan);
+            else
+            {
+                page.Click(dropdown);
+                const string option = "document.querySelector('.drawing-jumps .list:popover-open [role=option]')";
+                Until(() => page.Is(option + "?.textContent === 'Plan'"));
+                page.Click(option);
+                Until(() => page.Is("!" + option));
+            }
+            Until(() => page.Is(plan + ".ariaChecked === 'true' && !!document.querySelector('[data-group=plan] path[data-entity]')"));
         }
 
         [RealBrowserTheory]
@@ -358,7 +370,7 @@ namespace Gallery.Tests
         [RealBrowserFact]
         public void The_drawing_follows() => Run(Tower, page =>
         {
-            // The plan is open already: it follows a move of the cursor, not its own opening.
+            // The plan follows the cursor, and a pick from Pile types opens the row without moving the plan.
             OpenPlan(page);
             page.Click("document.querySelector('tr[data-row] [data-at]')");
             page.Press("ArrowDown", "ArrowDown");
@@ -369,6 +381,19 @@ namespace Gallery.Tests
             OpenPlan(page);
             page.Click("document.querySelector('.drawing path[data-entity=\"row:Piles/A-01\"]')", edge: true);
             Until(() => page.Is("document.querySelector('[data-cursor]').closest('tr').querySelector('[data-at]').textContent === 'A-01'"));
+            page.Click("[...document.querySelectorAll('.nav-row')].find(e => e.querySelector('.fade')?.textContent === 'Pile types')");
+            Until(() => page.Is("document.querySelector('.page').textContent.includes('Diameter')"));
+            OpenPlan(page);
+            Assert.True(page.Is("document.querySelector('.drawing-first').textContent.includes('Elevation, P1')"));
+            const string top = "document.querySelector('.drawings').scrollTop";
+            page.Read(top + " = 12");
+            page.Paint();
+            Assert.Equal(12, page.Read<int>(top));
+            page.Click(ring, edge: true);
+            Until(() => page.Is("document.querySelector('.page').textContent.includes('Easting') && " +
+                "document.querySelector('[data-cursor]')?.closest('tr').querySelector('[data-at]').textContent === 'A-03'"));
+            Until(() => page.Is("document.querySelector('.drawing-first').textContent.includes('Elevation, P2')"));
+            Assert.Equal(12, page.Read<int>(top));
         });
 
         [RealBrowserFact]

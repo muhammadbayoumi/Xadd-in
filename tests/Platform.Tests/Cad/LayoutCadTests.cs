@@ -20,6 +20,40 @@ namespace Platform.Tests.Cad
 {
     public class LayoutCadTests
     {
+        [Theory]
+        [InlineData(true)]
+        [InlineData(false)]
+        public void Image_in_xref_frame_and_complete_layout(bool xref)
+        {
+            using var pixels = new System.Drawing.Bitmap(20, 10);
+            using var encoded = new MemoryStream();
+            pixels.SetPixel(1, 1, System.Drawing.Color.Red);
+            pixels.Save(encoded, System.Drawing.Imaging.ImageFormat.Png);
+            var data = new ImageData(encoded.ToArray());
+            var frame = SceneOf("border", 1, new SceneImage(new Bounds(10, 20, 44, 29), data),
+                new SceneImage(new Bounds(50, 20, 84, 29), data),
+                new SceneImage(new Bounds(-30, 10, -10, 20), new ImageData(Drawing.KindSamples.Png(2, 2))));
+            var set = Plan(ModelUnit.Millimetres).Set;
+            var plan = LayoutPlan.Of(new SheetSet(set.Pages, new Dictionary<string, Scene> { ["A1"] = frame }, set.Print, set.Unit));
+            using var main = new MemoryStream();
+            using var border = new MemoryStream();
+            var outputs = new Dictionary<string, (string, Stream)> { ["A1"] = ("Frame", border) };
+            LayoutCad.WriteDwg(main, plan, xref ? outputs : null, !xref);
+            var file = Assert.Single(LayoutCad.ImageFiles(plan));
+            Assert.Equal(encoded.ToArray(), file.Value);
+            Assert.Equal(Path.GetFileName(file.Key), file.Key);
+            var read = DwgReader.Read(new MemoryStream((xref ? border : main).ToArray()), null);
+            var images = read.BlockRecords.SelectMany(b => b.Entities).OfType<RasterImage>().ToArray();
+            Assert.Equal(xref ? 2 : 4, images.Length);
+            Assert.All(images, image =>
+            {
+                Assert.Equal(@".\" + file.Key, image.Definition.FileName);
+                Assert.True(image.ShowImage);
+                Assert.Equal(18, image.UVector.X * image.Size.X, 6);
+                Assert.Equal(9, image.VVector.Y * image.Size.Y, 6);
+            });
+        }
+
         private static Scene SceneOf(string id, double exaggeration, params Primitive[] shapes)
             => new Scene(default, new[] { new Layer(id, "plate", shapes, 0) }, exaggeration, id);
 
@@ -47,7 +81,7 @@ namespace Platform.Tests.Cad
                 ratio, DrawingPlacement.Placed);
         }
 
-        private static LayoutPlan Plan(ModelUnit unit)
+        internal static LayoutPlan Plan(ModelUnit unit)
         {
             var left = Plate("West", 10, 0.4);
             var right = Plate("East", 20, 2);
@@ -95,13 +129,14 @@ namespace Platform.Tests.Cad
         {
             var plan = Plan(unit);
             using var stream = new MemoryStream();
-            if (dwg) LayoutCad.WriteDwg(stream, plan);
-            else LayoutCad.WriteDxf(stream, plan);
+            if (dwg) LayoutCad.WriteDwg(stream, plan, complete: true);
+            else LayoutCad.WriteDxf(stream, plan, complete: true);
             using var input = new MemoryStream(stream.ToArray());
             var messages = new List<string>();
             NotificationEventHandler note = (_, e) => { if (e.NotificationType != NotificationType.NotImplemented) messages.Add(e.Message); };
             var doc = dwg ? DwgReader.Read(input, note) : DxfReader.Read(input, note);
             Assert.Empty(messages);
+            Assert.All(doc.BlockRecords, block => Assert.True(string.IsNullOrEmpty(block.BlockEntity.XRefPath)));
             Assert.Equal(unit == ModelUnit.Millimetres ? UnitsType.Millimeters : UnitsType.Meters, doc.Header.InsUnits);
             Assert.Equal(SpaceLineTypeScaling.Normal, doc.Header.PaperSpaceLineTypeScaling);
             var pages = doc.Layouts.Where(l => l.IsPaperSpace).OrderBy(l => l.TabOrder).ToList();
