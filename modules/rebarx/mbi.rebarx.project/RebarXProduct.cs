@@ -7,6 +7,7 @@ using mbi.platform.editing;
 using mbi.platform.modules;
 using mbi.platform.projects;
 using mbi.platform.validation;
+using mbi.rebarx.core;
 using mbi.rebarx.ui;
 using mbi.rebarx.ui.drawing;
 using mbi.rebarx.ui.results;
@@ -55,7 +56,16 @@ namespace mbi.rebarx.project
         public ProjectFormat Format { get; } = new ProjectFormat("RebarX", 1, RebarXTables.All, new Dictionary<string, IReadOnlyList<IReadOnlyDictionary<string, CellValue>>>(StringComparer.Ordinal)
         {
             [RebarXTables.Settings.TableId] = new[] { RebarXTables.StartingSettingsRow() },
+        }, links: new[]
+        {
+            TypeLink(PileTables.Longitudinal),
+            TypeLink(PileTables.Spiral),
+            TypeLink(PileTables.Rings),
+            TypeLink(PileTables.Piles),
+            new KeyLink(PileTables.Piles, RebarXTables.HeaderOf(PileTables.Piles, PileTables.Cap), PileTables.Caps),
         });
+
+        private static KeyLink TypeLink(string table) => new KeyLink(table, RebarXTables.HeaderOf(table, PileTables.Type), PileTables.Types);
 
         /// <inheritdoc/>
         public string SectionOf(string tableId) => RebarXSections.SectionOf(tableId);
