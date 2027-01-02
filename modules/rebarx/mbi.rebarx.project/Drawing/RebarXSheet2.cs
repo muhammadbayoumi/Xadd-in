@@ -522,11 +522,27 @@ namespace mbi.rebarx.ui.drawing
             Scene paper = Paper(type, title, titleBlock, notes, parties, revisions, references, keyPlan, sheets, version, size, projectWidth,
                                 viewports.Select(v => v.Scene), leftOut, column);
             if (layout.SeeSections != null)
-                paper = new Scene(paper.LocalOrigin, paper.Layers.Concat(new[] { new Layer(SeeSectionsId, SheetRoles.Text, new Primitive[] { layout.SeeSections }, 0) }).ToList(),
+                paper = new Scene(paper.LocalOrigin, paper.Layers.Concat(new[] { new Layer(SeeSectionsId, SheetRoles.Text, new Primitive[] { OffTheWords(size, paper, layout.SeeSections, viewports) }, 0) }).ToList(),
                                   paper.VerticalExaggeration, paper.Version);
             viewports.Insert(0, Viewport.PaperSpace(PaperId, paper, size));
             shown.Warn(type, first, zoneWarning);
             return RebarXPrint.Sheet(size, viewports);
+        }
+
+        // The line over the elevation that sends to the sections, moved sideways by the least that leaves 2 mm between it and the
+        // views' words: a long pile names its head's detail at the line's height. It stays as it is where no move does that.
+        private static Label OffTheWords(SheetSize size, Scene paper, Label line, IReadOnlyList<Viewport> views)
+        {
+            const double clear = 2;
+            var font = SheetFont.Read(out _);
+            if (font == null || line.Alignment != LabelAlignment.Centre) return line;
+            Bounds box = FontMeasure.OnPaper(line, Viewport.PaperSpace(PaperId, paper, size).Transform, font, fromCapitals: true).Inflate(clear, clear);
+            var near = views.SelectMany(CentringMarks.Words).Where(w => w.MinY < box.MaxY && w.MaxY > box.MinY).ToList();
+            double left = RebarXSheet3.Room(size).MinX + clear - box.MinX, right = size.Width / 2 - CentringMarks.ClearMm + clear - box.MaxX;
+            bool Free(double move) => near.All(w => box.MaxX + move <= w.MinX + 1e-9 || box.MinX + move >= w.MaxX - 1e-9);
+            double? least = near.SelectMany(w => new[] { w.MinX - box.MaxX, w.MaxX - box.MinX }).Where(m => m >= left && m <= right)
+                                .Concat(new[] { 0.0 }).Where(Free).OrderBy(Math.Abs).Select(m => (double?)m).FirstOrDefault();
+            return new Label(line.Entity, new Point2(line.Anchor.X + (least ?? 0), line.Anchor.Y), line.Text, line.Size, line.Unit, line.Alignment, 0, line.Role);
         }
 
         // The elevation as ElevationScene draws it, but every spiral line at HelixMm on paper, its kind kept: the front solid

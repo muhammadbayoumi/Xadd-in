@@ -271,7 +271,8 @@ namespace RebarX.UI.Tests.Drawing
                 new[] { new RingZoneRow(0, "P1", 0, 5000, 20, 2000), new RingZoneRow(1, "P1", 5000, 10000, 16, 1500) },
                 Array.Empty<PileRow>())).Types.Single();
 
-            var pages = NarrowSections.Plan(SheetSize.A3, type);
+            // At the default 100 mm one page holds both sections.
+            var pages = NarrowSections.Plan(SheetSize.A3.WithTitleColumnWidth(150), type);
             Assert.Equal(2, pages.Count);
             string BelowSection(SectionsLayout page)
             {
