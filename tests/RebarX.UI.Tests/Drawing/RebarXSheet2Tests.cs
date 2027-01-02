@@ -2753,6 +2753,21 @@ namespace RebarX.UI.Tests.Drawing
         }
 
         [Fact]
+        public void Sheet2_KeyPlan_CaptionHasNoCount_WithNoneOfTheTypesPiles()
+        {
+            // The owner, 2 January 2027 (#3103): P1's piles have no coordinates, so the plan shows P2's Q1 alone, as a ring,
+            // and the caption names P1 without "(0 PILES)".
+            PileRow[] piles = Grid().Select(p => new PileRow(p.Row, p.Mark, p.Type, null, null, -2.5, -20.5)).ToArray();
+            Scene paper = KeyPlanPaper(Schedule(piles, otherType: true));
+            Layer layer = KeyPlanLayer(paper);
+
+            Assert.Equal(MarkerKind.Ring, Assert.Single(layer.Primitives.OfType<Marker>()).Kind);
+            Assert.Equal("PILE TYPE P1: THIS DRAWING",
+                Assert.Single(layer.Primitives.OfType<Label>(), l => l.Text.StartsWith("PILE TYPE", StringComparison.Ordinal)).Text);
+            Assert.Contains(BlockTexts(paper, "title"), t => t.StartsWith("24 PILES", StringComparison.Ordinal));
+        }
+
+        [Fact]
         public void Sheet2_KeyPlan_NullOrEmpty_DrawsNothing()
         {
             PileSchedule schedule = Schedule();

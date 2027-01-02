@@ -1043,7 +1043,8 @@ namespace mbi.rebarx.ui.drawing
             // Symbol sizes are in device-independent pixels. Keep the 9 mm head and its tip 13 mm below the top.
             primitives.Add(new Symbol(default, SymbolKind.NorthArrow, new Point2(ax, box.MaxY - 13 - arrowHeight / 2), arrowHeight * 96 / 25.4));
             int own = keyPlan.Count(k => k.OwnType);
-            PlanText(primitives, box.Centre.X, box.MinY + 4, "PILE TYPE " + type.Mark + ": THIS DRAWING (" + PileCount(own) + ")", 1.8);
+            // The owner, 2 January 2027 (#3103): with none of the type's piles on the plan, the caption has no count.
+            PlanText(primitives, box.Centre.X, box.MinY + 4, "PILE TYPE " + type.Mark + ": THIS DRAWING" + (own == 0 ? "" : " (" + PileCount(own) + ")"), 1.8);
             return primitives.AsReadOnly();
         }
 
