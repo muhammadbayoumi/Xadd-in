@@ -116,6 +116,8 @@ namespace mbiXaddin.Core.UI
 
             if (tab.Count > 0)
             {
+                // By country as well as by key: Kosovo has two keys (#3215).
+                var seenCodes = new HashSet<string>(StringComparer.Ordinal);
                 // OrderBy is stable: rows with one ORDER keep their place in the tab.
                 foreach (var row in tab.Where(r => r.IS_ACTIVE).OrderBy(r => r.ORDER))
                 {
@@ -124,6 +126,7 @@ namespace mbiXaddin.Core.UI
 
                     Country c = catalog.FindByKey(key);
                     if (c == null) { unknown.Add(key); continue; }
+                    if (!seenCodes.Add(c.Code)) continue;
                     choices.Add(new RegionChoice(c.Code, c.Name, c.ArabicName, c.Key));
                 }
                 return new RegionListResult(choices, true, unknown);

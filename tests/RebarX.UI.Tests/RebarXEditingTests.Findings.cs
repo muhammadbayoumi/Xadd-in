@@ -238,6 +238,7 @@ namespace RebarX.UI.Tests
         [Theory]
         [InlineData("calculate")]
         [InlineData("export")]
+        [InlineData("folder")]
         public void A_press_that_needs_the_tables_judges_the_row_being_typed(string press)
         {
             var clock = new FakeScheduler();
@@ -260,8 +261,14 @@ namespace RebarX.UI.Tests
                     try
                     {
                         rig.Context.Dialogs = new SavingDialogs { Folder = folder };
-                        Press(rig.Content.Content.Page(RebarXContent.PilesPage).Export);
-                        Assert.Contains("2 errors", rig.Content.Content.StatusItems.Single(i => i.Text.StartsWith("Saved", StringComparison.Ordinal)).Text);
+                        PageAction export = rig.Content.Content.Page(RebarXContent.PilesPage).Export;
+                        // The folder's dialog is closed with no folder chosen: the row is judged before it opens.
+                        if (press == "folder") Press(export);
+                        else
+                        {
+                            Press(export.Alternatives.Single(a => a.Id == "rebarx.export-pdf"));
+                            Assert.Contains("2 errors", rig.Content.Content.StatusItems.Single(i => i.Text.StartsWith("Saved", StringComparison.Ordinal)).Text);
+                        }
                     }
                     finally { System.IO.Directory.Delete(folder, true); }
                 }
@@ -271,7 +278,8 @@ namespace RebarX.UI.Tests
             }, make: context =>
             {
                 ((EditingContext)context).Scheduler = clock;
-                return new RebarXContent(context, store.Counted, new RefusingSheets(), TextHasher.Instance, Workbook, store: store);
+                return new RebarXContent(context, store.Counted, new RefusingSheets(), TextHasher.Instance, Workbook, store: store,
+                                         results: new mbi.project.file.ResultWorkbook());
             });
         }
 

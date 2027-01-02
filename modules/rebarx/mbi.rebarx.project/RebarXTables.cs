@@ -92,6 +92,12 @@ namespace mbi.rebarx.ui
         /// <summary>Generated notes the project omits from drawing sheets.</summary>
         internal const string NoteChoices = "NoteChoices";
 
+        internal const string PdfFiles = "PdfFiles";
+        private enum PdfLayout { Joined, Separate }
+
+        internal static bool SeparatePdfs(PileInput input) =>
+            ChoiceNumber(PileTables.Settings, PdfFiles, CellValue.FromText(input.SettingText(PdfFiles))) == (int)PdfLayout.Separate;
+
         /// <summary>The fixed part of the drawing number.</summary>
         public const string DrawingNumberPrefix = "DrawingNumberPrefix";
 
@@ -382,6 +388,8 @@ namespace mbi.rebarx.ui
                 OptionalText(DrawingTitle, keepsTyped: true),
                 OptionalText(Scale, keepsTyped: true),
                 OptionalText(NoteChoices),
+                Option<PdfLayout>(PdfFiles, value => value == PdfLayout.Joined ? "One file" : "One file for each sheet",
+                    header: "PDF files", warnOnInvalidChoice: true, quietWhenMissing: true),
             });
 
             PileTypes = Add(PileTables.Types, "One row for each pile type. Its " + Header(PileTables.Type) + " starts every bar mark, such as P1-04. A blank "
@@ -761,13 +769,14 @@ namespace mbi.rebarx.ui
         /// it has no starting value. A <paramref name="header"/> takes the place of the name in words, where the owner gave one.
         /// </summary>
         private static Column Option<T>(string core, Func<T, string> name = null, bool required = false, string header = null,
-                                        bool warnOnInvalidChoice = false) where T : struct, Enum
+                                        bool warnOnInvalidChoice = false, bool quietWhenMissing = false) where T : struct, Enum
         {
             Func<T, string> text = name ?? (v => Words(v.ToString()));
             var choices = Enum.GetValues(typeof(T)).Cast<T>()
                               .ToDictionary(text, v => Convert.ToInt32(v, CultureInfo.InvariantCulture), StringComparer.Ordinal);
             string[] words = choices.OrderBy(c => c.Value).Select(c => c.Key).ToArray();
-            var spec = new ColumnSpec(header ?? Words(core), ColumnType.Choice, required, choices: words, warnOnInvalidChoice: warnOnInvalidChoice);
+            var spec = new ColumnSpec(header ?? Words(core), ColumnType.Choice, required, choices: words, warnOnInvalidChoice: warnOnInvalidChoice,
+                                      quietWhenMissing: quietWhenMissing);
             CellValue start = required ? CellValue.Empty : CellValue.FromText(words.First(w => choices[w] == 0));
             return new Column(core, spec, start, choices);
         }
