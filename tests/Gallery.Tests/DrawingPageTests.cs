@@ -220,7 +220,9 @@ namespace Gallery.Tests
                 Until(() => Core(window) != null && p.Is("!!document.querySelector('.tables table')"));
                 p.Size(1100, 640);
                 Walk(p);
-                Until(() => Directory.GetFiles(root, "* - P2 - Sheet 3.pdf").Length == 1);
+                // The main button exports the chosen type to a folder, its sheets in one PDF.
+                Until(() => p.Is("document.body.innerText.includes('Saved ')"));
+                Assert.Single(Directory.GetFiles(root, "* - P2 - Drawings.pdf"));
                 window.Close();
                 Assert.Empty(log.Lines);
             }
@@ -294,7 +296,7 @@ namespace Gallery.Tests
             }
 
             public string Folder;
-            public string ChooseFolder(string title) => null;
+            public string ChooseFolder(string title) => Directory.CreateDirectory(Folder).FullName;
             public string SaveFile(string title, string name, string filter) => Path.Combine(Directory.CreateDirectory(Folder).FullName, name);
             public void Error(string title, string message) => Assert.Fail(message);
             public void Inform(string title, string message) => Assert.Fail(message);
