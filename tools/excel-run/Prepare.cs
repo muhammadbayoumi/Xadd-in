@@ -69,41 +69,47 @@ namespace mbi.excelrun
                     };
                 });
 
-                // Step 5: the file with its printed sheets, and the PDF of the same schedules, both ours.
-                OpenProject ours = SaveAs(desk, Case("12-three-types"), At(Path.Combine(Made, OurSheet)), null);
-                Pdfs(ours, addin.Log, PdfsOf(At(Path.Combine(Made, OurSheet))));
-
-                // The same with one type of 24 zones of main bars, each of its own length, so that its schedule takes a second page.
-                OpenProject many = SaveAs(desk, Case("12-three-types"), At(Path.Combine(Made, LongSheet)), one =>
-                {
-                    TableSnapshot Zones(string of) => one.Edits.Current.Tables[addin.Product.Format.Tables.First(t => t.Columns.Any(c => c.Header == of) && t.Columns.Any(c => c.Header == "Length")).TableId];
-                    TableSnapshot main = Zones("Count");
-                    RowSnapshot like = main.Rows[0];
-                    return b =>
-                    {
-                        double Long(int zone) => 3000 + 20 * zone;
-                        double whole = Enumerable.Range(0, 24).Sum(Long);
-                        b.Set(main.TableId, new RowRef(like.Key, like.SheetRow), "Length", CellValue.FromNumber(Long(0)));
-                        for (int i = 1; i < 24; i++)
-                        {
-                            var cells = main.Headers.Where(h => !like[h].IsBlank).ToDictionary(h => h, h => like[h]);
-                            cells["No."] = CellValue.FromNumber(i + 1);
-                            cells["Length"] = CellValue.FromNumber(Long(i));
-                            // Another size than the zone above: bars of one size run on from zone to zone, as one mark.
-                            if (i % 2 == 1) cells["Bar"] = CellValue.FromNumber(32);
-                            b.InsertRow(main.TableId, 1, cells);
-                        }
-                        foreach (TableSnapshot table in new[] { Zones("Pitch"), Zones("Spacing") })
-                            b.Set(table.TableId, new RowRef(table.Rows[0].Key, table.Rows[0].SheetRow), "Length", CellValue.FromNumber(whole));
-                    };
-                });
-                Pdfs(many, addin.Log, PdfsOf(At(Path.Combine(Made, LongSheet))));
+                OurSheets(desk, addin.Product, addin.Log, Case("12-three-types"), At(Made));
             }
             File.SetAttributes(At("H.xlsx"), File.GetAttributes(At("H.xlsx")) | FileAttributes.ReadOnly);
             Home.Write(folder);
             foreach (string line in logged) Console.WriteLine("logged: " + line);
             Console.WriteLine(folder);
             return 0;
+        }
+
+        /// <summary>Step 5's two files of one case, and our own PDFs of each. A test in CI makes them the same way.</summary>
+        internal static void OurSheets(Desk desk, IProduct product, IModuleLog log, string from, string made)
+        {
+            // Step 5: the file with its printed sheets, and the PDF of the same schedules, both ours.
+            OpenProject ours = SaveAs(desk, from, Path.Combine(made, OurSheet), null);
+            Pdfs(ours, log, PdfsOf(Path.Combine(made, OurSheet)));
+
+            // The same with one type of 24 zones of main bars, each of its own length, so that its schedule takes a second page.
+            OpenProject many = SaveAs(desk, from, Path.Combine(made, LongSheet), one =>
+            {
+                TableSnapshot Zones(string of) => one.Edits.Current.Tables[product.Format.Tables.First(t => t.Columns.Any(c => c.Header == of) && t.Columns.Any(c => c.Header == "Length")).TableId];
+                TableSnapshot main = Zones("Count");
+                RowSnapshot like = main.Rows[0];
+                return b =>
+                {
+                    double Long(int zone) => 3000 + 20 * zone;
+                    double whole = Enumerable.Range(0, 24).Sum(Long);
+                    b.Set(main.TableId, new RowRef(like.Key, like.SheetRow), "Length", CellValue.FromNumber(Long(0)));
+                    for (int i = 1; i < 24; i++)
+                    {
+                        var cells = main.Headers.Where(h => !like[h].IsBlank).ToDictionary(h => h, h => like[h]);
+                        cells["No."] = CellValue.FromNumber(i + 1);
+                        cells["Length"] = CellValue.FromNumber(Long(i));
+                        // Another size than the zone above: bars of one size run on from zone to zone, as one mark.
+                        if (i % 2 == 1) cells["Bar"] = CellValue.FromNumber(32);
+                        b.InsertRow(main.TableId, 1, cells);
+                    }
+                    foreach (TableSnapshot table in new[] { Zones("Pitch"), Zones("Spacing") })
+                        b.Set(table.TableId, new RowRef(table.Rows[0].Key, table.Rows[0].SheetRow), "Length", CellValue.FromNumber(whole));
+                };
+            });
+            Pdfs(many, log, PdfsOf(Path.Combine(made, LongSheet)));
         }
 
         // Opens a case, changes it, and saves it under another name, all as the window does.
@@ -184,17 +190,19 @@ namespace mbi.excelrun
             object read = Get(project.Work, "Read");
             var libraries = AppDomain.CurrentDomain.GetAssemblies().Where(a => a.GetName().Name.StartsWith("mbi.rebarx", StringComparison.Ordinal)).ToList();
             Type Of(string name) => libraries.SelectMany(a => a.GetTypes()).Single(t => t.Name == name);
-            object sheets = Of("RebarXSheets").GetMethod("Of", All).Invoke(null, new[] { read, log });
+            // As RebarX's pages ask for them: what else it takes keeps its default.
+            MethodInfo drawn = Of("RebarXSheets").GetMethod("Of", All);
+            object sheets = drawn.Invoke(null, new[] { read, log }.Concat(drawn.GetParameters().Skip(2).Select(p => p.DefaultValue)).ToArray());
             object font = Of("SheetFont").GetMethod("Read", All).Invoke(null, new object[] { null }) ?? throw new StopException("The font of our own PDFs could not be read.");
-            MethodInfo write = Of("BarSchedulePdf").GetMethods(All).SingleOrDefault(m => m.Name == "Write" && m.GetParameters().Length == 7)
+            MethodInfo write = Of("BarSchedulePdf").GetMethods(All).SingleOrDefault(m => m.Name == "Write" && m.GetParameters().Length == 8)
                                ?? throw new StopException("BarSchedulePdf.Write takes other things in this build: see how RebarXExport calls it.");
             object schedule = Get(sheets, "Schedule"), of = Get(sheets, "Read"), issues = Get(Get(of, "Input"), "Issues");
             // The number of a type's schedule in the project's list of sheets, by its mark, as the export asks for it.
-            object numbers = Get(of, "Numbers");
+            object numbers = Get(sheets, "Numbers");
             PropertyInfo at = numbers.GetType().GetProperty("Item", All, null, null, new[] { typeof(string) }, null) ?? throw new StopException("The sheets' numbers are not kept by mark in this build.");
             foreach (object type in (System.Collections.IEnumerable)Get(schedule, "Types"))
                 File.WriteAllBytes(Path.Combine(folder, Steps.FormOf((string)Get(type, "Mark")) + ".pdf"),
-                                   (byte[])write.Invoke(null, new[] { type, Get(schedule, "Preferences"), Get(sheets, "Title"), Get(sheets, "Revisions"), font, issues,
+                                   (byte[])write.Invoke(null, new[] { Get(sheets, "Size"), type, Get(schedule, "Preferences"), Get(sheets, "Title"), Get(sheets, "Revisions"), font, issues,
                                                                   Get(at.GetValue(numbers, new[] { Get(type, "Mark") }), "Schedule") }));
         }
 

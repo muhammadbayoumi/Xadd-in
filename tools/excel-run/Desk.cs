@@ -9,7 +9,9 @@ using System.Threading.Tasks;
 using System.Windows.Forms;
 using mbi.platform.editing;
 using mbi.platform.hosting;
+using mbi.platform.modules;
 using mbi.platform.projects;
+using mbi.platform.validation;
 using mbi.project.file;
 using mbi.window.core;
 using mbi.window.pages;
@@ -29,11 +31,14 @@ namespace mbi.excelrun
 
         /// <param name="program">Excel's workbooks; null for a desk with no Excel.</param>
         /// <param name="mustLive">Throws where Excel has ended; null for none.</param>
-        internal Desk(AddIn addin, ISpreadsheet program, string recovery, Action mustLive)
+        internal Desk(AddIn addin, ISpreadsheet program, string recovery, Action mustLive) : this(addin.Product, addin.Hasher, addin.Scheduler, addin.Log, program, recovery, mustLive) { }
+
+        /// <summary>The same without the add-in, for the tests in CI, where it cannot be built.</summary>
+        internal Desk(IProduct product, IContentHasher hasher, IValidationScheduler scheduler, IModuleLog log, ISpreadsheet program, string recovery, Action mustLive)
         {
             _mustLive = mustLive ?? (() => { });
-            _projects = new Projects(new[] { addin.Product }, new ProjectFiles(), addin.Hasher, addin.Scheduler, addin.Log, () => DateTimeOffset.Now, ShellContextValidation.Debounce,
-                                     recovery == null ? null : new RecoveryFolder(recovery, addin.Log));
+            _projects = new Projects(new[] { product }, new ProjectFiles(), hasher, scheduler, log, () => DateTimeOffset.Now, ShellContextValidation.Debounce,
+                                     recovery == null ? null : new RecoveryFolder(recovery, log));
             _places = new ProjectPlaces(_projects, this, program);
         }
 

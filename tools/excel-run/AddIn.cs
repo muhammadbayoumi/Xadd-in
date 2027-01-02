@@ -52,9 +52,15 @@ namespace mbi.excelrun
             Scheduler = (IValidationScheduler)Get(_services, "Scheduler");
             Hasher = (IContentHasher)Get(_services, "Hasher");
 
+            Product = ProductOf(Log);
+        }
+
+        /// <summary>RebarX's product, made as the add-in makes it.</summary>
+        internal static IProduct ProductOf(IModuleLog log)
+        {
             var module = new RebarXModule();
-            module.Initialize(new Host(Log));
-            Product = module.Product;
+            module.Initialize(new Host(log));
+            return module.Product;
         }
 
         internal IModuleLog Log { get; }

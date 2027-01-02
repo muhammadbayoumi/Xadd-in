@@ -42,4 +42,9 @@
     <ProjectReference Include="..\..\platform\mbi.window.pages\mbi.window.pages.csproj" Private="false" />
     <ProjectReference Include="..\..\modules\rebarx\mbi.rebarx.ui\mbi.rebarx.ui.csproj" Private="false" />
   </ItemGroup>
+
+  <ItemGroup>
+    <!-- CI builds this program through its tests, and starts neither it nor an Excel (#3052). -->
+    <InternalsVisibleTo Include="ExcelRun.Tests" />
+  </ItemGroup>
 </Project>
