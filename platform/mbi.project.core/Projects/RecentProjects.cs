@@ -123,7 +123,8 @@ namespace mbi.platform.projects
         /// Applies <paramref name="change"/> to the saved list and writes the result, returning the new list, or null when the disk did not
         /// let it through (with nothing changed on disk). Never throws for that.
         /// </summary>
-        /// <param name="change">Turns the current list into the next one.</param>
+        /// <param name="change">Turns the current list into the next one. What it throws goes to the caller, and the list stays.</param>
+        /// <exception cref="InvalidOperationException"><paramref name="change"/> gave null. The list stays.</exception>
         Task<IReadOnlyList<RecentProject>> ChangeAsync(Func<IReadOnlyList<RecentProject>, IReadOnlyList<RecentProject>> change);
     }
 }

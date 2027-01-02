@@ -4,6 +4,7 @@ using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Text;
+using System.Threading;
 using System.Threading.Tasks;
 using System.Xml;
 using System.Xml.Linq;
@@ -29,6 +30,9 @@ namespace mbi.project.file
         private readonly string _old;
         private readonly IModuleLog _log;
         private readonly IProjectDisk _disk;
+
+        // One change of this object at a time. Many at once, such as of all the open workbooks, would use up each other's tries at the lock.
+        private readonly SemaphoreSlim _turn = new SemaphoreSlim(1, 1);
 
         /// <summary>The list in this folder, which is made at the first change.</summary>
         /// <param name="folder">The add-in's own local folder for the list, with its whole path.</param>
@@ -57,7 +61,12 @@ namespace mbi.project.file
         public Task<IReadOnlyList<RecentProject>> ChangeAsync(Func<IReadOnlyList<RecentProject>, IReadOnlyList<RecentProject>> change)
         {
             if (change == null) throw new ArgumentNullException(nameof(change));
-            return Task.Run(() => ChangeCoreAsync(change));
+            return Task.Run(async () =>
+            {
+                await _turn.WaitAsync().ConfigureAwait(false);
+                try { return await ChangeCoreAsync(change).ConfigureAwait(false); }
+                finally { _turn.Release(); }
+            });
         }
 
         private async Task<IReadOnlyList<RecentProject>> ReadCoreAsync()
@@ -97,9 +106,9 @@ namespace mbi.project.file
                     {
                         IReadOnlyList<RecentProject> current = ReadList(out corrupt);
                         inChange = true;
-                        IReadOnlyList<RecentProject> next = change(current);
+                        IReadOnlyList<RecentProject> next = change(current) ?? throw new InvalidOperationException("The change gave no list.");
                         inChange = false;
-                        kept = (next ?? Array.Empty<RecentProject>()).Where(CanWrite).ToList().AsReadOnly();
+                        kept = next.Where(CanWrite).ToList().AsReadOnly();
                         Write(kept);
                     }
                     if (corrupt) _log.Warning(UnreadableWarning);
@@ -120,20 +129,23 @@ namespace mbi.project.file
         private IReadOnlyList<RecentProject> ReadList(out bool corrupt)
         {
             corrupt = false;
-            if (!_disk.Exists(_list)) return Array.Empty<RecentProject>();
-            byte[] bytes;
-            try
+            byte[] bytes = null;
+            bool isFound = false;
+
+            // While another program puts a new list in place, and after one that stopped half way, the list has the backup's name for a moment.
+            // So both names are looked at, a few times.
+            for (int look = 0; look < 10 && !isFound; look++)
             {
-                bytes = _disk.Read(_list, MaxBytes);
+                string path = look % 2 == 0 ? _list : _old;
+                if (!_disk.Exists(path)) continue;
+                try
+                {
+                    bytes = _disk.Read(path, MaxBytes);
+                    isFound = true;
+                }
+                catch (Exception error) when (error is FileNotFoundException || error is DirectoryNotFoundException) { }
             }
-            catch (FileNotFoundException)
-            {
-                return Array.Empty<RecentProject>();
-            }
-            catch (DirectoryNotFoundException)
-            {
-                return Array.Empty<RecentProject>();
-            }
+            if (!isFound) return Array.Empty<RecentProject>();
             if (bytes == null)
             {
                 corrupt = true;

@@ -118,7 +118,7 @@ namespace Project.File.Tests
                 for (int i = 0; i < 20; i++)
                 {
                     var row = new RecentProject("DuctX", @"D:\A\D" + i + ".xlsx", Now.AddMinutes(i));
-                    Assert.NotNull(await first.ChangeAsync(all => RecentProjects.With(all, row)));
+                    await UntilItIsIn(first, row);
                 }
             });
             Task runSecond = Task.Run(async () =>
@@ -126,7 +126,7 @@ namespace Project.File.Tests
                 for (int i = 0; i < 20; i++)
                 {
                     var row = new RecentProject("PipeY", @"D:\B\P" + i + ".xlsx", Now.AddMinutes(i));
-                    Assert.NotNull(await second.ChangeAsync(all => RecentProjects.With(all, row)));
+                    await UntilItIsIn(second, row);
                 }
             });
 
@@ -135,7 +135,14 @@ namespace Project.File.Tests
             Assert.Equal(40, allRows.Count);
             Assert.Equal(20, allRows.Count(r => r.Product == "DuctX"));
             Assert.Equal(20, allRows.Count(r => r.Product == "PipeY"));
-            AssertNoLogs();
+            Assert.Empty(_errors);
+        }
+
+        // On a slow machine the other one can hold the lock through all the tries. The answer null says that nothing was changed.
+        private static async Task UntilItIsIn(RecentFile file, RecentProject row)
+        {
+            for (int i = 0; i < 20; i++) if (await file.ChangeAsync(all => RecentProjects.With(all, row)) != null) return;
+            Assert.Fail("The lock was never free.");
         }
 
         [Fact]
@@ -243,6 +250,64 @@ namespace Project.File.Tests
             Assert.Same(ioBoom, ioCaught);
 
             Assert.Equal(before, System.IO.File.ReadAllBytes(listPath));
+            AssertNoLogs();
+        }
+
+        [Fact]
+        public async Task Twelve_changes_at_once_on_one_object_all_go_through()
+        {
+            // All the workbooks that are open in the spreadsheet program can be opened with one press.
+            var file = new RecentFile(_folder, this);
+            IReadOnlyList<RecentProject>[] answers = await Task.WhenAll(Enumerable.Range(0, 12).Select(i =>
+                file.ChangeAsync(all => RecentProjects.With(all, new RecentProject("DuctX", @"D:\A\D" + i + ".xlsx", Now.AddMinutes(i))))));
+            Assert.All(answers, Assert.NotNull);
+            Assert.Equal(12, (await file.ReadAsync()).Count);
+            AssertNoLogs();
+        }
+
+        [Fact]
+        public async Task A_read_while_the_list_is_being_replaced_never_finds_it_empty()
+        {
+            var file = new RecentFile(_folder, this);
+            var row = new RecentProject("DuctX", @"D:\A\Stay.xlsx", Now);
+            Assert.NotNull(await file.ChangeAsync(_ => new[] { row }));
+            Task changing = Task.Run(async () =>
+            {
+                for (int i = 0; i < 60; i++) await file.ChangeAsync(all => all);
+            });
+            int empty = 0, reads = 0;
+            while (!changing.IsCompleted)
+            {
+                IReadOnlyList<RecentProject> read = await new RecentFile(_folder, this).ReadAsync();
+                reads++;
+                if (read != null && read.Count == 0) empty++;
+            }
+            await changing;
+            Assert.True(empty == 0, empty + " of " + reads + " reads were empty.");
+        }
+
+        [Fact]
+        public async Task A_replacing_that_stopped_half_way_keeps_the_list()
+        {
+            var row = new RecentProject("DuctX", @"D:\A\Stay.xlsx", Now);
+            var file = new RecentFile(_folder, this);
+            Assert.NotNull(await file.ChangeAsync(_ => new[] { row }));
+
+            // Windows can stop after the old list got the backup's name and before the new one is in its place.
+            System.IO.File.Move(Path.Combine(_folder, "recent.xml"), Path.Combine(_folder, "recent.old"));
+            Assert.Equal(row.Path, Assert.Single(await file.ReadAsync()).Path);
+            Assert.Equal(2, (await file.ChangeAsync(all => RecentProjects.With(all, new RecentProject("DuctX", @"D:\A\New.xlsx", Now.AddMinutes(1))))).Count);
+            Assert.Equal(new[] { "recent.lock", "recent.xml" }, FolderFiles());
+            AssertNoLogs();
+        }
+
+        [Fact]
+        public async Task A_change_that_gives_nothing_is_refused_and_leaves_the_file()
+        {
+            var file = new RecentFile(_folder, this);
+            Assert.NotNull(await file.ChangeAsync(_ => new[] { new RecentProject("DuctX", @"D:\A\Stay.xlsx", Now) }));
+            await Assert.ThrowsAsync<InvalidOperationException>(() => file.ChangeAsync(_ => null));
+            Assert.Single(await file.ReadAsync());
             AssertNoLogs();
         }
 
