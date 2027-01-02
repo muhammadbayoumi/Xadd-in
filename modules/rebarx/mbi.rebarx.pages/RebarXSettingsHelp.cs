@@ -107,6 +107,8 @@ namespace mbi.rebarx.pages
                 case "Spiral height in the pile cap": return "Used when Spiral into the pile cap is on.";
                 case "Coordinate grid": return "Grid for setting-out coordinates.";
                 case "PDF files": return "Choose One file to save the drawings in one PDF and the bar schedules in another. Choose One file for each sheet to save them separately.";
+                case "CAD drawings": return "Choose One for each pile type to save a DWG and a DXF for each type. Choose One for the project to save all the types in one drawing, also when you export one type. Each sheet is a layout.";
+                case "CAD frame": return "Choose In its own file to save the border, project and company boxes once, in a DWG that every drawing reads as an xref. Keep it in the same folder as the drawings. Choose Inside each drawing to save complete DWG files. DXF files are always complete.";
                 case "Note choices": return RebarXNotesTopic.Introduction;
                 case "Warning choices": return "Which warnings to show for this project. Checks still run. Errors always show.";
                 default: return null;

@@ -13,42 +13,68 @@ namespace mbi.rebarx.ui.drawing
         {
             var missing = new Dictionary<int, string>();
             skipped = missing;
-            var pages = new List<Page>();
-            foreach (var type in sheets.Schedule.Types)
-            {
-                string mark = type.Mark;
-                var fit = sheets.Numbers[mark];
-                if (fit == null) continue;
-                void Add(int number, Sheet sheet, string reason)
-                {
-                    if (sheet == null) missing.Add(number, reason);
-                    else pages.Add(new Page(mark, number, sheet, sheets.Columns[number]));
-                }
+            return Build(sheets.Schedule.Types.SelectMany(type => Pages(sheets, type.Mark, missing)).ToArray());
+        }
 
-                Add(fit.First, sheets.SheetOf(mark, out string why), why);
-                for (int i = 0; i < sheets.SectionPages(mark); i++)
-                    Add(fit.Sections + i, sheets.SectionsSheetOf(mark, out why, i), why);
-                Add(fit.Schedule, sheets.ScheduleSheetOf(mark, out why), why);
-                if (sheets.NeedsListsSheet(mark)) Add(fit.Sheets, sheets.ListsSheetOf(mark, out why), why);
+        /// <summary>A type's printable sheets in number order. Add each refused one and its reason to <paramref name="missing"/>.</summary>
+        internal static IReadOnlyList<Page> Pages(RebarXSheets sheets, string mark, IDictionary<int, string> missing = null)
+        {
+            var pages = new List<Page>();
+            var fit = sheets.Numbers[mark];
+            if (fit == null) return pages;
+            void Add(int number, Sheet sheet, string reason)
+            {
+                if (sheet == null) missing?.Add(number, reason);
+                else pages.Add(new Page(mark, number, sheet, sheets.Columns[number]));
             }
-            return Build(pages);
+
+            Add(fit.First, sheets.SheetOf(mark, out string why), why);
+            for (int i = 0; i < sheets.SectionPages(mark); i++)
+                Add(fit.Sections + i, sheets.SectionsSheetOf(mark, out why, i), why);
+            Add(fit.Schedule, sheets.ScheduleSheetOf(mark, out why), why);
+            if (sheets.NeedsListsSheet(mark)) Add(fit.Sheets, sheets.ListsSheetOf(mark, out why), why);
+            return pages;
         }
 
         internal static SheetSet Build(IReadOnlyList<Page> pages)
         {
-            if (pages.Count == 0) throw new InvalidOperationException("The project has no printable sheets.");
-            var first = pages[0];
-            var common = new HashSet<string>(StringComparer.Ordinal)
+            var frame = new Frame();
+            foreach (var page in pages) frame.Add(page);
+            return frame.Set(pages);
+        }
+
+        /// <summary>
+        /// The items that are equal on every page added. It keeps the first page only, so a project's pages can be added one
+        /// type at a time. Add all of them before asking for a set: each drawing of the project then reads the same frame.
+        /// </summary>
+        internal sealed class Frame
+        {
+            private readonly HashSet<string> _common = new HashSet<string>(StringComparer.Ordinal)
             {
                 "project", "owner", "contractor", "contractor-designer", "owner-consultant", "owner-designer", "pmo"
             };
-            common.IntersectWith(first.BoxIds);
-            foreach (var page in pages.Skip(1))
-                common.RemoveWhere(id => !first.SameBox(page, id));
+            private Page _first;
             // The right centring mark can stop at the border to clear a line of text.
-            bool sharedMark = pages.All(page => SameLine(first.Mark, page.Mark));
-            var frames = new Dictionary<string, Scene> { [first.Sheet.Size.Name] = first.Part(common, sharedMark, true) };
-            return new SheetSet(pages.Select(p => p.Layout(common, sharedMark)).ToArray(), frames, first.Sheet.Print, ModelUnit.Millimetres);
+            private bool _sharedMark = true;
+
+            internal void Add(Page page)
+            {
+                if (_first == null)
+                {
+                    _first = page;
+                    _common.IntersectWith(page.BoxIds);
+                    return;
+                }
+                _common.RemoveWhere(id => !_first.SameBox(page, id));
+                _sharedMark &= SameLine(_first.Mark, page.Mark);
+            }
+
+            internal SheetSet Set(IReadOnlyList<Page> pages)
+            {
+                if (pages.Count == 0) throw new InvalidOperationException("The project has no printable sheets.");
+                var frames = new Dictionary<string, Scene> { [_first.Sheet.Size.Name] = _first.Part(_common, _sharedMark, true) };
+                return new SheetSet(pages.Select(p => p.Layout(_common, _sharedMark)).ToArray(), frames, _first.Sheet.Print, ModelUnit.Millimetres);
+            }
         }
 
         internal static string TabName(string mark, int number)

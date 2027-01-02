@@ -21,8 +21,8 @@ using mbi.rebarx.ui.results;
 namespace mbi.rebarx.ui
 {
     /// <summary>
-    /// RebarX's export of a pile type's sheets (#1315, #1106 T6d): its elevation sheet as a PDF, or as a DWG with a DXF beside it, the
-    /// type's other sheets each in a file of its own beside it, with a PDF the type's A4 bar schedule too (#2635), and the
+    /// RebarX's export of a pile type's sheets (#1315, #1106 T6d): its sheets as PDFs, each in a file of its own, with the
+    /// type's A4 bar schedule (#2635), or as a CAD drawing with a layout for each sheet (<see cref="RebarXCad"/>), and the
     /// project's warnings page beside them where there is anything to warn of (#1839). The class has no window and no control: a window gives it the host's dialogs and the module's
     /// log, and asks it through <see cref="ISheetExport"/> for the type its page shows. Today's Drawing tab
     /// (<see cref="RebarXDrawingTab"/>) does, and the web window after it (#1969 phase 3), so both write the same files. It stays
@@ -250,8 +250,8 @@ namespace mbi.rebarx.ui
             string title = cad ? ExportCadTitle : ExportPdfTitle;
             Sheet sheet = sheets?.SheetOf(mark, out _);
             if (sheet == null) return null;
-            // A type with a sections sheet writes it too, its own file beside the chosen one (#1521, the coordinator's ruling on
-            // its Q5), as the DXF beside the DWG.
+            // A PDF export writes each other sheet to its own file beside the chosen one (#1521, the coordinator's ruling on its
+            // Q5). A CAD drawing holds them all as layouts.
             var sections = Enumerable.Range(0, sheets.SectionPages(mark)).Select(index => sheets.SectionsSheetOf(mark, out _, index)).ToArray();
             if (sections.Any(s => s == null)) return null;
             Sheet schedule = sheets.ScheduleSheetOf(mark, out _);
@@ -259,11 +259,18 @@ namespace mbi.rebarx.ui
             string listsView = sheets.ListsSheetView(mark);
             Sheet lists = listsView == null ? null : sheets.ListsSheetOf(mark, out _);
             if (listsView != null && lists == null) return null;
-            ProjectWarnings warnings = Warnings(sheets, sheets.NoSheets());
+            RebarXCad drawing = cad ? new RebarXCad(sheets) : null;
+            ProjectWarnings warnings = Warnings(sheets, cad ? drawing.AddTypes(System.Threading.CancellationToken.None) : sheets.NoSheets());
             // Without the host's dialogs there is no one to ask where, so nothing is written.
             IDialogs dialogs = _dialogs;
             if (dialogs == null) return null;
-            string path = dialogs.SaveFile(title, FileBaseName(sheets, mark, projectName) + (cad ? ".dwg" : ".pdf"), cad ? CadFilter : PdfFilter);
+            if (cad && drawing.Refusal(mark) is string tooMany)
+            {
+                dialogs.Error(title, tooMany);
+                return null;
+            }
+            string path = dialogs.SaveFile(title, cad ? CadName(ProjectName(sheets, projectName), drawing.OneDrawing ? null : mark) + ".dwg"
+                                                      : FileBaseName(sheets, mark, projectName) + ".pdf", cad ? CadFilter : PdfFilter);
             // Cancel writes nothing.
             if (string.IsNullOrEmpty(path)) return null;
             if (cad && string.Equals(Path.GetExtension(path), ".dxf", StringComparison.OrdinalIgnoreCase))
@@ -290,20 +297,16 @@ namespace mbi.rebarx.ui
                     return null;
                 }
             }
+            string frame = null;
             if (cad)
             {
-                foreach (KeyValuePair<string, Sheet> one in files)
-                {
-                    Sheet drawn = one.Value;
-                    // FileSet opens these in order. Release each document before starting the next sheet.
-                    Action<Stream> dxf = null;
-                    targets.Add(new KeyValuePair<string, Action<Stream>>(one.Key, stream => dxf = SheetCad.WriteDwgWithDxf(stream, drawn)));
-                    targets.Add(new KeyValuePair<string, Action<Stream>>(Path.ChangeExtension(one.Key, ".dxf"), stream =>
-                    {
-                        dxf(stream);
-                        dxf = null;
-                    }));
-                }
+                var names = new RebarXFolder.Names(Path.GetDirectoryName(Path.GetFullPath(path)));
+                names.Hold(Path.GetFullPath(path));
+                frame = names.Take(RebarXCad.FrameStem(ProjectName(sheets, projectName)), RebarXCad.FrameEnding(sheets.Size.Name));
+                targets.Add(new KeyValuePair<string, Action<Stream>>(path,
+                    stream => drawing.WriteDwg(stream, mark, frame, System.Threading.CancellationToken.None)));
+                targets.Add(new KeyValuePair<string, Action<Stream>>(Path.ChangeExtension(path, ".dxf"), drawing.WriteDxf));
+                if (!drawing.Complete) targets.Add(new KeyValuePair<string, Action<Stream>>(frame, drawing.WriteFrame));
             }
             else
             {
@@ -341,7 +344,7 @@ namespace mbi.rebarx.ui
 
             // Runs on the window's thread, by the owner's word on #1327 (architecture SHOULD-2, 2026-12-21: «Name the bound,
             // merge»). Its bound: four sheets at most, the elevation sheet, schedule and any sections and lists sheets; for each a PDF,
-            // or a DWG and a DXF, of a few MB, written to the folder the user has just picked in the save dialog; one A4 bar
+            // or for them all a DWG and a DXF (of every type, where Settings asks for one drawing), of a few MB, written to the folder the user has just picked in the save dialog; one A4 bar
             // schedule PDF for a PDF export with bars; the warnings page, a few pages of text (#1839); and for the PDFs
             // the font read above once (Segoe UI, about 1 MB). The slowest measured, the CAD of a
             // type with 18 zones and all four sheets, took 2.9 to 4.2 s the first time in a process and 0.6 to 1.0 s after it, of
@@ -358,6 +361,7 @@ namespace mbi.rebarx.ui
                 return null;
             }
             string saved = "Saved " + Path.GetFileName(path);
+            if (cad && !drawing.Complete) saved += (warnings.IsEmpty ? " and " : ", ") + Path.GetFileName(frame);
             if (!warnings.IsEmpty) return saved + " and " + Path.GetFileName(page) + " (" + warnings.Count + ").";
             // The page of an earlier export is the user's file, so it is never deleted: the line says it is out of date.
             return File.Exists(page) ? saved + ". No warnings now: " + Path.GetFileName(page) + " is from an earlier export." : saved + ".";
@@ -412,6 +416,10 @@ namespace mbi.rebarx.ui
             string name = ProjectName(sheets, projectName);
             return FileName((name == null ? "" : name + " - ") + mark + " - " + sheets.ElevationView(mark));
         }
+
+        // A drawing's name without its extension: the project's, then the type's mark where the drawing holds one type.
+        private static string CadName(string project, string mark) =>
+            FileName(mark == null ? project ?? "RebarX" : (project == null ? "" : project + " - ") + mark);
 
         // The project's name typed in Settings, or else the one the window gives for what it opened; null for neither.
         internal static string ProjectName(RebarXSheets sheets, string projectName)

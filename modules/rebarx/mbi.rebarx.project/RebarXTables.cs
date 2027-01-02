@@ -98,6 +98,20 @@ namespace mbi.rebarx.ui
         internal static bool SeparatePdfs(PileInput input) =>
             ChoiceNumber(PileTables.Settings, PdfFiles, CellValue.FromText(input.SettingText(PdfFiles))) == (int)PdfLayout.Separate;
 
+        internal const string CadDrawings = "CadDrawings";
+        private enum CadLayout { Type, Project }
+
+        /// <summary>Whether one CAD drawing holds the whole project. A blank means one for each pile type.</summary>
+        internal static bool OneDrawing(PileInput input) =>
+            ChoiceNumber(PileTables.Settings, CadDrawings, CellValue.FromText(input.SettingText(CadDrawings))) == (int)CadLayout.Project;
+
+        internal const string CadFrame = "CadFrame";
+        private enum FramePlace { Apart, Inside }
+
+        /// <summary>Whether each DWG holds its frame. A blank means a frame file that the drawings read.</summary>
+        internal static bool CompleteDrawings(PileInput input) =>
+            ChoiceNumber(PileTables.Settings, CadFrame, CellValue.FromText(input.SettingText(CadFrame))) == (int)FramePlace.Inside;
+
         /// <summary>The fixed part of the drawing number.</summary>
         public const string DrawingNumberPrefix = "DrawingNumberPrefix";
 
@@ -390,6 +404,10 @@ namespace mbi.rebarx.ui
                 OptionalText(NoteChoices),
                 Option<PdfLayout>(PdfFiles, value => value == PdfLayout.Joined ? "One file" : "One file for each sheet",
                     header: "PDF files", warnOnInvalidChoice: true, quietWhenMissing: true),
+                Option<CadLayout>(CadDrawings, value => value == CadLayout.Type ? "One for each pile type" : "One for the project",
+                    header: "CAD drawings", warnOnInvalidChoice: true, quietWhenMissing: true),
+                Option<FramePlace>(CadFrame, value => value == FramePlace.Apart ? "In its own file" : "Inside each drawing",
+                    header: "CAD frame", warnOnInvalidChoice: true, quietWhenMissing: true),
             });
 
             PileTypes = Add(PileTables.Types, "One row for each pile type. Its " + Header(PileTables.Type) + " starts every bar mark, such as P1-04. A blank "

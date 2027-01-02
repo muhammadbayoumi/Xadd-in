@@ -213,7 +213,9 @@ namespace mbi.rebarx.ui
                 Row(RebarXTables.CheckedBy),
                 Row(RebarXTables.ApprovedBy),
                 Row(RebarXTables.Notes),
-                Row(RebarXTables.PdfFiles))),
+                Row(RebarXTables.PdfFiles),
+                Row(RebarXTables.CadDrawings),
+                Row(RebarXTables.CadFrame))),
         };
 
         // Who decides a value, and what a blank one takes (#1132).
