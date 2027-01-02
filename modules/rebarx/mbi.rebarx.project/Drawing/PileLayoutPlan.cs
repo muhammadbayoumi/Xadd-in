@@ -157,7 +157,7 @@ namespace mbi.rebarx.ui.drawing
                 if (string.IsNullOrWhiteSpace(name)) continue;
                 string type = PileMarks.Normalize(piles[i].Row.Type);
                 int index = pattern(type);
-                if (types > 1 && (radii[i] < 2 * mm || index >= Patterns || index + Patterns < types))
+                if (types > 1 && type.Length > 0 && (radii[i] < 2 * mm || index >= Patterns || index + Patterns < types))
                     name += " (" + type + ")";
                 var p = places[i];
                 double factor = cap / RebarXSheet2.TextMm;
@@ -215,7 +215,7 @@ namespace mbi.rebarx.ui.drawing
                 foreach (double x in Ticks(zero, length, mm))
                 {
                     Segment(x, edge, x, edge + 4 * mm);
-                    Figure(x, edge - 5 * mm, (east ? "E " : "N ") + (zero + x).ToString("0", CultureInfo.InvariantCulture));
+                    Figure(x, edge - 5 * mm, (east ? "E " : "N ") + (zero + x).ToString("0", CultureInfo.InvariantCulture).Replace('-', '\u2212'));
                 }
                 if (length == 0) return;
                 double dim = other + r + (east ? 17 : 28) * mm;

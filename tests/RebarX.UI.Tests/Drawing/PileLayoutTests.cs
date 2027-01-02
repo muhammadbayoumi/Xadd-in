@@ -354,6 +354,18 @@ namespace RebarX.UI.Tests.Drawing
             Assert.Single(page.Find("paper").Scene.Layers.Single(l => l.Id == "block.keyplan").Primitives.OfType<Arc>());
         }
 
+        /// <summary>The grid writes a minus as the table does, and a pile without a type shows its name alone.</summary>
+        [Fact]
+        public void GridMinusAndNoType()
+        {
+            var project = Project(SheetSize.A3, Sheet.Row("A", "P1", -50.5, -80.25), Sheet.Row("B", "P2", -10.5, -40.25), Sheet.Row("D", "", -30, -60));
+            var words = project.LayoutSheet(1).Find("layout").Scene.Layers.SelectMany(l => l.Primitives).OfType<Label>().Select(l => l.Text).ToList();
+            Assert.Contains(words, w => w.StartsWith("N \u2212"));
+            Assert.DoesNotContain(words, w => w.Contains("-"));
+            Assert.Contains("A (P1)", words);
+            Assert.Contains("D", words);
+        }
+
         private static Label[] KeyLabels(PileLayout layout, double width) =>
             layout.Key(new Bounds(0, 0, width, 100)).OfType<Label>().ToArray();
 
