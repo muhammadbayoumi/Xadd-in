@@ -66,6 +66,22 @@ namespace Platform.Tests.Editing
         }
 
         [Fact]
+        public void The_warning_about_a_missing_column_goes_once_a_value_is_entered_in_it()
+        {
+            ProjectTables store = Tables(new TableContent("piles", "RebarX_Piles", 4,
+                new[] { "Mark", "Length", "Count", "Active" }, new[] { new[] { T("P1"), N(10), N(3), CellValue.Empty } }));
+            TableSchema schema = Piles.Schema();
+
+            TableProblem warning = Assert.Single(store.Read(schema).Snapshot.Problems);
+            Assert.Equal("The table has no column 'Support', so its cells are read as empty. To add the column, enter a value in it.", warning.Message);
+
+            Assert.Equal(WriteOutcome.Written, store.Write(schema, new[] { new CellWrite(new RowRef("P1", 5), "Support", CellValue.Empty, T("Pier")) }).Outcome);
+
+            Assert.Empty(store.Read(schema).Snapshot.Problems);
+            Assert.Equal(new[] { "Mark", "Length", "Count", "Active", "Support" }, store.ContentOf("piles").Headers);
+        }
+
+        [Fact]
         public void A_write_that_is_refused_or_blank_brings_no_column()
         {
             ProjectTables store = Old();

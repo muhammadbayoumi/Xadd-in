@@ -73,8 +73,8 @@ namespace Platform.Tests.Editing
             Assert.Equal(new[]
             {
                 "The table has no column 'Length'.",
-                "The table has no column 'Active', so its cells are read as empty.",
-                "The table has no column 'Support', so its cells are read as empty.",
+                "The table has no column 'Active', so its cells are read as empty. To add the column, enter a value in it.",
+                "The table has no column 'Support', so its cells are read as empty. To add the column, enter a value in it.",
             }, table.Problems.Select(p => p.Message));
             Assert.All(table.Problems, p =>
             {
@@ -98,7 +98,7 @@ namespace Platform.Tests.Editing
             Assert.Equal(TableProblemKind.MissingOptionalHeader, warning.Kind);
             Assert.Equal(TableRuleIds.MissingOptionalHeader, warning.RuleId);
             Assert.Equal("Support", warning.Header);
-            Assert.Equal("The table has no column 'Support', so its cells are read as empty.", warning.Message);
+            Assert.Equal("The table has no column 'Support', so its cells are read as empty. To add the column, enter a value in it.", warning.Message);
             Assert.Equal(0, warning.SheetRow);
             Assert.Null(warning.Key);
 
