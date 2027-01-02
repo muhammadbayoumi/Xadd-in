@@ -188,7 +188,7 @@ namespace mbiXaddin.Core.Modules
         public static readonly ModuleDescriptor StationX = new ModuleDescriptor(
             id: "stationx", displayName: "StationX", purposePhrase: "for bridge geometry along a road",
             assemblyName: "mbi.stationx.ui", entryTypeName: "mbi.stationx.ui.StationXModule",
-            otherAssemblies: new[] { "mbi.stationx.core" },
+            otherAssemblies: new[] { "mbi.stationx.core", "mbi.stationx.project" },
             contractMajor: 1, groupControl: "grpStationX",
             commands: new[] { new EntryCommandDescriptor("open", "btnStationX", "stationx.core") },
             capabilities: new[] { new CapabilityDescriptor("stationx.core", LicenseTier.Free) },

@@ -28,7 +28,7 @@ namespace Core.Tests
             Assert.Equal("StationX", stationX.DisplayName);
             Assert.Equal("mbi.stationx.ui", stationX.AssemblyName);
             Assert.Equal("mbi.stationx.ui.StationXModule", stationX.EntryTypeName);
-            Assert.Equal(new[] { "mbi.stationx.ui", "mbi.stationx.core" }, stationX.Assemblies);
+            Assert.Equal(new[] { "mbi.stationx.ui", "mbi.stationx.core", "mbi.stationx.project" }, stationX.Assemblies);
             Assert.Equal(1, stationX.ContractMajor);
             Assert.Equal("grpStationX", stationX.GroupControl);
             EntryCommandDescriptor open = Assert.Single(stationX.Commands);

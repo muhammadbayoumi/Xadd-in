@@ -1,0 +1,36 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    mbi.stationx.project: StationX with no window and no Excel: its three tables (settings, alignments and alignment elements).
+
+    - The base class library, mbi.project.core (tables and projects) and mbi.stationx.core (the geometry types). No drawing core,
+      no package, no embedded resource, no WinForms, Office or other module. DependencyRuleTests and this project's own
+      ProjectRuleGuardTests hold the rest.
+    - C# 7.3: the add-in's legacy csproj compiles at 7.3 and CI never builds it, so a newer syntax would only fail in the release build
+      (risk RK16).
+    - One release, one number: the version comes from Directory.Build.props.
+  -->
+
+  <PropertyGroup>
+    <TargetFrameworks>net48;net8.0</TargetFrameworks>
+    <LangVersion>7.3</LangVersion>
+    <RootNamespace>mbi.stationx.project</RootNamespace>
+    <AssemblyName>mbi.stationx.project</AssemblyName>
+    <Version>$(addinVersion)</Version>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <Nullable>disable</Nullable>
+    <IsPackable>false</IsPackable>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\..\platform\mbi.project.core\mbi.project.core.csproj" />
+    <ProjectReference Include="..\mbi.stationx.core\mbi.stationx.core.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="StationX.Project.Tests" />
+  </ItemGroup>
+
+</Project>
