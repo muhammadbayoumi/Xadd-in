@@ -137,6 +137,17 @@ namespace StationX.Core.Tests
         }
 
         [Fact]
+        public void BlockedBy_lists_an_error_given_twice_once_and_its_list_cannot_be_changed()
+        {
+            Issue h06 = RoadAxisNoElementsError();
+
+            IReadOnlyList<Issue> blockers = Availability.Of(new[] { h06, h06 }, NoLeftOut).BlockedBy(OutputKind.RoadAxis, null);
+
+            Assert.Same(h06, Assert.Single(blockers));
+            Assert.Throws<NotSupportedException>(() => ((IList<Issue>)blockers).Add(h06));
+        }
+
+        [Fact]
         public void Left_out_RoadAxis_is_unavailable_with_empty_blockers_and_other_kinds_available()
         {
             var availability = Availability.Of(NoIssues, new[] { new OutputKey(OutputKind.RoadAxis, null) });
