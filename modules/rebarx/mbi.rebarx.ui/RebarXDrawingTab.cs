@@ -53,8 +53,11 @@ namespace mbi.rebarx.ui
         private const int SavedShownMs = 4000;
 
         private readonly IShellContext _context;
+        private readonly mbi.platform.projects.IResultWorkbook _results;
+        private readonly IContentHasher _hasher;
         // The host can supply its dialogs after the tab is built. Take them when the button is used.
-        private ISheetExport Exporter => new RebarXExport(_context?.Dialogs, _context?.Log);
+        private ISheetExport Exporter => new RebarXExport(_context?.Dialogs, _context?.Log,
+            () => _context.ValidationScheduler(), workbook: _results, hasher: _hasher);
         private bool _disposed;
         // What the core makes of the reads, the content's one read of them, which the result columns share (#1378 part 2).
         private readonly Func<IReadOnlyDictionary<TableSchema, ReadResult>, RebarXRead> _core;
@@ -106,9 +109,12 @@ namespace mbi.rebarx.ui
         /// </summary>
         /// <exception cref="ArgumentNullException"><paramref name="core"/> is null.</exception>
         internal RebarXDrawingTab(IShellContext context, Func<IReadOnlyDictionary<TableSchema, ReadResult>, RebarXRead> core,
-                                  Func<IReadOnlyDictionary<TableSchema, ReadResult>> reads = null, Action statusChanged = null)
+                                  Func<IReadOnlyDictionary<TableSchema, ReadResult>> reads = null, Action statusChanged = null,
+                                  mbi.platform.projects.IResultWorkbook results = null, IContentHasher hasher = null)
         {
             _context = context;
+            _results = results;
+            _hasher = hasher;
             _core = core ?? throw new ArgumentNullException(nameof(core));
             _reads = reads;
             _statusChanged = statusChanged;

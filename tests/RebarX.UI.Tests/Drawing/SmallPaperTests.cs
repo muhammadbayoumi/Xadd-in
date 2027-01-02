@@ -332,7 +332,7 @@ namespace RebarX.UI.Tests.Drawing
                     CheckChain(sample, kind, count, length, start, alternate, size);
         }
 
-        private static void CheckZoneLeaders(string id, Viewport view, List<string> errors)
+        internal static void CheckZoneLeaders(string id, Viewport view, List<string> errors)
         {
             var transform = view.Transform;
             var dimensions = view.Scene.Layers.SelectMany(l => l.Primitives).OfType<Dimension>()

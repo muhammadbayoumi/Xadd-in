@@ -17,7 +17,7 @@ using Xunit;
 
 namespace Update.Tests
 {
-    public sealed class BackgroundUpdateServiceTests : IDisposable
+    public sealed partial class BackgroundUpdateServiceTests : IDisposable
     {
         private const string Old = "1.0.1.90", Next = "1.0.1.91";
         private const string Payload = "mbiXaddin_1_0_1_91";
@@ -1145,20 +1145,25 @@ namespace Update.Tests
                 FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None) : null)
             {
                 var withdrawn = await session.CheckAsync();
-                Assert.Null(withdrawn.ErrorMessage);
+                if (busy) Assert.Contains("before restarting", withdrawn.ErrorMessage);
+                else Assert.Null(withdrawn.ErrorMessage);
                 Assert.False(withdrawn.IsRequired);
                 Assert.False(withdrawn.PendingRestart);
-                Assert.Equal(UpdateStatus.UpToDate, _state.Status);
+                Assert.Equal(busy ? UpdateStatus.Error : UpdateStatus.UpToDate, _state.Status);
             }
             var cold = new State();
             var offline = await Session(state: cold).CheckOfflineAsync();
             Assert.False(offline.PendingRestart);
             Assert.False(offline.IsRequired);
             Assert.Null(cold.Offer);
-            Assert.Equal(_nextManifest, File.ReadAllBytes(_manifest));
+            Assert.Equal(_original, File.ReadAllBytes(_manifest));
+            Assert.False(File.Exists(_manifest + ".pending"));
             Assert.Equal(_original, File.ReadAllBytes(_manifest + ".previous"));
             Feed(hash, false, true);
-            Assert.True((await session.CheckAsync()).PendingRestart);
+            var republished = await session.CheckAsync();
+            Assert.False(republished.PendingRestart);
+            Assert.True(republished.IsUpdateAvailable);
+            Assert.True(republished.IsRequired);
             Assert.Equal(1, _downloads);
         }
 
@@ -1187,7 +1192,8 @@ namespace Update.Tests
             Feed(hash, false, true);
             var back = await first.CheckAsync();
             Assert.True(back.IsRequired);
-            Assert.Equal(prepared, back.PendingRestart);
+            Assert.False(back.PendingRestart);
+            Assert.True(back.IsUpdateAvailable);
             Assert.Equal(prepared ? 1 : 0, _downloads);
         }
 

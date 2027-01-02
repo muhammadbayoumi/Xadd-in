@@ -18,6 +18,8 @@ namespace mbi.rebarx.ui
     /// </summary>
     internal sealed class RebarXRead
     {
+        private readonly object _gate = new object();
+
         // Each table's read rows by their sheet row, made as a table is first asked for (TryRead).
         private readonly Dictionary<string, Dictionary<int, int>> _indexOf = new Dictionary<string, Dictionary<int, int>>(StringComparer.Ordinal);
         private readonly Dictionary<int, PileTypeSchedule> _types = new Dictionary<int, PileTypeSchedule>();
@@ -39,8 +41,8 @@ namespace mbi.rebarx.ui
 
         internal drawing.ProjectSheets CachedNumbers(SheetSize size) => _numbers.TryGetValue(Input.Paper(size), out var numbers) ? numbers : null;
 
-        internal drawing.ProjectSheets NumberSheets(SheetSize size, drawing.ProjectSheets.FitType fit) =>
-            _numbers.GetOrAdd(Input.Paper(size), paper => new drawing.ProjectSheets(paper, Schedule, Input, fit));
+        internal drawing.ProjectSheets NumberSheets(SheetSize size, drawing.ProjectSheets.FitType fit, System.Threading.CancellationToken stop = default) =>
+            _numbers.GetOrAdd(Input.Paper(size), paper => new drawing.ProjectSheets(paper, Schedule, Input, fit, stop));
 
         private RebarXRead(IReadOnlyDictionary<TableSchema, ReadResult> reads, WorkbookSnapshot snapshot, PileInput input, PileSchedule schedule,
                            bool complete)
@@ -105,17 +107,37 @@ namespace mbi.rebarx.ui
         /// <summary>The new row the user is typing, whose blank cells no count holds; null for none. Set, it counts again.</summary>
         internal TypedRow Typed
         {
-            get => _typed;
+            get { lock (_gate) return _typed; }
             set
             {
-                if (Equals(_typed, value)) return;
-                _typed = value;
-                _told = null;
-                _findings.Clear();
+                lock (_gate)
+                {
+                    if (Equals(_typed, value)) return;
+                    _typed = value;
+                    _told = null;
+                    _findings.Clear();
+                }
             }
         }
 
         private TypedRow _typed;
+
+        // Capture typing before the dialog. Only immutable data and concurrent caches cross the two reads.
+        internal RebarXRead ForExport() => new RebarXRead(this);
+
+        private RebarXRead(RebarXRead page)
+        {
+            _typed = page.Typed;
+            Reads = page.Reads.ToDictionary(pair => pair.Key, pair => pair.Value);
+            Complete = page.Complete;
+            Snapshot = page.Snapshot;
+            Input = page.Input;
+            Schedule = page.Schedule;
+            _types = page._types;
+            _zones = page._zones;
+            _numbers = page._numbers;
+            _letters = page._letters;
+        }
 
         /// <summary>The snapshot as the core's input.</summary>
         internal PileInput Input { get; }
@@ -135,13 +157,16 @@ namespace mbi.rebarx.ui
             ReadResult read;
             if (!Reads.TryGetValue(schema, out read) || !read.Found) return false;
             Dictionary<int, int> bySheetRow;
-            if (!_indexOf.TryGetValue(schema.TableId, out bySheetRow))
+            lock (_gate)
             {
-                bySheetRow = new Dictionary<int, int>();
-                IReadOnlyList<RowSnapshot> rows = read.Snapshot.Rows;
-                for (int i = 0; i < rows.Count; i++)
-                    bySheetRow[rows[i].SheetRow] = i;
-                _indexOf.Add(schema.TableId, bySheetRow);
+                if (!_indexOf.TryGetValue(schema.TableId, out bySheetRow))
+                {
+                    bySheetRow = new Dictionary<int, int>();
+                    IReadOnlyList<RowSnapshot> rows = read.Snapshot.Rows;
+                    for (int i = 0; i < rows.Count; i++)
+                        bySheetRow[rows[i].SheetRow] = i;
+                    _indexOf.Add(schema.TableId, bySheetRow);
+                }
             }
             int at;
             if (!bySheetRow.TryGetValue(sheetRow, out at)) return false;
@@ -169,8 +194,11 @@ namespace mbi.rebarx.ui
         /// </summary>
         internal bool IsWritten(PileTypeSchedule type)
         {
-            if (_leftOut == null) _leftOut = new HashSet<string>(BbsSchedule.Of(Schedule).LeftOut.Select(l => l.Mark), PileMarks.Comparer);
-            return !_leftOut.Contains(type.Mark);
+            lock (_gate)
+            {
+                if (_leftOut == null) _leftOut = new HashSet<string>(BbsSchedule.Of(Schedule).LeftOut.Select(l => l.Mark), PileMarks.Comparer);
+                return !_leftOut.Contains(type.Mark);
+            }
         }
 
         /// <summary>
@@ -207,9 +235,12 @@ namespace mbi.rebarx.ui
         /// <summary>A table's rows with a key, from an index made as the table is first asked for: many findings each name one row.</summary>
         internal IEnumerable<RowSnapshot> RowsOf(TableSnapshot table, string key)
         {
-            ILookup<string, RowSnapshot> rows;
-            if (!_byKey.TryGetValue(table, out rows)) _byKey.Add(table, rows = table.Rows.ToLookup(r => r.Key, TableReading.KeyComparer));
-            return rows[key];
+            lock (_gate)
+            {
+                ILookup<string, RowSnapshot> rows;
+                if (!_byKey.TryGetValue(table, out rows)) _byKey.Add(table, rows = table.Rows.ToLookup(r => r.Key, TableReading.KeyComparer));
+                return rows[key];
+            }
         }
 
         /// <summary>
@@ -220,24 +251,27 @@ namespace mbi.rebarx.ui
         /// </summary>
         internal void Findings(string mark, out int errors, out int warnings, out bool noZones)
         {
-            (int Errors, int Warnings, bool NoZones) counted;
-            if (_told == null)
-                _told = ProjectWarnings.FindingsOf(this).Where(f => f.Finding.Severity != Severity.Info || f.Finding.RuleId == PileRules.NoZones)
-                                       .Select(f => (f.Finding, f.Issues, ProjectWarnings.TypesOf(f.Finding, f.Issues, this))).ToList();
-            if (!_findings.TryGetValue(mark, out counted))
+            lock (_gate)
             {
-                foreach ((Finding finding, IReadOnlyList<Issue> issues, ISet<string> types) in _told)
+                (int Errors, int Warnings, bool NoZones) counted;
+                if (_told == null)
+                    _told = ProjectWarnings.FindingsOf(this).Where(f => f.Finding.Severity != Severity.Info || f.Finding.RuleId == PileRules.NoZones)
+                                           .Select(f => (f.Finding, f.Issues, ProjectWarnings.TypesOf(f.Finding, f.Issues, this))).ToList();
+                if (!_findings.TryGetValue(mark, out counted))
                 {
-                    if (!types.Contains(mark) && !issues.Any(i => BbsSchedule.Stops(i, mark))) continue;
-                    if (finding.Severity == Severity.Error) counted.Errors++;
-                    else if (finding.Severity == Severity.Warning) counted.Warnings++;
-                    else counted.NoZones = true;
+                    foreach ((Finding finding, IReadOnlyList<Issue> issues, ISet<string> types) in _told)
+                    {
+                        if (!types.Contains(mark) && !issues.Any(i => BbsSchedule.Stops(i, mark))) continue;
+                        if (finding.Severity == Severity.Error) counted.Errors++;
+                        else if (finding.Severity == Severity.Warning) counted.Warnings++;
+                        else counted.NoZones = true;
+                    }
+                    _findings.Add(mark, counted);
                 }
-                _findings.Add(mark, counted);
+                errors = counted.Errors;
+                warnings = counted.Warnings;
+                noZones = counted.NoZones;
             }
-            errors = counted.Errors;
-            warnings = counted.Warnings;
-            noZones = counted.NoZones;
         }
     }
 }

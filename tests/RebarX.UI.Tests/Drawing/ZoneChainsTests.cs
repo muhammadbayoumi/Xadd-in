@@ -425,8 +425,15 @@ namespace RebarX.UI.Tests.Drawing
             if (id == "700") Assert.DoesNotContain(notes.OfType<Label>(), l => l.Text == "LONGITUDINAL 12 H25");
             if (id == "700") Assert.DoesNotContain(dims, d => d.Text == "LONGITUDINAL 12 H25 \u00B7 2500");
             if (id == "short")
-                for (int i = 1; i < 3; i++)
-                    Assert.Equal(3.2, view.Transform.ToPaper(dims[i - 1].TextAt.Value).Y - view.Transform.ToPaper(dims[i].TextAt.Value).Y, 6);
+            {
+                // Down the line in their zones' order, a text height apart, each in its zone or tied to it by a leader (#1429).
+                var figures = dims.Where(d => d.Text == "100").OrderByDescending(d => d.From.Y).Select(d => view.Transform.ToPaper(d.TextAt.Value).Y).ToArray();
+                Assert.Equal(3, figures.Length);
+                for (int i = 1; i < 3; i++) Assert.True(figures[i - 1] - figures[i] >= 3.2 - 1e-6);
+                var errors = new List<string>();
+                SmallPaperTests.CheckZoneLeaders(id, view, errors);
+                Assert.Empty(errors);
+            }
             Assert.All(dims, d =>
             {
                 var figure = d.Parts(view.Transform.View).OfType<Label>().Single();

@@ -16,6 +16,20 @@ asks for a release. A release fails when its top heading is not its version. The
 
 ## Unreleased
 
+- RebarX title columns now default to 170 mm on A1, 130 mm on A2 and 100 mm on A3. Set any width from 100 to 170 mm in Settings. The title block omits the legal owner when the contractor box already names the same company.
+- RebarX has a Title block page for the parties, revisions and references that the sheets print.
+
+## 1.0.1.91
+
+- After this upgrade, eligible optional updates can install quietly while you work. Once Update Ready appears, save your work and reopen Excel when convenient. A change of publisher still needs your approval.
+- You can retry an interrupted required update from the same pane. Updates leave your open workbooks and other Excel sessions alone.
+- RebarX and StationX now ask you to show hidden rows before pasting or filling across them. If you edited a filtered table in an earlier version, check that the values reached the intended rows.
+- RebarX gives you more control over cage and lap sections, reinforcement colours and drawing details. New A4 bar schedules fit their columns together on the printed page.
+- New project sheets start with column A on the left. The add-in window remembers its size, and messages open over the window you are using.
+
+## Detailed changes for 1.0.1.91
+
+- If an update is withdrawn, you can still install a replacement even if you skipped a version. The add-in protects updates already loaded in another Excel session and retries cleanup when busy files become available.
 - After a failed check, you can review a different update before installing it. If an update becomes optional, you can use the ribbon again.
 - Updates now leave your workbooks and other Excel sessions open. Save your work and reopen Excel when you are ready. If a required update is interrupted, you can retry it from the same pane.
 - If a background update uses a new signing certificate or the add-in cannot verify the current installation, you can review the certificate and update manually.
@@ -128,7 +142,6 @@ asks for a release. A release fails when its top heading is not its version. The
 - In RebarX Settings, choose **At lower cage start** under **Added bars start** to extend added bars to match a lower cage bar of the same size. Where there is no matching cage, the bars start at the zone top. The default remains **At zone top**.
 - When a pile gains single bars, RebarX keeps the existing bars in place and fits new ones into the gaps. Sections and spacing warnings use the same positions. With **Minimum clear spacing** at 100 mm, entering **Maximum aggregate size** up to 20 mm allows 80 mm along laps. Leave it blank to keep 100 mm throughout.
 - RebarX keeps ordinary cross-sections clear of laps where possible. Enabling **Show lap sections** in Settings adds a section marked **AT LAP** at the tightest gap if the lap fails the spacing check or the number of bar positions changes within it. Turning it off leaves quantities and spacing warnings unchanged.
-- RebarX title columns now default to 170 mm on A1, 130 mm on A2 and 100 mm on A3. Set any width from 100 to 170 mm in Settings. The title block omits the legal owner when the contractor box already names the same company.
 - RebarX sheet 2 now gives each zone's length beside the pile, one chain for the spiral, one for the main bars and one for the rings, and puts the levels in one column.
 - In RebarX, long pile names now take up to 30% of the table. Select a row to see the full name below it. Right-click a column header or row to unpin or pin the name. Refreshing a narrow table keeps the other columns accessible.
 - RebarX now calculates the tension development length of straight bars above pile cut-off when **Bar projection** is blank, including in existing workbooks. Check the material grades in the notice and verify the cover and bar spacing in the cap. Enter 0 for no projection. Existing lengths in d or mm still take precedence.
