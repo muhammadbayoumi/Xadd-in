@@ -65,6 +65,21 @@ namespace RebarX.UI.Tests
             Assert.Contains("Owner", Assert.Single(RebarXSheets.Of(read, data: xml.Replace(Convert.ToBase64String(image.Bytes), "bad")).LogoWarnings));
         }
 
+        /// <summary>A logo no RebarX prepared is left out, and the page the export adds says so.</summary>
+        [Theory]
+        [InlineData(805, 10)]
+        [InlineData(10, 214)]
+        public void AnOversizeLogoIsLeftOutAndTheWarningsPageSaysSo(int width, int height)
+        {
+            var data = PartyLogos.Write(new Dictionary<PartyRole, IReadOnlyList<ImageData>> { [PartyRole.Owner] = new[] { SampleLogo(0, width, height) } });
+            var sheets = RebarXSheets.Of(Read(null, Sheet.Read(RebarXTables.Parties, Sheet.Row("Owner", "Studio"))), data: data);
+            Assert.DoesNotContain(sheets.SheetOf("P1", out _).Viewports.SelectMany(v => v.Scene.Layers).SelectMany(l => l.Primitives), p => p is SceneImage);
+            string warning = Assert.Single(sheets.LogoWarnings);
+            Assert.StartsWith("Owner (Studio) has an unreadable logo.", warning);
+            var page = RebarXExport.Warnings(sheets, new Dictionary<string, string>());
+            Assert.Contains(page.Types.Single(t => t.Mark == null).Findings, f => f.Title == warning);
+        }
+
         private static ImageData SampleLogo(int index, int width = 804, int height = 213)
         {
             using var bitmap = new System.Drawing.Bitmap(width, height);

@@ -71,6 +71,17 @@ namespace Project.File.Tests
             Assert.NotNull(ProjectFileWriter.Refusal(Format, new ProjectFileContent(tables, projectData: broken.ProjectData)));
         }
 
+        [Fact]
+        public void AProjectWithoutProjectDataHasNoTraceOfIt()
+        {
+            using var zip = new ZipArchive(new MemoryStream(ProjectFileWriter.Write(Format, new ProjectFileContent(new[] { Ducts(Own), Settings }))));
+            foreach (var entry in zip.Entries)
+            {
+                using var reader = new StreamReader(entry.Open());
+                Assert.DoesNotContain("customXml", entry.FullName + reader.ReadToEnd());
+            }
+        }
+
         // Another program numbers the parts its own way, spells the XML again and adds parts of its own. ECMA-376 part 1, 15.2.5, allows any
         // number of custom XML parts at any name: the relationship and the namespace find ours.
         [Theory]
