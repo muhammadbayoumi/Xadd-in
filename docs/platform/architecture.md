@@ -2,7 +2,7 @@
 
 Read this before you plan or build in any of the owner's projects: Xadd-in (RebarX, StationX and RateX), Oxygen, mbi-lab and mbi-skills. It takes about five minutes.
 
-The law is ["Separation" in CLAUDE.md](../../CLAUDE.md#separation-every-product-every-project). This page explains it, and where the two differ, CLAUDE.md is right. It shows what we build towards, so a part named here may not be built yet, and what is marked "Goal" is not. What stands is in [`modules/`](../../modules), [`platform/`](../../platform) and [ModuleCatalog.cs](../../mbiXaddin/Core/Modules/ModuleCatalog.cs). How far we are is in the plans, linked from [the order](#the-order).
+The law is ["Separation" in CLAUDE.md](../../CLAUDE.md#separation-every-product-every-project). This page explains it, and where the two differ, CLAUDE.md is right. A part named here may not be built yet, and what is marked "Goal" is not. What stands is in [`modules/`](../../modules), [`platform/`](../../platform) and [ModuleCatalog.cs](../../mbiXaddin/Core/Modules/ModuleCatalog.cs). The plans are linked from [the order](#the-order).
 
 **Before you start, answer four questions** in your plan, or in the task you give a builder. If one has no clear answer, stop and say so.
 
@@ -13,7 +13,7 @@ The law is ["Separation" in CLAUDE.md](../../CLAUDE.md#separation-every-product-
 
 ## Why parts
 
-Everything is built once, and built to stay. A new product adds its engine, its project half, its pages and its button. A new program, such as AutoCAD, adds its host. Everything else is used as it is. If you have to copy code, or write a calculation again, something stands in the wrong part.
+Everything is built once, and built to stay. A new product adds its engine, project half, pages and button. A new program, such as AutoCAD, adds its host. The rest is used as it is. If you have to copy code, something stands in the wrong part.
 
 ## The parts
 
@@ -25,12 +25,12 @@ Everything is built once, and built to stay. A new product adds its engine, its 
 | **Project file** | Opens, saves, recovers and joins the `.xlsx`, one for each product and project, without Excel | A product's table or rule | `mbi.project.core`, `mbi.project.file` |
 | **Window** (Interface) | Draws every product's pages, all in the same way. What differs is data in the pages | A product's name or rule | `mbi.window.*` |
 | **Drawings** | Sheets as shapes, written as PDF, DWG or DXF | A product's sheet | `mbi.drawing.core`, `mbi.cad` |
-| **Data** | Brings the published tables to this computer. Goal: it also answers questions about them, with their age | A rule, a window or a product's name | `mbiXaddin/Infrastructure` today. It moves out when the owner approves a second program |
+| **Data** | Brings the published tables to this computer. Goal: it also answers questions about them, with their age | A rule, a window or a product's name | `mbiXaddin/Infrastructure`, until the owner approves a second program |
 | **Host** (Host adapter) | What only its program can do: the ribbon, the open workbook, starting the other parts | A rule, a calculation, or the name of a product's type | `mbiXaddin/` for Excel |
 | **Oxygen** (Interface) | How everything looks, and how each control behaves | Anything of one product | [Its own project](https://github.com/muhammadbayoumi/Oxygen) |
 | **mbi-lab** | Collects and checks prices and other lists, and publishes them as tables | A paid or private price in a published table | Its own project |
 
-Each product also needs a button in the add-in's ribbon, a row in `ModuleCatalog.cs`, and a small entry, `mbi.<product>.ui`, which the add-in loads by the name in that row. `mbi.platform` holds the contract for loading it: `IModule` and `IModuleHost`.
+Each product also needs a button in the add-in's ribbon, a row in `ModuleCatalog.cs`, and a small entry, `mbi.<product>.ui`, which the add-in loads by the name in that row, through `IModule` in `mbi.platform`.
 
 **Build nothing new on the old window:** most of the `Window` and `Drawing` folders of `mbi.platform`, and a part of `mbi.rebarx.ui`. `mbi.window.*` replaces it, and [#3210](https://github.com/muhammadbayoumi/Xadd-in/issues/3210) says what stays.
 
@@ -71,7 +71,7 @@ An arrow means "may use", and these are the main ones. None goes back, and none 
 
 - **An engine uses the .NET base library alone,** and no shared part. What it needs comes in its request.
 - **A product may use only some assemblies of a part:** `mbi.project.core` of the project file, `mbi.drawing.core` of the drawings and, for its pages, `mbi.window.core` and `mbi.window.pages` of the window. Only `mbi.<product>.ui` calls `mbi.cad`, which writes DWG and DXF. Only the add-in calls `mbi.project.file`, which opens and saves.
-- **A product never calls its program or the data.** Its project half or its pages ask through a C# interface in a shared part that they may use, most often `mbi.project.core`, and the host answers, as the add-in answers `IContentHasher` in `mbiXaddin/PlatformBridge`.
+- **A product never calls its program or the data.** Its project half or its pages ask through a C# interface in a shared part that they may use, such as `IContentHasher` in `mbi.project.core`. The host answers, in `mbiXaddin/PlatformBridge`.
 - **Tests hold this.** The whole list is in [DependencyRuleTests.cs](../../tests/Modules.Tests/DependencyRuleTests.cs). If one turns red, the code is in the wrong part: only the owner may loosen a row.
 
 ## Where a new piece of code goes
@@ -84,7 +84,7 @@ The first yes decides. If there is none, ask the owner.
 | 2 | Is it a colour, a size, a control such as a list with a search, or how a control behaves? | Oxygen first, then the window |
 | 3 | Can only Excel, AutoCAD or a browser do it? | The host, behind a C# interface in a shared part |
 | 4 | Is it a figure or a row that a user or an engineer may correct, such as a price or a waste percentage? | A published table. What the user types over it goes in the project. A limit from a design code is a rule: see 6 |
-| 5 | Would another product need it if only its data changed? | A shared part: the window for what is shown, the project file for what is typed or kept and for each kind of check (such as "no name twice"), the drawings for what is drawn, the data for bringing or looking up a published table. The product only names its tables and columns. A calculation that two engines need has no part yet: ask the owner |
+| 5 | Would another product need it if only its data changed? | A shared part: the window for what is shown, the project file for what is typed, kept or checked ("no name twice"), the drawings for what is drawn, the data for bringing or looking up a published table. The product only names its tables and columns. A calculation that two engines need has no part yet: ask the owner |
 | 6 | Is it a rule or a calculation? | The product's engine, tested with figures that come from outside the code |
 | 7 | Is it what the product keeps or prints, or what its user sees in the window? | Its project half, or its pages |
 
@@ -92,13 +92,13 @@ The first yes decides. If there is none, ask the owner.
 
 - **Missing is not zero.** A value that is not there is shown as missing, with the reason.
 - **Every price shows its source and its date.**
-- **A project stays as it was saved.** It keeps the values it used and shows the results it was saved with. New data changes them only when the user asks. A change in our own calculation is another question, in [#679](https://github.com/muhammadbayoumi/Xadd-in/issues/679).
+- **A project stays as it was saved.** It keeps the values it used and its results. New data changes them only when the user asks. A change in our own calculation is another question, in [#679](https://github.com/muhammadbayoumi/Xadd-in/issues/679).
 - **Save, insert and export are three actions:** the project's own file, the open workbook, and a file to hand over.
 - **Each screen is compared with Claude's window and with Oxygen before it merges.**
 
 ## The order
 
-The owner approved it on 2 January 2027. Its steps, and what each waits for, are in [#679](https://github.com/muhammadbayoumi/Xadd-in/issues/679). Every other link here is the plan of its step.
+The owner approved it on 2 January 2027. Its steps, and what each waits for, are in [#679](https://github.com/muhammadbayoumi/Xadd-in/issues/679).
 
 1. **RebarX first:** [the sheets of its first real project](https://github.com/muhammadbayoumi/Xadd-in/issues/3186), and [the move from the old window](https://github.com/muhammadbayoumi/Xadd-in/issues/3210) to [the new one](https://github.com/muhammadbayoumi/Xadd-in/issues/1969). RebarX has the first claim on every builder and reviewer.
 2. **[One window for every product, with the same start page](https://github.com/muhammadbayoumi/Xadd-in/issues/3248),** so that RateX and StationX have their place in it.
@@ -108,8 +108,7 @@ The owner approved it on 2 January 2027. Its steps, and what each waits for, are
 
 ## In the other projects
 
-- **Oxygen** names no product. What a product lacks is added there.
-- **mbi-lab** promises a table: one key for each row, its source and its date. Goal: a version mark that changes with the table. How it collects is its own matter.
+- **mbi-lab** promises a table: one key for each row, its source and its date. Goal: a version mark that changes with the table.
 - **mbi-skills** holds how we plan, hand over and review. A task for a builder names the part it changes and quotes the rules it must keep, because a builder may have no network.
 
-Older designs, such as [STATIONX-DESIGN.md](../stationx/STATIONX-DESIGN.md), still explain much of the code. Where they differ, follow CLAUDE.md and this page.
+Where an older design differs, such as [STATIONX-DESIGN.md](../stationx/STATIONX-DESIGN.md), follow CLAUDE.md and this page.
