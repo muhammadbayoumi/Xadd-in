@@ -45,7 +45,7 @@ namespace mbi.rebarx.ui.results
 
         /// <summary>The same findings from an input already read and its schedule, each with every issue it was made of.</summary>
         internal static IReadOnlyList<(Finding Finding, IReadOnlyList<Issue> Issues)> Of(PileInput input, PileSchedule schedule,
-            Func<IReadOnlyList<Finding>> letters = null, CancellationToken cancellation = default, PileLayout layout = null)
+            Func<IReadOnlyList<Finding>> letters = null, CancellationToken cancellation = default, PileLayout layout = null, mbi.platform.drawing.SheetSize size = null)
         {
             var findings = new List<(Finding Finding, Issue Issue)>();
             // Each finding's issues, by its place.
@@ -98,13 +98,14 @@ namespace mbi.rebarx.ui.results
             CellFaults.Join(findings, input, issues);
             KeyFaults.Join(findings, input, at => told.TryGetValue(at, out Told all) ? all.Details : null);
             var extra = CellFaults.UnreadFindings(input, schedule.Issues);
-            if (input.Project.Piles.Any(p => p.HasCoordinates))
+            size = size ?? RebarXSheets.DefaultSize;
+            if (input.Project.Piles.Any(PileLayout.Typed))
             {
-                if (layout == null) layout = PileLayout.Fit(input, RebarXSheets.DefaultSize, "validation", schedule: schedule);
+                if (layout == null) layout = PileLayout.Fit(input, size, "validation", schedule: schedule);
                 extra = extra.Concat(layout.Warnings);
             }
             if (input.Warnings.IsOn(WarningChoices.MissingLetters))
-                extra = extra.Concat(letters == null ? SheetFontWarnings.Of(input, schedule, RebarXSheets.DefaultSize, cancellation, () => layout) : letters());
+                extra = extra.Concat(letters == null ? SheetFontWarnings.Of(input, schedule, size, cancellation, () => layout) : letters());
             return findings.Select((f, i) => (f.Finding, (IReadOnlyList<Issue>)issues[i]))
                            .Concat(extra.Select(f => (f, (IReadOnlyList<Issue>)new Issue[0]))).ToList();
         }
@@ -115,7 +116,7 @@ namespace mbi.rebarx.ui.results
         {
             Severity severity = SeverityOf(issue.Severity);
             // A cell cited twice is one subject: a finding names each subject once. A cite of no table has none.
-            List<EntityRef> subjects = issue.Cells.Select(input.Find).Where(cell => cell != null).Select(SubjectOf).Distinct().ToList();
+            List<EntityRef> subjects = issue.Cells.Select(input.Find).Where(cell => cell != null).Select(SubjectOf).ToList();
             if (issue.RuleId == PileRules.PileCountDiffers)
             {
                 var missing = input.Project.Piles.Where(p => !p.HasCoordinates &&
@@ -139,7 +140,7 @@ namespace mbi.rebarx.ui.results
             string title, detail;
             worded = IssueWords.TryWord(issue, reference, out title, out detail, input.Project, drawn, scheduled);
             if (!worded) title = BbsSummary.Item(issue, reference);
-            return new Finding(issue.RuleId, severity, title, detail, null, subjects, null, blocks);
+            return new Finding(issue.RuleId, severity, title, detail, null, subjects.Distinct().ToList(), null, blocks);
         }
 
         // The most sentences a finding on Piles tells of the piles that share its key, those with no name; the rest are counted.

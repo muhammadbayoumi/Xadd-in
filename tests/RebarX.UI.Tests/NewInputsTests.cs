@@ -18,7 +18,7 @@ namespace RebarX.UI.Tests
 {
     /// <summary>
     /// #1132's 18 inputs, from the workbook to the core: what each cell gives, what a blank one takes, and the one switch that
-    /// leaves the 16 no output reads out of a release (<see cref="RebarXTables.ShowsUnreadInputs"/>; the owner's «Developer
+    /// leaves the 15 no output reads out of a release (<see cref="RebarXTables.ShowsUnreadInputs"/>; the owner's «Developer
     /// build first (Recommended)», -7983077358). The suite runs with every input; <see cref="UnreadInputs.InARelease"/> runs
     /// a test without them. How the columns look is pinned by TableDefinitionTests and PageBodyTests.
     /// </summary>
@@ -130,13 +130,13 @@ namespace RebarX.UI.Tests
             finally { Directory.Delete(folder, true); }
         }
 
-        // The 16 headers the switch covers, written here and not taken from the code under test.
+        // The 15 headers the switch covers, written here and not taken from the code under test.
         private static readonly string[] Covered =
         {
             "Settings CSL tube diameter", "Settings CSL tube projection", "Settings Minimum spacers per level",
             "Settings Maximum spacer level spacing", "Settings Over-casting", "Settings Position tolerance",
             "Settings Verticality tolerance", "Settings Slump", "Settings Piling method", "Settings Pile tests",
-            "Settings Test pile title", "Settings Setting-out piles", "Settings Coordinate grid",
+            "Settings Test pile title", "Settings Setting-out piles",
             "PileTypes CSL tube count", "PileTypes Test pile", "Piles Platform",
         };
 
@@ -300,7 +300,23 @@ namespace RebarX.UI.Tests
         }
 
         [Fact]
-        public void A_release_leaves_out_the_sixteen_and_shows_both_grades() => UnreadInputs.InARelease(LeftOut);
+        public void A_release_leaves_out_the_fifteen_and_shows_both_grades() => UnreadInputs.InARelease(LeftOut);
+
+        [Fact]
+        public void CoordinateSystem()
+        {
+            GridNote();
+            UnreadInputs.InARelease(GridNote);
+        }
+
+        private static void GridNote()
+        {
+            Assert.Contains(Rows(), row => row.Header == "Coordinate grid");
+            var row = RebarXTables.Settings.Columns.Select(c => c.Header == "Coordinate grid" ? (object)"WGS 84 / UTM zone 38N" : null).ToArray();
+            var input = PileInput.Read(Sheet.Workbook(Sheet.Read(RebarXTables.Settings, row),
+                Sheet.Read(RebarXTables.Piles, Sheet.Row("A", "P1", 0, 0))));
+            Assert.Contains("COORDINATE SYSTEM: WGS 84 / UTM zone 38N", mbi.rebarx.ui.drawing.PileLayout.Fit(input, mbi.platform.drawing.SheetSize.A1, "test").Notes());
+        }
 
         private static void LeftOut()
         {
@@ -322,9 +338,9 @@ namespace RebarX.UI.Tests
         }
 
         [Fact]
-        public void A_release_reads_a_Developer_builds_workbook_as_if_the_sixteen_were_not_there() => UnreadInputs.InARelease(DeveloperWorkbook);
+        public void A_release_reads_a_Developer_builds_workbook_as_if_the_fifteen_were_not_there() => UnreadInputs.InARelease(DeveloperWorkbook);
 
-        // Each of the sixteen holds a value the core would refuse. A release shows none of them, so it must neither read one,
+        // Each of the fifteen holds a value the core would refuse. A release shows none of them, so it must neither read one,
         // nor say anything of it, nor fail on it.
         private static void DeveloperWorkbook()
         {

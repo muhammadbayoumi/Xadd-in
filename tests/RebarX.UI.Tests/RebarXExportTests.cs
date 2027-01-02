@@ -330,6 +330,32 @@ namespace RebarX.UI.Tests
             }
         }
 
+        /// <summary>Every nameless project continuation has its own file and no key circle in model space.</summary>
+        [Theory]
+        [InlineData(true)]
+        [InlineData(false)]
+        public void LayoutAlone(bool cad)
+        {
+            var rows = Enumerable.Range(0, 500).Select(i => Sheet.Row("S" + i, "P1", i % 25 * 4, i / 25 * 4, -1, -19)).ToArray();
+            var sheets = Sheets(Example.Workbook(Sheet.Read(RebarXTables.Piles, rows)));
+            Assert.True(sheets.LayoutPages.Count() > 1);
+            Assert.NotNull(_export.Run(cad, sheets, null, null, null));
+            foreach (int n in sheets.LayoutPages)
+            {
+                string path = Path.Combine(_folder, "Sheet " + n);
+                if (cad)
+                {
+                    foreach (var doc in new[] { ACadSharp.IO.DwgReader.Read(path + ".dwg", null), ACadSharp.IO.DxfReader.Read(path + ".dxf", null) })
+                        Assert.Equal(n == 1 ? 500 : 0, doc.Entities.OfType<ACadSharp.Entities.Circle>().Count());
+                }
+                else
+                {
+                    using var pdf = PdfDocument.Open(path + ".pdf");
+                    Assert.Equal(1, pdf.NumberOfPages);
+                }
+            }
+        }
+
         /// <summary>The survey can be exported before types are detailed.</summary>
         [Fact]
         public void PositionsWithoutTypes()

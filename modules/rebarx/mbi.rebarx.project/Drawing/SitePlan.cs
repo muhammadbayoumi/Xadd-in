@@ -102,7 +102,7 @@ namespace mbi.rebarx.ui.drawing
             return "Not on the plan: " + names + " (" + ReasonText(group.Key) + ")";
         }
 
-        private static string ReasonText(PlanLeftOutReason reason)
+        internal static string ReasonText(PlanLeftOutReason reason)
         {
             switch (reason)
             {

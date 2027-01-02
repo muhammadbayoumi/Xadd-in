@@ -52,7 +52,7 @@ namespace RebarX.UI.Tests.Drawing
             Assert.Empty(input.NoteChoices.Text);
             var fit = sheets.Numbers["P1"];
             var type = sheets.Schedule.Types.First();
-            var expected = SheetNotes.Lines(type, sheets.Schedule.Preferences, input.ProjectNotes, fit.Schedule);
+            var expected = SheetNotes.Lines(type, sheets.Schedule.Preferences, input.ProjectNotes, fit.Schedule, fit.First);
             Assert.Equal(string.Join(" ", expected.Select(s => s.Trim())), string.Join(" ", fit.Notes.Select(s => s.Trim())));
         }
 

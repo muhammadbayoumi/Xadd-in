@@ -314,14 +314,17 @@ namespace RebarX.Pages.Tests
             Edit();
             Assert.Single(Drawing.Views);
             Assert.Equal(0, ((RebarXProductPages)_pages).Sheets.Made);
-            Assert.Equal(new[] { "Sheet 1", "Sheet 2" }, Sheets.Views.Select(v => v.Title));
+            Assert.Equal(new[] { "Sheet 1", "Sheet 2", "Sheet 3" }, Sheets.Views.Select(v => v.Title));
+            Assert.Equal("Sheet 2", Sheets.Shown.Title);
+            Sheets.Show("Layout1");
             Assert.Equal("Sheet 1", Sheets.Shown.Title);
+            Sheets.Show("Elevation");
             Assert.Equal("P1", Sheets.Choice.Chosen);
             var sheet = Sheets.Shown.Sheet;
             Assert.NotNull(sheet);
             Assert.Equal(2, ((RebarXProductPages)_pages).Sheets.Made);
             Sheets.Show("Schedule");
-            Assert.Equal("Sheet 2", Sheets.Shown.Title);
+            Assert.Equal("Sheet 3", Sheets.Shown.Title);
             Sheets.Show("Elevation");
             Assert.Same(sheet, Sheets.Shown.Sheet);
             Edit();
@@ -332,11 +335,11 @@ namespace RebarX.Pages.Tests
         public void The_sections_sheet_is_a_press_away()
         {
             Open("11-four-sections");
-            Assert.Equal(new[] { "Sheet 1", "Sheet 2", "Sheet 3" }, Sheets.Views.Select(v => v.Title));
+            Assert.Equal(new[] { "Sheet 1", "Sheet 2", "Sheet 3", "Sheet 4" }, Sheets.Views.Select(v => v.Title));
             Assert.Equal("Schedule", Sheets.Views.Last().Id);
             _events.Clear();
-            Sheets.Show(Sheets.Views[1].Id);
-            Assert.Equal("Sheet 2", Sheets.Shown.Title);
+            Sheets.Show(Sheets.Views[2].Id);
+            Assert.Equal("Sheet 3", Sheets.Shown.Title);
             Assert.NotNull(Sheets.Shown.Sheet);
             Assert.Equal("drawing", Assert.Single(_events));
         }

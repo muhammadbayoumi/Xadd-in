@@ -176,7 +176,7 @@ namespace mbi.rebarx.ui
                                 {
                                     var sheet = item.Draw();
                                     stop.ThrowIfCancellationRequested();
-                                    dxf = mbi.cad.SheetCad.WriteDwgWithDxf(cad, sheet);
+                                    dxf = RebarXExport.WriteCad(cad, sheet, Sheets);
                                 }
                                 else { dxf(cad); dxf = null; }
                                 cad.TryGetBuffer(out var data);
@@ -325,7 +325,7 @@ namespace mbi.rebarx.ui
             plan.Warnings = RebarXExport.Warnings(sheets, missing);
             string project = RebarXExport.ProjectName(sheets, projectName);
             plan._project = project;
-            plan.List(project, mark == null, apart, stop);
+            plan.List(project, mark == null, apart || (mark != null && plan._types.Count == 0), stop);
             stop.ThrowIfCancellationRequested();
             return plan;
         }

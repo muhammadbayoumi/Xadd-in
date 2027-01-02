@@ -80,7 +80,7 @@ namespace mbi.rebarx.ui.drawing
 
         internal static Viewport Draw(List<(PileRow Row, EntityRef Entity)> piles, List<Point2> places, Point2 origin,
             Func<string, double?> diameter, Func<string, int> pattern, int types, Func<string, double> width,
-            Bounds room, string version, bool spacing, double cap, out List<PileRow> hidden)
+            Bounds room, string version, bool spacing, double cap, Func<double, Bounds> useSpare, out List<PileRow> hidden)
         {
             var radii = piles.Select(p => (diameter(p.Row.Type) ?? 0) / 2000).ToArray();
             double r = radii.Max();
@@ -121,7 +121,11 @@ namespace mbi.rebarx.ui.drawing
                 horizontal = Chain(true, chained);
                 if (horizontal.Length > 0) ratio = chained;
             }
+            hidden = new List<PileRow>();
+            if (ratio > Scene.MostSize) return null;
             double mm = ratio / 1000.0;
+            double needed = (bounds.Height + 2 * r) / mm + (horizontal.Length > 0 ? 66 : 58);
+            room = useSpare(room.Height - needed);
             var focus = new Point2(bounds.Centre.X, bounds.Centre.Y + (horizontal.Length > 0 ? 5 * mm : 0));
             var transform = PaperTransform.AtRatio(room, ratio, 1, focus);
             var parts = new List<Primitive>();
@@ -131,7 +135,9 @@ namespace mbi.rebarx.ui.drawing
             var dimensions = new List<Primitive>();
             Axis(true);
             Axis(false);
-            hidden = new List<PileRow>();
+            // Identical footprints occupy the same paper cells, even on a greatly enlarged detail.
+            // Keep each entity for CAD, but index its footprint just once.
+            var footprints = new HashSet<(double, double, double)>();
             for (int i = 0; i < places.Count; i++)
             {
                 double radius = radii[i];
@@ -141,14 +147,15 @@ namespace mbi.rebarx.ui.drawing
                 var centre = places[i];
                 parts.Add(Line(new Point2(centre.X - arm, centre.Y), new Point2(centre.X + arm, centre.Y)));
                 parts.Add(Line(new Point2(centre.X, centre.Y - arm), new Point2(centre.X, centre.Y + arm)));
-                taken.Add(Bounds.Of(centre).Inflate(arm + 0.5 * mm, arm + 0.5 * mm));
+                if (footprints.Add((centre.X, centre.Y, radius)))
+                    taken.Add(Bounds.Of(centre).Inflate(arm + 0.5 * mm, arm + 0.5 * mm));
             }
 
             for (int i = 0; i < places.Count; i++)
             {
                 string name = piles[i].Row.Mark;
                 if (string.IsNullOrWhiteSpace(name)) continue;
-                string type = piles[i].Row.Type;
+                string type = PileMarks.Normalize(piles[i].Row.Type);
                 int index = pattern(type);
                 if (types > 1 && (radii[i] < 2 * mm || index >= Patterns || index + Patterns < types))
                     name += " (" + type + ")";
@@ -234,7 +241,9 @@ namespace mbi.rebarx.ui.drawing
                     Segment(x, stations.Length > 0 ? dim - 9 * mm : other + r + (east ? 10 : 19) * mm, x, dim + 2 * mm);
                     Segment(x - 1.5 * mm, dim - 1.5 * mm, x + 1.5 * mm, dim + 1.5 * mm);
                 }
-                Figure(length / 2, dim + (east ? 5 : -5) * mm, Distance(length));
+                double span = width(Distance(length)) + 3;
+                double position = length < span * mm ? -(span / 2 + 2) * mm : length / 2;
+                Figure(position, dim + (east ? 5 : -5) * mm, Distance(length));
             }
             parts.AddRange(dimensions);
             var crosses = new List<Primitive>();

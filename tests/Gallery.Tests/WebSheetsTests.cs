@@ -35,7 +35,7 @@ namespace Gallery.Tests
         {
             var log = new WebLog();
             WebSheets sheets = RebarXScenarios.SampleSheets("clay.dark", null, log);
-            foreach ((string mark, int number) in new[] { ("P2", 1), ("P3", 3), ("P4", 5) })
+            foreach ((string mark, int number) in new[] { ("P2", 2), ("P3", 4), ("P4", 6) })
             {
                 string sheet = sheets.Sheet();
                 Assert.StartsWith("{\"t\":\"drawing\",\"v\":1,\"room\":\"side\",\"parts\":[{\"caption\":\"" + mark + ", Sheet " + number + "\",\"svg\":\"<svg ", sheet, StringComparison.Ordinal);

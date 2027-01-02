@@ -55,7 +55,7 @@ namespace RebarX.UI.Tests.Drawing
         [Fact]
         public void NoPosition()
         {
-            var project = Project(SheetSize.A1, Sheet.Row("Blank", "P1", null, 400));
+            var project = Project(SheetSize.A1, Sheet.Row("Blank", "P1"));
             Assert.Empty(project.LayoutPages);
             Assert.Equal(1, project.Numbers["P1"].First);
             Assert.Empty(project.Numbers.Layout.Warnings);
@@ -342,6 +342,236 @@ namespace RebarX.UI.Tests.Drawing
             Assert.True(times[1] < 100, $"Median {times[1]} ms");
         }
 
+        /// <summary>Layout type lookup uses the same trimmed, case-insensitive marks as the schedule.</summary>
+        [Fact]
+        public void MarkLookup()
+        {
+            var project = Project(SheetSize.A1, Sheet.Row("A", "P1", 0, 0), Sheet.Row("B", " p1 ", 5, 0),
+                Sheet.Row("C", " P1", 10, 0), Sheet.Row("D", "p1", 15, 0));
+            Assert.DoesNotContain(project.Numbers.Layout.Warnings, w => w.RuleId == "Layout diameter");
+            var page = project.LayoutSheet(1);
+            Assert.Equal(4, page.Find("layout").Scene.Layers.SelectMany(l => l.Primitives).OfType<Arc>().Count());
+            Assert.Single(page.Find("paper").Scene.Layers.Single(l => l.Id == "block.keyplan").Primitives.OfType<Arc>());
+        }
+
+        private static Label[] KeyLabels(PileLayout layout, double width) =>
+            layout.Key(new Bounds(0, 0, width, 100)).OfType<Label>().ToArray();
+
+        /// <summary>The table, key and title count unplaced piles too.</summary>
+        [Fact]
+        public void AllRows()
+        {
+            var layout = Project(SheetSize.A1, Sheet.Row("A", "P1", 1, 2), Sheet.Row("B", "P1"), Sheet.Row("C", "P2")).Numbers.Layout;
+            var labels = KeyLabels(layout, 150).Select(l => l.Text);
+            Assert.Contains("2 PILES", labels);
+            Assert.Contains("3 PILES", labels);
+            Assert.Contains("1 PILE", labels);
+            var one = Project(SheetSize.A1, Sheet.Row("A", "P1", 1, 2)).LayoutSheet(1);
+            Assert.Contains(one.Find("paper").Scene.Layers.SelectMany(l => l.Primitives).OfType<Label>(), l => l.Text == "1 PILE");
+        }
+
+        /// <summary>The sheet keeps both ends of ambiguous names and reports what was shortened.</summary>
+        [Theory]
+        [InlineData(false)]
+        [InlineData(true)]
+        public void LongRows(bool a1)
+        {
+            string name = a1 ? new string('W', 119) : "PIER 1 LEFT CARRIAGEWAY NORTH SIDE PILE 0";
+            var layout = Project(a1 ? SheetSize.A1 : SheetSize.A3, Sheet.Row(name + "1", "P1", 310000.125, 2530000.875, -1, -19),
+                Sheet.Row(name + "2", "P1", 310004.125, 2530003.875, -1, -19)).Numbers.Layout;
+            Proof(layout, a1 ? "layout-long-a1" : "layout-long-a3");
+            var paper = layout.Draw(1, layout.Count).Find("paper");
+            var table = paper.Scene.Layers.First(l => l.Id == "layout.table.0").Primitives;
+            var room = RebarXSheet3.Room(a1 ? SheetSize.A1 : SheetSize.A3);
+            var font = SheetFont.Read(out _);
+            foreach (var part in table)
+            {
+                var bounds = part is Label label ? FontMeasure.OnPaper(label, paper.Transform, font) : part.Bounds;
+                Assert.InRange(bounds.MinX, room.MinX, room.MaxX);
+                Assert.InRange(bounds.MaxX, room.MinX, room.MaxX);
+            }
+            var names = table.OfType<Label>().Where(l => l.Text.Contains("\u2026")).ToArray();
+            if (a1)
+            {
+                var fitted = table.OfType<Label>().Where(l => l.Text.StartsWith("W")).ToArray();
+                Assert.Equal(2, fitted.Length);
+                Assert.All(fitted, l => Assert.InRange(l.Size, 2.5, 3.49999));
+            }
+            else
+            {
+                Assert.Equal(2, names.Select(l => l.Text).Distinct().Count());
+                foreach (var suffix in new[] { "1", "2" })
+                    Assert.Contains(layout.Warnings, f => f.Title.Contains(name + suffix));
+            }
+        }
+
+        /// <summary>Measure every key label including on the narrow column.</summary>
+        [Theory]
+        [InlineData(1)]
+        [InlineData(2)]
+        [InlineData(3)]
+        public void KeyWidth(int n)
+        {
+            var input = PileInput.Read(Example.Workbook(Sheet.Read(RebarXTables.PileTypes, Sheet.Row("ABUTMENT-WEST", 1000, 75, 18000)),
+                Sheet.Read(RebarXTables.Piles, Sheet.Row("S", "ABUTMENT-WEST", 0, 0))));
+            var layout = PileLayout.Fit(input, new[] { SheetSize.A1, SheetSize.A2, SheetSize.A3 }[n - 1], "sample");
+            Proof(layout, "layout-key-a" + n);
+            var paper = layout.Draw(1, layout.Count).Find("paper");
+            var font = SheetFont.Read(out _);
+            foreach (int width in new[] { 170, 130, 100 })
+            {
+                var boxes = KeyLabels(layout, width).Select(l => FontMeasure.OnPaper(l, paper.Transform, font)).ToArray();
+                for (int i = 0; i < boxes.Length; i++)
+                {
+                    Assert.True(boxes[i].MaxX <= width - 23);
+                    Assert.DoesNotContain(boxes.Skip(i + 1), boxes[i].Intersects);
+                }
+            }
+        }
+
+        /// <summary>A key that cannot fit has an explicit warning.</summary>
+        [Fact]
+        public void MissingKey() => Assert.Contains(Sample(50, 10, 50, SheetSize.A3).Warnings, f => f.RuleId == "Layout key");
+
+        /// <summary>A short dimension goes outside the extensions.</summary>
+        [Fact]
+        public void ShortOverall()
+        {
+            foreach (var size in new[] { SheetSize.A1, SheetSize.A2, SheetSize.A3 })
+            {
+                var view = Proof(Project(size, Sheet.Row("S", "P1", 0, 0), Sheet.Row("N", "P1", 10, 0.1)).Numbers.Layout, "layout-short-" + size.Name);
+                var items = view.Scene.Layers.SelectMany(l => l.Primitives);
+                var text = items.OfType<Label>().Single(l => l.Text == "100");
+                var box = FontMeasure.OnPaper(text, view.Transform, SheetFont.Read(out _));
+                Assert.True(box.MaxY < view.Transform.ToPaper(default).Y || box.MinY > view.Transform.ToPaper(new Point2(0, .1)).Y);
+            }
+        }
+
+        /// <summary>The larger ISO step must require more space than even the plan alone has.</summary>
+        [Theory]
+        [InlineData(10, 8, 200)]
+        [InlineData(20, 16, 500)]
+        [InlineData(5, 4, 100)]
+        public void LargestStep(int dx, int dy, int denominator)
+        {
+            var layout = Project(SheetSize.A1, Enumerable.Range(0, 100).Select(i =>
+                Sheet.Row("P" + (100 + i), "P1", dx * (i % 10), dy * (i / 10), -1, -19)).ToArray()).Numbers.Layout;
+            var view = Proof(layout, "layout-100-" + dx);
+            Assert.Equal(denominator, view.Transform.Ratio);
+            Assert.Equal(2, layout.Count);
+            Assert.DoesNotContain(layout.Warnings, w => w.RuleId == "Layout names");
+            int larger = KeyPlanScale.Series.Last(n => n < denominator);
+            Assert.True((dx * 9 + 1.2) * 1000 / larger > view.Paper.Width - 84);
+            var pages = Enumerable.Range(1, layout.Count).Select(i => layout.Draw(i, layout.Count)).ToArray();
+            int Rows(mbi.platform.drawing.Sheet page) => page.Find("paper").Scene.Layers.Where(l => l.Id.StartsWith("layout.table."))
+                .SelectMany(l => l.Primitives).OfType<Label>().Count(l => l.Text == "P1");
+            Assert.Equal(100, pages.Sum(Rows));
+            if (dx == 10)
+            {
+                Assert.Equal(27, Rows(pages[0]));
+                if (Environment.GetEnvironmentVariable("LAYOUT_PROOFS") is string folder)
+                    File.WriteAllBytes(Path.Combine(folder, "layout-100-next.pdf"), SheetPdf.Write(pages[1], SheetFont.Read(out _)));
+            }
+        }
+
+        /// <summary>Even an unusable first position reaches Issues.</summary>
+        [Theory]
+        [InlineData(100000001, 0)]
+        [InlineData("abc", null)]
+        [InlineData(null, 1)]
+        public void RefusedPlace(object x, object y)
+        {
+            var page = Project(SheetSize.A1, Sheet.Row("A", "P1", x, y));
+            Assert.Empty(page.LayoutPages);
+            Assert.Contains(mbi.rebarx.ui.results.RebarXFindings.Of(page.Read.Input, page.Schedule), f => f.Finding.RuleId == "Layout position");
+        }
+
+        /// <summary>Impossible scales do not stop the remaining drawings.</summary>
+        [Fact]
+        public void BeyondScale()
+        {
+            var page = Project(SheetSize.A3, Sheet.Row("West", "P1", -90000000, 0), Sheet.Row("East", "P1", 90000000, 0));
+            Assert.Empty(page.LayoutPages);
+            Assert.Equal(1, page.Numbers["P1"].First);
+            Assert.Contains(page.Numbers.Layout.Warnings, f => f.RuleId == "Layout scale" && f.Title.Contains("West"));
+        }
+
+        /// <summary>Many piles sharing one place require one overlap group.</summary>
+        [Theory]
+        [InlineData(500, false)]
+        [InlineData(2000, false)]
+        [InlineData(5000, false)]
+        [InlineData(2000, true)]
+        public void GroupSpeed(int count, bool same)
+        {
+            var input = PileInput.Read(Example.Workbook(Sheet.Read(RebarXTables.Piles, Enumerable.Range(0, count)
+                .Select(i => Sheet.Row("P" + i, "P1", 100 + (same ? 0 : 4 * (i % 50)), 200 + (same ? 0 : 4 * (i / 50)), -1, -19)).ToArray())));
+            PileLayout Fit() => PileLayout.Fit(input, SheetSize.A1, "test");
+            var layout = Fit();
+            if (same) Assert.Contains(layout.Warnings, f => f.RuleId == "Layout overlap" && f.Title.Contains("1997 more"));
+            if (Environment.GetEnvironmentVariable("LAYOUT_TIMINGS") != "1") return;
+            var times = Enumerable.Range(0, 5).Select(i =>
+            {
+                var watch = System.Diagnostics.Stopwatch.StartNew();
+                Assert.Equal(layout.Count, Fit().Count);
+                return watch.ElapsedMilliseconds;
+            }).OrderBy(t => t).ToArray();
+            if (Environment.GetEnvironmentVariable("LAYOUT_PROOFS") is string path)
+                File.AppendAllText(Path.Combine(path, "times.txt"), $"{count} {same} {string.Join(",", times)}\n");
+            if (same) Assert.True(times[2] < 500);
+        }
+
+        /// <summary>Rounding links to the actual fields and tangency is allowed.</summary>
+        [Fact]
+        public void RoundedFields()
+        {
+            var layout = Project(SheetSize.A1, Sheet.Row("A", "P1", 21, 3.141592, -1, -19.0009)).Numbers.Layout;
+            string Field(string rule) => Assert.Single(layout.Warnings.Single(f => f.RuleId == rule).Subjects).Key;
+            Assert.EndsWith("/Northing", Field("Layout precision"), StringComparison.OrdinalIgnoreCase);
+            Assert.EndsWith("/Toe", Field("Layout levels"), StringComparison.OrdinalIgnoreCase);
+            var tangent = Project(SheetSize.A1, Sheet.Row("A", "P1", 100000, 0), Sheet.Row("B", "P1", 100001.2, 0));
+            Assert.DoesNotContain(tangent.Numbers.Layout.Warnings, f => f.RuleId == "Layout overlap");
+        }
+
+        /// <summary>Empty columns disappear and diameter rounding is reported.</summary>
+        [Fact]
+        public void DiameterPrecision()
+        {
+            var input = PileInput.Read(Example.Workbook(Sheet.Read(RebarXTables.PileTypes, Sheet.Row("P 1", 1000.1234, 75, 18000)),
+                Sheet.Read(RebarXTables.Piles, Sheet.Row("", " P 1 ", 0, 0))));
+            var layout = PileLayout.Fit(input, SheetSize.A1, "test");
+            Assert.Contains(KeyLabels(layout, 150), l => l.Text == "1000.123 mm");
+            Assert.Contains(layout.Warnings, w => w.Title.Contains("Diameter"));
+            Assert.Contains(layout.Draw(1, 1).Find("paper").Scene.Layers.First(l => l.Id == "layout.table.0").Primitives.OfType<Label>(), l => l.Text == "1000.123");
+            Assert.DoesNotContain(layout.Draw(1, 1).Find("paper").Scene.Layers.First(l => l.Id == "layout.table.0").Primitives.OfType<Label>(), l => l.Text == "PILE");
+        }
+
+        /// <summary>Validation uses the same scale as the selected paper.</summary>
+        [Fact]
+        public void IssuePaper()
+        {
+            var page = Project(SheetSize.A3, Sheet.Row("A", "P1", 0, 0), Sheet.Row("B", "P1", 200, 0));
+            var findings = mbi.rebarx.ui.results.RebarXFindings.Of(page.Read.Input, page.Schedule, size: page.Size);
+            Assert.Contains(findings, item => item.Finding.RuleId == "Layout scale");
+            Assert.Contains(mbi.rebarx.ui.results.ProjectWarnings.FindingsOf(page.Read, page.Size),
+                item => item.Finding.RuleId == "Layout scale");
+        }
+
+        /// <summary>Repeated marks with positions and extreme valid coordinates still print each row.</summary>
+        [Fact]
+        public void RepeatedMarks()
+        {
+            string type = new string('T', 120), mark = new string('W', 120);
+            var project = Project(SheetSize.A3, Sheet.Row("A  B", "", -99999999.125, -3),
+                Sheet.Row("A  B", "P1", -99999998, -2), Sheet.Row(mark, type, -99999997, -1));
+            var table = project.LayoutSheet(1).Find("paper").Scene.Layers.Where(l => l.Id.StartsWith("layout.table."))
+                .SelectMany(l => l.Primitives).OfType<Label>().ToList();
+            Assert.Equal(2, table.Count(l => l.Text == "A  B"));
+            Assert.Contains(table, l => l.Text == "\u221299999999.125");
+            Assert.Contains(project.Numbers.Layout.Warnings, w => w.Title.Contains(type));
+            Assert.All(table, label => Assert.True(label.Size >= 2.5));
+        }
+
         private static object[][] Groups()
         {
             return Enumerable.Range(0, 12).SelectMany(g =>
@@ -432,6 +662,15 @@ namespace RebarX.UI.Tests.Drawing
             var layout = PileLayout.Fit(input, SheetSize.A1, "test", spacing);
             var pages = Enumerable.Range(1, layout.Count).Select(n => layout.Draw(n, layout.Count)).ToArray();
             Assert.All(pages, CheckPage);
+            foreach (var page in pages)
+            {
+                var paper = page.Find("paper");
+                var labels = paper.Scene.Layers.Single(l => l.Id == "block.keyplan").Primitives.OfType<Label>().ToArray();
+                var boxesInKey = labels.Select(l => FontMeasure.OnPaper(l, paper.Transform, SheetFont.Read(out _))).ToArray();
+                for (int i = 0; i < labels.Length; i++) Assert.DoesNotContain(boxesInKey.Skip(i + 1), boxesInKey[i].Intersects);
+                Assert.Equal(piles.GroupBy(p => p[1]).OrderBy(g => g.Key).Select(g => g.Count() + " PILES").Concat(new[] { count + " PILES" }),
+                    labels.Where(l => l.Text.EndsWith(" PILES")).Select(l => l.Text));
+            }
             var plan = pages[0].Find("layout").Scene;
             Assert.Equal(new Point2(456702.125, 2345602.875), plan.LocalOrigin);
             var parts = plan.Layers.SelectMany(l => l.Primitives).ToArray();

@@ -301,17 +301,9 @@ namespace mbi.rebarx.ui
                 foreach (KeyValuePair<string, Sheet> one in files)
                 {
                     Sheet drawn = one.Value;
-                    if (drawn.Viewports.Any(v => v.Id == PileLayout.PlanId))
-                    {
-                        var plan = LayoutPlan.Of(RebarXSheetSet.Build(new[] { RebarXSheetSet.LayoutPage(sheets, 1) }));
-                        targets.Add(new KeyValuePair<string, Action<Stream>>(one.Key, stream => LayoutCad.WriteDwg(stream, plan, complete: true)));
-                        targets.Add(new KeyValuePair<string, Action<Stream>>(Path.ChangeExtension(one.Key, ".dxf"),
-                            stream => LayoutCad.WriteDxf(stream, plan, complete: true)));
-                        continue;
-                    }
                     // FileSet opens these in order. Release each document before starting the next sheet.
                     Action<Stream> dxf = null;
-                    targets.Add(new KeyValuePair<string, Action<Stream>>(one.Key, stream => dxf = SheetCad.WriteDwgWithDxf(stream, drawn)));
+                    targets.Add(new KeyValuePair<string, Action<Stream>>(one.Key, stream => dxf = WriteCad(stream, drawn, sheets)));
                     targets.Add(new KeyValuePair<string, Action<Stream>>(Path.ChangeExtension(one.Key, ".dxf"), stream =>
                     {
                         dxf(stream);
@@ -398,12 +390,23 @@ namespace mbi.rebarx.ui
             return timer;
         }
 
+        internal static Action<Stream> WriteCad(Stream stream, Sheet sheet, RebarXSheets sheets)
+        {
+            // Table continuations have no model viewport. Their key symbols belong in paper space too.
+            int number = sheets.LayoutNumber(sheet);
+            if (number == 0) return SheetCad.WriteDwgWithDxf(stream, sheet);
+            var plan = LayoutPlan.Of(RebarXSheetSet.Build(new[] { RebarXSheetSet.LayoutPage(sheets, number) }));
+            LayoutCad.WriteDwg(stream, plan, complete: true);
+            return output => LayoutCad.WriteDxf(output, plan, complete: true);
+        }
+
         // Replace the elevation suffix with the sibling view, or append the view to a custom name.
         internal static string Sibling(string path, string elevation, string view)
         {
             string two = " - " + elevation, suffix = " - " + view;
             string name = Path.GetFileNameWithoutExtension(path);
-            name = name.EndsWith(two, StringComparison.OrdinalIgnoreCase) ? name.Substring(0, name.Length - two.Length) + suffix : name + suffix;
+            name = name.Equals(elevation, StringComparison.OrdinalIgnoreCase) ? view :
+                name.EndsWith(two, StringComparison.OrdinalIgnoreCase) ? name.Substring(0, name.Length - two.Length) + suffix : name + suffix;
             return Path.Combine(Path.GetDirectoryName(path) ?? "", name + Path.GetExtension(path));
         }
 

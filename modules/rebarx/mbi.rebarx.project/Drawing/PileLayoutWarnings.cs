@@ -18,7 +18,10 @@ namespace mbi.rebarx.ui.drawing
             void Warn(string rule, string text, string advice, IEnumerable<PileRow> rows, params string[] fields)
             {
                 if (fields.Length == 0) fields = new[] { PileTables.X, PileTables.Y };
-                var cells = rows.Take(3).SelectMany(row => fields
+                bool Applies(PileRow row, string field) =>
+                    rule == "precision" ? Rounded(field == PileTables.X ? row.X : row.Y) :
+                    rule == "levels" ? Rounded(field == PileTables.CutOff ? row.CutOff : row.Toe) : true;
+                var cells = rows.Take(3).SelectMany(row => fields.Where(f => Applies(row, f))
                     .Select(field => input.Find(new SourceRef(PileTables.Piles, row.Row, field))))
                     .Where(c => c != null && !string.IsNullOrEmpty(c.Key))
                     .Select(c => TableEntities.Cell(c.TableId, c.Key, c.Header)).Distinct().ToArray();
@@ -27,6 +30,39 @@ namespace mbi.rebarx.ui.drawing
             string Names(List<PileRow> rows) => string.Join(", ", rows.Take(3).Select(Name)) +
                 (rows.Count > 3 ? " and " + N(rows.Count - 3) + " more" : "");
             const string check = "Check Easting and Northing in Piles.";
+            PileRow Farthest()
+            {
+                double x = places.Average(p => p.X), y = places.Average(p => p.Y);
+                int far = Enumerable.Range(0, places.Count).OrderByDescending(i =>
+                    Math.Pow(places[i].X - x, 2) + Math.Pow(places[i].Y - y, 2)).First();
+                return piles[far].Row;
+            }
+            if (piles.Count == 0)
+            {
+                var refused = omitted.Where(p => Typed(p.Pile)).ToList();
+                Warn("position", "No pile layout plan: " + Names(refused.Select(p => p.Pile).ToList()) + ".",
+                    string.Join(". ", refused.Select(p => SitePlan.ReasonText(p.Reason)).Distinct()) + ". " + check,
+                    refused.Select(p => p.Pile));
+                return;
+            }
+            if (plan == null)
+            {
+                var far = Farthest();
+                Warn("scale", "No pile layout plan: the site needs a scale smaller than 1:1000000000. " +
+                    Name(far) + " is farthest from the group.", check, new[] { far });
+                return;
+            }
+            foreach (var row in shortened.Distinct())
+                Warn("text", "Name shortened in the coordinate table for " + Name(row) + ".",
+                    "The pile or type name is too wide at 2.5 mm. See Piles for the full name.", new[] { row }, PileTables.Pile, PileTables.Type);
+            foreach (var type in input.Project.Types.Where(t => Rounded(t.Diameter) && counts.ContainsKey(PileMarks.Normalize(t.Mark)) && Diameter(t.Mark).HasValue))
+            {
+                var cell = input.Find(new SourceRef(PileTables.Types, type.Row, PileTables.Diameter));
+                var subjects = cell == null || string.IsNullOrEmpty(cell.Key) ? Array.Empty<EntityRef>() :
+                    new[] { TableEntities.Cell(cell.TableId, cell.Key, cell.Header) };
+                Warnings.Add(new Finding("Layout diameter precision", Severity.Warning, "Diameter rounded on the sheet for " + type.Mark + ".",
+                    "The key and table print diameters in mm to three decimals.", null, subjects, null, null));
+            }
             var missing = omitted.Select(o => o.Pile).ToList();
             // Only disclosures the user actually sees can replace a layout warning.
             var shown = schedule == null ? Array.Empty<Issue>() : input.Warnings.Shown(schedule.Issues).ToArray();
@@ -61,12 +97,38 @@ namespace mbi.rebarx.ui.drawing
                     "Check Type in Piles and Diameter in Pile types.", unknown, PileTables.Type);
             if (CompactHeight + mbi.platform.drawing.SheetBlockContent.IsoTitleBlockHeightMm() > RebarXSheet2.BlocksColumn(size).Height)
                 Warn("key", "The pile types do not fit in the column.", "Use the coordinate table for types and diameters.", Array.Empty<PileRow>());
+            else
+            {
+                var stops = Stops(RebarXSheet2.BlocksColumn(size).Width);
+                foreach (string type in types.Where(t => FitName(t, stops.Diameter - stops.Name - 2, out _) != t))
+                    Warn("key text", "Type name shortened in the key: " + type + ".",
+                        "The type name is too wide at 2.5 mm. See Type in Piles.",
+                        input.Project.Piles.Where(p => PileMarks.Comparer.Equals(PileMarks.Normalize(p.Type), type)), PileTables.Type);
+            }
             var overlap = new HashSet<int>();
             // Sweep on the longer axis. Once even the largest neighbour is out of reach, stop.
             var bounds = mbi.platform.drawing.Bounds.Of(places);
             bool east = bounds.Width >= bounds.Height;
             double Axis(int i) => east ? places[i].X : places[i].Y;
-            var order = Enumerable.Range(0, places.Count).OrderBy(Axis).ToArray();
+            // The largest circle covers all smaller ones at its centre. Every member
+            // of a coincident group already belongs in the warning.
+            var centres = new Dictionary<(double, double), int>();
+            for (int i = 0; i < places.Count; i++)
+            {
+                var key = (places[i].X, places[i].Y);
+                if (centres.TryGetValue(key, out int previous))
+                {
+                    overlap.Add(previous);
+                    overlap.Add(i);
+                    if (radii[previous] >= radii[i]) continue;
+                }
+                centres[key] = i;
+            }
+            var order = centres.Values.OrderBy(Axis).ToArray();
+            // Subtracting survey coordinates loses a few units in the last place.
+            // Allow four double roundoff units at this site's largest coordinate.
+            double tolerance = 4 * 2.220446049250313e-16 * Math.Max(1, Math.Max(
+                Math.Abs(origin.X) + bounds.Width, Math.Abs(origin.Y) + bounds.Height));
             double largest = radii.Max();
             for (int a = 0; a < order.Length; a++)
             for (int b = a - 1; b >= 0; b--)
@@ -75,7 +137,7 @@ namespace mbi.rebarx.ui.drawing
                 if (Axis(i) - Axis(j) > radii[i] + largest) break;
                 var delta = places[i].RelativeTo(places[j]);
                 double distance = delta.X * delta.X + delta.Y * delta.Y;
-                double reach = radii[i] + radii[j];
+                double reach = Math.Max(0, radii[i] + radii[j] - tolerance);
                 if (distance > 0 && distance >= reach * reach) continue;
                 overlap.Add(i);
                 overlap.Add(j);
@@ -89,10 +151,7 @@ namespace mbi.rebarx.ui.drawing
             // A diameter under one paper millimetre leaves at most two outline strokes.
             if (places.Count > 1 && radii.Any(r => r > 0 && 2 * r * plan.Transform.Scale < 1))
             {
-                double x = places.Average(p => p.X), y = places.Average(p => p.Y);
-                int far = Enumerable.Range(0, places.Count).OrderByDescending(i =>
-                    Math.Pow(places[i].X - x, 2) + Math.Pow(places[i].Y - y, 2)).First();
-                var row = piles[far].Row;
+                var row = Farthest();
                 Warn("scale", "At " + Scale + " some piles print under 1 mm across. " + Name(row) +
                     " is farthest from the group.", check, new[] { row });
             }

@@ -112,6 +112,7 @@ namespace mbi.rebarx.ui
         internal IEnumerable<int> LayoutPages => Enumerable.Range(1, Numbers.Layout.Count);
         internal string LayoutView(int number) => View(number);
         private readonly Dictionary<int, Sheet> _layout = new Dictionary<int, Sheet>();
+        internal int LayoutNumber(Sheet sheet) => _layout.FirstOrDefault(pair => ReferenceEquals(pair.Value, sheet)).Key;
         internal Sheet LayoutSheet(int number)
         {
             if (!_layout.TryGetValue(number, out var page))
