@@ -84,7 +84,7 @@ namespace RebarX.Pages.Tests
 
         private sealed class ExportProbe : mbi.rebarx.pages.ISheetExport
         {
-            public readonly TaskCompletionSource<FolderResult> Finish = new TaskCompletionSource<FolderResult>();
+            public TaskCompletionSource<FolderResult> Finish = new TaskCompletionSource<FolderResult>();
             public System.Threading.CancellationToken Token;
             public int Calls;
             public bool Apart;
@@ -230,7 +230,7 @@ namespace RebarX.Pages.Tests
             _ = Sheets;
             var page = _pages.Content.Page("drawing");
             Assert.True(SlotOf(page.Export).Press());
-            const string details = "RebarX kept Bridge - P1 - Sheet 1.pdf.";
+            const string details = "1 file is still in the folder.";
             _export.Finish.SetResult(new FolderResult(9, "Out", "", details));
             Assert.Equal("Saved 9 files to Out.", _pages.Content.Status("rebarx.saved").Text);
             Assert.Contains(page.Banners, b => b.Text == details);
@@ -244,7 +244,7 @@ namespace RebarX.Pages.Tests
         public void Folder_notice_has_the_right_tone_and_stays_closed(int count, bool skip)
         {
             string skipped = skip ? "RebarX skipped P2." : "";
-            string kept = count > 0 ? "RebarX kept Bridge.pdf." : "";
+            string kept = count > 0 ? "1 file is still in the folder." : "";
             string details = string.Join(Environment.NewLine, new[] { skipped, kept }.Where(s => s.Length > 0));
             var result = new FolderResult(count, "Out", skipped, kept);
             Open("12-three-types");
@@ -255,7 +255,17 @@ namespace RebarX.Pages.Tests
             Assert.Equal(count > 0 ? "Saved 9 files to Out." : null, _pages.Content.Status("rebarx.saved")?.Text);
             var notice = Assert.Single(Page().Banners, b => b.Text == details);
             Assert.Equal(skip ? BannerKind.Warning : BannerKind.Info, notice.Kind);
+            void Cancelled()
+            {
+                _export.Finish = new TaskCompletionSource<FolderResult>();
+                Assert.True(SlotOf(Page().Export).Press());
+                _export.Finish.SetResult(null);
+            }
+            // A cancelled export keeps the notice of the one before, until the user closes it.
+            Cancelled();
+            Assert.Contains(Page().Banners, b => b.Text == details);
             Assert.True(Page().Close(notice.Id));
+            Cancelled();
             _pages.Opened("piles");
             _pages.Opened("drawing");
             _ = Sheets;
@@ -388,6 +398,14 @@ namespace RebarX.Pages.Tests
             Assert.True(SlotOf(export.Alternatives.Single(a => a.Label == "Export all pile types")).Press());
             Assert.Null(_export.Mark);
             _export.Finish.SetResult(null);
+            // With no type left to draw, the project's export is off too, for the same reason.
+            foreach (var other in _project.Edits.Current.Tables[mbi.rebarx.core.PileTables.Types].Rows.Where(r => r.Key != mark).ToArray())
+                Assert.Equal(EditStatus.Written, _project.Edits.Submit(new EditBatch("Type").Set(mbi.rebarx.core.PileTables.Types,
+                    new RowRef(other.Key, other.SheetRow), "Diameter", CellValue.FromNumber(0))).Status);
+            reason = Sheets.Shown.WhyNone;
+            var all = SlotOf(_pages.Content.Page("drawing").Export.Alternatives.Single(a => a.Label == "Export all pile types"));
+            Assert.Equal(reason, all.ReasonText);
+            Assert.False(all.Press());
         }
 
         [Fact]
@@ -1221,9 +1239,9 @@ namespace RebarX.Pages.Tests
         }
 
         [Theory]
-        [InlineData("01-simple-pile", 34, 0)]
-        [InlineData("13-wrong-input", 36, 0)]
-        [InlineData("16-bundled-bars", 37, 3)]
+        [InlineData("01-simple-pile", 33, 0)]
+        [InlineData("13-wrong-input", 35, 0)]
+        [InlineData("16-bundled-bars", 36, 3)]
         public void Status_counts_only_errors_and_warnings_and_opens_issues(string file, int warnings, int infos)
         {
             Open(file, holdChecks: true);

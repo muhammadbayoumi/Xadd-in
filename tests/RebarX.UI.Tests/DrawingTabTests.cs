@@ -46,7 +46,7 @@ namespace RebarX.UI.Tests
         public void Folder_notice_has_the_right_tone_and_stays_closed(int count, bool skip)
         {
             string skipped = skip ? "RebarX skipped P2." : "";
-            string kept = count > 0 ? "RebarX kept Bridge.pdf." : "";
+            string kept = count > 0 ? "1 file is still in the folder." : "";
             string details = string.Join(Environment.NewLine, new[] { skipped, kept }.Where(s => s.Length > 0));
             var result = new FolderResult(count, "Out", skipped, kept);
             using var content = Content(new Context(), Reader.Of(TwoTypes()));
@@ -60,10 +60,20 @@ namespace RebarX.UI.Tests
             Export();
             var notice = Assert.Single(Page().Banners, b => b.Text == details);
             Assert.Equal(skip ? BannerKind.Warning : BannerKind.Info, notice.Kind);
+            // A cancelled export keeps the notice of the one before.
+            var exported = result;
+            result = null;
+            Export();
+            Assert.Contains(Page().Banners, b => b.Text == details);
+            Assert.Contains(content.Content.Page(RebarXContent.CagePage).Banners, b => b.Id == notice.Id);
+            // One × closes it on every page at once, and for good.
             Assert.True(Page().Close(notice.Id));
+            Assert.DoesNotContain(content.Content.Page(RebarXContent.CagePage).Banners, b => b.Id == notice.Id);
             RecognizeAgain(content);
+            Export();
             Assert.DoesNotContain(Page().Banners, b => b.Id == notice.Id);
             Assert.DoesNotContain(content.Content.Page(RebarXContent.CagePage).Banners, b => b.Id == notice.Id);
+            result = exported;
             Export();
             Assert.Contains(Page().Banners, b => b.Text == details);
         }

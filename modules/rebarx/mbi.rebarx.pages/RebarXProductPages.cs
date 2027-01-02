@@ -210,8 +210,8 @@ namespace mbi.rebarx.pages
                     {
                         if (_disposed) return;
                         var page = Content.Page(RebarXPages.DrawingPage);
-                        page.Close(SheetExport.DetailsId);
                         if (_folder.Details != null) page.Show(_folder.Details);
+                        else page.Close(SheetExport.DetailsId);
                         if (_folder.Progress == null) page.SetExport(Export());
                         Saved(text);
                     }, () => StatusChanged?.Invoke());

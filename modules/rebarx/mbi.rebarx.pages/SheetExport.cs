@@ -94,10 +94,12 @@ namespace mbi.rebarx.pages
     {
         private CancellationTokenSource _job;
         internal const string DetailsId = "rebarx.export-details";
+        /// <summary>The last export's notice, until the user closes it or another export ends.</summary>
         internal PageBanner Details { get; private set; }
+        /// <summary>Runs when the user closes the notice, where several pages show it.</summary>
+        internal Action DetailsClosed { get; set; }
         internal StatusItem Progress { get; private set; }
         internal StatusItem Stop { get; private set; }
-        internal void DismissDetails() => Details = null;
 
         internal static string Saved(int count, string folder) => "Saved " + mbi.platform.validation.Counts.Of(count, "file") + " to " + folder + ".";
 
@@ -105,8 +107,18 @@ namespace mbi.rebarx.pages
         {
             if (result == null) return null;
             string details = string.Join(Environment.NewLine, new[] { result.Skipped, result.Kept }.Where(s => !string.IsNullOrEmpty(s)));
+            Details = null;
             if (details.Length > 0)
-                Details = new PageBanner(DetailsId, details, string.IsNullOrEmpty(result.Skipped) ? BannerKind.Info : BannerKind.Warning);
+            {
+                var notice = new PageBanner(DetailsId, details, string.IsNullOrEmpty(result.Skipped) ? BannerKind.Info : BannerKind.Warning);
+                notice.Closed = () =>
+                {
+                    if (Details != notice) return;
+                    Details = null;
+                    DetailsClosed?.Invoke();
+                };
+                Details = notice;
+            }
             return result.Saved == 0 ? null : Saved(result.Saved, result.Folder);
         }
 
@@ -143,7 +155,6 @@ namespace mbi.rebarx.pages
             using (var job = CancellationTokenSource.CreateLinkedTokenSource(token))
             {
                 _job = job;
-                Details = null;
                 Progress = new StatusItem("rebarx.progress", "Preparing files…");
                 Stop = new StatusItem("rebarx.stop", "Stop", action: new ButtonAction(job.Cancel, () => !job.IsCancellationRequested));
                 FolderResult result = null;

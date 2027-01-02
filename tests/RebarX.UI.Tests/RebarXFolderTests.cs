@@ -66,6 +66,38 @@ namespace RebarX.UI.Tests
             Assert.Equal("RebarX could not export the files. Open Log Viewer for details.", Assert.Single(dialogs.Errors).Item2);
         }
 
+        // The window's thread. What escapes a callback posted to it ends Excel.
+        private sealed class WindowThread : SynchronizationContext
+        {
+            internal readonly ConcurrentQueue<Exception> Escaped = new ConcurrentQueue<Exception>();
+
+            /// <inheritdoc/>
+            public override void Post(SendOrPostCallback run, object state)
+            {
+                try { run(state); }
+                catch (Exception error) { Escaped.Enqueue(error); }
+            }
+        }
+
+        /// <summary>A progress line that cannot be drawn is logged: the files are still written, and nothing reaches Excel.</summary>
+        [Fact]
+        public async Task ProgressFails()
+        {
+            var window = new WindowThread();
+            var logger = new Log();
+            var error = new InvalidOperationException("no page");
+            var export = new RebarXExport(new RebarXExportTests.Dialogs { Folder = folder }, logger, () => new RebarXExportTests.Pool(),
+                workbook: new mbi.project.file.ResultWorkbook(), hasher: new Hash());
+            var before = SynchronizationContext.Current;
+            SynchronizationContext.SetSynchronizationContext(window);
+            Task<FolderResult> task;
+            try { task = export.Folder(Sheets(), "P1", "Bridge", false, _ => throw error, default); }
+            finally { SynchronizationContext.SetSynchronizationContext(before); }
+            Assert.True((await task).Saved > 0);
+            Assert.Empty(window.Escaped);
+            Assert.Same(error, logger.Cause);
+        }
+
         // Cancel at the first lookup, after Of's own cancellation check and before the value factory runs.
         private sealed class CancelOnLookup : IEqualityComparer<SheetSize>
         {
@@ -856,8 +888,8 @@ namespace RebarX.UI.Tests
             foreach (var file in joined.Files) File.WriteAllText(file.Key, "new");
             Assert.Contains("Bridge - Bar schedule.pdf", apart.Left());
             Assert.Contains("Bridge - Drawings.pdf", apart.Left());
-            Assert.Equal("RebarX kept Bridge - P1 - Bar schedule.pdf, Bridge - P1 - Sheet 1.pdf, Bridge - P1 - Sheet 2.pdf and 3 more.",
-                joined.EarlierFiles());
+            Assert.Equal("6 files from an earlier export are still in the folder: Bridge - P1 - Bar schedule.pdf, Bridge - P1 - Sheet 1.pdf, " +
+                "Bridge - P1 - Sheet 2.pdf and 3 more. Delete them if you no longer need them.", joined.EarlierFiles());
         }
 
         /// <summary>One type retains its project numbers.</summary>
@@ -914,15 +946,46 @@ namespace RebarX.UI.Tests
             Assert.EndsWith(" - Bar schedule (2).xlsx", second);
         }
 
-        /// <summary>Only exact earlier destinations belong to the export.</summary>
+        /// <summary>
+        /// One type's earlier files are its sheets under any number, and the project's own files, which hold an older copy of it.
+        /// Another type's, another project's and the user's own are not named.
+        /// </summary>
         [Fact]
         public void EarlierFiles()
         {
-            foreach (string name in new[] { "P1 - Sheet 1", "P10 - Sheet 1", "P1 - Sheet 111", "P1 - Notes", "Warnings", "P1 - Bar schedule" })
+            foreach (string name in new[] { "P1 - Sheet 1", "P10 - Sheet 1", "P1 - Sheet 111", "P1 - Sheet 1 (2)", "P1 - Notes", "Warnings", "P1 - Bar schedule", "Drawings" })
                 File.WriteAllText(Path.Combine(folder, "Bridge - " + name + ".pdf"), "old");
             File.WriteAllText(Path.Combine(folder, "Old Bridge - Warnings.pdf"), "another project's");
             var plan = RebarXFolder.Of(Sheets(), folder, "Bridge", "P1", false, default);
-            Assert.Equal(new[] { "Bridge - P1 - Sheet 1.pdf", "Bridge - Warnings.pdf" }, plan.Left());
+            Assert.Equal(new[] { "Bridge - Drawings.pdf", "Bridge - P1 - Sheet 1.pdf", "Bridge - P1 - Sheet 111.pdf", "Bridge - Warnings.pdf" }, plan.Left());
+        }
+
+        /// <summary>
+        /// The project's export names the sheets that an earlier one left under other numbers or a removed type's mark, and the files of
+        /// a type exported alone.
+        /// </summary>
+        [Fact]
+        public void EarlierSheets()
+        {
+            string[] old = { "Bridge - North (pier) - Sheet 3.dwg", "Bridge - P1 - Bar schedule.xlsx", "Bridge - P1 - Drawings.pdf",
+                "Bridge - P1 - Sheet 9.dxf", "Bridge - P2 - Sheet 3 (2).dwg" };
+            string[] others = { "Bridge North - P1 - Sheet 9.dwg", "Old Bridge - P1 - Sheet 9.dwg", "Bridge - P1 - Notes.pdf",
+                "Bridge - P1 - Sheet 9.txt", "Bridge - P1 - Sheet A.dwg", "P1 - Sheet 9.dwg" };
+            foreach (string name in old.Concat(others)) File.WriteAllText(Path.Combine(folder, name), "old");
+            var plan = RebarXFolder.Of(Sheets(), folder, "Bridge", null, false, default);
+            Assert.Equal(old, plan.Left());
+            Assert.EndsWith("Bridge - P1 - Drawings.pdf and 2 more. Delete them if you no longer need them.", plan.EarlierFiles());
+            // With no project name, only the project's own types are known.
+            Assert.Equal(new[] { "P1 - Sheet 9.dwg" }, RebarXFolder.Of(Sheets(), folder, null, null, false, default).Left());
+        }
+
+        /// <summary>One earlier file is told in the singular.</summary>
+        [Fact]
+        public void OneEarlierFile()
+        {
+            File.WriteAllText(Path.Combine(folder, "Bridge - Warnings.pdf"), "old");
+            Assert.Equal("1 file from an earlier export is still in the folder: Bridge - Warnings.pdf. Delete it if you no longer need it.",
+                RebarXFolder.Of(Sheets(), folder, "Bridge", null, false, default).EarlierFiles());
         }
 
         /// <summary>Keep the reason in one sentence when a refusal includes a reminder about units.</summary>
@@ -939,7 +1002,9 @@ namespace RebarX.UI.Tests
             tables[2] = Sheet.Read(RebarXTables.SpiralZones, Sheet.Row("P1", 1, 18000, 12, 12),
                 Sheet.Row("P2", 1, 18000, 12, 150));
             var page = Sheets(tables);
+            File.WriteAllText(Path.Combine(folder, "Bridge - P1 - Sheet 1.dwg"), "the drawing before its bars ran into each other");
             var plan = RebarXFolder.Of(page, folder, "Bridge", null, true, default);
+            Assert.Equal(new[] { "Bridge - P1 - Sheet 1.dwg" }, plan.Left());
             var skipped = page.Schedule.Types.Single(t => t.Mark == "P1");
             Assert.NotEmpty(skipped.Bars);
             Assert.True(page.Read.IsWritten(skipped));

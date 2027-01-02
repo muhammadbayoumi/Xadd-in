@@ -170,7 +170,6 @@ namespace mbi.rebarx.ui
         // 6); and whether the window's × closed it while Pile types was not read: it stays closed until Pile types is read.
         private bool _typesWarned;
         private bool _typesWarningClosed;
-        private PageBanner _shownDetails;
         internal SheetExport Folder => _drawing.Folder;
         // The type Pile types' banner leads on to the cage of, null while it shows none; and whether the window's x closed it.
         private string _leadsToCage;
@@ -238,6 +237,11 @@ namespace mbi.rebarx.ui
                 BuildContent();
                 _context?.Redraw();
             }, results, hasher);
+            // Each page with the Drawing tab shows the export's notice: one × closes it on all of them.
+            Folder.DetailsClosed = () =>
+            {
+                foreach (var page in RebarXPages.All.Where(p => p.ShowsDrawing)) Content?.Page(page.Id)?.Close(SheetExport.DetailsId);
+            };
             // Primary, as the concept draws Choose element ▾ (v5.html line 290); its item, as Calculate's, has no whyNot.
             _chooseElement = new PageChoice(ChooseElementChoice, ChooseElementText, null,
                 new[] { new PageAction(PileElementAction, PileElementText, null, new ButtonAction(CreatePile, () => _create.CanRun)) },
@@ -381,11 +385,6 @@ namespace mbi.rebarx.ui
             // Pile types read forgets a × on Cage's Warning (WarnOfTypes); the pages made now say whether the Warning shows.
             if (_reads[RebarXTables.PileTypes].Found) _typesWarningClosed = false;
             _typesWarned = false;
-            // All Drawing pages share one notice. Closing it on any page dismisses that export's copy.
-            if (_shownDetails != null && _shownDetails == Folder.Details && RebarXPages.All.Any(p =>
-                p.ShowsDrawing && Content?.Page(p.Id)?.Banners.Contains(_shownDetails) == false))
-                Folder.DismissDetails();
-            _shownDetails = Folder.Details;
             Content = _reads.Values.All(r => r.Outcome == WriteOutcome.Missing) ? NoElement() : Tree();
         }
 
@@ -1575,7 +1574,7 @@ namespace mbi.rebarx.ui
                 if (copied != null) banners.Add(copied);
                 if (_leadsToCage != null) banners.Add(CageNext(_leadsToCage));
             }
-            if (of.ShowsDrawing && _shownDetails != null) banners.Add(_shownDetails);
+            if (of.ShowsDrawing && Folder.Details != null) banners.Add(Folder.Details);
             if (_noticePage == id) banners.Add(UndoNotice());
             if (_answerPage == id) banners.Add(_undoAnswer);
             foreach (PageBanner banner in banners.OrderBy(b => PlaceOn(before, b.Id))) page.Show(banner);

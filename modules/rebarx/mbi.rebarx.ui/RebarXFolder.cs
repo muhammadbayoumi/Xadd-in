@@ -280,6 +280,7 @@ namespace mbi.rebarx.ui
         private readonly string _folder;
         private readonly List<KeyValuePair<string, Item>> _files = new List<KeyValuePair<string, Item>>();
         private readonly HashSet<string> _earlier = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        private Regex _former;
         private readonly List<Item> _pages = new List<Item>();
         private readonly List<string> _skipped = new List<string>();
         private readonly List<PileTypeSchedule> _types = new List<PileTypeSchedule>();
@@ -352,6 +353,8 @@ namespace mbi.rebarx.ui
             string schedules = names.Take(project ?? "RebarX", " - Bar schedule.pdf");
             string workbook = names.Take(project ?? "RebarX", " - Bar schedule.xlsx");
             string warnings = project == null ? names.Take(WarningsPdf.Title, ".pdf") : names.Take(project, " - " + WarningsPdf.Title + ".pdf");
+            // The project's own files hold an older copy of the one type exported.
+            if (!all) foreach (string whole in new[] { joined, schedules, workbook }) _earlier.Add(Path.GetFileName(whole));
             foreach (var type in types)
             {
                 stop.ThrowIfCancellationRequested();
@@ -380,6 +383,20 @@ namespace mbi.rebarx.ui
                 }
                 return order[type];
             }
+
+            // Sheets are numbered through the project, so an earlier export can hold a type under other numbers, or a type that is
+            // now renamed, removed or refused. One type's export looks for that type, the project's for any of its types.
+            const string views = " - (Sheet [0-9]+|Drawings|Bar schedule)";
+            string Former(PileTypeSchedule type)
+            {
+                int rank = Rank(type, " - Sheet 1");
+                return Regex.Escape(RebarXExport.FileName(Prefix(type.Mark)).TrimEnd(' ', '.')) + views
+                    + (rank == 1 ? "" : @" \(" + rank.ToString(CultureInfo.InvariantCulture) + @"\)");
+            }
+            var former = all && project != null
+                ? new[] { Regex.Escape(RebarXExport.FileName(project)) + " - .+" + views + @"( \([0-9]+\))?" }
+                : (all ? types : _types).Select(Former);
+            _former = new Regex("^(" + string.Join("|", former) + @")\.(dwg|dxf|pdf|xlsx)$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
 
             void Page(string path, Item item)
             {
@@ -441,15 +458,20 @@ namespace mbi.rebarx.ui
             else Add(warnings, new Item(Kind.Warnings));
         }
 
-        // Exact names only. A shared prefix and ending do not identify a project or a type.
-        internal string[] Left() => FileSet.Left(_folder, "", _earlier, Destinations).Where(_earlier.Contains).ToArray();
+        // The set's other names, and its types' files under an earlier number or mark. Another project's files do not match, except
+        // one whose name begins with this project's name and a dash, as a type's would.
+        internal string[] Left() => FileSet.Left(_folder, "", new[] { "" }, Destinations)
+            .Where(name => _earlier.Contains(name) || _former?.IsMatch(name) == true).ToArray();
 
         internal string EarlierFiles()
         {
             var left = Left();
             if (left.Length == 0) return "";
             string more = left.Length > 3 ? " and " + (left.Length - 3).ToString(CultureInfo.InvariantCulture) + " more" : "";
-            return "RebarX kept " + string.Join(", ", left.Take(3)) + more + ".";
+            bool one = left.Length == 1;
+            return mbi.platform.validation.Counts.Of(left.Length, "file") + " from an earlier export " + (one ? "is" : "are") +
+                " still in the folder: " + string.Join(", ", left.Take(3)) + more + ". Delete " + (one ? "it" : "them") +
+                " if you no longer need " + (one ? "it" : "them") + ".";
         }
 
         internal IReadOnlyList<string> Replaced() => FileSet.Replaced(Destinations);

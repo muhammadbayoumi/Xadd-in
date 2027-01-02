@@ -180,10 +180,11 @@ namespace mbi.rebarx.ui
                 {
                     void Report(int done, int total)
                     {
-                        if (progress != null) ui.Post(_ =>
+                        // A throw out of a posted callback ends the host, so a line that cannot be drawn is logged instead.
+                        if (progress != null) ui.Post(_ => ModuleGuard.Run(_log, "Showing the export's progress", () =>
                         {
                             if (!stop.IsCancellationRequested) progress(done + " of " + total + " files");
-                        }, null);
+                        }), null);
                     }
                     var plan = RebarXFolder.Of(read, size, folder, projectName, mark, apart, stop, null);
                     if (plan.Files.Count == 0) return new FolderResult(0, null, plan.Skipped, "");

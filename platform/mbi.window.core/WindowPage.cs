@@ -419,11 +419,14 @@ namespace mbi.window.core
             }
 
             var shown = new List<PageBanner>(banners);
-            if (shown.RemoveAll(one => string.Equals(one.Id, id, StringComparison.Ordinal)) == 0)
+            PageBanner closed = shown.Find(one => string.Equals(one.Id, id, StringComparison.Ordinal));
+            if (closed == null)
             {
                 return false;
             }
+            shown.Remove(closed);
             banners = shown.AsReadOnly();
+            closed.Closed?.Invoke();
             return true;
         }
     }
