@@ -106,11 +106,13 @@ namespace mbi.rebarx.pages
 
         internal static string Saved(int count, string folder) => "Saved " + mbi.platform.validation.Counts.Of(count, "file") + " to " + folder + ".";
 
+        internal static string Unchanged(string folder) => "Nothing was exported. The files in " + folder + " are unchanged.";
+
         private string Report(FolderResult result)
         {
             if (result == null) return null;
             if (result.Saved == 0 && result.Folder != null && string.IsNullOrEmpty(result.Skipped))
-                return "Nothing was exported. The files in " + result.Folder + " are unchanged.";
+                return Unchanged(result.Folder);
             string details = string.Join(Environment.NewLine, new[] { result.Skipped, result.Kept }.Where(s => !string.IsNullOrEmpty(s)));
             Details = null;
             if (details.Length > 0)

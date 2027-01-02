@@ -54,6 +54,7 @@ namespace RebarX.UI.Tests
         [Fact]
         public void ProjectNumbersExport()
         {
+            _dialogs.Replace = () => true;
             var book = Example.Workbook(RebarXSheetsTests.Copies(2));
             var sheets = Sheets(book);
             byte[][] Pages() => new[] { 3, 4 }.Select(n => File.ReadAllBytes(Path.Combine(_folder, "Bridge - P2 - Sheet " + n + ".pdf"))).ToArray();
@@ -78,6 +79,7 @@ namespace RebarX.UI.Tests
         [InlineData(12, 148d)]
         public async Task EachCaseSavesItsPdfAndCadFiles(int number, double? pitch)
         {
+            _dialogs.Replace = () => true;
             var sheets = Sheets(await Case(number, pitch));
             string mark = sheets.FirstDrawn;
             Assert.True(_export.Can(sheets, mark), _export.WhyNot(sheets, mark));
@@ -344,9 +346,130 @@ namespace RebarX.UI.Tests
             Assert.Empty(Directory.GetFiles(_folder));
         }
 
+        private string Old(string name)
+        {
+            string path = Path.Combine(_folder, name);
+            File.WriteAllText(path, "mine");
+            return path;
+        }
+
+        /// <summary>Windows asked about the typed name only, even when CAD changes its extension.</summary>
+        [Theory]
+        [InlineData(true, null, "Bridge - P1 - Sheet 1.dxf")]
+        [InlineData(false, null, "Bridge - P1 - Bar schedule.pdf")]
+        [InlineData(true, "Bridge - P1 - Sheet 1.dxf", "Bridge - P1 - Sheet 1.dwg")]
+        [InlineData(false, "chosen", "chosen - Sheet 2")]
+        public void CancelKeepsTheOnlyExistingFile(bool cad, string typed, string name)
+        {
+            string old = Old(name);
+            _dialogs.Answer = suggested => Path.Combine(_folder, typed ?? suggested);
+            _dialogs.Replace = () => false;
+            string result = _export.Run(cad, Sheets(Example.Workbook()), "P1", "Bridge", null);
+            Assert.Equal((cad ? "Export CAD" : "Export PDF", "Replace " + name + "?", "Replace"), Assert.Single(_dialogs.Questions));
+            Assert.Equal("Nothing was exported. The files in " + Path.GetFileName(_folder) + " are unchanged.", result);
+            Assert.Empty(_dialogs.Errors);
+            Assert.Equal(old, Assert.Single(Directory.GetFiles(_folder)));
+            Assert.Equal("mine", File.ReadAllText(old));
+        }
+
+        /// <summary>Only the second sheet needs a question. Approval covers the chosen file too.</summary>
+        [Theory]
+        [InlineData(false, false)]
+        [InlineData(true, false)]
+        [InlineData(false, true)]
+        [InlineData(true, true)]
+        public void PdfWritesAllFilesAfterApproval(bool first, bool second)
+        {
+            const string one = "Bridge - P1 - Sheet 1.pdf", two = "Bridge - P1 - Sheet 2.pdf";
+            if (first) Old(one);
+            if (second) { Old(two); _dialogs.Replace = () => true; }
+            _dialogs.Answer = name => Path.Combine(_folder, ".", name);
+            string result = _export.Run(false, Sheets(Example.Workbook()), "P1", "Bridge", null);
+            if (second) Assert.Equal(("Export PDF", "Replace " + two + "?", "Replace"), Assert.Single(_dialogs.Questions));
+            else Assert.Empty(_dialogs.Questions);
+            Assert.Empty(_dialogs.Errors);
+            Assert.Equal("Saved " + one + ".", result);
+            foreach (string file in new[] { one, two, "Bridge - P1 - Bar schedule.pdf" })
+                using (var pdf = PdfDocument.Open(Path.Combine(_folder, file))) Assert.NotEmpty(pdf.GetPages());
+        }
+
+        /// <summary>The question lists the warnings first and omits the chosen DXF regardless of case.</summary>
+        [Fact]
+        public void ReadOnlyFileStopsCadReplacement()
+        {
+            string dwg = Old("Bridge - P1 - Sheet 1.dwg"), dxf = Old("Bridge - P1 - Sheet 1.dxf"), page = Old("Bridge - Warnings.pdf");
+            _dialogs.Answer = name => Path.ChangeExtension(dwg, ".DXF");
+            _dialogs.Replace = () => true;
+            File.SetAttributes(page, FileAttributes.ReadOnly);
+            try
+            {
+                Assert.Null(_export.Run(true, Sheets(Example.Workbook(RoundedPitch())), "P1", "Bridge", null));
+                string question = string.Join(Environment.NewLine, "Replace 2 files?", Path.GetFileName(page), Path.GetFileName(dwg));
+                Assert.Equal(("Export CAD", question, "Replace"), Assert.Single(_dialogs.Questions));
+                Assert.Equal(("Export CAD", "RebarX cannot write to " + _folder + ". Check your permissions or choose another folder."), Assert.Single(_dialogs.Errors));
+                Assert.Equal(new[] { dwg, dxf, page }, Directory.GetFiles(_folder).OrderBy(p => p));
+                foreach (string file in new[] { dwg, dxf, page }) Assert.Equal("mine", File.ReadAllText(file));
+            }
+            finally { File.SetAttributes(page, FileAttributes.Normal); }
+        }
+
+        /// <summary>Ask about the actual short schedule name beside two long sheet names.</summary>
+        [Fact]
+        public void LongSheetNamesAskAboutBbs()
+        {
+            string stem = new string('P', RebarXExport.MaxPdfPath - Path.Combine(_folder, " - Sheet 1.pdf").Length);
+            string old = Old(stem + " - BBS.pdf");
+            _dialogs.Answer = name => Path.Combine(_folder, stem + " - Sheet 1.pdf");
+            _dialogs.Replace = () => false;
+            _export.Run(false, Sheets(Example.Workbook()), "P1", "Bridge", null);
+            Assert.Equal(("Export PDF", "Replace " + Path.GetFileName(old) + "?", "Replace"), Assert.Single(_dialogs.Questions));
+            Assert.Equal("mine", File.ReadAllText(old));
+        }
+
+        /// <summary>A closed window takes precedence over either answer to the replacement question.</summary>
+        [Theory]
+        [InlineData(true)]
+        [InlineData(false)]
+        public void ClosedDuringReplacementQuestion(bool replace)
+        {
+            string old = Old("Bridge - P1 - Sheet 2.pdf");
+            bool alive = true;
+            _dialogs.Replace = () => { alive = false; return replace; };
+            Assert.Null(_export.Run(false, Sheets(Example.Workbook()), "P1", "Bridge", () => alive));
+            Assert.Single(_dialogs.Questions);
+            Assert.Empty(_dialogs.Errors);
+            Assert.Equal(old, Assert.Single(Directory.GetFiles(_folder)));
+            Assert.Equal("mine", File.ReadAllText(old));
+        }
+
+        /// <summary>A file created during confirmation was never approved for replacement.</summary>
+        [Fact]
+        public void FileAppearingDuringConfirmationStopsTheWholeExport()
+        {
+            string old = Old("Bridge - P1 - Sheet 2.pdf");
+            const string bars = "Bridge - P1 - Bar schedule.pdf";
+            _dialogs.Replace = () => { Old(bars); return true; };
+            Assert.Null(_export.Run(false, Sheets(Example.Workbook()), "P1", "Bridge", null));
+            Assert.Equal(("Export PDF", bars + " appeared during export. Nothing changed. Export again."), Assert.Single(_dialogs.Errors));
+            Assert.Equal("mine", File.ReadAllText(old));
+            Assert.Equal("mine", File.ReadAllText(Path.Combine(_folder, bars)));
+            Assert.False(File.Exists(Path.Combine(_folder, "Bridge - P1 - Sheet 1.pdf")));
+        }
+
+        /// <summary>A missing folder is named in the error, without a temporary file name.</summary>
+        [Fact]
+        public void FolderDisappearsDuringSaveDialog()
+        {
+            string folder = Directory.CreateDirectory(Path.Combine(_folder, "Drawings")).FullName;
+            _dialogs.Answer = name => { Directory.Delete(folder); return Path.Combine(folder, name); };
+            Assert.Null(_export.Run(false, Sheets(Example.Workbook()), "P1", "Bridge", null));
+            Assert.Equal(("Export PDF", "RebarX cannot find " + folder + ". Choose an existing folder."), Assert.Single(_dialogs.Errors));
+        }
+
         [Fact]
         public void LockedDxfRestoresFolder()
         {
+            _dialogs.Replace = () => true;
             string dwg = Path.Combine(_folder, "Bridge - P1 - Sheet 1.dwg");
             string dxf = Path.Combine(_folder, "Bridge - P1 - Sheet 2.dxf");
             File.WriteAllText(dwg, "old dwg");
@@ -366,6 +489,7 @@ namespace RebarX.UI.Tests
         [Fact]
         public void SecondExportKeepsEarlierWarnings()
         {
+            _dialogs.Replace = () => true;
             Assert.NotNull(_export.Run(false, Sheets(Example.Workbook(RoundedPitch())), "P1", "Bridge", () => true));
             string page = Path.Combine(_folder, "Bridge - Warnings.pdf");
             byte[] earlier = File.ReadAllBytes(page);
@@ -480,6 +604,7 @@ namespace RebarX.UI.Tests
             public readonly List<(string, string)> Errors = new List<(string, string)>();
 
             internal string Folder;
+            internal readonly List<(string Title, string Message, string Label)> Questions = new List<(string, string, string)>();
             internal Func<bool> Replace;
             internal Action Choosing;
             public string ChooseFolder(string title)
@@ -502,7 +627,12 @@ namespace RebarX.UI.Tests
             public void Inform(string title, string message) => throw new InvalidOperationException(message);
             public void Warn(string title, string message) => throw new InvalidOperationException(message);
             public void Success(string title, string message) => throw new InvalidOperationException(message);
-            public bool Confirm(string title, string message, string confirmLabel) => Replace?.Invoke() ?? throw new InvalidOperationException(message);
+            /// <summary>Records each question and rejects an unexpected one.</summary>
+            public bool Confirm(string title, string message, string confirmLabel)
+            {
+                Questions.Add((title, message, confirmLabel));
+                return Replace?.Invoke() ?? throw new InvalidOperationException(message);
+            }
             public bool Confirm(string title, string message, string confirmLabel, ButtonEmphasis emphasis) => throw new InvalidOperationException(message);
         }
     }

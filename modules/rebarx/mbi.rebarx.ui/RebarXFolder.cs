@@ -517,18 +517,25 @@ namespace mbi.rebarx.ui
 
         internal IReadOnlyList<string> Replaced() => FileSet.Replaced(Destinations);
 
-        // Call after generation. Only the callback needs the window thread. Null means cancel.
-        internal IReadOnlyList<string> Approved(Func<string, string, string, bool> confirm, IReadOnlyList<string> paths = null)
+        internal const string ReplaceLabel = "Replace";
+
+        internal static string ReplacementQuestion(IReadOnlyList<string> paths)
         {
-            paths = paths ?? Replaced();
-            if (paths.Count == 0) return paths;
             string question = paths.Count == 1 ? "Replace " + Path.GetFileName(paths[0]) + "?" :
                 "Replace " + paths.Count + " files?" + Environment.NewLine +
                 string.Join(Environment.NewLine, paths.OrderBy(path =>
                     path.EndsWith(".xlsx", StringComparison.OrdinalIgnoreCase) ? 0 :
                     path.EndsWith(".pdf", StringComparison.OrdinalIgnoreCase) ? 1 : 2).Take(10).Select(Path.GetFileName));
             if (paths.Count > 10) question += Environment.NewLine + "and " + (paths.Count - 10) + " more";
-            return confirm("Export folder", question, "Replace") ? paths : null;
+            return question;
+        }
+
+        // Call after generation. Only the callback needs the window thread. Null means cancel.
+        internal IReadOnlyList<string> Approved(Func<string, string, string, bool> confirm, IReadOnlyList<string> paths = null)
+        {
+            paths = paths ?? Replaced();
+            if (paths.Count == 0) return paths;
+            return confirm("Export folder", ReplacementQuestion(paths), ReplaceLabel) ? paths : null;
         }
     }
 }
