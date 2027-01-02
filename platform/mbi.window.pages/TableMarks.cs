@@ -53,11 +53,11 @@ namespace mbi.platform.window
         /// <summary>One paste warning, kept by row and header across reads until another paste or an edit there.</summary>
         internal sealed class PasteWarning
         {
-            internal PasteWarning(TableEditorRow row, string header, TableEditorWords words)
+            internal PasteWarning(TableEditorRow row, string header, string message, TableEditorWords words)
             {
                 Row = row;
                 Header = header;
-                Mark = new TableMark(Severity.Warning, words.PasteAsShown, words);
+                Mark = new TableMark(Severity.Warning, message, words);
             }
 
             internal TableEditorRow Row { get; }

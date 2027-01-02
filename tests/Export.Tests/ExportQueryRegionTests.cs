@@ -167,5 +167,18 @@ namespace Export.Tests
                 Assert.Equal("KWT", rows[0].Key);
             }
         }
+
+        [Fact]
+        public void Kosovo_keeps_its_XKX_row()
+        {
+            using (var c = NewDb())
+            {
+                Exec(c, "INSERT INTO T VALUES ('XKX',1,1.25)");
+                var rows = Read(c, null, "XKX");
+                Assert.Single(rows);
+                Assert.Equal("XKX", rows[0].Key);
+                Assert.Equal(1.25, rows[0].Price, 3);
+            }
+        }
     }
 }

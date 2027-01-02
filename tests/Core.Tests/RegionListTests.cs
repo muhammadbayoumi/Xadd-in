@@ -90,6 +90,38 @@ namespace Core.Tests
             Assert.Equal(new[] { "UAE" }, r.Unknown);
         }
 
+        [Theory]
+        [InlineData("XKX")]
+        [InlineData("UNK")]
+        public void Kosovo_tab_row_offers_Kosovo_with_key_XKX(string key)
+        {
+            var catalog = CountryCatalog.Read(new StringReader(
+                "[{\"cca2\":\"XK\",\"cca3\":\"XKX\",\"name\":{\"common\":\"Kosovo\"}}," +
+                "{\"cca2\":\"EG\",\"cca3\":\"EGY\",\"name\":{\"common\":\"Egypt\"}}]"));
+
+            var r = RegionList.Build(new[] { R(key, 1) }, null, null, catalog);
+
+            Assert.Equal("ALL,XK", Codes(r));
+            Assert.Equal("XKX", r.Choices[1].Key);
+            Assert.Empty(r.Unknown);
+        }
+
+        [Theory]
+        [InlineData("XKX", "UNK")]
+        [InlineData("UNK", "XKX")]
+        public void Kosovo_listed_by_both_keys_appears_once_at_its_first_ORDER(string first, string second)
+        {
+            var catalog = CountryCatalog.Read(new StringReader(
+                "[{\"cca2\":\"XK\",\"cca3\":\"XKX\",\"name\":{\"common\":\"Kosovo\"}}," +
+                "{\"cca2\":\"EG\",\"cca3\":\"EGY\",\"name\":{\"common\":\"Egypt\"}}]"));
+
+            var r = RegionList.Build(new[] { R(first, 1), R("EGY", 2), R(second, 3) }, null, null, catalog);
+
+            Assert.Equal("ALL,XK,EG", Codes(r));
+            Assert.Equal("XKX", r.Choices[1].Key);
+            Assert.Empty(r.Unknown);
+        }
+
         [Fact]
         public void Names_codes_and_keys_come_from_the_asset()
         {
