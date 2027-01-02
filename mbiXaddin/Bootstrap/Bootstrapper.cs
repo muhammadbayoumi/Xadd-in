@@ -607,11 +607,13 @@ namespace mbiXaddin.Bootstrap
                 }
                 else
                 {
-                    // The registry was already primed from the local cache in Stage 0,
-                    // so the add-in is fully functional on cached data until the network returns.
+                    // The local publication can still require an update. Restore its gate
+                    // before FinalizeStartup enables cached data and routes the prompt.
                     _logger?.LogWarning(
                         "System is Offline. Running on locally cached data until the network returns.",
                         SourceName);
+                    if (_updateService != null)
+                        await _updateService.CheckForUpdatesAsync().ConfigureAwait(false);
                 }
 
                 watch.Stop();
@@ -817,6 +819,7 @@ namespace mbiXaddin.Bootstrap
 
                 // Cancel all background tasks
                 _cts?.Cancel();
+                WaitBounded(_updateService?.StopBackgroundAsync(), 2000, "background update");
 
                 // 4-A: bounded join — give the cancelled background work a moment to actually exit
                 // BEFORE AddinServices.Shutdown disposes IconService & friends underneath it. The

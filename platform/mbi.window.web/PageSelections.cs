@@ -2,6 +2,7 @@ using System;
 using System.Globalization;
 using System.Linq;
 using mbi.platform;
+using mbi.platform.editing;
 using mbi.platform.validation;
 using mbi.platform.window;
 using mbi.window.core;
@@ -183,7 +184,7 @@ namespace mbi.window.web
             cell.Key != null && TableEntities.Row(cell.TableId, cell.Key).Equals(place.Entity);
 
         // Detached: the press came from a tab in a window of its own, so the main window shows its project first.
-        internal TableGoTo Go(FrameProject project, PagePlace place, bool stay = false, bool detached = false)
+        internal TableGoTo Go(FrameProject project, PagePlace place, bool stay = false, bool detached = false, Finding finding = null)
         {
             if (place == null) return TableGoTo.NotThisTable;
             if (frame.ProjectKey != project.Project.Key && !(detached && frame.Show(project.Project.Key))) return TableGoTo.NotThisTable;
@@ -219,6 +220,15 @@ namespace mbi.window.web
                 var requested = TableEntities.Row(name, key);
                 var target = snapshot.Rows.FirstOrDefault(r => r.Key != null && TableEntities.Row(name, r.Key).Equals(requested));
                 if (target == null) return TableGoTo.Gone;
+                // A finding groups matching problems. Their sheet rows distinguish cells with the same key.
+                if (finding != null && header != null)
+                {
+                    var problem = snapshot.Problems.FirstOrDefault(p => p.RuleId == finding.RuleId
+                        && TableReading.KeyComparer.Equals(p.Key, key) && StringComparer.OrdinalIgnoreCase.Equals(p.Header, header));
+                    if (problem != null && problem.SheetRow != target.SheetRow)
+                        target = snapshot.Rows.FirstOrDefault(r => r.SheetRow == problem.SheetRow
+                            && TableReading.KeyComparer.Equals(r.Key, key)) ?? target;
+                }
                 line = session.Rows.FirstOrDefault(i => session.SheetRowOf(i) == target.SheetRow);
                 if (line == 0) return TableGoTo.Hidden;
             }

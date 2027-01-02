@@ -27,6 +27,7 @@ namespace Gallery.Tests
         [InlineData("clay-light-data-cage")]
         [InlineData("clay-light-data-piles")]
         [InlineData("clay-light-data-pile-caps")]
+        [InlineData("clay-light-data-title-block")]
         [InlineData("clay-light-data-new-pile-types")]
         [InlineData("clay-dark-data-cage")]
         public void A_data_state_takes_data_in_every_table(string state)
@@ -42,6 +43,7 @@ namespace Gallery.Tests
         [Theory]
         [InlineData("clay-light-pile-types")]
         [InlineData("clay-light-cage")]
+        [InlineData("clay-light-title-block")]
         public void A_read_only_state_takes_none(string state)
         {
             With(state, form =>
@@ -80,6 +82,7 @@ namespace Gallery.Tests
 
         [Theory]
         [InlineData("clay-light-data-new-pile-types", true)]
+        [InlineData("clay-light-data-new-title-block", true)]
         [InlineData("clay-light-data-pile-types", false)]
         [InlineData("clay-light-data-cage", false)]
         public void A_new_workbook_shows_every_table_empty_and_the_samples_none(string state, bool empty)

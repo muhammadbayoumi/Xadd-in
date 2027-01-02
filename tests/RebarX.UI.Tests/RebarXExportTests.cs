@@ -160,7 +160,7 @@ namespace RebarX.UI.Tests
         }
 
         // The host's background, as the add-in's scheduler is.
-        private sealed class Pool : IValidationScheduler
+        internal sealed class Pool : IValidationScheduler
         {
             public IDisposable After(TimeSpan delay, Action action) => throw new NotSupportedException();
             public Task<T> Background<T>(Func<Task<T>> work) => Task.Run(work);
@@ -473,13 +473,20 @@ namespace RebarX.UI.Tests
 
         private static readonly string Root = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "../../../../../"));
 
-        private sealed class Dialogs : IDialogs
+        internal sealed class Dialogs : IDialogs
         {
             public Func<string, string> Answer;
             public readonly List<string> Asked = new List<string>();
             public readonly List<(string, string)> Errors = new List<(string, string)>();
 
-            public string ChooseFolder(string title) => null;
+            internal string Folder;
+            internal Func<bool> Replace;
+            internal Action Choosing;
+            public string ChooseFolder(string title)
+            {
+                Choosing?.Invoke();
+                return Folder;
+            }
             public string SaveFile(string title, string fileName, string filter)
             {
                 Asked.Add(fileName);
@@ -490,7 +497,7 @@ namespace RebarX.UI.Tests
             public void Inform(string title, string message) => throw new InvalidOperationException(message);
             public void Warn(string title, string message) => throw new InvalidOperationException(message);
             public void Success(string title, string message) => throw new InvalidOperationException(message);
-            public bool Confirm(string title, string message, string confirmLabel) => throw new InvalidOperationException(message);
+            public bool Confirm(string title, string message, string confirmLabel) => Replace?.Invoke() ?? throw new InvalidOperationException(message);
             public bool Confirm(string title, string message, string confirmLabel, ButtonEmphasis emphasis) => throw new InvalidOperationException(message);
         }
     }

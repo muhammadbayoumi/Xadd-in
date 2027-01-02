@@ -170,6 +170,14 @@ namespace mbi.rebarx.ui.drawing
             return Try(false) ?? Try(true);
         }
 
+        internal static Plan ForStack(PileTypeSchedule type, double ratio, double width, double height)
+        {
+            Plan Try(bool cut) => At(type, ratio, width, height, cut, turns: true, gaps: true, narrow: true)
+                ?? At(type, ratio, width, height, cut, turns: true, narrow: true)
+                ?? At(type, ratio, width, height, cut, narrow: true);
+            return Try(false) ?? Try(true);
+        }
+
         internal static double MinimumWidth(PileTypeSchedule type, double ratio)
             => LeftMm + 2 * (type.Cap == null ? type.Row.Diameter / 2 / ratio : LeastHalf(type, ratio))
                + DetailParts.LevelsWidth(Levels(type, 1));
@@ -408,7 +416,8 @@ namespace mbi.rebarx.ui.drawing
         /// <param name="exaggeration">Its vertical exaggeration.</param>
         /// <param name="reach">How far from the axis its box lets it draw, mm of the model.</param>
         /// <param name="room">How far over the cut-off its box lets it draw, mm of paper.</param>
-        internal static Layer OnElevation(PileTypeSchedule type, Plan plan, Scene elevation, double ratio, double exaggeration, double reach, double room)
+        /// <param name="link">Sheet reference when both end details moved.</param>
+        internal static Layer OnElevation(PileTypeSchedule type, Plan plan, Scene elevation, double ratio, double exaggeration, double reach, double room, string link = "")
         {
             var pile = new EntityRef(PileEntities.Type, type.Mark);
             double mm = ratio / 1000, up = mm / exaggeration;                                  // a mm of paper, in metres
@@ -425,12 +434,12 @@ namespace mbi.rebarx.ui.drawing
             double high = Math.Min(BoxTop(type, ratio, exaggeration), room - 0.5), low = Y(-plan.Below) - 1;
             // The name stands over the cap's break lines, which run 6 of the elevation's pixels past its top, as far as the view goes.
             // Where that is left of the box's corner, the leader starts under the name's start, not to cross it.
-            double x1 = Math.Min(right + 6, reach / ratio - 2.5 - DetailParts.Width(Name)), y1 = Math.Min(top + 6 * pixel + 3, room - RebarXSheet2.TextMm);
+            double x1 = Math.Min(right + 6, reach / ratio - 2.5 - DetailParts.Width(Name + link)), y1 = Math.Min(top + 6 * pixel + 3, room - RebarXSheet2.TextMm);
             return new Layer("detail-box.head", PileRoles.Annotation, new Primitive[]
             {
                 new Polyline(pile, new[] { P(-left, high), P(right, high), P(right, low), P(-left, low) }, true, DetailParts.DetailBox),
                 new Polyline(pile, new[] { P(Math.Min(right, x1), high), P(x1, y1), P(x1 + 1.5, y1) }, false, DetailParts.Leader),
-                new Label(pile, P(x1 + 2.5, y1), Name, RebarXSheet2.TextMm, SizeUnit.Paper, LabelAlignment.MiddleLeft, 0, PileRoles.Annotation),
+                new Label(pile, P(x1 + 2.5, y1), Name + link, RebarXSheet2.TextMm, SizeUnit.Paper, LabelAlignment.MiddleLeft, 0, PileRoles.Annotation),
             }, 1);
         }
 

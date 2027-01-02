@@ -192,9 +192,9 @@ The certificate is stored as two GitHub secrets. `release.yml` imports it into t
 before the build and **removes it again afterwards**, in a step that runs whether the build succeeded or
 failed. The decoded `.pfx` is deleted in a `finally` block, so it does not survive a failed import either.
 
-The workflow also checks that the imported thumbprint matches the one pinned in the csproj. A certificate
-that signs correctly but is not the pinned one would produce a package Windows treats as a **different
-publisher** — installs would break rather than update.
+Before publishing, the workflow verifies two fingerprints of the same certificate. The Windows
+thumbprint selects the signer in the project file. The SHA-256 digest of the DER certificate in
+`BackgroundUpdateService.Publisher` identifies the signer the new client accepts for background updates.
 
 <details>
 <summary>How the certificate secrets were created — and how to redo them</summary>
@@ -235,20 +235,13 @@ certificate — no secret needed. That requires the machine's Windows password a
 
 For this project the exposure is bounded: the certificate is self-signed, so its only power is to sign
 packages that appear to continue this publisher's line, and distributing them would also require write
-access to a delivery repo. If it ever leaks, generate a new certificate and update the thumbprint in the
-csproj — see below.
+access to a delivery repo. If it ever leaks, rotate the certificate and both fingerprints as described
+in [§10.1](#101-renewing-the-signing-certificate).
 
 ### When it expires (2027-03-12)
 
-Builds stop. Nothing already installed breaks, but you cannot publish until you have a new certificate:
-
-1. Create one — Visual Studio: project properties → Signing → *Create Test Certificate*, or PowerShell's
-   `New-SelfSignedCertificate`.
-2. Update `<ManifestCertificateThumbprint>` in `mbiXaddin.csproj`.
-3. Re-export and re-upload the two secrets (see the collapsed section above).
-
-> Changing the certificate changes the publisher identity. Existing installations may need a manual
-> uninstall and reinstall rather than updating in place. Plan it before the date, not after.
+Plan a manual transition before expiry. Background staging checks certificate validity on the
+user's machine. Follow [§10.1](#101-renewing-the-signing-certificate) for every renewal.
 
 ---
 
@@ -522,7 +515,7 @@ build step, and adding one to a VSTO publishing pipeline is riskier than a test 
 1. Reads `addinVersion` from `Directory.Build.props`.
 2. Refuses to continue unless it is **newer than every** published endpoint.
 3. `nuget restore`.
-4. Imports the signing certificate from secrets; verifies the thumbprint matches the csproj.
+4. Imports the signing certificate and verifies the project thumbprint and the client's SHA-256 certificate pin.
 5. `msbuild /t:Publish`.
 6. Refuses to continue unless the **built DLL** reports that exact version.
 7. Zips the publish output, **excluding `setup.exe`** (the ClickOnce bootstrapper — the updater never uses
@@ -576,15 +569,20 @@ Two things expire. Both procedures are here in full so you do not have to recons
 
 Do this **before** 2027-03-12, or any time the key is compromised or you move to a paid certificate.
 
-> #### ⚠️ Read this first
-> Changing the certificate changes the **publisher identity**. ClickOnce may treat the new build as a
-> different application: users can be asked to uninstall and reinstall rather than updating in place.
->
-> Plan it for a release you are ready to support, not as an emergency fix on the day it expires. Renewing
-> **early** is free — the old certificate keeps working until its date, and packages signed while it was
-> valid stay valid afterwards.
+Changing development machines alone does not require a new release certificate. Each release
+runner imports the same certificate from GitHub secrets. If a local copy is lost but the release
+secrets remain usable and the key is secure, continue using the release workflow. If the signing
+key is lost entirely or the certificate expires, follow the steps below with a replacement.
+The client reads the old public certificate from the installed manifest for comparison. The old
+private key is unnecessary for this transition. Repeat the same procedure for each replacement.
 
-**Step 1 — Create the new certificate.** On the machine where you keep the key, in PowerShell:
+> #### ⚠️ Read this first
+> Every replacement certificate has a new SHA-256 fingerprint, even with the same subject or key.
+> Ship the first build signed by the replacement as a **manual update**. Users may need to confirm
+> the new publisher in VSTO or reinstall. That build must already pin its own signer for subsequent
+> background updates.
+
+**Step 1 — Create the new certificate.** On the machine where you keep the key, use PowerShell 7:
 
 ```powershell
 $cert = New-SelfSignedCertificate `
@@ -595,7 +593,9 @@ $cert = New-SelfSignedCertificate `
     -KeyExportPolicy Exportable `
     -NotAfter (Get-Date).AddYears(3)
 
+$cert = Get-Item -LiteralPath "Cert:\CurrentUser\My\$($cert.Thumbprint)" -ErrorAction Stop
 $cert.Thumbprint
+$cert.GetCertHashString([System.Security.Cryptography.HashAlgorithmName]::SHA256).ToLowerInvariant()
 ```
 
 > `-KeyExportPolicy Exportable` is **not optional**. Without it the private key can never be exported
@@ -605,18 +605,20 @@ $cert.Thumbprint
 > Pick a `-Subject` you are happy for users to see. The current one, `CN=RUH-503126\User01`, is a machine
 > and account name — `CN=mbiX` or your company name reads better in a publisher prompt.
 
-Copy the thumbprint it prints.
+The two outputs identify the public certificate. Keep the private key, PFX and password out of the repository.
 
-**Step 2 — Pin it in the project.**
+**Step 2 — Update both fingerprints in the same change.**
 
-Edit `mbiXaddin/mbiXaddin.csproj`:
+Use the first output (Windows SHA-1 thumbprint, 40 hexadecimal digits) in `mbiXaddin/mbiXaddin.csproj`:
 
 ```xml
 <ManifestCertificateThumbprint>NEW-THUMBPRINT-HERE</ManifestCertificateThumbprint>
 ```
 
-Leave `<ManifestKeyFile>` alone — it is unused while a thumbprint is set, but removing it changes behaviour
-you do not need to change.
+Leave `<ManifestKeyFile>` unchanged. Copy the second output (64 hexadecimal digits) into the
+`Publisher` constant in `mbiXaddin/Infrastructure/Update/BackgroundUpdateService.cs`. This is the
+SHA-256 digest of the entire DER-encoded certificate. The `sha256` field in `version.json` covers
+the release ZIP and must remain separate.
 
 **Step 3 — Export it and update the two secrets.**
 
@@ -637,25 +639,31 @@ the password in your shell history.
 **Step 4 — Verify before releasing anything.**
 
 ```bash
-git add mbiXaddin/mbiXaddin.csproj
+git add mbiXaddin/mbiXaddin.csproj mbiXaddin/Infrastructure/Update/BackgroundUpdateService.cs
 git commit -m "chore: renew the signing certificate"
 git push
 ```
 
-Then `Actions` → **Release** → **Run workflow** → **dry_run = true**.
+Select the branch with both changes under `Actions` → **Release** → **Run workflow** and keep
+**dry_run = true**. The import step stops before MSBuild if either
+fingerprint disagrees with the signing certificate. A missing or malformed `Publisher` also stops the build.
 
-The import step compares the imported thumbprint against the csproj and **fails loudly** if they disagree —
-so a mismatch is caught before anything is published.
+**Step 5 — Test the transition on Windows.** Start with the old client. Confirm that a valid package
+signed by the replacement takes the manual route, even if a client encounters it with
+`"isBackground": true`. An invalid signature, mismatched manifest signers or a corrupt payload must
+block installation. After accepting the new signer, test a second build signed with that certificate
+and confirm that background staging works again. Repeat this test on each rotation.
 
-**Step 5 — Update the calendar.** Note the new expiry (3 years from step 1) and set a reminder six weeks
-before it.
+When the release is authorized, leave `"isBackground": false` for the first build with the new
+signer. Follow [§12](#12-the-manifest-contract) to opt in on a later release.
+
+**Step 6 — Update the calendar.** Note the new expiry and set a reminder six weeks before it.
 
 <details>
 <summary>If the old certificate is gone and builds already fail</summary>
 
-Nothing installed breaks — signatures made while the certificate was valid stay valid. Follow steps 1–4 as
-written. The only cost is that the publisher identity changes, so warn users that this update may ask them
-to reinstall.
+Use the replacement certificate for steps 1–6. Warn users that this update may require an interactive
+installation. Test with an expired old certificate as well as a still-valid one.
 </details>
 
 ---
@@ -762,9 +770,8 @@ gh api repos/muhammadbayoumi/mbiX-hub/contents/Xadd-in/json/version.json --jq '.
 
 ## 12. The manifest contract
 
-`version.json` is the only thing that tells a client an update exists. The code deserializes these five
-names **exactly** — rename one and every client fails with *"Invalid server version."* while the build
-stays green.
+Clients read `version.json` from the delivery repo. The workflow resets both flags to `false`
+for each release so users can choose when to update from the ribbon.
 
 ```json
 {
@@ -772,13 +779,181 @@ stays green.
   "url": "https://github.com/muhammadbayoumi/mbiX-hub/releases/download/v1.0.1.77/1.0.1.77.zip",
   "notes": "shown to the user word for word",
   "sha256": "…",
-  "isRequired": false
+  "isRequired": false,
+  "isBackground": false
 }
 ```
 
-- `sha256` must never be empty. An empty value silently disables the integrity check and the package still
-  installs.
-- `isRequired` is always written `false` by the workflow. It locks the ribbon until the user updates, so it
-  stays a deliberate manual edit in the delivery repo.
-- Each delivery repo gets its **own** `version.json` at its **own** path, pointing at its **own** release
-  asset, so neither endpoint depends on the other surviving.
+### Enable background updates for one release
+
+The Package step runs `tools/verify-release-root.ps1` on the publish directory,
+on the staged copy and on the completed ZIP before calculating its digest.
+Each directory must have one non-empty, regular `mbiXaddin.vsto` at the root.
+The ZIP must contain exactly one `<version>/mbiXaddin.vsto`. A second copy under
+`Application Files/mbiXaddin_<version_with_underscores>/` cannot satisfy this check.
+If this fails, rebuild the publish output. Never promote or rename a nested copy.
+
+1. After publishing, check the version and ZIP link in
+   [`mbiX-hub/Xadd-in/json/version.json`](https://github.com/muhammadbayoumi/mbiX-hub/blob/main/Xadd-in/json/version.json).
+   Every update requires the four-part version, matching hub release URL and 64-digit hexadecimal
+   SHA-256 digest generated by the workflow. Missing digests and the old skip values are rejected.
+2. In that file, set `"isBackground": true` and leave `"isRequired": false`. Use JSON booleans
+   without quotes. The root `version.json` in this repo is a mirror.
+3. [Verify what clients receive](#always-check-what-clients-actually-receive). To return to the
+   usual ribbon flow for future checks, set `isBackground` back to `false`.
+
+Clients that predate this flag ignore it. Ship the supporting client through the usual update flow
+first. A missing `isBackground` keeps that flow. A required update (`"isRequired": true`) takes priority
+and locks the ribbon until the user updates. Windows and VSTO still enforce trust on each machine.
+
+### Manual and required updates
+
+The ribbon and the required-update pane share one operation. A required release needs a click.
+If another Excel process holds the update lock, the required update stays in force. Retry after
+the other process finishes. A completed deployment prevents duplicate installs. An error
+retry checks the current offer. Changing the version, ZIP digest, URL or requirement asks for
+confirmation again. An optional offer releases the required-update lock on the ribbon.
+
+Both routes verify the ZIP digest, publisher, root deployment manifest, application manifest,
+version and payload before publishing. Retry an interrupted download from the pane. If the
+incoming package fails verification, publish a corrected signed release with its matching digest.
+When the downloaded bytes match the published digest but the package is malformed or its
+signature is invalid, the same version and digest stay rejected across Excel sessions. A
+network interruption, different downloaded bytes or an incorrect clock does not permanently
+reject the published package.
+
+The add-in also checks the registered source. Missing registration, a missing or damaged
+local manifest or payload, and an interrupted deployment can require manual recovery.
+The updater verifies the incoming package in isolation, preserves the existing files and
+asks you to review the incoming certificate. The same review applies to [certificate
+rotation](#101-renewing-the-signing-certificate). Compare the SHA-256 fingerprint with
+the publisher's copy before confirming. The updater downloads the ZIP again and checks the
+approved fingerprint. An expired installed certificate can be replaced this way. An expired
+incoming certificate fails verification. Never approve a signer by editing `version.json`.
+
+- For a registered source under `%LOCALAPPDATA%\MBI\mbiXaddin\Updates\<session>\<version>`,
+  same-certificate updates keep the existing deployment URL and switch the root manifest atomically.
+  The preceding manifest remains in `mbiXaddin.vsto.previous` beside the registered file.
+- For optional background updates on that managed source, the client runs the installed
+  [VSTO installer](https://learn.microsoft.com/en-us/visualstudio/vsto/deploying-an-office-solution-by-using-clickonce)
+  with `/Install "<registered manifest>" /Silent` while Excel is running. Both signatures
+  must match the pinned publisher. Office can prepare the ClickOnce cache before the next
+  startup. The version already running in Excel keeps serving open workbooks.
+  Manual and required updates keep their existing user-initiated flow.
+- A silent install cannot grant trust. On a known failure the client verifies and restores
+  the previous manifest, keeps the downloaded files for recovery and offers a manual update.
+  If the outcome or source is uncertain, check the registered location and let any installer
+  finish before attempting repair. Never change trust settings to suppress a prompt.
+- For recovery, a certificate change or a source outside this layout, the updater uses a new
+  folder and starts VSTOInstaller only after confirmation.
+  The updater waits for its exit code and verifies the registered URL and the files again.
+  On cancellation, trust refusal or an unexpected URL, investigate the error and retry from the
+  pane. An existing subscription at another URL may require separate maintenance.
+- A first installation from Downloads or another folder chosen in the website instructions
+  needs a transition through the add-in's **Update** button. Review the publisher and finish
+  the interactive installation. Confirm the new version and the managed source in a fresh
+  Excel process before expecting unattended staging. Keep the original folder through this step.
+- No update uninstalls the add-in, clears ClickOnce or deletes other subscription folders.
+
+**Update Ready** appears after the silent installer exits successfully and the registered
+deployment passes verification. Only a new Excel process can confirm which version loaded.
+Existing clients may still show Office's progress window when first upgrading to a version
+with this feature. **Restart Excel** shows instructions. The user
+saves workbooks and closes Excel normally. ClickOnce checks the local manifest on the next load.
+The updater keeps the last publication policy in the Updates folder independently of the registered source.
+Offline startup reads it before enabling cached data. It cannot authorize installation.
+Before switching the registered manifest, the updater checks for a changed publication
+under the same lock that records the feed. A decision about an inaccessible source survives
+a later feed change. Withdrawing a newer requirement also releases the earlier receipt's lock.
+If the feed reverts to the running version, the old receipt no longer requests a restart
+or blocks the ribbon, including on offline startup. See the recovery steps below.
+An already open Excel process also releases its ribbon when it reads the withdrawal saved
+by another process. It still reports an offline or unverified check until it reaches the feed.
+For a new source, the updater records the candidate both in Updates and beside the new
+manifest before VSTOInstaller starts, so a missing registration cannot start a second install.
+If the result is unknown, finish the installer and reopen Excel to confirm activation. The updater
+records a successful exit and matching registration even if Excel has started closing.
+If activation is still unconfirmed, a newer corrected release can be installed manually
+after the tracked installer exits. It requires fresh confirmation and a new source.
+A pending receipt beside the manifest records the source, release, package and manifest hashes.
+Checks reverify the signed files against the registered location before showing readiness again.
+If a fresh Excel process started after the receipt was written and still loads the older
+version, an online check offers manual repair at a new source. An Excel process already
+open when staging finished continues to show restart instructions. A missing or damaged
+installed application manifest or payload also requires a manual recovery.
+Older installers unpacked a second deployment manifest inside the version payload.
+That legacy copy must be identical to the signed registered manifest. It is never
+used to select a source or to replace a missing root manifest.
+If the published digest changes for the same version, the updater remembers the conflict and
+withholds readiness even offline. Restore the matching publication or publish a newer corrected
+release for manual recovery. Changing the flag alone cannot undo a completed switch.
+
+#### Withdraw a release before activation
+
+Restore the complete feed for the last known-good release, including its original URL
+and digest. Turning off background staging only affects future transfers. Clients need to
+observe the withdrawal. A client that has already loaded the withdrawn build needs a
+higher corrected release. The same applies once VSTO has cached the new version, even
+before a restart. The client records the manifest hash in `.cached` and refuses to roll
+back that subscription by replacing the source manifest alone. The separate `.activated`
+record still requires a verified load. Do not reuse the withdrawn version for different bytes.
+
+The updater invalidates the archived offers above the restored version under the publication
+lock. This decision survives an inaccessible registration, another process holding the update
+lock and a later mandatory correction. If the feed is older than a prepared build, the
+updater checks the pending receipt and verifies the signed backup against the actual
+running version, pinned publisher and payload. It rechecks the registration, publication
+and other sessions before atomically restoring the running manifest. Both payloads stay
+on disk. The client then evaluates the replacement offer against its own version.
+
+For example, a client on 1.0.1.88 that prepared 1.0.1.90 can still install 1.0.1.89
+after 1.0.1.90 is withdrawn. A client on 1.0.1.89 stays there, even if the feed returns
+to 1.0.1.88. A verified load is recorded independently of the feed, including on an
+offline check. An older process cannot roll back that activation.
+
+If the source cannot be confirmed, let any installer finish, save workbooks and close
+other Excel sessions normally. Check again before restarting the remaining session.
+Do not accept a restart prompt from an older instance until it has checked the new policy.
+If another process still holds the lock, the next check can retry using the saved withdrawal.
+A missing or unverified backup requires a verified installation. A newer correction can
+use a separate source after publisher confirmation.
+
+#### Recovery when the add-in does not start
+
+1. Save workbooks and close all Excel processes normally. Let VSTOInstaller finish. Keep
+   the original source, its `.previous`, `.pending` and application folders together.
+2. Read the `Manifest` value under
+   `HKCU\Software\Microsoft\Office\Excel\Addins\mbiXaddin`. Record the location without
+   personal data. Do not edit it. If the source is missing, outside the managed layout
+   or has no verified backup, use the official corrected installer and its trust prompt.
+3. When the pane is available after reopening, check for an update and follow manual
+   recovery from the pane. If the add-in still cannot load, obtain a known-good signed ZIP
+   from the publisher and compare its SHA-256 with the independently published digest.
+   Extract to a new folder and use the root deployment manifest. Check the publisher
+   before accepting the installer. If ClickOnce reports an existing subscription at another
+   URL, stop and use Office add-in maintenance with the recorded source. Never clear
+   the cache, remove another subscription, rename an unverified backup or bypass trust.
+4. Reopen Excel. Confirm the loaded version and the registered source. Record any prompt.
+   A downloaded package or a successful installer exit alone does not prove activation.
+
+#### Retention after confirmed activation
+
+The running version, registered manifest and stored release digest must agree. A valid
+signed previous deployment must also be present. The updater keeps both releases, keeps
+any unconfirmed payload and only removes verified payloads older than the previous one
+within this registration's `Application Files` folder. Each running add-in holds a temporary
+file in Updates until it exits. Another add-in session, a missing local marker, an installer
+or an unresolved install marker defers cleanup. Before deleting any files the updater
+checks the entire retired payload for locks. One locked file defers the folder until
+a later check, even in the same process. A `.retiring` marker records the signed application
+manifest digest until removal completes. If interrupted, cleanup verifies the signature
+and every remaining file against that inventory before resuming. It removes the application
+manifest last. Unknown folders, modified payloads, links and extra files are left for inspection.
+Separate subscriptions
+from publisher changes or manual repairs need their own maintenance after checking which
+sources are still registered. Never remove a session solely because of its age.
+
+Before enabling this for users, test on Windows with two signed builds. Install the supporting
+build through the regular updater, leave a workbook open while the next build stages, then close
+Excel normally. Check the new version on launch, verify that the registered URL did not change
+and check for trust prompts. Repeat with a regular release between two background releases.

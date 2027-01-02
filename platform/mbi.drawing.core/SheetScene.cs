@@ -92,6 +92,10 @@ namespace mbi.platform.drawing
         {
             switch (primitive)
             {
+                case SceneImage image:
+                    SceneImage visible = image.OnPaper(paper);
+                    if (visible != null) drawn.Add(visible);
+                    return;
                 case Polyline line:
                     Lines(line.Entity, line.Points, line.Closed, Printed(line.Stroke, paper, print), paper, window, drawn);
                     return;

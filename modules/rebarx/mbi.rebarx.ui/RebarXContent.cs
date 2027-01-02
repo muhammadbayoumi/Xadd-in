@@ -211,7 +211,7 @@ namespace mbi.rebarx.ui
         /// </summary>
         internal RebarXContent(IShellContext context, ITableReader reader, IResultSheets sheets = null, IContentHasher hasher = null,
                                WorkbookRef workbook = null, Func<DateTimeOffset> clock = null, IWorkbookTableCreation creation = null,
-                               IWorkbookTableStore store = null, Func<bool> claimUndoNotice = null)
+                               IWorkbookTableStore store = null, Func<bool> claimUndoNotice = null, mbi.platform.projects.IResultWorkbook results = null)
         {
             // Before the core first reads a table: whether the project's name fits its block is measured with it (#2486).
             SheetFont.From(SheetFontFile.Read);
@@ -235,7 +235,7 @@ namespace mbi.rebarx.ui
                 ForgetClosedWarning();
                 BuildContent();
                 _context?.Redraw();
-            });
+            }, results, hasher);
             // Primary, as the concept draws Choose element ▾ (v5.html line 290); its item, as Calculate's, has no whyNot.
             _chooseElement = new PageChoice(ChooseElementChoice, ChooseElementText, null,
                 new[] { new PageAction(PileElementAction, PileElementText, null, new ButtonAction(CreatePile, () => _create.CanRun)) },

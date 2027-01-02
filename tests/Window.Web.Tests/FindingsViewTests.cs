@@ -53,7 +53,7 @@ namespace Window.Web.Tests
         private void Issues(Checks checks, IProductPages pages)
         {
             frame.Add(new FrameProject(checks, pages, Array.Empty<string>()));
-            frame.Open(project.Key, DuctX.SettingsPage);
+            frame.Open(checks.Key, DuctX.SettingsPage);
             frame.ShowTab("issues");
             Flush();
             sent.Clear();
@@ -190,6 +190,31 @@ namespace Window.Web.Tests
             Flush();
             Assert.Equal("issues", frame.TabId);
             Assert.Equal(before, sent.Count);
+        }
+
+        [Fact]
+        public void A_cell_problem_on_the_second_duplicate_goes_to_its_own_row()
+        {
+            var product = new DuctX();
+            var mark = CellValue.FromText("D-01");
+            var size = CellValue.FromText("A");
+            using var sample = new SampleProject(product, "Ducts", this,
+                new[] { DuctX.Sizes, DuctX.Ducts, DuctX.Fittings, DuctX.Settings },
+                new[] { Array.Empty<CellValue[]>(), new[]
+                {
+                    new[] { mark, size, CellValue.FromNumber(10) },
+                    new[] { mark, size, CellValue.FromText("wrong") }
+                }, Array.Empty<CellValue[]>(), Array.Empty<CellValue[]>() });
+            var checks = new Checks(sample);
+            using var pages = product.CreatePages(checks, sample.Open);
+            using var view = new FindingsView(frame, selections, sent.Add, later.Enqueue);
+            Issues(checks, pages);
+            var table = sample.Edits.Current.Tables["ducts"];
+            checks.Tell(Assert.Single(TableFindings.Of(table, "ducts"), f => f.RuleId == TableRuleIds.WrongType));
+            Assert.Equal(FrameAnswer.Done, PressIssue(view, "finding", "1", sample.Key));
+            var go = PageMessage.Read(Assert.Single(sent, m => m.StartsWith("{\"t\":\"go\"")));
+            Assert.Equal("Length", go.Text("column"));
+            Assert.Equal(table.Rows[1].SheetRow, tables.SessionOf("ducts").SheetRowOf(go.Number("row")));
         }
 
         private static Finding About(string rule, EntityRef subject) =>

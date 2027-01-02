@@ -10,6 +10,8 @@ using mbi.platform.drawing;
 using mbi.platform.drawing.pdf;
 using mbi.platform.files;
 using mbi.platform.modules;
+using mbi.platform.hosting;
+using mbi.platform.projects;
 using mbi.platform.validation;
 using mbi.rebarx.core;
 using mbi.rebarx.pages;
@@ -48,6 +50,8 @@ namespace mbi.rebarx.ui
         // Leave room below Windows' MAX_PATH for FileSet's working paths.
         internal const int MaxPdfPath = 260 - 20;
 
+        private readonly IResultWorkbook _workbook;
+        private readonly IContentHasher _hasher;
         private readonly IDialogs _dialogs;
         private readonly IModuleLog _log;
         private readonly Func<IValidationScheduler> _background;
@@ -109,8 +113,13 @@ namespace mbi.rebarx.ui
         /// <param name="log">Where a failure is written, with the exception's type and never its message, which may hold a path; null leaves it unwritten.</param>
         /// <param name="background">Gives the host's background, asked for as Drawing is shown; null, or a null one, where the host has none.</param>
         /// <param name="warmup">The shared CAD warmup unless a test supplies its own.</param>
-        internal RebarXExport(IDialogs dialogs, IModuleLog log, Func<IValidationScheduler> background = null, CadWarmup warmup = null)
+        /// <param name="workbook">Writes standalone results.</param>
+        /// <param name="hasher">Stamps the exported results.</param>
+        internal RebarXExport(IDialogs dialogs, IModuleLog log, Func<IValidationScheduler> background = null, CadWarmup warmup = null,
+            IResultWorkbook workbook = null, IContentHasher hasher = null)
         {
+            _workbook = workbook;
+            _hasher = hasher;
             _background = background;
             _dialogs = dialogs;
             _log = log;
@@ -123,6 +132,75 @@ namespace mbi.rebarx.ui
             // The web page calls Can only when showing Drawing. Native button queries also run at startup, and call CanExport.
             _warmup.Start(_background?.Invoke());
             return CanExport(sheets, mark);
+        }
+
+        /// <summary>Exports one type or the project. The caller cancels on window or project close.</summary>
+        public async Task<string> Folder(RebarXSheets sheets, string mark, string projectName, bool apart,
+            Action<string> progress, System.Threading.CancellationToken stop)
+        {
+            const string title = "Export folder";
+            if (_dialogs == null || stop.IsCancellationRequested) return null;
+            if (_workbook == null || _hasher == null)
+            {
+                _dialogs.Error(title, "RebarX cannot make the Excel file because the workbook service is unavailable. Reopen the project and export again.");
+                return null;
+            }
+            string folder = null;
+            try
+            {
+                var ui = System.Threading.SynchronizationContext.Current;
+                var scheduler = _background?.Invoke();
+                if (ui == null || scheduler == null)
+                {
+                    _dialogs.Error(title, "Background export is unavailable. Reopen the project and export again.");
+                    return null;
+                }
+                var read = sheets.Read.ForExport();
+                var size = sheets.Size;
+                folder = _dialogs.ChooseFolder(title);
+                if (string.IsNullOrEmpty(folder) || stop.IsCancellationRequested) return null;
+
+                async Task<IReadOnlyList<string>> Ask(RebarXFolder plan)
+                {
+                    var paths = plan.Replaced();
+                    if (paths.Count == 0) return paths;
+                    var answer = new TaskCompletionSource<IReadOnlyList<string>>(TaskCreationOptions.RunContinuationsAsynchronously);
+                    using (stop.Register(() => answer.TrySetCanceled()))
+                    {
+                        ui.Post(_ =>
+                        {
+                            if (stop.IsCancellationRequested) return;
+                            try { answer.TrySetResult(plan.Approved(_dialogs.Confirm, paths)); }
+                            catch (Exception ex) { answer.TrySetException(ex); }
+                        }, null);
+                        return await answer.Task.ConfigureAwait(false);
+                    }
+                }
+                return await scheduler.Background<string>(async () =>
+                {
+                    void Report(int done, int total)
+                    {
+                        if (progress != null) ui.Post(_ =>
+                        {
+                            if (!stop.IsCancellationRequested) progress(done + " of " + total);
+                        }, null);
+                    }
+                    var plan = RebarXFolder.Of(read, size, folder, projectName, mark, apart, stop, Report);
+                    if (plan.Files.Count == 0) return plan.Skipped;
+                    string earlier = plan.EarlierFiles();
+                    var targets = plan.Targets(_workbook, _hasher, stop, Report);
+                    if (!await RebarXFolder.Write(targets, () => Ask(plan), stop).ConfigureAwait(false)) return null;
+                    return string.Join(Environment.NewLine, new[] { RebarXFolder.Saved(plan.Files.Count), plan.Skipped, earlier }
+                        .Where(line => line.Length > 0));
+                });
+            }
+            catch (OperationCanceledException) when (stop.IsCancellationRequested) { return null; }
+            catch (Exception ex)
+            {
+                _log?.Error("RebarX could not export the folder (" + ex.GetType().Name + ").", ex);
+                _dialogs.Error(title, RebarXFolder.Failure(folder, ex));
+                return null;
+            }
         }
 
         internal static bool CanExport(RebarXSheets sheets, string mark)
@@ -139,21 +217,27 @@ namespace mbi.rebarx.ui
         /// </summary>
         public string WhyNot(RebarXSheets sheets, string mark) => Refusal(sheets, mark);
 
-        internal static string Refusal(RebarXSheets sheets, string mark)
+        internal static string Refusal(RebarXSheets sheets, string mark, System.Threading.CancellationToken stop = default)
         {
             if (sheets == null) return null;
             if (mark == null) return NothingDrawnText;
             string noSheet;
+            stop.ThrowIfCancellationRequested();
             if (sheets.SheetOf(mark, out noSheet) == null) return noSheet;
             for (int page = 0; page < sheets.SectionPages(mark); page++)
+            {
+                stop.ThrowIfCancellationRequested();
                 if (sheets.SectionsSheetOf(mark, out noSheet, page) == null) return noSheet;
+            }
+            stop.ThrowIfCancellationRequested();
             if (sheets.ScheduleSheetOf(mark, out noSheet) == null) return noSheet;
+            stop.ThrowIfCancellationRequested();
             return sheets.NeedsListsSheet(mark) && sheets.ListsSheetOf(mark, out noSheet) == null ? noSheet : null;
         }
 
         internal static ProjectWarnings Warnings(RebarXSheets sheets, IReadOnlyDictionary<string, string> missing) =>
             ProjectWarnings.Of(sheets.Size, sheets.Read, sheets.Drawings.LeftOut, missing,
-                               sheets.ScaleWarnings, sheets.DetailsWarnings, sheets.ListWarnings, sheets.ColumnWarnings);
+                               sheets.ScaleWarnings, sheets.DetailsWarnings, sheets.ListWarnings, sheets.ColumnWarnings, sheets.ZoneWarnings);
 
         /// <summary>
         /// An export: asks where to save, then writes the chosen type's sheet there, and beside it the project's warnings page

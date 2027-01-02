@@ -70,7 +70,7 @@ namespace mbi.platform.drawing.svg
         // upper edge, so a paper height is written as that edge's without it, a curve's control points and a rectangle's
         // far edge too. A path is gathered as the text of a d attribute until it is painted, a stroke, a fill or a clip,
         // and is begun again after.
-        internal sealed class Page : IScenePage, IBoldPage
+        internal sealed class Page : IScenePage, IBoldPage, IImagePage
         {
             private readonly StringBuilder text = new StringBuilder();
             private readonly StringBuilder path = new StringBuilder();
@@ -120,6 +120,14 @@ namespace mbi.platform.drawing.svg
                 var was = saved.Pop();
                 for (int i = was.Groups; i < groups; i++) text.Append("</g>");
                 (strokeRole, fillRole, width, dashes, butt, opacity, groups) = was;
+            }
+
+            void IImagePage.Picture(ImageData data, Bounds box)
+            {
+                text.Append("<image x=\"").Append(Number(box.MinX)).Append("\" y=\"").Append(Number(FromTop(box.MaxY)))
+                    .Append("\" width=\"").Append(Number(box.Width)).Append("\" height=\"").Append(Number(box.Height))
+                    .Append("\" href=\"data:image/").Append(data.IsJpeg ? "jpeg" : "png").Append(";base64,")
+                    .Append(Convert.ToBase64String(data.Encoded)).Append("\"/>");
             }
 
             public void Rectangle(double x, double y, double width, double height)

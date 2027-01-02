@@ -136,6 +136,11 @@ namespace mbi.platform.drawing
         {
             switch (shape)
             {
+                case SceneImage image:
+                    Offsets(point, image.Box.Centre, view, out double x, out double y);
+                    double half = image.PixelScale(view) / 2;
+                    return Hypot(Math.Max(0, Math.Abs(x) - half * image.Data.Width),
+                        Math.Max(0, Math.Abs(y) - half * image.Data.Height));
                 case Marker marker: return MarkerDistance(marker, point, view);
                 case Label label: return LabelDistance(label, point, view, measure);
                 case Symbol symbol: return SymbolDistance(symbol, point, view);
