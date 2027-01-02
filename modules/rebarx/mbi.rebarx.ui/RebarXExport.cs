@@ -237,7 +237,7 @@ namespace mbi.rebarx.ui
 
         internal static ProjectWarnings Warnings(RebarXSheets sheets, IReadOnlyDictionary<string, string> missing) =>
             ProjectWarnings.Of(sheets.Size, sheets.Read, sheets.Drawings.LeftOut, missing,
-                               sheets.ScaleWarnings, sheets.DetailsWarnings, sheets.ListWarnings, sheets.ColumnWarnings);
+                               sheets.ScaleWarnings, sheets.DetailsWarnings, sheets.ListWarnings, sheets.ColumnWarnings, sheets.ZoneWarnings);
 
         /// <summary>
         /// An export: asks where to save, then writes the chosen type's sheet there, and beside it the project's warnings page

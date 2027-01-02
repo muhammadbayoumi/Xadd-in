@@ -119,7 +119,7 @@ internal static class Program
         var sheets = new List<object>();
         var fit = numbers[type.Mark];
         IReadOnlyList<string> notes = fit?.Notes;
-        string leftOut = null;
+        string leftOut = null, zoneWarning = null;
         IReadOnlyList<string> omitted = Array.Empty<string>();
         Action<int, Func<Sheet>> export = (number, make) =>
         {
@@ -144,7 +144,7 @@ internal static class Program
         {
             export(fit.First, () => { leftOut = RebarXSheet2.DetailsLeftOut(Paper, type);
                 return RebarXSheet2.Of(Paper, type, title, notes, input.Parties, input.Revisions, input.References,
-                    schedule.KeyPlan(type), numbers.Total, "cases", names => omitted = names, first: fit.First); });
+                    schedule.KeyPlan(type), numbers.Total, "cases", names => omitted = names, first: fit.First, zoneWarning: message => zoneWarning = message.Detail); });
             if (RebarXSheet3.Needed(Paper, type))
                 export(fit.Sections, () => RebarXSheet3.Of(Paper, type, title, notes, input.Parties, input.Revisions, input.References,
                     schedule.KeyPlan(type), numbers.Total, "cases", names => omitted = names, first: fit.First));
@@ -183,7 +183,7 @@ internal static class Program
         catch (ArgumentException) { }
         return O("mark", type.Mark, "diameter", type.Row.Diameter, "cover", type.Cover, "cage", type.Row.CageLength,
                  "bottom_cover", type.Row.BottomCover, "piles", type.Piles, "kg_per_pile", Finite(type.KgPerPile), "sheets", sheets,
-                 "notes", notes, "details_left_out", leftOut,
+                 "notes", notes, "details_left_out", leftOut, "zone_warning", zoneWarning,
                  "zones", type.Zones.Select(z => O("table", z.Table, "from", z.From, "to", z.To, "clear", z.ClearSpacing)).ToList(),
                  "long_zones", type.LongitudinalZones.Select(z => O("from", z.From, "to", z.To, "count", z.Count, "bar", z.Bar)).ToList(),
                  "spiral_zones", type.SpiralZones.Select(z => O("from", z.From, "to", z.To, "bar", z.Bar, "pitch", z.Pitch)).ToList(),

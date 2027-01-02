@@ -398,7 +398,8 @@ namespace mbi.rebarx.ui.drawing
         /// <param name="exaggeration">Its vertical exaggeration.</param>
         /// <param name="reach">How far from the axis its box lets it draw, mm of the model.</param>
         /// <param name="size">The project drawing paper.</param>
-        internal static Layer OnElevation(SheetSize size, PileTypeSchedule type, Plan plan, Scene elevation, double ratio, double exaggeration, double reach)
+        /// <param name="link">Sheet reference when both end details moved.</param>
+        internal static Layer OnElevation(SheetSize size, PileTypeSchedule type, Plan plan, Scene elevation, double ratio, double exaggeration, double reach, string link = "")
         {
             var pile = new EntityRef(PileEntities.Type, type.Mark);
             double mm = ratio / 1000, up = mm / exaggeration;                                  // a mm of paper, in metres
@@ -414,7 +415,9 @@ namespace mbi.rebarx.ui.drawing
             double Under(Point2 at, string text, double height, double share) => at.Y / up < toe - 0.1 && at.X >= 0 ? at.X / mm + share * 0.5 * height / Label.CapHeightPerEm * text.Length : 0;
             double texts = elevation.Layers.SelectMany(l => l.Primitives).Select(p => p is Label l ? Under(l.Anchor, l.Text, l.Size, l.Anchor.X > 0 ? 1 : 0.5)
                                                                                        : p is Dimension d && d.TextAt.HasValue ? Under(d.TextAt.Value, d.Text, d.Size, 0.5) : 0).Max();
-            double x = Math.Min(Math.Max(side + 6, texts), reach / ratio - 2.5 - DetailParts.Width(Name)), y = low - 2.5;
+            string caption = link.Length == 0 ? Name : Name + "\n" + link.TrimStart();
+            double labelWidth = RebarXSheet2.Layout.NeedsStack(size) ? SheetFont.PrintedMm(caption) : DetailParts.Width(Name);
+            double x = Math.Min(Math.Max(side + 6, texts + (link.Length == 0 ? 0 : 4)), reach / ratio - 2.5 - labelWidth), y = low - (link.Length == 0 ? 2.5 : 5);
             // Where the pile's diameter stands under the toe, level with the box's foot, the foot is open round its figure (#2859).
             Dimension figure = elevation.Layers.SelectMany(l => l.Primitives).OfType<Dimension>().FirstOrDefault(d => d.From.Y == d.To.Y && d.From.Y < 0 && !d.TextAt.HasValue
                 && low > (d.From.Y + d.Offset) / up && low < (d.From.Y + d.Offset) / up + ElevationScene.FigureRoomMm);
@@ -425,7 +428,7 @@ namespace mbi.rebarx.ui.drawing
                                : new Polyline(pile, new[] { P(open, low), P(side, low), P(side, high), P(-left, high), P(-left, low), P(-open, low) }, false, DetailParts.DetailBox),
                 // On a pile so wide that its name starts under the box, straight down from the box's foot, not back through the name.
                 new Polyline(pile, x < side ? new[] { P(x, low), P(x, y), P(x + 1.5, y) } : new[] { P(side, low), P(Math.Max(side, x - 3), low), P(x, y), P(x + 1.5, y) }, false, DetailParts.Leader),
-                new Label(pile, P(x + 2.5, y), Name, RebarXSheet2.TextMm, SizeUnit.Paper, LabelAlignment.MiddleLeft, 0, PileRoles.Annotation),
+                new Label(pile, P(x + 2.5, y), caption, RebarXSheet2.TextMm, SizeUnit.Paper, LabelAlignment.MiddleLeft, 0, PileRoles.Annotation),
             }, 1);
         }
 
