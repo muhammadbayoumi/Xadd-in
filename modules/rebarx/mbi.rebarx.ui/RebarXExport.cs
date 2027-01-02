@@ -344,8 +344,8 @@ namespace mbi.rebarx.ui
             }
 
             // Runs on the window's thread, by the owner's word on #1327 (architecture SHOULD-2, 2026-12-21: «Name the bound,
-            // merge»). Its bound: four sheets at most, the elevation sheet, schedule and any sections and lists sheets; for each a PDF,
-            // or for them all a DWG and a DXF (of every type, where Settings asks for one drawing), of a few MB, written to the folder the user has just picked in the save dialog; one A4 bar
+            // merge»). Its bound: one type's sheets, which are the elevation sheet, schedule and any sections and lists sheets; for each a PDF,
+            // or for them all a DWG and a DXF of a few MB, which hold every type's sheets where Settings asks for one drawing (30 types take about 15 s), written to the folder the user has just picked in the save dialog; one A4 bar
             // schedule PDF for a PDF export with bars; the warnings page, a few pages of text (#1839); and for the PDFs
             // the font read above once (Segoe UI, about 1 MB). The slowest measured, the CAD of a
             // type with 18 zones and all four sheets, took 2.9 to 4.2 s the first time in a process and 0.6 to 1.0 s after it, of
