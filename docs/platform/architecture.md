@@ -107,7 +107,7 @@ The owner approved it on 2 January 2027. Its steps, and what each one waits for,
 
 1. **RebarX first:** the sheets of its first real project, and the move from the old window to the new one. RebarX has the first claim on every builder and reviewer.
 2. **One window for every product,** so that RateX and StationX have their place in it.
-3. **RateX and StationX side by side, screen by screen,** each with one open pull request. It begins at the press on the product's button. First the screen, finished and merged, then what works behind it, then the next screen. The owner chooses each screen from pictures before it is built. Until what is behind it works, the product stays `Dark` in `ModuleCatalog.cs`: Developer builds show it, the released add-in does not.
+3. **RateX and StationX side by side, screen by screen,** each with one open pull request of code. It begins at the press on the product's button. First the screen, finished and merged, then what works behind it, then the next screen. The owner chooses each screen from pictures before it is built. Until what is behind it works, the product stays `Dark` in `ModuleCatalog.cs`: Developer builds show it, the released add-in does not.
 4. **The data, at the same time as 1 to 3:** first what the ribbon shows today is put right, then a short list of real prices, then more.
 5. **Later, each on the owner's word:** AutoCAD and Civil 3D, the web, and a server for paid tables.
 
