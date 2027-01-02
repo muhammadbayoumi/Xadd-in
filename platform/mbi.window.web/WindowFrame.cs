@@ -112,11 +112,13 @@ namespace mbi.window.web
         internal static string PlaceOf(string project, string page) => FormattableString.Invariant($"{project.Length}:{project}{page}");
 
         internal const string ProjectsPage = "projects";
+        internal const string WelcomePage = "welcome";
+        private bool hasWelcome, onWelcome;
         private ProjectPlaces projectPlaces;
         private bool restorePane;
         private bool OnProjects => projectPlaces != null && current == null;
 
-        internal void Follow(ProjectPlaces places)
+        internal void Follow(ProjectPlaces places, ProjectWelcome welcome = null)
         {
             if (disposed) return;
             if (projectPlaces != null) throw new InvalidOperationException();
@@ -128,7 +130,9 @@ namespace mbi.window.web
                 // Let the window start and the next press try again. Report the failure inside the caller's guard.
                 later(() => ExceptionDispatchInfo.Capture(problem).Throw());
             }
-            text.Follow(places, () => Open("", ProjectsPage), hasMenu);
+            hasWelcome = welcome != null;
+            onWelcome = hasWelcome && current == null;
+            text.Follow(places, () => Open("", ProjectsPage), hasMenu, welcome, () => Open("", WelcomePage));
             places.Changed += Changed;
             Changed();
         }
@@ -184,10 +188,12 @@ namespace mbi.window.web
         internal bool Open(string project, string page)
         {
             var target = Find(project);
-            bool list = !disposed && projectPlaces != null && project == "" && page == ProjectsPage;
+            bool list = !disposed && projectPlaces != null && project == "" &&
+                (page == ProjectsPage || (hasWelcome && page == WelcomePage));
             if (!list && target?.Pages.Content.Page(page) == null) return false;
             // What the user opens now is newer than a place that still waits for its turn.
             destination = null;
+            onWelcome = list && page == WelcomePage;
             Select(target, list ? null : page);
             regions.Change(share =>
             {
@@ -298,6 +304,19 @@ namespace mbi.window.web
         {
             switch (message.Name)
             {
+                case WebMessages.ProjectSetup:
+                    if (busy || !BringUpToDate() || !OnProjects || !onWelcome || Question != null ||
+                        !(text.Welcome?.Setup is ProjectSetup setup) || setup.Session != message.Text("session"))
+                        return FrameAnswer.Dropped;
+                    switch (message.Text("action"))
+                    {
+                        case "change": setup.Change(message.Text("field"), message.Text("value")); break;
+                        case "cancel": text.Welcome.Setup = null; break;
+                        case "continue": if (setup.Accept()) text.Welcome.Setup = null; break;
+                        default: return FrameAnswer.Dropped;
+                    }
+                    Changed();
+                    return FrameAnswer.Done;
                 case WebMessages.Pin:
                     return Pin(message) ? FrameAnswer.Done : FrameAnswer.Dropped;
                 case WebMessages.Press:
@@ -462,6 +481,7 @@ namespace mbi.window.web
         {
             destinations.Clear();
             if (projectPlaces != null) destinations.Add(PlaceOf("", ProjectsPage), ("", ProjectsPage, null));
+            if (hasWelcome) destinations.Add(PlaceOf("", WelcomePage), ("", WelcomePage, null));
             foreach (var project in projects)
             {
                 string key = project.Project.Key;
@@ -476,7 +496,7 @@ namespace mbi.window.web
             }
             foreach (string gone in parts.Keys.Where(p => !destinations.ContainsKey(p)).ToArray()) parts.Remove(gone);
             history.Keep(destinations.ContainsKey);
-            if (OnProjects) history.Visit(PlaceOf("", ProjectsPage));
+            if (OnProjects) history.Visit(PlaceOf("", onWelcome ? WelcomePage : ProjectsPage));
             if (page != null)
             {
                 string place = PlaceOf(ProjectKey, page);
@@ -621,7 +641,7 @@ namespace mbi.window.web
                 if (readTab || tab == null)
                     drawingShown = tabBody is DrawingBody drawing && (drawing.Shown.Parts.Count > 0 || drawing.Shown.Sheet != null);
 
-                string message = text.Write(projects, current, page, tab, pageBody, places, regions.SidebarOpen,
+                string message = text.Write(projects, current, OnProjects && onWelcome ? WelcomePage : page, tab, pageBody, places, regions.SidebarOpen,
                     titleTab == null ? move : null, Question, going?.Turn, InPane, Titles());
                 if (message != last)
                 {

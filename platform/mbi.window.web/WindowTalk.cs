@@ -81,6 +81,7 @@ namespace mbi.window.web
             _frame = new WindowFrame(_send, _later, _regions, new FramePlaces(places.Top, places.Menu, () => _settings.Account(places.Account())));
             var face = _font = new TrueTypeFont(font);
             _tables = new TablesView(_frame, _send, _later, separators, clipboard, face);
+            _frame.BodyShown += ShowItems;
             _results = new ResultsView(_frame, _send, separators);
             _selections = new PageSelections(_frame, _tables.SessionOf, _send);
             _findings = new FindingsView(_frame, _selections, _send, _later);
@@ -217,6 +218,12 @@ namespace mbi.window.web
         /// <summary>The page is gone: nothing is sent until the next one is ready, which asks for all.</summary>
         public void Gone() => _ready = false;
 
+        private void ShowItems(FrameProject owner, string page, mbi.window.pages.PageData data)
+        {
+            if (data is mbi.window.pages.ItemListBody items && page == _frame.PageId)
+                _send(ItemListView.Message(WindowFrame.PlaceOf(owner.Project.Key, page), items));
+        }
+
         private void SendWidths() => _send(_regions.Message());
 
         /// <summary>Takes a message of the page.</summary>
@@ -229,6 +236,17 @@ namespace mbi.window.web
             if (message.Name == WebMessages.Press && message.Has("rowKey") && message.Flag("rowKey"))
             {
                 _frame.PressRow(message, _selections.RowBlocked).Log(message, _log.Info);
+                return;
+            }
+            if (message.Name == WebMessages.ItemCommand)
+            {
+                if (_ready && _frame.BringUpToDate() && _frame.PageBody is mbi.window.pages.ItemListBody items
+                    && message.Text("page") == WindowFrame.PlaceOf(_frame.ProjectKey, _frame.PageId))
+                {
+                    string problem = items.Apply(message.Text("command"), message.Text("key"), message.Text);
+                    if (!string.IsNullOrEmpty(problem))
+                        _send(WebMessages.Message(WebMessages.ItemList).Add("page", message.Text("page")).Add("error", problem).ToString());
+                }
                 return;
             }
             if (message.Name == WebMessages.Ready) Ready();
@@ -284,6 +302,7 @@ namespace mbi.window.web
             _selections.Dispose();
             _results.Dispose();
             _tables.Dispose();
+            _frame.BodyShown -= ShowItems;
             _frame.Dispose();
             foreach (var project in _ending.Values) End(project);
             _ending.Clear();

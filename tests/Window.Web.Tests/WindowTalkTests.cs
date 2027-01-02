@@ -1471,6 +1471,33 @@ namespace Window.Web.Tests
             Assert.Contains(Run(), m => m.StartsWith("{\"t\":\"drawing\"") && m.Contains("\"room\":\"side\""));
         }
 
+        [Fact]
+        public void Item_commands_reach_only_the_current_project_and_errors_return_to_the_page()
+        {
+            var talk = WithTabs(out var pages);
+            var line = new ItemLine("k", "A1", "An item", "t", "3.00", "2", "6.00", "alias",
+                new[] { "4" }, new[] { "test" });
+            int received = 0;
+            pages.Page = new ItemListBody("Bill", new[] { line }, new[] { line }, Array.Empty<ItemLine>(),
+                new[] { "Field" }, "k", null, (command, key, field) => {
+                    received++;
+                    Assert.Equal("quantity", command);
+                    Assert.Equal("k", key);
+                    Assert.Equal("0", field("quantity"));
+                    return "Invalid quantity";
+                });
+            var messages = Ready(talk, Run);
+            Assert.Contains("itemList", Kinds(messages));
+            Assert.Contains(messages, text => text.Contains("An item") && text.Contains("6.00"));
+            void Change(string page) => talk.Receive(PageMessage.Read(WebMessages.Message("itemCommand")
+                .Add("page", page).Add("command", "quantity").Add("key", "k").Add("quantity", "0").ToString()));
+            Change("another");
+            Assert.Equal(0, received);
+            Change(WindowFrame.PlaceOf(project.Key, "one"));
+            Assert.Equal(1, received);
+            Assert.Contains(Run(), text => text.Contains("Invalid quantity"));
+        }
+
         private sealed class Pages : IProductPages
         {
             public SideTab[] Tabs = Array.Empty<SideTab>();

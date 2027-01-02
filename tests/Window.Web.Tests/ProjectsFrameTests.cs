@@ -78,12 +78,87 @@ namespace Window.Web.Tests
             }
         }
 
-        private void Start(ISpreadsheet program = null)
+        private void Start(ISpreadsheet program = null, ProjectWelcome welcome = null)
         {
             places = new ProjectPlaces(projects, this, program);
-            frame.Follow(places);
+            frame.Follow(places, welcome);
             frame.Ready();
             Run();
+        }
+
+        [Fact]
+        public void Optional_welcome_owns_no_project_and_does_not_replace_the_projects_list()
+        {
+            int runs = 0;
+            var pick = new PageAction("begin.quick", "Quick start", null, new ButtonAction(() => { runs++; }));
+            Start(welcome: new ProjectWelcome("Welcome to the sample", new PageChoice("begin", "New project", "plus",
+                new[] { pick }, ButtonEmphasis.Primary)));
+            Assert.Empty(projects.All);
+            Assert.Contains("Welcome to the sample", message);
+            Assert.Contains("\"page\":\"welcome\"", message);
+            Assert.Contains("\"id\":\"projects.open\"", message);
+            Press(Button("begin.quick"));
+            Assert.Equal(1, runs);
+            Press(Button(WindowButtons.ProjectsId));
+            Assert.DoesNotContain("Welcome to the sample", message);
+            Assert.Contains("Start or open a project", message);
+            Press(Button(WindowButtons.NewId));
+            Assert.Contains("Welcome to the sample", message);
+            Assert.Empty(projects.All);
+            Press(Button(NavigationButtons.BackId));
+            Assert.Contains("Start or open a project", message);
+        }
+
+        private sealed class StartingForm : ProjectSetup
+        {
+            public override string Layout => "pricing";
+            public override IReadOnlyDictionary<string, string> Values => new Dictionary<string, string> { ["market"] = Market };
+            public override IReadOnlyDictionary<string, IReadOnlyList<string>> Choices =>
+                new Dictionary<string, IReadOnlyList<string>> { ["market"] = new[] { "Local", "National" } };
+            public string Market { get; private set; } = "";
+            public int Accepted { get; private set; }
+            public override void Change(string field, string value) { if (field == "market") Market = value; }
+            public override bool Accept()
+            {
+                if (Market == "") return false;
+                Accepted++;
+                return true;
+            }
+        }
+
+        [Fact]
+        public void Setup_never_accepts_a_stale_cancelled_invalid_or_repeated_request()
+        {
+            ProjectWelcome welcome = null;
+            var pick = new PageAction("begin.quick", "Quick start", null, new ButtonAction(() => welcome.Setup = new StartingForm()));
+            welcome = new ProjectWelcome("Sample", new PageChoice("begin", "New project", "plus", new[] { pick }));
+            Start(welcome: welcome);
+            FrameAnswer Send(ProjectSetup form, string action)
+            {
+                var answer = frame.Receive(PageMessage.Read(WebMessages.Message("projectSetup").Add("session", form.Session)
+                    .Add("action", action).Add("field", "market").Add("value", "Local").ToString()));
+                Run();
+                return answer;
+            }
+            Press(Button("begin.quick"));
+            var old = Assert.IsType<StartingForm>(welcome.Setup);
+            Assert.Contains(old.Session, message);
+            Assert.Equal(FrameAnswer.Done, Send(old, "change"));
+            Assert.Equal(FrameAnswer.Done, Send(old, "cancel"));
+            Assert.Null(welcome.Setup);
+            Assert.DoesNotContain(old.Session, message);
+            Press(Button("begin.quick"));
+            var current = Assert.IsType<StartingForm>(welcome.Setup);
+            Assert.Equal(FrameAnswer.Dropped, Send(old, "continue"));
+            Assert.Equal(FrameAnswer.Done, Send(current, "continue"));
+            Assert.Same(current, welcome.Setup);
+            Assert.Equal(FrameAnswer.Done, Send(current, "change"));
+            Assert.Equal("Local", current.Market);
+            Assert.Equal(FrameAnswer.Done, Send(current, "continue"));
+            Assert.Null(welcome.Setup);
+            Assert.Equal(FrameAnswer.Dropped, Send(current, "continue"));
+            Assert.Equal(1, current.Accepted);
+            Assert.Empty(projects.All);
         }
 
         private void Run()
@@ -102,6 +177,37 @@ namespace Window.Web.Tests
             Assert.Equal(FrameAnswer.Done, frame.Receive(PageMessage.Read(
                 "{\"t\":\"press\",\"v\":1,\"button\":" + number + ",\"confirmed\":false}")));
             Run();
+        }
+
+        [Fact]
+        public void Welcome_can_show_a_recent_project_and_return_without_creating_any_more()
+        {
+            var pick = new PageAction("start.one", "Blank", null, new ButtonAction(() =>
+                places.StartNew(project => { })));
+            Start(welcome: new ProjectWelcome("Welcome", new PageChoice("start", "New project", "plus", new[] { pick })));
+            Press(Button("start.one"));
+            var project = Assert.Single(projects.All);
+            Press(Button("recent." + project.Key));
+            Assert.Equal(project.Key, frame.ProjectKey);
+            Press(Button(WindowButtons.NewId));
+            Assert.Null(frame.ProjectKey);
+            Assert.Contains("\"page\":\"welcome\"", message);
+            Assert.Single(projects.All);
+            Assert.Contains("Project 1", message);
+        }
+
+        [Fact]
+        public void Welcome_failure_leaves_existing_work_in_place_and_reports_the_reason()
+        {
+            var pick = new PageAction("start.broken", "Copy", null, new ButtonAction(() =>
+                places.StartNew(project => throw new InvalidOperationException("Check the input rows."))));
+            Start(welcome: new ProjectWelcome("Welcome", new PageChoice("start", "New project", "plus", new[] { pick })));
+            var original = projects.New(projects.Products[0]);
+            Run();
+            Press(Button("start.broken"));
+            Assert.Same(original, Assert.Single(projects.All));
+            Assert.Contains("Check the input rows.", message);
+            Assert.Contains("\"page\":\"welcome\"", message);
         }
 
         [Fact]

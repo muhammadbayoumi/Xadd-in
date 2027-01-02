@@ -13,6 +13,7 @@ namespace mbi.gallery
         WebPages,
         /// <summary>Open RebarX projects with saving and recovery.</summary>
         WebProjects,
+        RateX,
         /// <summary>Measure the time to open the web window.</summary>
         WebStart,
         Usage
@@ -25,7 +26,7 @@ namespace mbi.gallery
     /// </summary>
     public sealed class GalleryArguments
     {
-        public const string Help = "mbi.gallery            opens the picker\nmbi.gallery --capture <folder>   saves every scenario's picture into the folder\nmbi.gallery --budget <minutes> <folder>   measures the canvas at 4K, then soaks three canvas windows for the minutes; writes budget.json\nmbi.gallery --web [look] [type]   shows a pile type's sheet in the web window; looks: clay.dark, clay.light, supabase.dark, supabase.light, mbi.dark, mbi.light\nmbi.gallery --web-pages [look] [file.xlsx]   opens DuctX and PumpX, or a copy of a RebarX workbook\nmbi.gallery --web-projects [look] [file.xlsx]   opens RebarX on real projects, with no Excel: what is saved there is written to its file\nmbi.gallery --web-start <runs> <folder> [file.xlsx]   opens the web window that many times and writes webstart.json; run it on a hidden desktop";
+        public const string Help = "mbi.gallery            opens the picker\nmbi.gallery --capture <folder>   saves every scenario's picture into the folder\nmbi.gallery --budget <minutes> <folder>   measures the canvas at 4K, then soaks three canvas windows for the minutes; writes budget.json\nmbi.gallery --web [look] [type]   shows a pile type's sheet in the web window; looks: clay.dark, clay.light, supabase.dark, supabase.light, mbi.dark, mbi.light\nmbi.gallery --web-pages [look] [file.xlsx]   opens DuctX and PumpX, or a copy of a RebarX workbook\nmbi.gallery --ratex   opens Quick Price with the illustrative excavation project\nmbi.gallery --web-projects [look] [file.xlsx]   opens RebarX on real projects, with no Excel: what is saved there is written to its file\nmbi.gallery --web-start <runs> <folder> [file.xlsx]   opens the web window that many times and writes webstart.json; run it on a hidden desktop";
 
         private GalleryArguments(GalleryCommand command, string folder, int minutes = 0)
         {
@@ -57,6 +58,9 @@ namespace mbi.gallery
         public static GalleryArguments Parse(string[] args)
         {
             if (args == null || args.Length == 0) return new GalleryArguments(GalleryCommand.Picker, null);
+
+            if (args.Length == 1 && string.Equals(args[0], "--ratex", StringComparison.OrdinalIgnoreCase))
+                return new GalleryArguments(GalleryCommand.RateX, null);
 
             if (args.Length == 2
                 && string.Equals(args[0], "--capture", StringComparison.OrdinalIgnoreCase)

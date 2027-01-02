@@ -52,6 +52,9 @@ namespace Modules.Tests
         /// </summary>
         private static readonly Dictionary<string, Column[]> Rows = new Dictionary<string, Column[]>(StringComparer.OrdinalIgnoreCase)
         {
+            ["mbi.ratex.core"] = new[] { Column.BaseLibrary },
+            ["mbi.ratex.project"] = new[] { Column.BaseLibrary, Column.ProjectCore, Column.Core },
+            ["mbi.ratex.pages"] = new[] { Column.BaseLibrary, Column.ProjectCore, Column.WindowCore, Column.WindowPages, Column.Core, Column.ModuleProject },
             ["mbi.rebarx.core"] = new[] { Column.BaseLibrary },
             // RebarX with no window (#1956 task 11): its tables, checks, schedule and sheets as shapes. RebarX's pages and ui alone may reference it.
             ["mbi.rebarx.project"] = new[] { Column.BaseLibrary, Column.ProjectCore, Column.DrawingCore, Column.Core },
@@ -138,6 +141,9 @@ namespace Modules.Tests
             Assert.Equal("rebarx", moduleOf["mbi.rebarx.project"]);
             Assert.Equal("rebarx", moduleOf["mbi.rebarx.pages"]);
             Assert.Equal("rebarx", moduleOf["mbi.rebarx.ui"]);
+            Assert.Equal("ratex", moduleOf["mbi.ratex.core"]);
+            Assert.Equal("ratex", moduleOf["mbi.ratex.project"]);
+            Assert.Equal("ratex", moduleOf["mbi.ratex.pages"]);
             Assert.Equal("stationx", moduleOf["mbi.stationx.core"]);
             Assert.Equal("stationx", moduleOf["mbi.stationx.ui"]);
             Assert.False(moduleOf.ContainsKey("mbi.platform"));
@@ -338,9 +344,9 @@ namespace Modules.Tests
             if (Is(name, "mbi.project.file")) return Column.ProjectFile;
             if (Is(name, "mbi.drawing.core")) return Column.DrawingCore;
             if (Is(name, "mbi.window.pages")) return Column.WindowPages;
-            if (Is(name, "mbi.stationx.core") || Is(name, "mbi.rebarx.core")) return Column.Core;
-            if (Is(name, "mbi.rebarx.project")) return Column.ModuleProject;
-            if (Is(name, "mbi.rebarx.pages")) return Column.ModulePages;
+            if (Is(name, "mbi.stationx.core") || Is(name, "mbi.rebarx.core") || Is(name, "mbi.ratex.core")) return Column.Core;
+            if (Is(name, "mbi.rebarx.project") || Is(name, "mbi.ratex.project")) return Column.ModuleProject;
+            if (Is(name, "mbi.rebarx.pages") || Is(name, "mbi.ratex.pages")) return Column.ModulePages;
             if (Is(name, "mbi.stationx.ui") || Is(name, "mbi.rebarx.ui")) return Column.Ui;
             if (Is(name, "mbiXaddin")) return Column.AddIn;
             if (Is(name, "ACadSharp")) return Column.CadLibrary;

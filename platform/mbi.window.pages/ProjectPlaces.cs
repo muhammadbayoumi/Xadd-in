@@ -13,7 +13,7 @@ namespace mbi.window.pages
     /// of some or all of them. Any window draws them.
     /// <para>Made, used and disposed on the window's thread. It follows the list of projects, whose signals come on any thread.</para>
     /// </summary>
-    public sealed class ProjectPlaces : IDisposable
+    public sealed partial class ProjectPlaces : IDisposable
     {
         // How long closing waits for a save on its way before it asks. Nearly every save ends within one second (section 4.3); one to a network
         // place that does not answer never does.
@@ -294,6 +294,7 @@ namespace mbi.window.pages
         // Shows a project that is open still. Where a file was not opened meanwhile, the page that says why stays in front, and the project is in its list.
         private void Front(OpenProject project)
         {
+            if (project != null) Remember(project);
             if (_banners.Any(b => b.Id.StartsWith(NotOpenedId, StringComparison.Ordinal))) _window.ShowProjects();
             else if (_all.Any(a => a.Project == project)) _window.Show(project);
         }
@@ -541,6 +542,7 @@ namespace mbi.window.pages
             IReadOnlyList<OpenProject> now = _projects.All;
             foreach (ProjectActions gone in _all.Where(a => !now.Contains(a.Project)).ToList())
             {
+                if (gone.Project.Path != null) Remember(gone.Project);
                 _all.Remove(gone);
                 gone.Gone();
             }

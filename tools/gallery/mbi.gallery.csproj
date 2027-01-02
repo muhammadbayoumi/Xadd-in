@@ -84,6 +84,7 @@
 
   <ItemGroup>
     <!-- The shipped window: ShellWindow, WindowView and its parts. -->
+    <ProjectReference Include="../../modules/ratex/mbi.ratex.pages/mbi.ratex.pages.csproj" />
     <ProjectReference Include="..\..\platform\mbi.platform\mbi.platform.csproj" />
     <ProjectReference Include="..\..\platform\mbi.project.file\mbi.project.file.csproj" />
     <!-- The web window and the page in it. WebView2 comes with it. -->

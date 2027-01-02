@@ -21,10 +21,15 @@ namespace mbi.window.web
         private IReadOnlyList<PageAction> openLines;
         private int answer;
 
-        internal void Follow(ProjectPlaces projects, Action show, bool hasMenu)
+        private ProjectWelcome welcome;
+        internal ProjectWelcome Welcome => welcome;
+
+        internal void Follow(ProjectPlaces projects, Action show, bool hasMenu, ProjectWelcome start = null, Action begin = null)
         {
             followed = projects;
-            add = new ButtonSlot(ButtonScope.Fixed, WindowButtons.NewId, "plus", projects.New.Action);
+            welcome = start;
+            add = new ButtonSlot(ButtonScope.Fixed, WindowButtons.NewId, "plus", start == null ? projects.New.Action :
+                new ButtonAction(begin, shortcut: projects.New.Action.Shortcut));
             list = new ButtonSlot(ButtonScope.Fixed, WindowButtons.ProjectsId, "archive", show);
             if (hasMenu) openMenu = new ButtonSlot(ButtonScope.Fixed, "projects.open.menu", null, () =>
             {
@@ -83,8 +88,9 @@ namespace mbi.window.web
             var selection = current == null ? null : new JsonText().Add("project", open.Project.Key)
                 .Add("page", current.Id).Text("tab", tab);
             bool onProjects = followed != null && open == null;
-            var buttons = new Buttons(this, onProjects ? openMenu : null);
-            if (onProjects) selection = new JsonText().Add("project", "").Add("page", WindowFrame.ProjectsPage).AddNull("tab");
+            bool atStart = onProjects && welcome != null && page == WindowFrame.WelcomePage;
+            var buttons = new Buttons(this, onProjects && !atStart ? openMenu : null);
+            if (onProjects) selection = new JsonText().Add("project", "").Add("page", atStart ? WindowFrame.WelcomePage : WindowFrame.ProjectsPage).AddNull("tab");
             var all = followed?.All;
             ProjectActions Of(FrameProject project) => all?.FirstOrDefault(a => a.Project.Key == project.Project.Key);
             var selected = open == null ? null : Of(open);
@@ -95,9 +101,10 @@ namespace mbi.window.web
             {
                 if (followed != null)
                 {
-                    yield return buttons.WriteButton(add, "New", () => add);
+                    var create = buttons.WriteButton(add, "New", () => add);
+                    yield return atStart ? create.Add("current", true) : create;
                     var button = buttons.WriteButton(list, ProjectPlaces.Title, () => list);
-                    yield return onProjects ? button.Add("current", true) : button;
+                    yield return onProjects && !atStart ? button.Add("current", true) : button;
                 }
                 foreach (var button in buttons.Rows(window.Top())) yield return button;
             }
@@ -105,7 +112,7 @@ namespace mbi.window.web
             bool InPane(SideTab item) => item.IsActive && (docked == null || docked(item.Id));
             var result = WebMessages.Message(WebMessages.Frame).Object("open", selection)
                 .Add("projects", projects.Select(p => Project(p).Add("menu", buttons.Menu(Of(p), window.Menu(p.Project.Key)))))
-                .Object("page", onProjects ? buttons.Projects(followed) :
+                .Object("page", atStart ? buttons.Welcome(followed, welcome) : onProjects ? buttons.Projects(followed) :
                     current == null ? null : buttons.Page(open.Project.Key, current, body, selected))
                 .Add("tabs", content == null ? Enumerable.Empty<JsonText>() : content.Tabs.Where(t => t.Id == tab || InPane(t)).Select(Tab))
                 .Add("status", status.Select(buttons.Status))
@@ -167,6 +174,26 @@ namespace mbi.window.web
                     yield return new JsonText().Add("buttons", new[] { Button(actions.Close).Add("from", 0) });
                 }
                 foreach (var group in Groups(menu, project: true)) yield return group;
+            }
+
+            internal JsonText Welcome(ProjectPlaces places, ProjectWelcome welcome)
+            {
+                var start = new JsonText().Add("title", welcome.Title).AddNull("text").AddNull("notice")
+                    .Add("actions", Actions(new[] { places.Open })).Object("choice", Choice(welcome.Create))
+                    .Add("breaks", welcome.Breaks)
+                    .Add("recent", Actions(places.Recent));
+                if (welcome.Setup is ProjectSetup setup)
+                {
+                    var values = new JsonText();
+                    var choices = new JsonText();
+                    foreach (var pair in setup.Values) values.Add(pair.Key, pair.Value);
+                    foreach (var pair in setup.Choices) choices.Add(pair.Key, pair.Value);
+                    start.Add("setup", new JsonText().Add("session", setup.Session).Add("layout", setup.Layout)
+                        .Add("values", values).Add("choices", choices));
+                }
+                return new JsonText().Add("state", "content").AddNull("main").Add("more", Array.Empty<JsonText>())
+                    .AddNull("export").Add("banners", Banners("", null, places.Banners, places.Dismiss))
+                    .Object("start", start).AddNull("choice").AddNull("projects");
             }
 
             internal JsonText Projects(ProjectPlaces places)

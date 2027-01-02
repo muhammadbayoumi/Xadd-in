@@ -43,6 +43,14 @@ namespace mbi.window.web
         /// <summary>Show a tab in the title bar, select the page again, or return a tab to its pane.</summary>
         public const string Pin = "pin";
 
+        /// <summary>One command for the visible catalogue page.</summary>
+        public const string ItemCommand = "itemCommand";
+        /// <summary>A field change or decision in the optional form before starting a project.</summary>
+        public const string ProjectSetup = "projectSetup";
+
+        /// <summary>The active catalogue page and its rows.</summary>
+        public const string ItemList = "itemList";
+
         /// <summary>A single tab in a window with a native title bar.</summary>
         public const string Standalone = "standalone";
 
@@ -158,14 +166,14 @@ namespace mbi.window.web
         public static readonly IReadOnlyList<string> ToWindow = Array.AsReadOnly(new[]
         {
             Ready, Failed, Picked, Press, Open, Topic, Drag, Setting, Select,
-            Draft, Typed, Switch, Add, Delete, Paste, Fill, Clear, Undo, Redo, Choose, Finished, Detach, Pin
+            Draft, Typed, Switch, Add, Delete, Paste, Fill, Clear, Undo, Redo, Choose, Finished, Detach, Pin, ItemCommand, ProjectSetup
         });
 
         /// <summary>Message names the window sends to the page.</summary>
         public static readonly IReadOnlyList<string> ToPage = Array.AsReadOnly(new[]
         {
             Theme, Drawing, Words, Frame, Widths, Settings, Record, Topic, Table, Rows,
-            Answer, Go, Pane, Marked, Caption, Finish, Findings, Facts, Pressed, Standalone, PageBar, Sketch
+            Answer, Go, Pane, Marked, Caption, Finish, Findings, Facts, Pressed, Standalone, PageBar, Sketch, ItemList
         });
 
         /// <summary>Writes the state of the title bar buttons for the page to draw.</summary>

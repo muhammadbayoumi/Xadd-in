@@ -1,0 +1,165 @@
+.pricing-setup.card[open] {
+  --pad: 26px;
+  width: min(550px, calc(100vw - 32px));
+  min-width: 0;
+  max-height: calc(100vh - 32px);
+  border-radius: 14px;
+  box-shadow: 0 14px 45px color-mix(in srgb, var(--color-foreground) 12%, transparent);
+  font: 400 13px/1.45 "Segoe UI", sans-serif;
+  font-variant-numeric: tabular-nums;
+  text-align: left;
+}
+.pricing-setup::backdrop {
+  backdrop-filter: blur(2px);
+  background: color-mix(in srgb, var(--card-dim, var(--color-foreground)) 65%, transparent);
+}
+.pricing-setup form { margin: 0; display: flex; flex-direction: column; min-height: 0; }
+.pricing-setup .setup-body {
+  padding: 22px var(--pad) 8px;
+  overflow: auto;
+  scrollbar-width: thin;
+  scrollbar-color: var(--color-border-control-hover) transparent;
+}
+.pricing-setup :is(header, header span, footer, footer span, .setup-date, .setup-modes, [role=status], .setup-status label) {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+.pricing-setup svg { width: 16px; height: 16px; flex: none; }
+.pricing-setup header, .pricing-setup .setup-date { justify-content: space-between; }
+.pricing-setup header span { font-weight: 600; color: var(--color-brand-link); }
+.pricing-setup header .button { margin-right: -9px; color: var(--color-muted-foreground); }
+.pricing-setup h2 { font: 600 25px/1.28 "Segoe UI", sans-serif; letter-spacing: -.7px; margin: 3px 0 21px; }
+.pricing-setup .setup-market, .pricing-setup .setup-work, .pricing-setup .setup-costs {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+}
+.pricing-setup .setup-field { display: flex; flex-direction: column; gap: 7px; min-width: 0; font-weight: 600; }
+.pricing-setup .setup-input { display: block; position: relative; }
+.pricing-setup .setup-input > :is(svg, span) {
+  position: absolute;
+  right: 11px;
+  top: 50%;
+  transform: translateY(-50%);
+  pointer-events: none;
+  color: var(--color-muted-foreground);
+  font-weight: 400;
+}
+.pricing-setup .setup-field :is(select, input) {
+  appearance: none;
+  background: var(--color-card);
+  border: 1px solid var(--color-border-control-hover);
+  color: var(--color-foreground);
+  border-radius: 7px;
+  padding: 7px 33px 7px 11px;
+  font: 400 14px/20px "Segoe UI", sans-serif;
+  min-height: 38px;
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+}
+.pricing-setup .setup-field input { padding-right: 8px; }
+.pricing-setup .setup-costs .setup-field input { padding-right: 27px; }
+.pricing-setup :is(select, input):hover { border-color: var(--color-muted-foreground); }
+.pricing-setup :is(select, input):focus-visible { outline: 2px solid var(--color-ring); outline-offset: 1px; }
+.pricing-setup small { font-size: 12px; font-weight: 400; color: var(--color-muted-foreground); }
+.pricing-setup .setup-modes {
+  border: 1px solid var(--color-border);
+  padding: 3px;
+  background: var(--color-muted);
+  border-radius: 7px;
+  gap: 3px;
+}
+.pricing-setup .setup-modes .button {
+  --button-height: 30px;
+  flex: 1;
+  padding-inline: 3px;
+  border: 0;
+  background: transparent;
+  color: var(--color-muted-foreground);
+}
+.pricing-setup .setup-modes .button + .button { flex: 1.3; }
+.pricing-setup .setup-modes .button:hover { background: var(--color-accent); }
+.pricing-setup .setup-modes .button[aria-pressed=true] {
+  font-weight: 600;
+  background: var(--color-card);
+  color: var(--color-brand-link);
+  box-shadow: 0 1px 3px var(--color-border), 0 0 0 1px var(--color-border);
+}
+.pricing-setup .setup-status { margin-top: 13px; font-size: 12.5px; color: var(--color-muted-foreground); }
+.pricing-setup .setup-status [role=status] { align-items: start; }
+.pricing-setup .setup-status strong { font-weight: 500; color: var(--color-foreground); }
+.pricing-setup .setup-status svg { margin-top: 1px; stroke-width: 2; }
+.pricing-setup .setup-status[data-state=ok] :is(strong, svg) { color: var(--color-brand-link); }
+.pricing-setup .setup-status[data-state=warning], .pricing-setup .setup-status[data-state=error] {
+  padding: 10px 12px;
+  border-radius: 7px;
+  background: color-mix(in srgb, var(--color-warning-600) 12%, var(--color-card));
+}
+.pricing-setup .setup-status[data-state=warning] svg { color: var(--color-warning-600); }
+.pricing-setup .setup-status[data-state=error], .pricing-setup .setup-error {
+  background: color-mix(in srgb, var(--color-destructive) 10%, var(--color-card));
+  color: var(--color-foreground);
+}
+.pricing-setup .setup-error { padding: 8px; margin-block: 6px; }
+.pricing-setup .setup-status label { margin: 8px 0 0 23px; color: var(--color-foreground); }
+.pricing-setup .setup-status input { margin: 0; width: 16px; height: 16px; accent-color: var(--color-brand-link); }
+.pricing-setup .setup-source { border-top: 1px solid var(--color-border); padding-top: 16px; margin-top: 17px; }
+.pricing-setup .setup-source small, .pricing-setup #setup-extra small { display: block; margin-top: 7px; font-size: 12.5px; }
+.pricing-setup .button.setup-advanced {
+  --button-height: 38px;
+  width: 100%;
+  margin-top: 9px;
+  padding: 0 3px 0 0;
+  gap: 8px;
+  font-weight: 600;
+  justify-content: start;
+  background: none;
+  color: var(--color-foreground);
+}
+.pricing-setup .button.setup-advanced:is(:hover, [aria-expanded=true]) { color: var(--color-brand-link); }
+.pricing-setup .setup-advanced svg:last-child { margin-left: auto; }
+.pricing-setup .setup-advanced[aria-expanded=true] svg:last-child { transform: rotate(180deg); }
+.pricing-setup #setup-extra { padding-block: 4px 10px; }
+.pricing-setup .setup-work { grid-template-columns: 1fr 1fr 1.58fr; gap: 12px; }
+.pricing-setup .setup-costs { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; margin-top: 12px; }
+.pricing-setup footer {
+  flex: none;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+  border-top: 1px solid var(--color-border);
+  padding: 16px var(--pad) 18px;
+}
+.pricing-setup footer > span { font-size: 12px; color: var(--color-muted-foreground); margin-right: auto; }
+.pricing-setup footer .button { --button-height: 34px; padding-inline: 15px; font-weight: 500; }
+.pricing-setup footer .button[data-kind=main] { font-weight: 600; gap: 10px; }
+.pricing-setup footer .button[data-kind=main][aria-disabled=true] {
+  color: var(--color-muted-foreground);
+  background: var(--color-muted);
+  border-color: var(--color-border);
+}
+.pricing-setup footer button svg { transform: rotate(180deg); }
+@media (max-width: 525px) {
+  .pricing-setup.card[open] { --pad: 18px; }
+  .pricing-setup .setup-market { grid-template-columns: 1fr; gap: 12px; }
+  .pricing-setup .setup-costs, .pricing-setup .setup-work { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .pricing-setup .setup-work label:last-child { grid-column: 1/-1; }
+  .pricing-setup .setup-status label { margin-left: 0; }
+  .pricing-setup .setup-body { padding-top: 14px; }
+  .pricing-setup h2 { margin-bottom: 14px; }
+}
+@media (max-width: 406px) {
+  .pricing-setup footer > span { width: 100%; }
+}
+@media (max-height: 510px) {
+  .pricing-setup footer { padding-block: 8px; }
+  .pricing-setup .setup-body { padding-top: 10px; }
+}
+@media (pointer: coarse) {
+  .pricing-setup .setup-field :is(select, input), .pricing-setup .setup-status label, .pricing-setup button.button { min-height: 44px; }
+}
+@media (forced-colors: active) {
+  .pricing-setup .setup-modes .button[aria-pressed=true] { outline: 2px solid Highlight; outline-offset: -2px; }
+}

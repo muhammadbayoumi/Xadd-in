@@ -14,12 +14,12 @@ namespace Window.Web.Tests
             Assert.Equal(new[]
             {
                 "ready", "failed", "picked",
-                "press", "open", "topic", "drag", "setting", "select", "draft", "typed", "switch", "add", "delete", "paste", "fill", "clear", "undo", "redo", "choose", "finished", "detach", "pin"
+                "press", "open", "topic", "drag", "setting", "select", "draft", "typed", "switch", "add", "delete", "paste", "fill", "clear", "undo", "redo", "choose", "finished", "detach", "pin", "itemCommand", "projectSetup"
             }, WebMessages.ToWindow);
             Assert.Equal(new[]
             {
                 "theme", "drawing", "words",
-                "frame", "widths", "settings", "record", "topic", "table", "rows", "answer", "go", "pane", "marked", "caption", "finish", "findings", "facts", "pressed", "standalone", "pageBar", "sketch"
+                "frame", "widths", "settings", "record", "topic", "table", "rows", "answer", "go", "pane", "marked", "caption", "finish", "findings", "facts", "pressed", "standalone", "pageBar", "sketch", "itemList"
             }, WebMessages.ToPage);
         }
 

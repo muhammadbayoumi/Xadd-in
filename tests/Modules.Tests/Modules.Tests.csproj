@@ -30,6 +30,7 @@
   </ItemGroup>
 
   <ItemGroup>
+    <ProjectReference Include="../../modules/ratex/mbi.ratex.pages/mbi.ratex.pages.csproj" />
     <ProjectReference Include="..\..\platform\mbi.platform\mbi.platform.csproj" />
     <ProjectReference Include="..\..\platform\mbi.cad\mbi.cad.csproj" />
     <ProjectReference Include="..\..\modules\rebarx\mbi.rebarx.core\mbi.rebarx.core.csproj" />
