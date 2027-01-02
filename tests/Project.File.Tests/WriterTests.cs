@@ -175,6 +175,11 @@ namespace Project.File.Tests
             Assert.Null(FormatOf(file, sheet, "A10"));
             Assert.Equal(dates, ProjectFileReader.Read(new MemoryStream(file), format).Tables[0].Rows.Select(r => r[0]));
 
+            // Excel would fill these cells with ####.
+            byte[] none = ProjectFileWriter.Write(format, new ProjectFileContent(new[] { Settings, Ducts(new[] { "Due", "Mark", "Length", "Other" },
+                new[] { -1, 1e9, 2958466, 2958465.5 }.Select((n, i) => new[] { N(n), T("D" + i), N(10), N(1) }).ToArray()) }));
+            Assert.Equal(new[] { null, null, null, "yyyy-mm-dd" }, new[] { "A5", "A6", "A7", "A8" }.Select(a => FormatOf(none, Part(none, Book.Sheet), a)));
+
             Assert.Equal(NewRowFormats(before, 1), NewRowFormats(file, 1));
             var original = Part(before, "xl/styles.xml");
             var styles = Part(file, "xl/styles.xml");

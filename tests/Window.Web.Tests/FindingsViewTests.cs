@@ -318,6 +318,9 @@ namespace Window.Web.Tests
             checks.Tell(About("b", subject));
             Assert.Equal(good.Replace("\"note\":null", Said()), sent.Last());
             Logged();
+            // A press still reaches the row that the page shows.
+            Assert.Equal(FrameAnswer.Done, PressIssue(view, "finding", "1"));
+            Logged();
             // The same failure again says nothing new.
             int count = sent.Count;
             checks.Tell(About("c", subject));

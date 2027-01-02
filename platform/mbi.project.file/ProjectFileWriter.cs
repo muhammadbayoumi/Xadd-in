@@ -92,6 +92,9 @@ namespace mbi.project.file
             return WorkbookWriter.Write(sheets, marks, content.Date1904);
         }
 
+        // The day after 9999-12-31, the last date Excel has.
+        private const double AfterTheLastDate = 2958466;
+
         // A table's own sheet: its title and description, and under them the table, in the rows it stands in for the project.
         private static SheetToWrite Sheet(TableSchema schema, TableContent table, string notice)
         {
@@ -117,12 +120,12 @@ namespace mbi.project.file
                 var body = new SheetRange(header + 1, last, c + 1, c + 1);
                 formats[c] = column.NumberFormat;
                 if (column.NumberFormat != null) sheet.Format(body, column.NumberFormat);
-                // A date column also accepts text. Only a stored number gets the date format.
+                // A date column also accepts text. Only a number that Excel can show as a date gets the format: it fills the cell of any other with ####.
                 if (spec.HoldsDates)
                 {
                     int before = sheet.Dates.Count;
                     for (int r = 0; r < table.Rows.Count; r++)
-                        if (table.Rows[r][c].Kind == CellKind.Number) sheet.Dates.Add(sheet[header + 1 + r, c + 1]);
+                        if (table.Rows[r][c].Kind == CellKind.Number && table.Rows[r][c].Number >= 0 && table.Rows[r][c].Number < AfterTheLastDate) sheet.Dates.Add(sheet[header + 1 + r, c + 1]);
                     if (sheet.Dates.Count > before && !column.Width.HasValue)
                         sheet.Widths[c + 1] = Math.Max(sheet.Widths[c + 1], WorkbookWriter.DateFormat.Length);
                 }
