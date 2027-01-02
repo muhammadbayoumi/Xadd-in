@@ -4,7 +4,9 @@ using System.Globalization;
 using System.Linq;
 using mbi.platform;
 using mbi.platform.editing;
+using mbi.platform.drawing;
 using mbi.platform.modules;
+using mbi.platform.projects;
 using mbi.platform.validation;
 using mbi.platform.window;
 using mbi.rebarx.core;
@@ -20,11 +22,15 @@ namespace mbi.rebarx.pages
         private readonly IModuleLog _log;
         private readonly ISheetExport _export;
 
+        private readonly IPictureDecoder _decoder;
+
         /// <param name="log">Where a failure is recorded.</param>
+        /// <param name="decoder">Optional host picture decoder.</param>
         /// <param name="font">Reads the file of the sheets' font (<see cref="RebarXProduct"/>).</param>
         /// <param name="export">Writes the sheets of the chosen type.</param>
-        internal RebarXPaged(IModuleLog log, Func<byte[]> font, ISheetExport export)
+        internal RebarXPaged(IModuleLog log, Func<byte[]> font, ISheetExport export, IPictureDecoder decoder = null)
         {
+            _decoder = decoder;
             _log = log;
             _export = export;
             Product = new RebarXProduct(() => DateTimeOffset.Now, font);
@@ -35,7 +41,7 @@ namespace mbi.rebarx.pages
 
         /// <inheritdoc/>
         public IProductPages CreatePages(IProject project, IProductProject open) =>
-            new RebarXProductPages(project, (RebarXProject)open, _log, _export);
+            new RebarXProductPages(project, (RebarXProject)open, _log, _export, _decoder);
     }
 
     internal sealed class RebarXProductPages : IProductPages
@@ -71,8 +77,17 @@ namespace mbi.rebarx.pages
         private string _exportMark;
         private bool _multiple, _canExportAll;
 
-        internal RebarXProductPages(IProject project, RebarXProject work, IModuleLog log, ISheetExport export)
+        internal byte[] PrepareLogo(byte[] bytes, out string reason)
         {
+            reason = "Logos can be added only in Excel. Open the project there.";
+            return _decoder == null ? null : PicturePreparation.Prepare(_decoder, bytes, PartyLogos.MaxWidthPx, PartyLogos.MaxHeightPx, out reason);
+        }
+
+        private readonly IPictureDecoder _decoder;
+
+        internal RebarXProductPages(IProject project, RebarXProject work, IModuleLog log, ISheetExport export, IPictureDecoder decoder = null)
+        {
+            _decoder = decoder;
             _project = project;
             _work = work;
             _log = log;
@@ -104,6 +119,7 @@ namespace mbi.rebarx.pages
             CountIssues();
             project.Findings.Changed += FindingsChanged;
             project.Edits.ModelChanged += Changed;
+            if (project is IProjectData data) data.DataChanged += LogosChanged;
             foreach (var page in _pages) page.Selection.Changed += Selected;
         }
 
@@ -409,6 +425,14 @@ namespace mbi.rebarx.pages
         private RowSnapshot RowOf(PageSelection cell) =>
             cell != null && _project.Edits.Current.Tables.TryGetValue(cell.TableId, out var table) ? table.Rows.FirstOrDefault(r => r.SheetRow == cell.SheetRow) : null;
 
+        private void LogosChanged()
+        {
+            _drawn = null;
+            Prepare(_work.Read);
+            BodyChanged?.Invoke(RebarXTabs.DrawingId);
+            BodyChanged?.Invoke(RebarXPages.DrawingPage);
+        }
+
         private void Prepare(RebarXRead read)
         {
             if (_drawn == read) return;
@@ -416,7 +440,7 @@ namespace mbi.rebarx.pages
             Sheets = null;
             try
             {
-                Sheets = RebarXSheets.Of(read, _log);
+                Sheets = RebarXSheets.Of(read, _log, data: (_project as IProjectData)?.ProjectData);
             }
             catch (Exception ex)
             {
@@ -485,6 +509,7 @@ namespace mbi.rebarx.pages
             _savedTimer?.Dispose();
             foreach (var page in _pages) page.Selection.Changed -= Selected;
             _project.Edits.ModelChanged -= Changed;
+            if (_project is IProjectData data) data.DataChanged -= LogosChanged;
             _project.Findings.Changed -= FindingsChanged;
         }
     }

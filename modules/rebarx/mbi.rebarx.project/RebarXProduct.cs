@@ -55,7 +55,7 @@ namespace mbi.rebarx.project
         public ProjectFormat Format { get; } = new ProjectFormat("RebarX", 1, RebarXTables.All, new Dictionary<string, IReadOnlyList<IReadOnlyDictionary<string, CellValue>>>(StringComparer.Ordinal)
         {
             [RebarXTables.Settings.TableId] = new[] { RebarXTables.StartingSettingsRow() },
-        });
+        }, dataName: "logos");
 
         /// <inheritdoc/>
         public string SectionOf(string tableId) => RebarXSections.SectionOf(tableId);

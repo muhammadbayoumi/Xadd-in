@@ -71,6 +71,29 @@ namespace Window.WebView.Tests
             return new FrameProject(project, pages, Array.Empty<string>(), () => "Wrong", pages.Dispose);
         }
 
+        [Fact]
+        public void A_windows_project_passes_on_the_projects_document()
+        {
+            const string text = "<data xmlns='urn:mbi:project' version='1'/>";
+            OpenProject project = projects.New(projects.Products.Single());
+            using var shown = new WindowProject(project, (Validator)project.Findings, Window, log);
+            int told = 0;
+            void Told() => told++;
+            shown.DataChanged += Told;
+            Assert.Null(shown.ProjectData);
+            Assert.Equal(EditStatus.Written, shown.ReplaceData("Add", text).Status);
+            Assert.Equal((text, text, 1), (project.ProjectData, shown.ProjectData, told));
+            shown.DataChanged -= Told;
+            project.ReplaceData("Remove", null);
+            Assert.Equal((null, 1), (shown.ProjectData, told));
+
+            using var none = new WindowProject(sample, (Validator)sample.Findings, Window, log);
+            none.DataChanged += Told;
+            none.DataChanged -= Told;
+            Assert.Null(none.ProjectData);
+            Assert.Throws<NotSupportedException>(() => none.ReplaceData("Add", text));
+        }
+
         private void Start(bool ready = true, bool follow = true)
         {
             if (follow) product.Follow(new WindowProjects(projects, Make, this), this);

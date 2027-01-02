@@ -41,6 +41,171 @@ namespace Project.File.Tests
             new TableSchema("settings", "DuctX_Settings", new string[0], new[] { new ColumnSpec("Cover", ColumnType.Number, required: false) }, new TableSheetLayout("DuctX Settings", "Settings")),
         });
 
+        [Fact]
+        public void ProjectDataSurvivesFileAndRecoveryWithItsSavedBase()
+        {
+            const string xml = "<data xmlns='urn:mbi:project' version='98'><future/></data>";
+            var tables = new[] { Ducts(Own), Settings };
+            var content = new ProjectFileContent(tables, projectData: xml);
+            byte[] bytes = ProjectFileWriter.Write(Format, content);
+            var read = ProjectFileReader.Read(new MemoryStream(bytes), Format);
+            Assert.Equal(xml, read.ProjectData);
+            var copy = new RecoveryCopy("DuctX", "Test", null, DateTimeOffset.Now, new ProjectFileContent(tables),
+                new DiskVersion("hash", read), new Dictionary<string, IReadOnlyDictionary<string, string>>(), false);
+            var restored = RecoveryForm.Read(RecoveryForm.Write(copy));
+            Assert.Null(restored.Content.ProjectData);
+            Assert.Equal(xml, restored.Version.Content.ProjectData);
+            using var zip = new ZipArchive(new MemoryStream(bytes), ZipArchiveMode.Update);
+            zip.GetEntry("customXml/item1.xml").Delete();
+            using var damaged = new MemoryStream();
+            using (var output = new ZipArchive(damaged, ZipArchiveMode.Create, true))
+                foreach (var entry in zip.Entries)
+                {
+                    using var target = output.CreateEntry(entry.FullName).Open();
+                    using var source = entry.Open();
+                    source.CopyTo(target);
+                }
+            damaged.Position = 0;
+            var broken = ProjectFileReader.Read(damaged, Format);
+            Assert.Equal(FileOutcome.Read, broken.Outcome);
+            var logos = new ProjectFormat(Format.Product, Format.Version, Format.Tables, dataName: "logos");
+            Assert.Equal("The logos in this project cannot be read, and saving would lose them. Restore a good copy first.",
+                ProjectFileWriter.Refusal(logos, new ProjectFileContent(tables, projectData: broken.ProjectData)));
+        }
+
+        [Fact]
+        public void AProjectWithoutProjectDataHasNoTraceOfIt()
+        {
+            using var zip = new ZipArchive(new MemoryStream(ProjectFileWriter.Write(Format, new ProjectFileContent(new[] { Ducts(Own), Settings }))));
+            foreach (var entry in zip.Entries)
+            {
+                using var reader = new StreamReader(entry.Open());
+                Assert.DoesNotContain("customXml", entry.FullName + reader.ReadToEnd());
+            }
+        }
+
+        // Another program numbers the parts its own way, spells the XML again and adds parts of its own. ECMA-376 part 1, 15.2.5, allows any
+        // number of custom XML parts at any name: the relationship and the namespace find ours.
+        [Theory]
+        [InlineData("../customXml/item3.xml")]
+        [InlineData("/customXml/item3.xml")]
+        public void ProjectDataIsFoundAfterAnotherProgramWroteTheFile(string target)
+        {
+            const string xml = "<data xmlns=\"urn:mbi:project\" version=\"1\"><png role=\"Owner\">AAAA</png></data>";
+            byte[] bytes = ProjectFileWriter.Write(Format, new ProjectFileContent(new[] { Ducts(Own), Settings }, projectData: xml));
+            using var theirs = new MemoryStream();
+            using (var from = new ZipArchive(new MemoryStream(bytes)))
+            using (var to = new ZipArchive(theirs, ZipArchiveMode.Create, true))
+            {
+                void Put(string name, string text)
+                {
+                    using var writer = new StreamWriter(to.CreateEntry(name).Open(), new UTF8Encoding(true));
+                    writer.Write(text);
+                }
+                foreach (var entry in from.Entries)
+                {
+                    using var reader = new StreamReader(entry.Open());
+                    string text = reader.ReadToEnd();
+                    if (entry.FullName == "xl/_rels/workbook.xml.rels")
+                    {
+                        Assert.Contains("\"../customXml/item1.xml\"", text);
+                        text = text.Replace("\"../customXml/item1.xml\"", "\"" + target + "\"").Replace("</Relationships>",
+                            "<Relationship Id=\"other\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/customXml\" Target=\"../customXml/item1.xml\"/></Relationships>");
+                    }
+                    if (entry.FullName == "customXml/item1.xml")
+                    {
+                        Put("customXml/item3.xml", "<?xml version=\"1.0\" encoding=\"utf-8\" standalone=\"no\"?>\r\n" +
+                            "<p:data version='1' xmlns:p='urn:mbi:project'><p:png role='Owner'>AAAA</p:png></p:data>");
+                        text = "<FormTemplates xmlns=\"http://schemas.microsoft.com/sharepoint/v3/contenttype/forms\"/>";
+                    }
+                    Put(entry.FullName, text);
+                }
+            }
+            theirs.Position = 0;
+            var read = ProjectFileReader.Read(theirs, Format);
+            Assert.Equal(FileOutcome.Read, read.Outcome);
+            var root = XDocument.Parse(read.ProjectData).Root;
+            Assert.Equal(XName.Get("data", ProjectDocument.Namespace), root.Name);
+            Assert.Equal("AAAA", root.Element(XName.Get("png", ProjectDocument.Namespace)).Value);
+            Assert.Null(ProjectFileWriter.Refusal(Format, new ProjectFileContent(new[] { Ducts(Own), Settings }, projectData: read.ProjectData)));
+        }
+
+        private const string Logos = "<data xmlns=\"urn:mbi:project\" version=\"1\"/>";
+
+        // The workbook with these parts under customXml, each linked as often as it is named. Null is a link to a part that is not there.
+        private static ProjectFileRead WithParts(string data, params (string Name, byte[] Bytes)[] parts)
+        {
+            using var file = new MemoryStream();
+            byte[] bytes = ProjectFileWriter.Write(Format, new ProjectFileContent(new[] { Ducts(Own), Settings }, projectData: data));
+            file.Write(bytes, 0, bytes.Length);
+            using (var zip = new ZipArchive(file, ZipArchiveMode.Update, true))
+            {
+                var rels = zip.GetEntry("xl/_rels/workbook.xml.rels");
+                string text;
+                using (var reader = new StreamReader(rels.Open())) text = reader.ReadToEnd();
+                rels.Delete();
+                int id = 0;
+                foreach (var (name, content) in parts)
+                {
+                    text = text.Replace("</Relationships>", "<Relationship Id=\"more" + id++ +
+                        "\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/customXml\" Target=\"../customXml/" + name + "\"/></Relationships>");
+                    if (content == null) continue;
+                    using var part = zip.CreateEntry("customXml/" + name).Open();
+                    part.Write(content, 0, content.Length);
+                }
+                using var writer = new StreamWriter(zip.CreateEntry("xl/_rels/workbook.xml.rels").Open());
+                writer.Write(text);
+            }
+            file.Position = 0;
+            var read = ProjectFileReader.Read(file, Format);
+            Assert.Equal(FileOutcome.Read, read.Outcome);
+            return read;
+        }
+
+        public static IEnumerable<object[]> OtherPrograms => new[]
+        {
+            new object[] { "windows-1256", new byte[] { 0xC7, 0xE1 }.Aggregate(Encoding.ASCII.GetBytes("<?xml version='1.0' encoding='windows-1256'?><a>"), (all, b) => all.Concat(new[] { b }).ToArray()).Concat(Encoding.ASCII.GetBytes("</a>")).ToArray() },
+            new object[] { "UTF-16 without its mark", new UnicodeEncoding(false, false).GetBytes("<?xml version='1.0' encoding='utf-16'?><a/>") },
+            new object[] { "a document type", Encoding.ASCII.GetBytes("<!DOCTYPE a><a/>") },
+            new object[] { "not well formed", Encoding.ASCII.GetBytes("<a><b></a>") },
+            new object[] { "empty", new byte[0] },
+            new object[] { "not there", null },
+        };
+
+        [Theory]
+        [MemberData(nameof(OtherPrograms))]
+        public void AnotherProgramsPartNeverStopsASave(string what, byte[] part)
+        {
+            Assert.NotNull(what);
+            Assert.Null(WithParts(null, ("item7.xml", part)).ProjectData);
+            Assert.Equal(Logos, WithParts(Logos, ("item7.xml", part)).ProjectData);
+        }
+
+        [Fact]
+        public void OurDamagedPartStopsASaveInAnyEncoding()
+        {
+            string cut = Logos.Replace("/>", "><png>");
+            Assert.Equal("", WithParts(null, ("item7.xml", Encoding.UTF8.GetBytes(cut))).ProjectData);
+            Assert.Equal("", WithParts(null, ("item7.xml", new UnicodeEncoding(false, false).GetBytes(cut))).ProjectData);
+        }
+
+        [Fact]
+        public void TwoDocumentsAreDamageAndOneLinkedTwiceIsNot()
+        {
+            Assert.Equal("", WithParts(Logos, ("item7.xml", Encoding.UTF8.GetBytes(Logos))).ProjectData);
+            Assert.Equal(Logos, WithParts(Logos, ("item1.xml", null)).ProjectData);
+        }
+
+        // Excel gives a document with the declaration of its own text, which is UTF-16.
+        [Fact]
+        public void ADocumentIsWrittenWithoutItsDeclaration()
+        {
+            byte[] file = ProjectFileWriter.Write(Format, new ProjectFileContent(new[] { Ducts(Own), Settings },
+                projectData: "<?xml version=\"1.0\" encoding=\"utf-16\"?>\r\n" + Logos));
+            Assert.Equal(ProjectDocument.Namespace, Part(file, "customXml/item1.xml").Name.NamespaceName);
+            Assert.Equal(Logos, Read(file).ProjectData);
+        }
+
         private static CellValue T(string text) => CellValue.FromText(text);
 
         private static CellValue N(double number) => CellValue.FromNumber(number);

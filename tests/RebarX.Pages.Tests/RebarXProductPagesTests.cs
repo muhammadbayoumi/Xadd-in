@@ -56,6 +56,24 @@ namespace RebarX.Pages.Tests
         }
 
         [Fact]
+        public void LogoChangesRefreshSheetsAndUndoWithoutAHostDecoder()
+        {
+            Open();
+            var pages = (RebarXProductPages)_pages;
+            Assert.Null(pages.PrepareLogo(new byte[1], out string why));
+            Assert.Equal("Logos can be added only in Excel. Open the project there.", why);
+            const string future = "<logos xmlns='urn:mbi:project' version='2'/>";
+            _project.ReplaceData("Replace", future);
+            Assert.Contains("newer", Assert.Single(pages.Sheets.LogoWarnings));
+            Assert.Contains(Sheets.Notes, n => n.Text.Contains("newer"));
+            Assert.Equal(future, _project.ProjectData);
+            Assert.Contains(RebarXPages.DrawingPage, _events);
+            _project.Edits.Undo();
+            Assert.Null(pages.Sheets.Data);
+            Assert.False(_project.HasUnsavedWork);
+        }
+
+        [Fact]
         public void Every_input_table_names_the_column_help_tab()
         {
             Open("12-three-types");

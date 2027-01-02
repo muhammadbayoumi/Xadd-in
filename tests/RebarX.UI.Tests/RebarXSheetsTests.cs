@@ -24,7 +24,7 @@ namespace RebarX.UI.Tests
     public class RebarXSheetsTests
     {
         // What the core makes of the example, with the tables given in place of its own, and one table refused, if any.
-        private static RebarXRead Read(TableSchema refused, params TableSnapshot[] instead)
+        internal static RebarXRead Read(TableSchema refused, params TableSnapshot[] instead)
         {
             WorkbookSnapshot book = Example.Workbook(instead);
             return RebarXRead.Of(RebarXTables.All.ToDictionary(schema => schema, schema => schema == refused
@@ -35,6 +35,116 @@ namespace RebarX.UI.Tests
 
         // The same, with the log the sheets' warnings go to.
         private static RebarXSheets Of(IModuleLog log, params TableSnapshot[] instead) => RebarXSheets.Of(Read(null, instead), log);
+
+        [Fact]
+        public void PartyLogosTravelToEverySheet()
+        {
+            using var b = new System.Drawing.Bitmap(1, 1);
+            using var stream = new System.IO.MemoryStream();
+            b.Save(stream, System.Drawing.Imaging.ImageFormat.Png);
+            var image = new ImageData(stream.ToArray());
+            var xml = PartyLogos.Write(new Dictionary<PartyRole, IReadOnlyList<ImageData>>
+            {
+                [PartyRole.Owner] = Enumerable.Repeat(image, 5).ToList(),
+                [PartyRole.Contractor] = new[] { image },
+            });
+            var read = Read(null, Sheet.Read(RebarXTables.Parties, Sheet.Row("Owner", "Studio"), Sheet.Row("Owner", "Other")));
+            var sheets = RebarXSheets.Of(read, data: xml);
+            Assert.Contains("2 left out", Assert.Single(sheets.LogoWarnings));
+            Assert.Equal(4, PartyLogos.Capacity(170));
+            Assert.Equal(3, PartyLogos.Capacity(130));
+            Assert.Equal(2, PartyLogos.Capacity(100));
+            foreach (var s in new[] { sheets.SheetOf("P1", out _), sheets.ScheduleSheetOf("P1", out _) })
+            {
+                Assert.Equal(3, s.Viewports.SelectMany(v => v.Scene.Layers).SelectMany(l => l.Primitives).OfType<SceneImage>().Count());
+                Assert.Single(mbi.cad.SheetCad.ImageFiles(s, "one"));
+                Assert.Contains("data:image/png", mbi.platform.drawing.svg.SheetSvg.Write(s, SheetFont.Read(out _), "sheet"));
+                Assert.Contains("/Image", System.Text.Encoding.ASCII.GetString(mbi.platform.drawing.pdf.SheetPdf.Write(s, SheetFont.Read(out _))));
+            }
+            Assert.Contains("newer", Assert.Single(RebarXSheets.Of(read, data: xml.Replace("version=\"1\"", "version=\"9\"")).LogoWarnings));
+            Assert.Contains("Owner", Assert.Single(RebarXSheets.Of(read, data: xml.Replace(Convert.ToBase64String(image.Bytes), "bad")).LogoWarnings));
+        }
+
+        /// <summary>A logo no RebarX prepared is left out, and the page the export adds says so.</summary>
+        [Theory]
+        [InlineData(805, 10)]
+        [InlineData(10, 214)]
+        public void AnOversizeLogoIsLeftOutAndTheWarningsPageSaysSo(int width, int height)
+        {
+            var data = PartyLogos.Write(new Dictionary<PartyRole, IReadOnlyList<ImageData>> { [PartyRole.Owner] = new[] { SampleLogo(0, width, height) } });
+            var sheets = RebarXSheets.Of(Read(null, Sheet.Read(RebarXTables.Parties, Sheet.Row("Owner", "Studio"))), data: data);
+            Assert.DoesNotContain(sheets.SheetOf("P1", out _).Viewports.SelectMany(v => v.Scene.Layers).SelectMany(l => l.Primitives), p => p is SceneImage);
+            string warning = Assert.Single(sheets.LogoWarnings);
+            Assert.StartsWith("Owner (Studio) has an unreadable logo.", warning);
+            var page = RebarXExport.Warnings(sheets, new Dictionary<string, string>());
+            Assert.Contains(page.Types.Single(t => t.Mark == null).Findings, f => f.Title == warning);
+        }
+
+        /// <summary>Every edit makes the sheets again. The logos are checked once for as long as their text is the same.</summary>
+        [Fact]
+        public void LogosAreCheckedOnceForOneDocument()
+        {
+            var read = Read(null, Sheet.Read(RebarXTables.Parties, Sheet.Row("Owner", "Studio")));
+            string data = PartyLogos.Write(new Dictionary<PartyRole, IReadOnlyList<ImageData>> { [PartyRole.Owner] = new[] { SampleLogo(0) } });
+            ImageData Logo(string text) => Assert.Single(((PartyLogos)RebarXSheets.Of(read, data: text).Parties).For(PartyRole.Owner, 170));
+            Assert.Same(Logo(data), Logo(data));
+            Assert.Equal(Logo(data).Bytes, Logo(string.Copy(data)).Bytes);
+        }
+
+        private static ImageData SampleLogo(int index, int width = 804, int height = 213)
+        {
+            using var bitmap = new System.Drawing.Bitmap(width, height);
+            using var g = System.Drawing.Graphics.FromImage(bitmap);
+            g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
+            g.ScaleTransform(width / 804f, height / 213f);
+            using var ink = new System.Drawing.SolidBrush(new[] { System.Drawing.Color.MidnightBlue, System.Drawing.Color.Teal, System.Drawing.Color.DarkRed }[index % 3]);
+            g.FillEllipse(ink, 10, 10, 192, 192);
+            g.FillPolygon(System.Drawing.Brushes.White, new[] { new System.Drawing.Point(40,135), new System.Drawing.Point(108,40), new System.Drawing.Point(175,135) });
+            if (index == 3) g.Clear(System.Drawing.Color.Transparent);
+            using var font = new System.Drawing.Font("Segoe UI", 114, System.Drawing.FontStyle.Bold, System.Drawing.GraphicsUnit.Pixel);
+            g.DrawString(new[] { "NORTH", "DELTA", "RIDGE", "OPEN" }[index], font, ink, 204, 18);
+            using var stream = new System.IO.MemoryStream();
+            bitmap.Save(stream, System.Drawing.Imaging.ImageFormat.Png);
+            return new ImageData(stream.ToArray());
+        }
+
+        [Fact]
+        public void PartyLogosInCadUseTheExportedNamesAndSizes()
+        {
+            var roles = new[] { PartyRole.Contractor, PartyRole.ContractorDesigner, PartyRole.OwnerConsultant, PartyRole.OwnerDesigner, PartyRole.Pmo, PartyRole.Owner };
+            var rows = roles.Select(r => Sheet.Row(RebarXTables.PartyRoleName(r), "Sample " + (1 + (int)r))).ToArray();
+            var samples = new[] { SampleLogo(0), SampleLogo(1), SampleLogo(2) };
+            var data = PartyLogos.Write(new Dictionary<PartyRole, IReadOnlyList<ImageData>>
+            {
+                [roles[0]] = samples.Take(1).ToArray(), [roles[1]] = samples.Skip(1).ToArray(), [roles[2]] = samples,
+                [roles[3]] = new[] { SampleLogo(1, 800, 20) }, [roles[4]] = new[] { SampleLogo(2, 5, 200) },
+                [roles[5]] = new[] { SampleLogo(3) },
+            });
+            var sheets = RebarXSheets.Of(Read(null, Sheet.Read(RebarXTables.Parties, rows)), size: SheetSize.A1, data: data);
+            var sheet = sheets.SheetOf("P1", out _);
+            var files = mbi.cad.SheetCad.ImageFiles(sheet, "sample");
+            Assert.Equal(6, files.Count);
+            Assert.All(files.Keys, name => Assert.Matches("^sample [0-9A-F]{8}[.]png$", name));
+            // Every drawing of the project names the same file for the same picture.
+            Assert.Equal(files.Keys, mbi.cad.SheetCad.ImageFiles(sheets.ScheduleSheetOf("P1", out _), "sample").Keys);
+            using var dwg = new System.IO.MemoryStream();
+            using var dxf = new System.IO.MemoryStream();
+            mbi.cad.SheetCad.WriteDwgWithDxf(dwg, sheet, "sample")(dxf);
+            var cad = ACadSharp.IO.DxfReader.Read(new System.IO.MemoryStream(dxf.ToArray()), null);
+            foreach (var doc in new[] { cad, ACadSharp.IO.DwgReader.Read(new System.IO.MemoryStream(dwg.ToArray()), null) })
+            {
+                var images = doc.Entities.OfType<ACadSharp.Entities.RasterImage>().ToList();
+                Assert.Equal(9, images.Count);
+                foreach (var image in images)
+                {
+                    Assert.Contains(System.IO.Path.GetFileName(image.Definition.FileName), files.Keys);
+                    Assert.InRange(image.UVector.X * image.Size.X, 0.01, 34.001);
+                    Assert.InRange(image.VVector.Y * image.Size.Y, 0.01, 9.001);
+                }
+            }
+            var plan = RebarXFolder.Of(sheets, System.IO.Path.GetTempPath(), "Sample", "P1", true, default);
+            Assert.Equal(6, plan.Files.Count(f => f.Key.EndsWith(".png")));
+        }
 
         private static TableSnapshot Types(params object[][] rows) => Sheet.Read(RebarXTables.PileTypes, rows);
 

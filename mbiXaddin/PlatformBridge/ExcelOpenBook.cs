@@ -11,7 +11,7 @@ using Excel = Microsoft.Office.Interop.Excel;
 namespace mbiXaddin.PlatformBridge
 {
     /// <summary>An open workbook of Excel, as a project's window works with it (#1956, section 4.3). Excel's thread only.</summary>
-    internal sealed class ExcelOpenBook : IOpenBook
+    internal sealed class ExcelOpenBook : IOpenBook, IBookData
     {
         private const int TextProperty = 4;
         private readonly WorkbookRef _workbook;
@@ -132,6 +132,66 @@ namespace mbiXaddin.PlatformBridge
             catch (Exception e) when (e is ArgumentException || (e as TargetInvocationException)?.InnerException is ArgumentException) { return null; }
             try { return act(property); }
             finally { ComInterop.Release(property); }
+        }
+
+        /// <inheritdoc/>
+        public WriteResult ReadData(out string data)
+        {
+            string read = null;
+            WriteResult result = OnData((all, parts) =>
+            {
+                if (parts.Count > 1) read = string.Empty;
+                else if (parts.Count == 1) read = (string)Ask(parts[0], "XML", BindingFlags.GetProperty);
+                return WriteResult.Written;
+            });
+            data = read;
+            return result;
+        }
+
+        /// <inheritdoc/>
+        public WriteResult WriteData(string data, string name) => OnData((all, parts) =>
+        {
+            object added = null;
+            Func<object> add = null;
+            if (data != null)
+                add = () => added = Ask(all, "Add", BindingFlags.InvokeMethod | BindingFlags.OptionalParamBinding, data, Type.Missing)
+                    ?? throw new InvalidOperationException();
+            try { ProjectDocument.Replace(parts, add, part => Ask(part, "Delete", BindingFlags.InvokeMethod)); }
+            catch (InvalidOperationException) when (data != null && added == null)
+            {
+                return WriteResult.Fail(WriteOutcome.Failed, "Excel could not save the " + name + ". Save again.");
+            }
+            finally { ComInterop.Release(added); }
+            return WriteResult.Written;
+        });
+
+        // The project's documents in the workbook: one, or more where another program copied it.
+        private WriteResult OnData(Func<object, IReadOnlyList<object>, WriteResult> action)
+        {
+            object all = null, matches = null;
+            var parts = new List<object>();
+            try
+            {
+                all = Workbook.CustomXMLParts;
+                matches = Ask(all, "SelectByNamespace", BindingFlags.InvokeMethod, ProjectDocument.Namespace);
+                int count = (int)Ask(matches, "Count", BindingFlags.GetProperty);
+                for (int i = 1; i <= count; i++) parts.Add(Ask(matches, "Item", BindingFlags.GetProperty, i));
+                return action(all, parts);
+            }
+            catch (InvalidComObjectException)
+            {
+                return TableWriteMap.Closed;
+            }
+            catch (Exception e) when (((e as TargetInvocationException)?.InnerException ?? e) is COMException)
+            {
+                return TableWriteMap.Error(((COMException)((e as TargetInvocationException)?.InnerException ?? e)).ErrorCode, lockedCell: false);
+            }
+            finally
+            {
+                foreach (object part in parts) ComInterop.Release(part);
+                ComInterop.Release(matches);
+                ComInterop.Release(all);
+            }
         }
 
         private WriteResult OnProperties(Action<object> act)

@@ -7,6 +7,7 @@ using System.Linq;
 using System.Text;
 using System.Xml;
 using mbi.platform.editing;
+using mbi.platform.projects;
 
 namespace mbi.project.file
 {
@@ -150,7 +151,7 @@ namespace mbi.project.file
         // A width in characters, as Excel's column width is, takes five pixels more in the file: 5/7 of Calibri's digit.
         private const double Padding = 0.7109375;
 
-        internal static byte[] Write(IReadOnlyList<SheetToWrite> sheets, IReadOnlyList<KeyValuePair<string, object>> properties, bool date1904)
+        internal static byte[] Write(IReadOnlyList<SheetToWrite> sheets, IReadOnlyList<KeyValuePair<string, object>> properties, bool date1904, string data = null)
         {
             var styles = new List<CellStyle> { default };
             var ids = new Dictionary<CellStyle, int> { [default] = 0 };
@@ -171,12 +172,14 @@ namespace mbi.project.file
                 using (var zip = new ZipArchive(file, ZipArchiveMode.Create, leaveOpen: true))
                 {
                     int tables = sheets.Sum(s => s.Tables.Count);
-                    Part(zip, "[Content_Types].xml", x => ContentTypes(x, sheets.Count, tables));
+                    Part(zip, "[Content_Types].xml", x => ContentTypes(x, sheets.Count, tables, data != null));
                     Relationships(zip, "_rels/.rels", (Links + "/officeDocument", "xl/workbook.xml"), (Links + "/custom-properties", "docProps/custom.xml"));
                     Part(zip, "docProps/custom.xml", x => Properties(x, properties));
                     Part(zip, "xl/workbook.xml", x => Workbook(x, sheets, date1904));
                     Relationships(zip, "xl/_rels/workbook.xml.rels", Enumerable.Range(1, sheets.Count).Select(n => (Links + "/worksheet", "worksheets/sheet" + Text(n) + ".xml"))
-                                                                               .Concat(new[] { (Links + "/styles", "styles.xml") }).ToArray());
+                                                                               .Concat(new[] { (Links + "/styles", "styles.xml") })
+                                                                               .Concat(new[] { (Links + "/customXml", "../customXml/item1.xml") }.Take(data == null ? 0 : 1)).ToArray());
+                    if (data != null) ProductData(zip, data);
                     Part(zip, "xl/styles.xml", x => Styles(x, styles, ofColumns));
                     int table = 0;
                     for (int n = 0; n < sheets.Count; n++)
@@ -198,7 +201,7 @@ namespace mbi.project.file
             }
         }
 
-        private static void ContentTypes(XmlWriter x, int sheets, int tables)
+        private static void ContentTypes(XmlWriter x, int sheets, int tables, bool hasData)
         {
             const string Types = Package + "content-types", Sheet = "application/vnd.openxmlformats-officedocument.spreadsheetml.";
             x.WriteStartElement("Types", Types);
@@ -211,6 +214,7 @@ namespace mbi.project.file
             };
             type("Default", "Extension", "rels", "application/vnd.openxmlformats-package.relationships+xml");
             type("Default", "Extension", "xml", "application/xml");
+            if (hasData) type("Override", "PartName", "/customXml/itemProps1.xml", "application/vnd.openxmlformats-officedocument.customXmlProperties+xml");
             type("Override", "PartName", "/xl/workbook.xml", Sheet + "sheet.main+xml");
             type("Override", "PartName", "/xl/styles.xml", Sheet + "styles+xml");
             type("Override", "PartName", "/docProps/custom.xml", "application/vnd.openxmlformats-officedocument.custom-properties+xml");
@@ -529,6 +533,26 @@ namespace mbi.project.file
         }
 
         // ---- the parts and their words
+
+        private static void ProductData(ZipArchive zip, string data)
+        {
+            var entry = zip.CreateEntry("customXml/item1.xml", CompressionLevel.Optimal);
+            entry.LastWriteTime = new DateTimeOffset(1980, 1, 1, 0, 0, 0, TimeSpan.Zero);
+            using (var writer = new StreamWriter(entry.Open(), new UTF8Encoding(false))) writer.Write(ProjectDocument.WithoutDeclaration(data));
+            Relationships(zip, "customXml/_rels/item1.xml.rels", (Links + "/customXmlProps", "itemProps1.xml"));
+            Part(zip, "customXml/itemProps1.xml", x =>
+            {
+                const string ns = "http://schemas.openxmlformats.org/officeDocument/2006/customXml";
+                x.WriteStartElement("ds", "datastoreItem", ns);
+                x.WriteAttributeString("ds", "itemID", ns, "{795C3A27-96B4-4430-B457-967A84765B2B}");
+                x.WriteStartElement("ds", "schemaRefs", ns);
+                x.WriteStartElement("ds", "schemaRef", ns);
+                x.WriteAttributeString("ds", "uri", ns, ProjectDocument.Namespace);
+                x.WriteEndElement();
+                x.WriteEndElement();
+                x.WriteEndElement();
+            });
+        }
 
         private static void Part(ZipArchive zip, string name, Action<XmlWriter> write)
         {

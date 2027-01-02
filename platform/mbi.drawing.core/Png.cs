@@ -9,10 +9,10 @@ namespace mbi.platform.drawing
     {
         private const string BadPng = "Incomplete or damaged PNG.";
 
-        private static uint Word(byte[] bytes, int p)
+        internal static uint Word(byte[] bytes, int p)
             => (uint)(bytes[p] << 24 | bytes[p + 1] << 16 | bytes[p + 2] << 8 | bytes[p + 3]);
 
-        private static uint Crc(byte[] bytes, int p, int end)
+        internal static uint Crc(byte[] bytes, int p, int end)
         {
             uint crc = uint.MaxValue;
             for (; p < end; p++)

@@ -15,6 +15,7 @@ namespace mbi.platform.projects
         /// <param name="version">The format version this build writes, from 1. It goes up whenever a table or a column is added or changes its meaning.</param>
         /// <param name="tables">The product's tables.</param>
         /// <param name="startingRows">The rows a table missing from a file starts with, by its id, such as the one row of a settings table; null for none.</param>
+        /// <param name="dataName">Name of the optional document for conflict notices.</param>
         /// <param name="links">The columns that name a row of another table, such as the pile type a pile is of; null for none.</param>
         /// <exception cref="ArgumentException">
         /// There is no product, no table, or two tables of one name or on one sheet; or a link names a table or a column that is not there, or
@@ -22,7 +23,7 @@ namespace mbi.platform.projects
         /// </exception>
         /// <exception cref="ArgumentOutOfRangeException"><paramref name="version"/> is below 1.</exception>
         public ProjectFormat(string product, int version, IReadOnlyList<TableSchema> tables,
-                                 IReadOnlyDictionary<string, IReadOnlyList<IReadOnlyDictionary<string, CellValue>>> startingRows = null, IReadOnlyList<KeyLink> links = null)
+                                 IReadOnlyDictionary<string, IReadOnlyList<IReadOnlyDictionary<string, CellValue>>> startingRows = null, IReadOnlyList<KeyLink> links = null, string dataName = "project data")
         {
             if (string.IsNullOrWhiteSpace(product)) throw new ArgumentException("A product needs a name.", nameof(product));
             if (version < 1) throw new ArgumentOutOfRangeException(nameof(version));
@@ -32,6 +33,7 @@ namespace mbi.platform.projects
             if (tables.Select(t => t.Layout.SheetName).Distinct(StringComparer.OrdinalIgnoreCase).Count() != tables.Count)
                 throw new ArgumentException("Two tables stand on one sheet.", nameof(tables));
             Product = product;
+            DataName = dataName;
             Version = version;
             Tables = tables.ToList().AsReadOnly();
             _startingRows = startingRows;
@@ -47,6 +49,9 @@ namespace mbi.platform.projects
 
         /// <summary>The product.</summary>
         public string Product { get; }
+
+        /// <summary>Name of the optional document for conflict notices.</summary>
+        public string DataName { get; }
 
         /// <summary>The format version this build writes.</summary>
         public int Version { get; }

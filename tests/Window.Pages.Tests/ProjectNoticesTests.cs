@@ -566,6 +566,15 @@ namespace Window.Pages.Tests
             return new JoinCell(table, key, header, Of(here), Of(there), changedHere, changedThere, 1, 1);
         }
 
+        [Fact]
+        public void DocumentConflictUsesTheProductWords()
+        {
+            var format = new ProjectFormat("PileX", 1, Format.Tables, dataName: "symbols");
+            var words = new JoinWords(new PileX(format: format), "the file");
+            Assert.Equal("Another copy of this project has different symbols. PileX kept the ones from that copy. Check them, or add yours again.",
+                words.Note(new[] { new JoinNote(JoinNoteKind.DataTaken, null, null) }));
+        }
+
         private static string Note(JoinNoteKind kind, params (string Table, string Key, JoinCell[] Cells)[] notes) =>
             new JoinWords(new PileX(format: Format), "the file").Note(notes.Select(n => new JoinNote(kind, n.Table, n.Key, n.Cells)).ToList());
 

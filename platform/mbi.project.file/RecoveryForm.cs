@@ -17,23 +17,24 @@ namespace mbi.project.file
     /// </summary>
     internal static class RecoveryForm
     {
-        private const int Version = 1, HashLength = 32;
+        private const int Version = 2, HashLength = 32;
         private static readonly byte[] Mark = Encoding.ASCII.GetBytes("mbi copy");
 
         internal static byte[] Write(RecoveryCopy copy)
         {
+            bool hasData = copy.Content.ProjectData != null || copy.Version?.Content.ProjectData != null;
             byte[] body;
             using (var memory = new MemoryStream())
             {
                 using (var zip = new GZipStream(memory, CompressionLevel.Fastest, true))
-                using (var to = new Writer(new BufferedStream(zip, 65536))) to.Copy(copy);
+                using (var to = new Writer(new BufferedStream(zip, 65536))) to.Copy(copy, hasData);
                 body = memory.ToArray();
             }
             using (var file = new MemoryStream())
             using (var sha = SHA256.Create())
             {
                 file.Write(Mark, 0, Mark.Length);
-                file.Write(BitConverter.GetBytes(Version), 0, 4);
+                file.Write(BitConverter.GetBytes(hasData ? Version : 1), 0, 4);
                 file.Write(sha.ComputeHash(body), 0, HashLength);
                 file.Write(body, 0, body.Length);
                 return file.ToArray();
@@ -53,11 +54,11 @@ namespace mbi.project.file
         internal static RecoveryCopy Read(byte[] file)
         {
             int start = Mark.Length + 4 + HashLength;
-            if (file.Length < start || !file.Take(Mark.Length).SequenceEqual(Mark) || BitConverter.ToInt32(file, Mark.Length) != Version) return null;
+            if (file.Length < start || !file.Take(Mark.Length).SequenceEqual(Mark) || BitConverter.ToInt32(file, Mark.Length) < 1 || IsNewer(file)) return null;
             using (var sha = SHA256.Create())
                 if (!sha.ComputeHash(file, start, file.Length - start).SequenceEqual(file.Skip(Mark.Length + 4).Take(HashLength))) return null;
             using (var zip = new GZipStream(new MemoryStream(file, start, file.Length - start), CompressionMode.Decompress))
-            using (var from = new Reader(new BufferedStream(zip, 65536))) return from.Copy();
+            using (var from = new Reader(new BufferedStream(zip, 65536))) return from.Copy(BitConverter.ToInt32(file, Mark.Length) == Version);
         }
 
         // Every text goes letter by letter, since an encoding puts another letter in the place of half a pair.
@@ -65,8 +66,13 @@ namespace mbi.project.file
         {
             internal Writer(Stream to) : base(to) { }
 
-            internal void Copy(RecoveryCopy copy)
+            internal void Copy(RecoveryCopy copy, bool hasData)
             {
+                if (hasData)
+                {
+                    Text(copy.Content.ProjectData);
+                    Text(copy.Version?.Content.ProjectData);
+                }
                 Text(copy.Product);
                 Text(copy.Name);
                 Text(copy.Path);
@@ -148,29 +154,30 @@ namespace mbi.project.file
         {
             internal Reader(Stream from) : base(from) { }
 
-            internal RecoveryCopy Copy()
+            internal RecoveryCopy Copy(bool hasData)
             {
+                string current = hasData ? Text() : null, saved = hasData ? Text() : null;
                 string product = Text(), name = Text(), path = Text();
                 var keptAt = new DateTimeOffset(ReadInt64(), new TimeSpan(ReadInt64()));
                 IReadOnlyList<TableContent> tables = Tables();
                 string questions = Text();
                 bool date1904 = ReadBoolean();
-                DiskVersion version = ReadBoolean() ? File() : null;
+                DiskVersion version = ReadBoolean() ? File(saved) : null;
                 Dictionary<string, IReadOnlyDictionary<string, string>> names = List(() => new
                 {
                     Table = Text(), Names = (IReadOnlyDictionary<string, string>)List(() => new { Then = Text(), Now = Text() }).ToDictionary(n => n.Then, n => n.Now, TableReading.KeyComparer),
                 }).ToDictionary(t => t.Table, t => t.Names, StringComparer.Ordinal);
-                return new RecoveryCopy(product, name, path, keptAt, new ProjectFileContent(tables, null, questions, date1904), version, names, ReadBoolean());
+                return new RecoveryCopy(product, name, path, keptAt, new ProjectFileContent(tables, null, questions, date1904, current), version, names, ReadBoolean());
             }
 
-            private DiskVersion File()
+            private DiskVersion File(string saved)
             {
                 string hash = Text(), tried = Text();
                 IReadOnlyList<TableContent> tables = Tables();
                 List<string> missing = List(Text);
                 List<UnreadCell> unread = List(() => new UnreadCell(Text(), Text(), ReadInt32(), (UnreadReason)ReadInt32()));
                 string readOnly = Text(), questions = Text();
-                return new DiskVersion(hash, ProjectFileRead.Of(tables, missing, unread, readOnly, questions, ReadBoolean())) { Tried = tried };
+                return new DiskVersion(hash, ProjectFileRead.Of(tables, missing, unread, readOnly, questions, ReadBoolean(), projectData: saved)) { Tried = tried };
             }
 
             private IReadOnlyList<TableContent> Tables() => List(() =>

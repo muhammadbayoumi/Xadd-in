@@ -119,7 +119,7 @@ namespace mbi.project.file
             }
             string questions;
             workbook.Properties.TryGetValue(ProjectFileMarks.Questions(format), out questions);
-            return ProjectFileRead.Of(tables, missing, unread, ReadOnlyReason(workbook, format), questions, workbook.Date1904, formulas);
+            return ProjectFileRead.Of(tables, missing, unread, ReadOnlyReason(workbook, format), questions, workbook.Date1904, formulas, workbook.ProjectData);
         }
 
         // The rows from the first to the last that holds something. Blank ones between them keep their place, and those after them are no

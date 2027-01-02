@@ -117,19 +117,33 @@ namespace mbi.rebarx.ui
             }
         }
 
-        internal enum Kind { Joined, JoinedSchedules, Drawing, Schedule, Workbook, Warnings }
+        // What the logo files' names start with: "Bridge - logo", then the picture's own number.
+        internal static string Logos(string folder, string project)
+        {
+            const string number = " 00000000.png";
+            try
+            {
+                string name = Path.GetFileName(new Names(folder.Length == 0 ? "." : folder).Take(project ?? "RebarX", " - logo" + number));
+                return name.Substring(0, name.Length - number.Length);
+            }
+            catch (PathTooLongException) { return "logo"; }
+        }
+
+        internal enum Kind { Joined, JoinedSchedules, Drawing, Schedule, Workbook, Warnings, Image }
 
         internal sealed class Item
         {
             internal readonly Kind Format;
             internal readonly PileTypeSchedule Type;
             internal readonly Func<Sheet> Draw;
+            internal readonly byte[] Image;
 
-            internal Item(Kind format, PileTypeSchedule type = null, Func<Sheet> draw = null)
+            internal Item(Kind format, PileTypeSchedule type = null, Func<Sheet> draw = null, byte[] image = null)
             {
                 Format = format;
                 Type = type;
                 Draw = draw;
+                Image = image;
             }
         }
 
@@ -185,7 +199,7 @@ namespace mbi.rebarx.ui
                                 {
                                     var sheet = item.Draw();
                                     stop.ThrowIfCancellationRequested();
-                                    dxf = mbi.cad.SheetCad.WriteDwgWithDxf(cad, sheet);
+                                    dxf = mbi.cad.SheetCad.WriteDwgWithDxf(cad, sheet, _logos);
                                 }
                                 else { dxf(cad); dxf = null; }
                                 cad.TryGetBuffer(out var data);
@@ -193,7 +207,8 @@ namespace mbi.rebarx.ui
                             }
                             break;
                         default:
-                            byte[] bytes = item.Format == Kind.Workbook ? Excel(item, writer, hasher, stop) : Pdf(item, stop);
+                            byte[] bytes = item.Format == Kind.Image ? item.Image :
+                                item.Format == Kind.Workbook ? Excel(item, writer, hasher, stop) : Pdf(item, stop);
                             stream.Write(bytes, 0, bytes.Length);
                             break;
                     }
@@ -280,7 +295,8 @@ namespace mbi.rebarx.ui
         private readonly string _folder;
         private readonly List<KeyValuePair<string, Item>> _files = new List<KeyValuePair<string, Item>>();
         private readonly HashSet<string> _earlier = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        private Regex _former, _missing;
+        private Regex _former, _missing, _formerLogos;
+        private string _logos;
         private string[] _joined = Array.Empty<string>();
         private string _mark;
         private readonly List<Item> _pages = new List<Item>();
@@ -294,21 +310,21 @@ namespace mbi.rebarx.ui
         internal string Skipped => string.Join(Environment.NewLine, _skipped);
         private IEnumerable<Target> Destinations => _files.Select(f => new Target(f.Key, null));
 
-        private RebarXFolder(RebarXRead read, SheetSize size, string folder)
+        private RebarXFolder(RebarXRead read, SheetSize size, string data, string folder)
         {
-            Sheets = RebarXSheets.Of(read, size: size);
+            Sheets = RebarXSheets.Of(read, size: size, data: data);
             _folder = folder;
         }
 
         internal static RebarXFolder Of(RebarXSheets page, string folder, string projectName, string mark,
             bool apart, CancellationToken stop, Action<int, int> progress = null) =>
-            Of(page.Read.ForExport(), page.Size, folder, projectName, mark, apart, stop, progress);
+            Of(page.Read.ForExport(), page.Size, page.Data, folder, projectName, mark, apart, stop, progress);
 
-        internal static RebarXFolder Of(RebarXRead read, SheetSize size, string folder, string projectName, string mark,
+        internal static RebarXFolder Of(RebarXRead read, SheetSize size, string data, string folder, string projectName, string mark,
             bool apart, CancellationToken stop, Action<int, int> progress)
         {
             stop.ThrowIfCancellationRequested();
-            var plan = new RebarXFolder(read, size, folder);
+            var plan = new RebarXFolder(read, size, data, folder);
             var sheets = plan.Sheets;
             stop.ThrowIfCancellationRequested();
             // The first sheet can number the entire project. A cancelled calculation never enters the read's cache.
@@ -345,6 +361,9 @@ namespace mbi.rebarx.ui
         private void List(string project, bool all, bool apart, CancellationToken stop)
         {
             var names = new Names(_folder);
+            var shared = new Dictionary<string, byte[]>(StringComparer.Ordinal);
+            var images = new HashSet<string>();
+            _logos = Logos(_folder, project);
             string Prefix(string mark) => project == null ? mark : project + " - " + mark;
             var selected = new HashSet<PileTypeSchedule>(_types);
             var types = Sheets.Schedule.Types;
@@ -407,6 +426,10 @@ namespace mbi.rebarx.ui
                 _missing = new Regex("^" + Regex.Escape(RebarXExport.FileName(project)) +
                     @" - (?:(?! - ).)+ - Sheet [0-9]+( \([0-9]+\))?\.(dwg|dxf|pdf)$", options);
 
+            // One type's export leaves the other types' drawings, which can still use an older logo.
+            if (all && project != null)
+                _formerLogos = new Regex("^" + Regex.Escape(_logos) + @" [0-9A-F]{8}\.png$", options);
+
             void Page(string path, Item item)
             {
                 _pages.Add(item);
@@ -430,6 +453,11 @@ namespace mbi.rebarx.ui
                     if (!selected.Contains(type)) return;
                     Add(dwg, item);
                     Add(dxf, item);
+                    if (Sheets.Data != null)
+                    {
+                        foreach (var file in mbi.cad.SheetCad.ImageFiles(draw(), _logos, shared).Where(f => images.Add(f.Key)))
+                            Add(Path.Combine(_folder, file.Key), new Item(Kind.Image, image: file.Value));
+                    }
                     Page(pdf, item);
                 }
                 Drawing(Sheets.ElevationView(mark), () => Sheets.SheetOf(mark, out _));
@@ -473,7 +501,7 @@ namespace mbi.rebarx.ui
         {
             if (_joined.Contains(name, StringComparer.OrdinalIgnoreCase))
                 return _mark == null ? Earlier.Certain : Earlier.Joined;
-            if (_earlier.Contains(name) || _former?.IsMatch(name) == true) return Earlier.Certain;
+            if (_earlier.Contains(name) || _former?.IsMatch(name) == true || _formerLogos?.IsMatch(name) == true) return Earlier.Certain;
             return _missing?.IsMatch(name) == true ? Earlier.Missing : Earlier.Other;
         }
 
@@ -515,19 +543,28 @@ namespace mbi.rebarx.ui
                 " if you no longer need " + (one ? "it" : "them") + ".";
         }
 
+        private static bool Holds(string path, byte[] bytes)
+        {
+            try { return new FileInfo(path).Length == bytes.Length && File.ReadAllBytes(path).SequenceEqual(bytes); }
+            catch (Exception e) when (e is IOException || e is UnauthorizedAccessException) { return false; }
+        }
+
         internal IReadOnlyList<string> Replaced() => FileSet.Replaced(Destinations);
 
         // Call after generation. Only the callback needs the window thread. Null means cancel.
         internal IReadOnlyList<string> Approved(Func<string, string, string, bool> confirm, IReadOnlyList<string> paths = null)
         {
             paths = paths ?? Replaced();
-            if (paths.Count == 0) return paths;
-            string question = paths.Count == 1 ? "Replace " + Path.GetFileName(paths[0]) + "?" :
-                "Replace " + paths.Count + " files?" + Environment.NewLine +
-                string.Join(Environment.NewLine, paths.OrderBy(path =>
+            // A logo's file is named after its picture: one that is there already stays the same.
+            var logos = _files.Where(f => f.Value.Format == Kind.Image).ToDictionary(f => Path.GetFullPath(f.Key), f => f.Value.Image, StringComparer.OrdinalIgnoreCase);
+            var changed = paths.Where(path => !logos.TryGetValue(Path.GetFullPath(path), out byte[] image) || !Holds(path, image)).ToArray();
+            if (changed.Length == 0) return paths;
+            string question = changed.Length == 1 ? "Replace " + Path.GetFileName(changed[0]) + "?" :
+                "Replace " + changed.Length + " files?" + Environment.NewLine +
+                string.Join(Environment.NewLine, changed.OrderBy(path =>
                     path.EndsWith(".xlsx", StringComparison.OrdinalIgnoreCase) ? 0 :
                     path.EndsWith(".pdf", StringComparison.OrdinalIgnoreCase) ? 1 : 2).Take(10).Select(Path.GetFileName));
-            if (paths.Count > 10) question += Environment.NewLine + "and " + (paths.Count - 10) + " more";
+            if (changed.Length > 10) question += Environment.NewLine + "and " + (changed.Length - 10) + " more";
             return confirm("Export folder", question, "Replace") ? paths : null;
         }
     }

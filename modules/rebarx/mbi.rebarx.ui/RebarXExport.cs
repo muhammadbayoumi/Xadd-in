@@ -169,6 +169,7 @@ namespace mbi.rebarx.ui
                 }
                 var read = sheets.Read.ForExport();
                 var size = sheets.Size;
+                string data = sheets.Data;
                 folder = _dialogs.ChooseFolder(title);
                 if (string.IsNullOrEmpty(folder)) return null;
                 stop.ThrowIfCancellationRequested();
@@ -199,7 +200,7 @@ namespace mbi.rebarx.ui
                             if (!stop.IsCancellationRequested) progress(done + " of " + total + " files");
                         }));
                     }
-                    var plan = RebarXFolder.Of(read, size, folder, projectName, mark, apart, stop, null);
+                    var plan = RebarXFolder.Of(read, size, data, folder, projectName, mark, apart, stop, null);
                     if (plan.Files.Count == 0) return new FolderResult(0, null, plan.Skipped, "");
                     Report(0, plan.Files.Count);
                     string earlier = plan.EarlierFiles();
@@ -253,7 +254,7 @@ namespace mbi.rebarx.ui
 
         internal static ProjectWarnings Warnings(RebarXSheets sheets, IReadOnlyDictionary<string, string> missing) =>
             ProjectWarnings.Of(sheets.Size, sheets.Read, sheets.Drawings.LeftOut, missing,
-                               sheets.ScaleWarnings, sheets.DetailsWarnings, sheets.ListWarnings, sheets.ColumnWarnings, sheets.ZoneWarnings);
+                               sheets.ScaleWarnings, sheets.DetailsWarnings, sheets.ListWarnings, sheets.ColumnWarnings, sheets.ZoneWarnings, sheets.LogoWarnings);
 
         /// <summary>
         /// An export: asks where to save, then writes the chosen type's sheet there, and beside it the project's warnings page
@@ -307,12 +308,17 @@ namespace mbi.rebarx.ui
             }
             if (cad)
             {
+                string folder = Path.GetDirectoryName(path) ?? "", logos = RebarXFolder.Logos(folder, ProjectName(sheets, projectName));
+                var images = new HashSet<string>();
                 foreach (KeyValuePair<string, Sheet> one in files)
                 {
                     Sheet drawn = one.Value;
+                    foreach (var image in SheetCad.ImageFiles(drawn, logos).Where(i => images.Add(i.Key)))
+                        targets.Add(new KeyValuePair<string, Action<Stream>>(Path.Combine(folder, image.Key),
+                            stream => stream.Write(image.Value, 0, image.Value.Length)));
                     // FileSet opens these in order. Release each document before starting the next sheet.
                     Action<Stream> dxf = null;
-                    targets.Add(new KeyValuePair<string, Action<Stream>>(one.Key, stream => dxf = SheetCad.WriteDwgWithDxf(stream, drawn)));
+                    targets.Add(new KeyValuePair<string, Action<Stream>>(one.Key, stream => dxf = SheetCad.WriteDwgWithDxf(stream, drawn, logos)));
                     targets.Add(new KeyValuePair<string, Action<Stream>>(Path.ChangeExtension(one.Key, ".dxf"), stream =>
                     {
                         dxf(stream);

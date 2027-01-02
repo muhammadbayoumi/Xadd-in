@@ -29,6 +29,7 @@ namespace mbi.project.file
         {
             if (format == null) throw new ArgumentNullException(nameof(format));
             if (content == null) throw new ArgumentNullException(nameof(content));
+            if (content.ProjectData != null && !WorkbookPackage.CanWrite(content.ProjectData)) return ProjectDocument.Damaged(format.DataName);
             foreach (TableContent table in content.Tables)
             {
                 TableSchema schema = format.Tables.FirstOrDefault(t => t.TableId == table.TableId);
@@ -89,7 +90,7 @@ namespace mbi.project.file
 
             var marks = new List<KeyValuePair<string, object>> { new KeyValuePair<string, object>(ProjectFileMarks.Version(format), format.Version) };
             if (content.OpenQuestions != null) marks.Add(new KeyValuePair<string, object>(ProjectFileMarks.Questions(format), content.OpenQuestions));
-            return WorkbookWriter.Write(sheets, marks, content.Date1904);
+            return WorkbookWriter.Write(sheets, marks, content.Date1904, content.ProjectData);
         }
 
         // A table's own sheet: its title and description, and under them the table, in the rows it stands in for the project.

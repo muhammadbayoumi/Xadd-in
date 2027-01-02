@@ -131,6 +131,9 @@ namespace mbi.window.pages
         internal string Note(IReadOnlyList<JoinNote> notes)
         {
             JoinNote one = notes[0];
+            if (one.Kind == JoinNoteKind.DataTaken)
+                return "Another copy of this project has different " + _product.Format.DataName + ". " + _product.Name +
+                    " kept the ones from that copy. Check them, or add yours again.";
             bool isOne = notes.Count == 1;
             string InTable(string tableId, IEnumerable<string> keys)
             {

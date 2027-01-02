@@ -29,6 +29,197 @@ namespace Platform.Tests.ProjectList
             Workbook();
         }
 
+        [Fact]
+        public void ProjectDataFollowsUndoAndTheOtherProgramsChangeWins()
+        {
+            const string ours = "<data xmlns='urn:mbi:project' version='1'/>";
+            const string theirs = "<data xmlns='urn:mbi:project' version='2'/>";
+            Assert.Null(_project.ProjectData);
+            _project.ReplaceData("Add", ours);
+            Assert.True(_project.HasUnsavedWork);
+            Assert.Equal(ours, _project.Unsaved().Content.ProjectData);
+            Assert.DoesNotContain(ours, _project.Mark);
+            _project.Edits.Undo();
+            Assert.False(_project.HasUnsavedWork);
+            _project.Edits.Redo();
+            Assert.Equal(ours, _project.ProjectData);
+            Assert.Equal(WriteOutcome.Written, _project.Meet(_excel, null, theirs).Outcome);
+            Assert.Equal(theirs, _project.ProjectData);
+        }
+
+        private sealed class DataBook : IOpenBook, IBookData
+        {
+            public string Data;
+            public string Path => Rig.TowerA;
+            public IReadOnlyCollection<string> TableNames => Array.Empty<string>();
+            public ITableStore Cells { get; set; }
+            public WriteResult ReadQuestions(out string value) { value = null; return WriteResult.Written; }
+            public WriteResult WriteQuestions(string value) => WriteResult.Written;
+            public WriteResult ReadData(out string value) { value = Data; return WriteResult.Written; }
+            public WriteResult WriteData(string value, string name) { Data = value; return WriteResult.Written; }
+            public WriteResult CanSave() => WriteResult.Written;
+            public WriteResult Saved;
+            public WriteResult Save() => Saved ?? throw new NotSupportedException();
+            public string WriteResults(ProjectFileResults results) => null;
+            public void Show(string name) => throw new NotSupportedException();
+        }
+
+        [Fact]
+        public async System.Threading.Tasks.Task ProjectDataGoesToTheBookAndSaveAs()
+        {
+            var book = new DataBook { Cells = _excel };
+            const string data = "<data xmlns='urn:mbi:project'/>";
+            _project.ReplaceData("Add", data);
+            Assert.Equal(WriteOutcome.Written, _project.GiveTo(book).Outcome);
+            Assert.Equal(data, book.Data);
+            Assert.False(_project.IsAheadOfBook);
+            Assert.True(_project.HasUnsavedWork);
+            var saved = await _rig.Projects.SaveAsAsync(_project, Rig.TowerA + ".xlsx", false);
+            Assert.Equal(FileProblem.None, saved.Problem);
+            Assert.Equal(data, saved.Version.Content.ProjectData);
+            Assert.False(_project.HasUnsavedWork);
+        }
+
+        [Fact]
+        public void ProjectDataDamageCannotBeWrittenToTheBook()
+        {
+            var book = new DataBook { Cells = _excel, Data = string.Empty };
+            var answer = _project.GiveTo(book);
+            Assert.Equal(WriteOutcome.Failed, answer.Outcome);
+            Assert.Equal(ProjectDocument.Damaged(_project.Product.Format.DataName), answer.Detail);
+            Assert.Equal(string.Empty, book.Data);
+        }
+
+        [Fact]
+        public void ProjectDataFormattingInExcelDoesNotDisplaceAnEdit()
+        {
+            const string xml = "<data xmlns='urn:mbi:project' version='1'/>";
+            var book = new DataBook { Cells = _excel, Data = xml };
+            _project.LookAt(book);
+            _project.ReplaceData("Remove", null);
+            book.Data = "<?xml version='1.0'?>\r\n<data xmlns=\"urn:mbi:project\" version=\"1\" />";
+            Assert.Equal(WriteOutcome.Written, _project.GiveTo(book).Outcome);
+            Assert.Null(book.Data);
+        }
+
+        [Fact]
+        public async System.Threading.Tasks.Task ProjectDataConcurrentDiskSaveUsesTheOtherChange()
+        {
+            const string theirs = "<data xmlns='urn:mbi:project' version='3'/>";
+            _project.ReplaceData("Add", "<data xmlns='urn:mbi:project' version='1'/>");
+            _rig.Files.Files[Rig.TowerA] = ProjectFileRead.Of(Tables(Types, Zones, Piles), new string[0],
+                new UnreadCell[0], null, null, false, projectData: theirs);
+            var result = await _rig.Projects.SaveAsync(_project);
+            Assert.Equal(FileProblem.None, result.Problem);
+            Assert.Equal(theirs, result.Version.Content.ProjectData);
+            Assert.Single(_project.TakeIn().Notes);
+            Assert.Equal(theirs, _project.ProjectData);
+            Assert.False(_project.HasUnsavedWork);
+        }
+
+        [Fact]
+        public void ProjectDataUndoDoesNotOverwriteAnIncomingReplacement()
+        {
+            const string theirs = "<data xmlns='urn:mbi:project' version='2'/>";
+            _project.ReplaceData("Add", "<data xmlns='urn:mbi:project' version='1'/>");
+            _project.Meet(_excel, null, theirs);
+            _project.Edits.Undo();
+            Assert.Equal(theirs, _project.ProjectData);
+        }
+
+#if NET8_0_OR_GREATER
+        [Fact]
+        public void ProjectDataRepeatedLookReusesTheWorkbookSpelling()
+        {
+            var bytes = new byte[65536];
+            var xml = "<data xmlns='urn:mbi:project'>" + string.Concat(Enumerable.Repeat("<party>" +
+                string.Concat(Enumerable.Repeat("<image>" + Convert.ToBase64String(bytes) + "</image>", 3)) + "</party>", 6)) + "</data>";
+            var book = new DataBook { Cells = _excel, Data = xml };
+            _project.LookAt(book);
+            book.Data = "<?xml version='1.0'?>" + xml;
+            _project.LookAt(book);
+            long start = GC.GetAllocatedBytesForCurrentThread();
+            _project.LookAt(book);
+            long allocated = GC.GetAllocatedBytesForCurrentThread() - start;
+            Assert.True(allocated < xml.Length);
+        }
+#endif
+
+        [Theory]
+        [InlineData(null)]
+        [InlineData("<data xmlns='urn:mbi:project'/>")]
+        public void ProjectDataCanReplaceUnreadableParts(string replacement)
+        {
+            var book = new DataBook { Cells = _excel, Data = string.Empty };
+            Assert.Equal(WriteOutcome.Failed, _project.GiveTo(book).Outcome);
+            _project.ReplaceData("Repair", replacement);
+            Assert.Equal(WriteOutcome.Written, _project.GiveTo(book).Outcome);
+            Assert.Equal(replacement, book.Data);
+            Assert.Equal(replacement, _project.ProjectData);
+        }
+
+        [Fact]
+        public void ProjectDataUnreadableFileStaysRefusedWhenExcelDropsThePart()
+        {
+            _project.Meet(_excel, null, string.Empty);
+            var book = new DataBook { Cells = _excel };
+            _project.LookAt(book);
+            Assert.Equal(WriteOutcome.Failed, _project.GiveTo(book).Outcome);
+        }
+
+        [Theory]
+        [InlineData(null)]
+        [InlineData("<data xmlns='urn:mbi:project'/>")]
+        public void ProjectDataRepairRemovesAllDuplicateDocuments(string replacement)
+        {
+            var documents = new List<string> { "first", "second", "third" };
+            ProjectDocument.Replace(documents.ToArray(), replacement == null ? (Func<string>)null : () => { documents.Add(replacement); return replacement; }, d => documents.Remove(d));
+            if (replacement == null) Assert.Empty(documents);
+            else Assert.Equal(replacement, Assert.Single(documents));
+        }
+
+        [Fact]
+        public void ProjectDataARefusedDocumentLeavesTheOldOne()
+        {
+            var documents = new List<string> { "old" };
+            Assert.Throws<InvalidOperationException>(() => ProjectDocument.Replace<string>(documents.ToArray(), () => throw new InvalidOperationException(), d => documents.Remove(d)));
+            Assert.Equal(new[] { "old" }, documents);
+            Assert.Throws<InvalidOperationException>(() => ProjectDocument.Replace(documents.ToArray(), () => { documents.Add("new"); return "new"; },
+                d => { if (d == "old") throw new InvalidOperationException(); documents.Remove(d); }));
+            Assert.Equal(new[] { "old" }, documents);
+        }
+
+        [Fact]
+        public void ProjectDataAloneChangesWhatASaveWouldWrite()
+        {
+            string before = _project.Mark;
+            _project.ReplaceData("Add", "<data xmlns='urn:mbi:project'/>");
+            Assert.NotEqual(before, _project.Mark);
+        }
+
+        private sealed class SeenFile : FileVersion { public SeenFile(ProjectFileRead content) : base(content) { } }
+
+        [Fact]
+        public void ProjectDataAFileWithoutItIsNotSaved()
+        {
+            const string data = "<data xmlns='urn:mbi:project'/>";
+            _project.ReplaceData("Add", data);
+            var book = new DataBook { Cells = _excel, Saved = WriteResult.WrittenUnseen };
+            Assert.Equal(WriteOutcome.Written, _project.SaveIn(book, out _).Outcome);
+            FileVersion File(string held) => new SeenFile(ProjectFileRead.Of(Tables(Types, Zones, Piles), new string[0], new UnreadCell[0], null, null, false, projectData: held));
+            Assert.True(_project.IsNotSaved(File(null)));
+            Assert.False(_project.IsNotSaved(File(data)));
+        }
+
+        [Fact]
+        public void ProjectDataNoConflictWhenOnlyTheOtherSideChangedOrBothAgree()
+        {
+            const string xml = "<data xmlns='urn:mbi:project'/>";
+            Assert.Null(_project.Meet(_excel, null, xml).News);
+            _project.ReplaceData("Remove", null);
+            Assert.Null(_project.Meet(_excel, null, null).News);
+        }
+
         private static TableContent[] Tables(string types, string zones, string piles) => new[]
         {
             ProjectJoinTests.Table("types", types, "Type", "Diameter", "Pitch"), ProjectJoinTests.Table("zones", zones, "Type", "No.", "Length"), ProjectJoinTests.Table("piles", piles, "Mark", "Type", "Level"),

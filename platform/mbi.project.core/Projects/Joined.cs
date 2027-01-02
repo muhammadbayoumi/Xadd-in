@@ -68,6 +68,9 @@ namespace mbi.platform.projects
 
         /// <summary>A formula stands in the cell in the open workbook, so its value stands here too, and what was typed here is gone. The cells hold both.</summary>
         FormulaStands,
+
+        /// <summary>Both copies changed the product document and the other copy took precedence.</summary>
+        DataTaken,
     }
 
     /// <summary>One cell of what a join tells.</summary>

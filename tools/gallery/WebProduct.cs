@@ -44,7 +44,7 @@ namespace mbi.gallery
         {
             var dispatcher = new WindowDispatcher();
             var product = new RebarXPaged(log, SheetFontFile.Read, new RebarXExport(new ExportDialogs(), log, () => Scheduler(log),
-                workbook: CreateResultWorkbook(), hasher: TableEditorSamples.Hasher.Instance, ui: dispatcher));
+                workbook: CreateResultWorkbook(), hasher: TableEditorSamples.Hasher.Instance, ui: dispatcher), new PictureDecoder());
             Dispatchers.Add(product, dispatcher);
             return product;
         }

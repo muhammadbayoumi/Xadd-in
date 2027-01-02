@@ -13,15 +13,17 @@ namespace mbi.platform.projects
         /// <param name="tables">The project's tables, one for each of its format's, in any order.</param>
         /// <param name="results">The result sheets, or null for none.</param>
         /// <param name="openQuestions">The questions still open about a renamed type, or null when none is.</param>
+        /// <param name="projectData">Optional product data.</param>
         /// <param name="date1904">Whether the dates in the tables count from 1904, as the file they came from did.</param>
         /// <exception cref="ArgumentException">A table is null, or two have one id.</exception>
-        public ProjectFileContent(IReadOnlyList<TableContent> tables, ProjectFileResults results = null, string openQuestions = null, bool date1904 = false)
+        public ProjectFileContent(IReadOnlyList<TableContent> tables, ProjectFileResults results = null, string openQuestions = null, bool date1904 = false, string projectData = null)
         {
             if (tables == null || tables.Any(t => t == null)) throw new ArgumentException("A table is missing.", nameof(tables));
             if (tables.Select(t => t.TableId).Distinct(StringComparer.Ordinal).Count() != tables.Count) throw new ArgumentException("Two tables have one id.", nameof(tables));
             Tables = tables.ToList().AsReadOnly();
             Results = results;
             OpenQuestions = openQuestions;
+            ProjectData = projectData;
             Date1904 = date1904;
         }
 
@@ -33,6 +35,9 @@ namespace mbi.platform.projects
 
         /// <summary>The questions still open about a renamed type, or null when none is.</summary>
         public string OpenQuestions { get; }
+
+        /// <summary>Optional product data carried with the tables.</summary>
+        public string ProjectData { get; }
 
         /// <summary>Whether the dates in the tables count from 1904.</summary>
         public bool Date1904 { get; }
