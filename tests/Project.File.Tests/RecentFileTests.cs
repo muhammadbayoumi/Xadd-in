@@ -69,7 +69,8 @@ namespace Project.File.Tests
             if (kind == "damaged") System.IO.File.WriteAllText(listPath, "<recent><project");
             else if (kind == "empty") System.IO.File.WriteAllBytes(listPath, Array.Empty<byte>());
             else if (kind == "wrong-root") System.IO.File.WriteAllText(listPath, "<other />");
-            else System.IO.File.WriteAllBytes(listPath, new byte[1048576 + 1]);
+            else System.IO.File.WriteAllText(listPath, // one byte over the limit, and a whole list but for that
+                "<recent><project product=\"DuctX\" path=\"D:\\A\\Big.xlsx\" used=\"2027-01-02T10:42:00.0000000+02:00\" /></recent>".PadRight(1048576 + 1));
 
             var file = new RecentFile(_folder, this);
             Assert.Empty(await file.ReadAsync());
@@ -262,6 +263,29 @@ namespace Project.File.Tests
                 file.ChangeAsync(all => RecentProjects.With(all, new RecentProject("DuctX", @"D:\A\D" + i + ".xlsx", Now.AddMinutes(i))))));
             Assert.All(answers, Assert.NotNull);
             Assert.Equal(12, (await file.ReadAsync()).Count);
+            AssertNoLogs();
+        }
+
+        [Fact]
+        public async Task A_change_waits_for_the_one_of_another_program_and_sees_its_row()
+        {
+            var mine = new RecentProject("DuctX", @"D:\A\Mine.xlsx", Now);
+            var theirs = new RecentProject("PipeY", @"D:\B\Theirs.xlsx", Now.AddMinutes(1));
+            var isTheirsAsked = new System.Threading.ManualResetEventSlim();
+            bool ranInside = false;
+            Task<IReadOnlyList<RecentProject>> other = null;
+            await new RecentFile(_folder, this).ChangeAsync(all =>
+            {
+                other = new RecentFile(_folder, this).ChangeAsync(read =>
+                {
+                    isTheirsAsked.Set();
+                    return RecentProjects.With(read, theirs);
+                });
+                ranInside = isTheirsAsked.Wait(200);
+                return RecentProjects.With(all, mine);
+            });
+            Assert.False(ranInside, "Two programs changed the list at the same time.");
+            Assert.Equal(new[] { theirs.Path, mine.Path }, (await other).Select(row => row.Path));
             AssertNoLogs();
         }
 
