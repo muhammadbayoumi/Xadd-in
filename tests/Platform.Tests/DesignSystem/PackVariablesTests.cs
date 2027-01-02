@@ -116,6 +116,18 @@ namespace Platform.Tests.DesignSystem
             Assert.Equal(Sorted(PackVariables.Contrast()).Select(pair => pair.Key), Sorted(variables).Select(pair => pair.Key));
         }
 
+        // The add-in writes no colour of its own (CLAUDE.md, Separation). These ten names are the whole exception, until Oxygen
+        // has a role for each. A page that needs one more asks Oxygen for it: no name is added here.
+        [Theory]
+        [MemberData(nameof(Packs))]
+        public void The_window_adds_these_ten_names_to_Oxygen_s_and_no_other(string id)
+        {
+            string[] oxygens = { "--color-", "--drawing-", "--sheet-", "--standard-", "--choice-" };
+            string[] own = { "dim", "pressed", "shadow", "side", "stop-hover", "tab-shadow", "tip", "tip-edge", "tip-quiet", "tip-words" };
+            Assert.Equal(own.Select(name => "--window-" + name), Sorted(PackVariables.Of(PackOf(id))).Select(pair => pair.Key)
+                .Where(name => !oxygens.Any(start => name.StartsWith(start, StringComparison.Ordinal))));
+        }
+
         // The owner's words, 2026-12-29 (#2932): mbi's colours are white and black, with blue nowhere.
         [Theory]
         [InlineData("mbi.light")]
