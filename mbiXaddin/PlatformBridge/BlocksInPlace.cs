@@ -17,45 +17,77 @@ namespace mbiXaddin.PlatformBridge
         /// </summary>
         object RowHidden(int bodyRow);
 
+        /// <summary>What Excel answers to whether one column of the body is hidden.</summary>
+        object ColumnHidden(int column);
+
         /// <summary>Writes the block with one call.</summary>
         void Write(TableCellBlock block);
     }
 
     /// <summary>
-    /// Puts the blocks of one plan into a table, each value in the row that it is for, or none of them (#2697). While any filter hides rows of the sheet, Excel gives
-    /// an array over shown and hidden rows to those that show, from its beginning for each group, and says nothing of it: whatever hides the rows, seen in Excel on
-    /// 2026-12-29. It goes in right where all of its rows show, where all are hidden, and where no filter is on: rows that are hidden by hand alone do no harm. The
-    /// cells of one row are always right. Rows that a filter hides cannot be shown for the moment of a write: Excel leaves them hidden.
+    /// While a filter hides any row on the sheet, Excel starts an array again at each group of cells that show. Seen across hidden rows on 2026-12-29 (#2697)
+    /// and across a hidden middle column on 2026-12-30 (#3288): with only row 5 filtered out, row 1 got 11, old, 11 for 11, 12, 13. With no filter or no visible
+    /// cell the whole array goes in. Under a filter we refuse a mix of shown and hidden rows in a block before writing, then write each run of shown columns
+    /// together and each cell of a hidden column alone.
     /// </summary>
     internal static class BlocksInPlace
     {
-        /// <summary>Whether each block can go in with one call. All of them are looked at before the first is written.</summary>
-        internal static bool CanPut(ITableBody body, IReadOnlyList<TableCellBlock> blocks)
+        /// <summary>Whether the rows of each block can go in together, before any column is added.</summary>
+        internal static bool CanPut(ITableBody body, IReadOnlyList<TableCellBlock> blocks) =>
+            blocks.All(block => block.Rows == 1) || CanPut(body, blocks, out _);
+
+        private static bool CanPut(ITableBody body, IReadOnlyList<TableCellBlock> blocks, out bool filtered)
         {
-            List<TableCellBlock> several = blocks.Where(block => block.Rows > 1).ToList();
-            if (several.Count == 0 || !body.IsSheetFiltered) return true;
+            filtered = blocks.Any(block => block.Rows > 1 || block.Columns > 1) && body.IsSheetFiltered;
+            if (!filtered) return true;
 
             // Whether the rows of each block all show, or are all hidden. An answer that is not clear is no yes. Each row is asked once, whatever the number of blocks.
             var answers = new Dictionary<int, object>();
             object Hidden(int row) => answers.TryGetValue(row, out object known) ? known : answers[row] = body.RowHidden(row);
-            return several.All(block => Hidden(block.BodyRow) is bool first &&
-                                        Enumerable.Range(block.BodyRow + 1, block.Rows - 1).All(row => Hidden(row) is bool hidden && hidden == first));
+            return blocks.Where(block => block.Rows > 1).All(block => Hidden(block.BodyRow) is bool first &&
+                Enumerable.Range(block.BodyRow + 1, block.Rows - 1).All(row => Hidden(row) is bool hidden && hidden == first));
+        }
+
+        // Ask once per column for the whole plan before any write. Only a clear false lets a column join its neighbours.
+        private static HashSet<int> HiddenColumns(ITableBody body, IReadOnlyList<TableCellBlock> blocks, bool filtered)
+        {
+            if (!filtered) return new HashSet<int>();
+            var columns = blocks.Where(b => b.Columns > 1).SelectMany(b => Enumerable.Range(b.Column, b.Columns)).Distinct();
+            return new HashSet<int>(columns.Where(column => !(body.ColumnHidden(column) is false)));
+        }
+
+        private static void WriteColumns(ITableBody body, TableCellBlock block, HashSet<int> hidden)
+        {
+            if (block.Columns == 1 || hidden.Count == 0) { body.Write(block); return; }
+            for (int c = 0; c < block.Columns;)
+            {
+                bool single = hidden.Contains(block.Column + c);
+                int width = 1;
+                while (!single && c + width < block.Columns && !hidden.Contains(block.Column + c + width)) width++;
+                int height = single ? 1 : block.Rows;
+                for (int r = 0; r < block.Rows; r += height)
+                    body.Write(Part(block, r, c, height, width));
+                c += width;
+            }
+        }
+
+        private static TableCellBlock Part(TableCellBlock block, int row, int column, int rows, int columns)
+        {
+            var values = new object[rows, columns];
+            for (int r = 0; r < rows; r++)
+                for (int c = 0; c < columns; c++) values[r, c] = block.Values[row + r, column + c];
+            return new TableCellBlock(block.BodyRow + row, block.Column + column, values);
         }
 
         /// <summary>Puts a block into rows that were just added, and that nobody has seen yet: row by row where one write would not reach each of them.</summary>
         internal static void PutNew(ITableBody body, TableCellBlock block)
         {
-            if (CanPut(body, new[] { block }))
-            {
-                body.Write(block);
-                return;
-            }
+            var blocks = new[] { block };
+            bool together = CanPut(body, blocks, out bool filtered);
+            var hidden = HiddenColumns(body, blocks, filtered);
+            if (together) { WriteColumns(body, block, hidden); return; }
             for (int r = 0; r < block.Rows; r++)
-            {
-                var row = new object[1, block.Columns];
-                for (int c = 0; c < block.Columns; c++) row[0, c] = block.Values[r, c];
-                body.Write(new TableCellBlock(block.BodyRow + r, block.Column, row));
-            }
+                WriteColumns(body, Part(block, r, 0, 1, block.Columns), hidden);
         }
 
         /// <summary>
@@ -68,9 +100,10 @@ namespace mbiXaddin.PlatformBridge
         /// <param name="isLocked">Whether the sheet is protected and a cell of them locked.</param>
         internal static WriteResult Put(ITableBody body, IReadOnlyList<TableCellBlock> blocks, string sheetName, Func<bool> isLocked)
         {
-            if (!CanPut(body, blocks)) return TableWriteMap.RowsHidden(sheetName);
+            if (!CanPut(body, blocks, out bool filtered)) return TableWriteMap.RowsHidden(sheetName);
             if (isLocked()) return TableWriteMap.Locked(sheetName);
-            foreach (TableCellBlock block in blocks) body.Write(block);
+            var hidden = HiddenColumns(body, blocks, filtered);
+            foreach (TableCellBlock block in blocks) WriteColumns(body, block, hidden);
             return WriteResult.Written;
         }
     }
