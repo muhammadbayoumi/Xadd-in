@@ -7,3 +7,7 @@ Put to the owner for Xadd-in #679, after «ععاوزين قبل البدء فى
 - Rebuild: `python -I -X utf8 build.py <folder>`, with each source saved as `<SOURCE_KEY>.tsv` from the settings' `3.DataSource`. The lists are not kept here.
 - Example prices are made up and the page says so. The figures of the 426 were read on cat.com on 2 January 2027 and are not checked yet.
 - The tables are December's approved ones (`../2026-12-18-rate-analysis-model`). `T_EQUIPMENT_MODELS` is the one proposed here.
+
+## Version 2 (the same day)
+
+Adds what mbi-lab already holds, the crew sources, the licences of CSI, RICS and POMI, method statements, and questions 4 to 7. It corrects version 1, which said Egypt had no cement price: mbi-lab holds 108, not published yet. The lab's figures are typed from its session's list of 2 January 2027. `rev-1.html` is version 1.
