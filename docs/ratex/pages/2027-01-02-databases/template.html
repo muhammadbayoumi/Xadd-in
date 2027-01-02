@@ -1,0 +1,58 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>قواعد بيانات RateX</title>
+<meta name="claude:search" content="A plan in Egyptian Arabic for the databases a construction rate analysis needs: what price lists exist today with their row counts and ages, nine databases with an example row each, where the equipment list can lawfully come from, the build order, and three decisions.">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#151311);--ink:light-dark(#16130f,#ece8e3);--mute:light-dark(#5d574f,#aba398);--line:light-dark(#d9d4cc,#3a352f);--slab:light-dark(#ffcd11,#ffcd11);--on:#16130f;--soft:light-dark(#f5f2ec,#211e1a);--bad:light-dark(#b3261e,#ff8a7a)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.7 "IBM Plex Sans Arabic","Segoe UI",Tahoma,sans-serif;overflow-x:clip}
+section,header{padding:clamp(28px,4vw,56px) max(5vw,16px)}section>*,header>*{max-width:1180px;margin-inline:auto}
+header{background:var(--slab);color:var(--on)}h1{font-size:clamp(32px,5vw,50px);line-height:1.2;margin-block:0 14px}h2{font-size:28px;line-height:1.3;margin-block:0 12px}h3{font-size:19px;margin:0}
+p{margin-block:0 12px}.lead{font-size:19px}.m{color:var(--mute);font-size:14px}.soft{background:var(--soft)}
+.g{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,330px),1fr));gap:18px}
+article{background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:18px}.t{font:13px/1.5 Consolas,monospace;color:var(--mute);overflow-wrap:anywhere}
+dl{display:grid;grid-template-columns:76px 1fr;gap:6px 10px;margin:0;font-size:15px}dt{color:var(--mute)}dd{margin:0}.ex{background:var(--soft);padding:4px 8px;border-radius:4px}
+.s{overflow-x:auto}table{border-collapse:collapse;width:100%;font-size:15px}th,td{text-align:start;padding:9px 10px;border-bottom:1px solid var(--line);vertical-align:top}.num{font-variant-numeric:tabular-nums;font-weight:700}.off td{color:var(--bad)}
+.opt{margin-top:12px;padding:12px 14px;border:1px solid var(--line);border-radius:6px}.rec{border:2px solid var(--ink)}.rec b::after{content:" (الأنسب)"}
+ol{padding-inline-start:22px;margin-block:0}li{margin-bottom:12px}a{color:inherit}
+@media(max-width:600px){.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--line)}.stack td{border:0;padding:2px 0}.stack td:first-child{font-weight:700}}
+</style></head><body>
+<header><h1>أسعار الخامات عندنا ناقصة، والعمالة والمعدات لسه صفر</h1>
+<p class="lead">عشان RateX يحسب سعر، محتاج 9 قواعد بيانات. الجداول متصممة من ديسمبر، واللي ناقص هو الأرقام. هنبدأ بحاجتين مع بعض: الدهان والبياض في مصر، وقائمة المعدات.</p>
+<p>قرارات جديدة: <a href="#q4">مصدر الـ crew</a>، <a href="#q5">CSI</a>، <a href="#q6">أول مصدر للمعدات</a>، <a href="#q7">method statement</a>. واتجاوب على: <a href="#q1">الضريبة</a>، <a href="#q2">أول أرقام</a>، <a href="#q3">تكلفة المعدة</a>.</p><p>النسخة 3، يوم 2 يناير 2027. <a href="rev-2.html">النسخة 2</a> · <a href="rev-1.html">النسخة 1</a></p></header>
+<section id="today"><h2>اللي موجود النهارده</h2><p>اتعدّ من القوايم المنشورة يوم 2 يناير 2027. الأحمر مقفول أو فاضي. الوحدات والعملات والأماكن اتفتحوا بعدها في نفس اليوم.</p>
+<div class="s"><table class="stack"><thead><tr><th>القايمة</th><th>عدد الصفوف</th><th>أحدث رقم</th><th>فيها إيه</th></tr></thead><tbody>{{HAVE}}</tbody></table></div></section>
+<section id="need" class="soft"><h2>قواعد البيانات اللي RateX محتاجها</h2><p>الأسعار في الأمثلة أرقام للتوضيح، مش أسعار سوق.</p><div class="g">{{NEED}}</div></section>
+<section id="cat"><h2>المعدات: موقع Cat مش مسموح نجمع منه</h2><div class="g">
+<article><h3>Caterpillar</h3><p>شروط الموقع، تحديث 5 مارس 2026، بتمنع جمع بياناته في قاعدة بيانات من غير موافقة مكتوبة. mbi-lab وقف، ومش هناخد منه حاجة.</p></article>
+<article><h3>بديل مفتوح: قايمة FEMA الأمريكية</h3><p>قايمة حكومية فيها 465 صف لشركات كتير، بالموديل والقدرة وتكلفة الساعة. التكلفة فيها الوقود والصيانة والإهلاك، ومن غير المشغل.</p><p class="m">الأسعار أمريكية بالدولار، للمقارنة بس. عمرها ما تبقى سعر مصر.</p></article></div></section>
+<section id="lab"><h2>عند mbi-lab ولسه مش واصل لـ RateX</h2><p>mbi-lab هو اللي بيجمع ويحدّث، وRateX يقرا اللينك بتاعه على طول زي الديزل.</p><div class="s"><table class="stack"><thead><tr><th>المصدر</th><th>البلد</th><th>أسعار</th><th>آخر تأكيد</th></tr></thead><tbody>
+<tr><td>مدار</td><td>السعودية</td><td class="num">5,077</td><td>2 يناير 2027</td></tr><tr><td>هايدلبرج، أسمنت</td><td>مصر</td><td class="num">108</td><td>2 ديسمبر 2026</td></tr><tr><td>السويد</td><td>السعودية</td><td class="num">1,562</td><td>6 ديسمبر 2026</td></tr><tr><td>سبارك</td><td>مصر</td><td class="num">6,331</td><td>5 سبتمبر 2026</td></tr><tr><td>السويدي شوب</td><td>مصر</td><td class="num">1,034</td><td>30 أغسطس 2026</td></tr></tbody></table></div><p class="m">الأرقام من قايمة جلسة mbi-lab يوم 2 يناير 2027.</p></section>
+<section id="crew" class="soft"><h2>مصادر الـ crew والإنتاجية</h2><p>ملقيناش مصدر رسمي ومجاني لمصر أو الخليج. كل اللي تحت محتاج معامل تصحيح من شغلك. ومشفناش الجداول نفسها من جوه، فافتح عينة قبل ما تختار.</p><div class="g">
+<article><h3>دليل التقدير العسكري الأمريكي</h3><p>حجم الطقم ومعدلات الإنتاج لأعمال المباني والطرق. آخر نسخة لقيناها 2021، مجاني.</p><p class="m">NTRP 4-04.2.3 · الموقع الرسمي رفض الفتح من عندنا. أطقم عسكرية، فلازم تتعدل.</p></article>
+<article><h3>SICRO البرازيل</h3><p>مجلد كامل لإنتاج أطقم المعدات في الطرق. مجاني، ملفات أغسطس 2025.</p><p class="m">بالبرتغالي، ورخصته بتمنع نشر نسخة معدلة.</p></article>
+<article><h3>الهند: MoRTH وCPWD</h3><p>أحسن ترتيب للجداول: الكميات لوحدها والأسعار لوحدها. 818 صفحة للطرق والكباري، نسخة 2019.</p><p class="m">حقوق النشر مش واضحة، فناخد منه الترتيب بس.</p></article>
+<article><h3>RSMeans أمريكا</h3><p>أكتر من 85,000 بند، ولكل بند الطقم وإنتاج اليوم.</p><p class="m">من 408 دولار في السنة للمستخدم. ملقيناش إذن إن بياناته تتحط جوه برنامج.</p></article>
+<article><h3>Spon's إنجلترا</h3><p>إنتاجية وساعات عمالة للأعمال المدنية، نسخة 2027.</p><p class="m">كتاب مدفوع، وسعره مظهرش في الصفحة.</p></article>
+<article><h3>سجلات مواقعك</h3><p>الأقرب للحقيقة في مصر. كام واحد اشتغل، وكام متر خلص في اليوم.</p><p class="m">من غير اسم مشروع أو عميل، لأن القايمة منشورة.</p></article></div></section>
+<section id="items"><h2>البنود وCSI والـ method statements</h2><div class="g">
+<article><h3>CSI محتاج ترخيص</h3><p>شروطه بتمنع وضع أي جزء منه في برنامج بيتباع. RICS وPOMI ملقيناش لهم إذن منشور. Uniclass مسموح بشرط نذكر المصدر ومنغيرش الجداول.</p><p class="m">ده بحث في الشروط المنشورة، مش رأي قانوني.</p></article>
+<article><h3>كل البنود جنب بعض</h3><p>البند له كود واحد من عندنا، وجنبه كود في كل نظام. تضيف POMI أو RICS بعدين من غير ما الجداول تتغير.</p></article>
+<article><h3>method statement</h3><p>جدول صغير: العنوان واللغة ورقم النسخة وتاريخها ولينك الملف. ويتربط بالبند وطريقة تنفيذه.</p><p class="m">نقترح ييجي بعد أول نسخة شغالة من RateX.</p></article></div></section>
+<section id="order" class="soft"><h2>الترتيب</h2><ol>
+<li><b>نفتح الجاهز:</b> الوحدات والعملات والأماكن، ونضيف القاهرة وبعدها أسعار الصرف لما شيت البنوك يتراجع.</li>
+<li><b>الدهان والبياض في مصر:</b> 35 صف، منهم 7 أسعار. بعدها يطلع أول سعرين حقيقيين.</li>
+<li><b>قائمة المعدات:</b> أول ما تختار مصدرها.</li>
+<li><b>تكلفة اللودر الحفار:</b> الإيجار والوقود والإنتاج، وبعدها بند الحفر.</li>
+<li><b>خامات السعودية:</b> نوصل الـ{{PRODUCTS}} خامة الموجودة بـRateX بعد ما تتحدث.</li>
+<li><b>الخرسانة وبعدها الأسفلت.</b></li></ol></section>
+<section><h2>القرارات</h2><div class="g">
+<article id="q1"><h3>1. الضريبة</h3><div class="opt"><b>اتجاوب</b><br>السعر يتخزن زي ما المصدر كتبه، وجنبه: شامل، أو مش شامل، أو معفي، أو مش معروف. والنسبة لكل دولة بتاريخها.</div></article>
+<article id="q2"><h3>2. أول أرقام</h3><div class="opt"><b>اتجاوب: ندور الأول</b><br>الأسمنت والرمل والدهان اتلقوا بمصادرهم. الناقص منك سعر اليوم لـ: النقاش، المبيض، المساعد، خلاطة المونة. وبعدهم مشغل المعدات واللودر الحفار.</div><p class="m">رقم السوق العام بس يدخل القايمة المنشورة. رقم العقد يفضل عندك.</p></article>
+<article id="q3"><h3>3. تكلفة المعدة</h3><div class="opt"><b>اتجاوب: الطريقتين</b><br>إيجار أو شراء، والمستخدم يختار. الشراء بيحسب الإهلاك والفايدة والصيانة والتشغيل.</div></article>
+<article id="q4"><h3>4. نبدأ الـ crew من أنهي مصدر؟</h3><div class="opt rec"><b>سجلات مواقعك والدليل العسكري</b><br>الدليل نقطة بداية مجانية، وأرقامك تصححه لمصر. نفتح منه عينة ونراجع شروطه قبل ما نعتمد عليه.</div><div class="opt"><b>RSMeans</b><br>أكتر من 85,000 بند جاهز، من 408 دولار في السنة، بس لأمريكا وكندا. ولازم إذن مكتوب قبل ما ينزل في RateX.</div><div class="opt"><b>سجلات مواقعك بس</b><br>أدق أرقام لمصر، بس عدد البنود هيبقى قليل في الأول.</div></article>
+<article id="q5"><h3>5. CSI يدخل إزاي؟</h3><div class="opt rec"><b>خانة فاضية والمستخدم يملاها</b><br>نبدأ على طول: كود ووصف من عندنا، وخانة MasterFormat للي معاه ترخيص.</div><div class="opt"><b>نطلب عرض سعر من CSI</b><br>الأكواد تنزل جاهزة، بس نستنى السعر. وممكن كل عميل يحتاج ترخيص لنفسه.</div></article>
+<article id="q6"><h3>6. أول مصدر للمعدات؟</h3><div class="opt rec"><b>قايمة FEMA الأمريكية</b><br>منشورة من جهة حكومية، وفيها شركات كتير مرة واحدة. mbi-lab يأكد شروطها الأول.</div><div class="opt"><b>نطلب موافقة مكتوبة من Caterpillar</b><br>مواصفات أدق من الشركة نفسها، بس نستنى ردهم، وممكن يرفضوا.</div></article>
+<article id="q7"><h3>7. الـ method statement يبقى إيه؟</h3><div class="opt rec"><b>لينك لملف</b><br>تحط ملفاتك زي ما هي، ولكل ملف رقم نسخة وتاريخ.</div><div class="opt"><b>نص مكتوب جوه RateX</b><br>يتعدل ويتطبع مع البند، بس كل نص محتاج يتكتب من الأول.</div></article></div></section>
+</body></html>
