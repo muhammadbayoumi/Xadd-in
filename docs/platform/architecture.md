@@ -27,9 +27,9 @@ If a new product has to copy code, or a new program has to write a calculation a
 | Part (its name in CLAUDE.md) | Its job | Never in it | Where |
 |---|---|---|---|
 | **Engine** (Core) | The product's rules and calculations: one complete request in, one result out | A window, a host, a file or the network | `mbi.<product>.core` |
-| **Project half** (Project file) | The product's tables, their checks and its sheets. It makes the engine's request and keeps every value used | Opening or saving a file | `mbi.<product>.project` |
+| **Project half** (Project file) | The product's tables, their checks and its sheets. It makes the engine's request and keeps every value used | A calculation, or opening and saving a file | `mbi.<product>.project` |
 | **Pages** (Interface) | The product's content in the window: what the user sees and can do, as data | Its own colours, buttons or behaviour | `mbi.<product>.pages` |
-| **Project file** | Opens, saves, recovers and joins a project's `.xlsx`, without Excel | A product's table or rule | `mbi.project.core`, `mbi.project.file` |
+| **Project file** | Opens, saves, recovers and joins the `.xlsx`, one for each product and project, without Excel | A product's table or rule | `mbi.project.core`, `mbi.project.file` |
 | **Window** (Interface) | Draws every product's pages, all in the same way | A product's name or rule | `mbi.window.*` |
 | **Drawings** | Sheets as shapes, written as PDF, DWG or DXF | A product's sheet | `mbi.drawing.core`, `mbi.cad` |
 | **Data** | Brings the published tables to this computer, and answers questions about them with their age | A rule, a window or a product's name | `mbiXaddin/Infrastructure` today. It moves out when the owner approves a second program |
@@ -81,7 +81,7 @@ An arrow means "may use". These are the main ones. None goes back, and none goes
 
 ## Where a new piece of code goes
 
-The first yes decides.
+The first yes decides. If there is none, ask the owner.
 
 | | Ask | If yes, it goes to |
 |---|---|---|
@@ -126,6 +126,6 @@ The owner approved it on 2 January 2027. Its steps, and what each one waits for,
 
 - **Oxygen** names no product. What a product lacks is added there.
 - **mbi-lab** promises a table: one key for each row, its source, its date, and a version mark that changes with the table. How it collects is its own matter.
-- **mbi-skills** holds how we plan, hand over and review. A task for a builder links this page and names the part it changes.
+- **mbi-skills** holds how we plan, hand over and review. A task for a builder names the part it changes and quotes the rules it must keep, because a builder may have no network.
 
 Older designs, such as [STATIONX-DESIGN.md](../stationx/STATIONX-DESIGN.md), still explain much of the code. Where they differ, follow CLAUDE.md and this page.
