@@ -135,7 +135,7 @@ namespace mbi.rebarx.ui
         }
 
         /// <summary>Exports one type or the project. The caller cancels on window or project close.</summary>
-        public async Task<string> Folder(RebarXSheets sheets, string mark, string projectName, bool apart,
+        public async Task<FolderResult> Folder(RebarXSheets sheets, string mark, string projectName, bool apart,
             Action<string> progress, System.Threading.CancellationToken stop)
         {
             const string title = "Export folder";
@@ -177,22 +177,23 @@ namespace mbi.rebarx.ui
                         return await answer.Task.ConfigureAwait(false);
                     }
                 }
-                return await scheduler.Background<string>(async () =>
+                return await scheduler.Background<FolderResult>(async () =>
                 {
                     void Report(int done, int total)
                     {
-                        if (progress != null) ui.Post(_ =>
+                        // A throw out of a posted callback ends the host, so a line that cannot be drawn is logged instead.
+                        if (progress != null) ui.Post(_ => ModuleGuard.Run(_log, "Showing the export's progress", () =>
                         {
-                            if (!stop.IsCancellationRequested) progress(done + " of " + total);
-                        }, null);
+                            if (!stop.IsCancellationRequested) progress(done + " of " + total + " files");
+                        }), null);
                     }
-                    var plan = RebarXFolder.Of(read, size, data, folder, projectName, mark, apart, stop, Report);
-                    if (plan.Files.Count == 0) return plan.Skipped;
+                    var plan = RebarXFolder.Of(read, size, data, folder, projectName, mark, apart, stop, null);
+                    if (plan.Files.Count == 0) return new FolderResult(0, null, plan.Skipped, "");
+                    Report(0, plan.Files.Count);
                     string earlier = plan.EarlierFiles();
                     var targets = plan.Targets(_workbook, _hasher, stop, Report);
                     if (!await RebarXFolder.Write(targets, () => Ask(plan), stop).ConfigureAwait(false)) return null;
-                    return string.Join(Environment.NewLine, new[] { RebarXFolder.Saved(plan.Files.Count), plan.Skipped, earlier }
-                        .Where(line => line.Length > 0));
+                    return new FolderResult(plan.Files.Count, RebarXFolder.NameOf(folder), plan.Skipped, earlier);
                 });
             }
             catch (OperationCanceledException) when (stop.IsCancellationRequested) { return null; }

@@ -16,6 +16,8 @@ namespace mbi.rebarx.ui
     {
         private static readonly XNamespace Ns = ProjectDocument.Namespace;
         private readonly Dictionary<PartyRole, List<ImageData>> _images = new Dictionary<PartyRole, List<ImageData>>();
+        // One 34 x 9 mm slot of a party box at 600 dpi.
+        internal const int MaxWidthPx = 804, MaxHeightPx = 213;
         internal readonly List<string> Warnings = new List<string>();
 
         internal static int Capacity(double width) => (int)((width + SheetBlockContent.LogoGapMm) /
@@ -65,7 +67,7 @@ namespace mbi.rebarx.ui
                         try
                         {
                             picture = new ImageData(Convert.FromBase64String(text));
-                            if (picture.IsJpeg || picture.Width > 804 || picture.Height > 213) { damaged = true; continue; }
+                            if (picture.IsJpeg || picture.Width > MaxWidthPx || picture.Height > MaxHeightPx) { damaged = true; continue; }
                             shared.Add(text, picture);
                         }
                         catch (Exception e) when (e is FormatException || e is InvalidDataException)

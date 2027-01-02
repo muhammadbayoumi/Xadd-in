@@ -22,7 +22,11 @@ namespace mbi.rebarx.ui
     /// <summary>One read's destinations and page order. Planning and file lookups run off the window thread.</summary>
     internal sealed class RebarXFolder
     {
-        internal static string Saved(int count) => "Saved " + mbi.platform.validation.Counts.Of(count, "file") + ".";
+        internal static string NameOf(string folder)
+        {
+            string name = Path.GetFileName(folder.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar));
+            return name.Length == 0 ? folder : name;
+        }
 
         internal static string Failure(string folder, Exception error)
         {
@@ -113,7 +117,7 @@ namespace mbi.rebarx.ui
             }
         }
 
-        internal enum Kind { Joined, Drawing, Schedule, Workbook, Warnings, Image }
+        internal enum Kind { Joined, JoinedSchedules, Drawing, Schedule, Workbook, Warnings, Image }
 
         internal sealed class Item
         {
@@ -153,7 +157,12 @@ namespace mbi.rebarx.ui
                     return SheetPdf.Content(part.Draw(), font, subset);
                 }) };
             }
-            return PdfPages.Write(item.Format == Kind.Joined ? Pages.SelectMany(Compose) : Compose(item), font);
+            if (item.Format == Kind.Joined || item.Format == Kind.JoinedSchedules)
+            {
+                var format = item.Format == Kind.Joined ? Kind.Drawing : Kind.Schedule;
+                return PdfPages.Write(Pages.Where(p => p.Format == format).SelectMany(Compose), font);
+            }
+            return PdfPages.Write(Compose(item), font);
         }
 
         internal IEnumerable<Target> Targets(IResultWorkbook writer, IContentHasher hasher, CancellationToken stop, Action<int, int> progress = null)
@@ -274,6 +283,7 @@ namespace mbi.rebarx.ui
         private readonly string _folder;
         private readonly List<KeyValuePair<string, Item>> _files = new List<KeyValuePair<string, Item>>();
         private readonly HashSet<string> _earlier = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        private Regex _former;
         private readonly List<Item> _pages = new List<Item>();
         private readonly List<string> _skipped = new List<string>();
         private readonly List<PileTypeSchedule> _types = new List<PileTypeSchedule>();
@@ -343,13 +353,16 @@ namespace mbi.rebarx.ui
             void Add(string path, Item item) => _files.Add(new KeyValuePair<string, Item>(path, item));
 
             // Reserve project files first, then every mark in schedule order, even when refused.
-            string joined = names.Take(project ?? "RebarX", ".pdf");
+            string joined = names.Take(project ?? "RebarX", " - Drawings.pdf");
+            string schedules = names.Take(project ?? "RebarX", " - Bar schedule.pdf");
             string workbook = names.Take(project ?? "RebarX", " - Bar schedule.xlsx");
             string warnings = project == null ? names.Take(WarningsPdf.Title, ".pdf") : names.Take(project, " - " + WarningsPdf.Title + ".pdf");
+            // The project's own files hold an older copy of the one type exported.
+            if (!all) foreach (string whole in new[] { joined, schedules, workbook }) _earlier.Add(Path.GetFileName(whole));
             foreach (var type in types)
             {
                 stop.ThrowIfCancellationRequested();
-                string pdf = names.Take(Prefix(type.Mark), ".pdf");
+                string pdf = names.Take(Prefix(type.Mark), " - Drawings.pdf");
                 string excel = names.Take(Prefix(type.Mark), " - Bar schedule.xlsx");
                 if (!all && selected.Contains(type)) { joined = pdf; workbook = excel; }
             }
@@ -374,6 +387,20 @@ namespace mbi.rebarx.ui
                 }
                 return order[type];
             }
+
+            // Sheets are numbered through the project, so an earlier export can hold a type under other numbers, or a type that is
+            // now renamed, removed or refused. One type's export looks for that type, the project's for any of its types.
+            const string views = " - (Sheet [0-9]+|Drawings|Bar schedule)";
+            string Former(PileTypeSchedule type)
+            {
+                int rank = Rank(type, " - Sheet 1");
+                return Regex.Escape(RebarXExport.FileName(Prefix(type.Mark)).TrimEnd(' ', '.')) + views
+                    + (rank == 1 ? "" : @" \(" + rank.ToString(CultureInfo.InvariantCulture) + @"\)");
+            }
+            var former = all && project != null
+                ? new[] { Regex.Escape(RebarXExport.FileName(project)) + " - .+" + views + @"( \([0-9]+\))?" }
+                : (all ? types : _types).Select(Former);
+            _former = new Regex("^(" + string.Join("|", former) + @")\.(dwg|dxf|pdf|xlsx)$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
 
             void Page(string path, Item item)
             {
@@ -417,8 +444,21 @@ namespace mbi.rebarx.ui
             foreach (var form in names.Schedules(types, stop, project))
             {
                 if (selected.Contains(form.Type) && form.Type.Bars.Count > 0)
-                    Page(form.Path, new Item(Kind.Schedule, form.Type));
+                {
+                    if (all) Page(form.Path, new Item(Kind.Schedule, form.Type));
+                    else
+                    {
+                        var item = new Item(Kind.Schedule, form.Type);
+                        _pages.Add(item);
+                        Add(form.Path, item);
+                    }
+                }
                 else if (all || selected.Contains(form.Type)) _earlier.Add(Path.GetFileName(form.Path));
+            }
+            if (all)
+            {
+                if (!apart && _pages.Any(p => p.Format == Kind.Schedule)) Add(schedules, new Item(Kind.JoinedSchedules));
+                else _earlier.Add(Path.GetFileName(schedules));
             }
             if (all || _types[0].Bars.Count > 0)
                 Add(workbook, new Item(Kind.Workbook, all ? null : _types[0]));
@@ -427,15 +467,20 @@ namespace mbi.rebarx.ui
             else Add(warnings, new Item(Kind.Warnings));
         }
 
-        // Exact names only. A shared prefix and ending do not identify a project or a type.
-        internal string[] Left() => FileSet.Left(_folder, "", _earlier, Destinations).Where(_earlier.Contains).ToArray();
+        // The set's other names, and its types' files under an earlier number or mark. Another project's files do not match, except
+        // one whose name begins with this project's name and a dash, as a type's would.
+        internal string[] Left() => FileSet.Left(_folder, "", new[] { "" }, Destinations)
+            .Where(name => _earlier.Contains(name) || _former?.IsMatch(name) == true).ToArray();
 
         internal string EarlierFiles()
         {
             var left = Left();
             if (left.Length == 0) return "";
             string more = left.Length > 3 ? " and " + (left.Length - 3).ToString(CultureInfo.InvariantCulture) + " more" : "";
-            return "RebarX kept " + string.Join(", ", left.Take(3)) + more + ".";
+            bool one = left.Length == 1;
+            return mbi.platform.validation.Counts.Of(left.Length, "file") + " from an earlier export " + (one ? "is" : "are") +
+                " still in the folder: " + string.Join(", ", left.Take(3)) + more + ". Delete " + (one ? "it" : "them") +
+                " if you no longer need " + (one ? "it" : "them") + ".";
         }
 
         internal IReadOnlyList<string> Replaced() => FileSet.Replaced(Destinations);

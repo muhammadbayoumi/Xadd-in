@@ -121,6 +121,7 @@ namespace RebarX.UI.Tests
                     "Drawing title | Text | optional | ",
                     "Scale | Text | optional | ",
                     "Note choices | Text | optional | ",
+                    "PDF files | Choice | optional |  | One file; One file for each sheet",
                 },
                 [PileTables.Types] = new[]
                 {
@@ -305,7 +306,7 @@ namespace RebarX.UI.Tests
                 Assert.Equal(table.KeyHeaders.Count, table.KeyHeaders.Distinct().Count());
                 used.UnionWith(core.Except(new[]
                 {
-                    RebarXTables.Zone, RebarXTables.Length, RebarXTables.LegalOwner, RebarXTables.WarningChoices, RebarXTables.NoteChoices, RebarXTables.DrawnBy, RebarXTables.CheckedBy,
+                    RebarXTables.Zone, RebarXTables.Length, RebarXTables.LegalOwner, RebarXTables.WarningChoices, RebarXTables.NoteChoices, "PdfFiles", RebarXTables.DrawnBy, RebarXTables.CheckedBy,
                     RebarXTables.ApprovedBy, RebarXTables.Notes, RebarXTables.BarSizes,
                     RebarXTables.DrawingNumberPrefix, RebarXTables.DocumentType, RebarXTables.DrawingTitle, RebarXTables.Scale,
                 }));
@@ -397,6 +398,7 @@ namespace RebarX.UI.Tests
                 CellValue.Empty,   // Warning choices
                 CellValue.Empty, CellValue.Empty, CellValue.Empty, CellValue.Empty, // Title block
                 CellValue.Empty,   // Note choices
+                CellValue.FromText("One file"),
             }, RebarXTables.Settings.Columns.Select(c => row[c.Header]));
             Assert.Equal(12000, PilePreferences.DefaultStockLength);
             Assert.Equal(100, PilePreferences.DefaultMinClearSpacing);
