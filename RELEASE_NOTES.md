@@ -17,6 +17,7 @@ asks for a release. A release fails when its top heading is not its version. The
 ## Unreleased
 
 - RebarX has a Title block page for the parties, revisions and references that the sheets print.
+- You can paste a block copied from Excel with its heading row. The headings are left out.
 
 ## 1.0.1.91
 

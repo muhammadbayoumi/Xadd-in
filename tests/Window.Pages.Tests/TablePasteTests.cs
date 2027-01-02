@@ -224,6 +224,126 @@ namespace Window.Pages.Tests
             Assert.True(added["Length"].IsBlank);
         }
 
+        [Fact]
+        public void A_heading_row_is_left_out_when_pasting_data_under_it()
+        {
+            var plan = Paste("Pile", "Pile\tLength\tCover\nA\t1\t5\nB\t2\t6", plain: true);
+            Assert.Null(plan.Refusal);
+            Assert.Empty(plan.Inserted);
+            Assert.Equal(new[] { T("A"), N(1), N(5), T("B"), N(2), N(6) }, plan.Edits.Select(e => e.After));
+            Assert.Equal(new[] { "P1", "P1", "P1", "P2", "P2", "P2" }, plan.Edits.Select(e => e.Row.Key));
+        }
+
+        [Fact]
+        public void Headings_ignore_case_and_outer_spaces()
+        {
+            var plan = Paste("Pile", " pile \tLENGTH\nA\t1");
+            Assert.Null(plan.Refusal);
+            Assert.Empty(plan.Inserted);
+            Assert.Equal(new[] { T("A"), N(1) }, plan.Edits.Select(e => e.After));
+        }
+
+        [Fact]
+        public void A_single_value_under_a_heading_fills_both_rows()
+        {
+            var plan = Paste("Length", "Length\n7", height: 2);
+            Assert.Null(plan.Refusal);
+            Assert.Equal(new[] { N(7), N(7) }, plan.Edits.Select(e => e.After));
+            Assert.Equal(new[] { "P1", "P2" }, plan.Edits.Select(e => e.Row.Key));
+        }
+
+        [Fact]
+        public void Extra_rows_under_a_heading_are_inserted()
+        {
+            var plan = Paste("Length", "Length\n7\n8\n9");
+            Assert.Null(plan.Refusal);
+            Assert.Equal(new[] { N(7), N(8) }, plan.Edits.Select(e => e.After));
+            Assert.Equal(N(9), Assert.Single(plan.Inserted)["Length"]);
+        }
+
+        [Fact]
+        public void A_refusal_under_a_heading_still_counts_the_heading_line()
+        {
+            var plan = Paste("Pile", "Pile\tLength\nP1\t20\nP2\tx");
+            Assert.NotNull(plan.Refusal);
+            Assert.Equal(3, plan.Refusal.Line);
+            Assert.Empty(plan.Edits);
+        }
+
+        [Fact]
+        public void A_refusal_on_a_new_row_under_a_heading_counts_the_heading_line()
+        {
+            var plan = Paste("Pile", "Pile\tLength\nP1\t20\nP2\t30\nP4\tx");
+            Assert.NotNull(plan.Refusal);
+            Assert.Null(plan.Refusal.Row);
+            Assert.Equal(4, plan.Refusal.Line);
+            Assert.StartsWith("Line 4 of what you copied: ", plan.Refusal.Message);
+            Assert.Empty(plan.Edits);
+            Assert.Empty(plan.Inserted);
+        }
+
+        [Fact]
+        public void Exact_numbers_under_a_heading_keep_their_places()
+        {
+            string xml = "<Row><Cell><Data s:Type='String'>Length</Data></Cell></Row><Row>" + Number(12.123456) + "</Row>";
+            var plan = Paste("Length", "Length\n12.12", xml: xml);
+            Assert.Null(plan.Refusal);
+            Assert.Equal(N(12.123456), Assert.Single(plan.Edits).After);
+            Assert.False(plan.UsedShownNumbers);
+        }
+
+        [Theory]
+        [InlineData("Length", false)]
+        [InlineData("Length\tPile\n1\t2", true)]
+        [InlineData("Length\t\n1\t2", true)]
+        public void Unmatched_or_lone_headings_are_still_read_as_data(string text, bool plain)
+        {
+            var plan = Paste("Length", text, plain: plain);
+            Assert.NotNull(plan.Refusal);
+            Assert.Equal(1, plan.Refusal.Line);
+        }
+
+        [Fact]
+        public void A_text_column_alone_keeps_a_first_line_that_names_it()
+        {
+            var plan = Paste("Pile", "Pile\nB");
+            Assert.Null(plan.Refusal);
+            Assert.Equal(new[] { T("Pile"), T("B") }, plan.Edits.Select(e => e.After));
+        }
+
+        [Fact]
+        public void A_worked_out_column_still_refuses_before_skipping_headings()
+        {
+            var plan = Paste("Length", "Length\tDouble\n1\t2");
+            Assert.Equal("Double", plan.Refusal.Header);
+            Assert.Equal("Double is worked out, so nothing can be pasted in it. Paste the columns on each side of it separately.", plan.Refusal.Message);
+            Assert.Empty(plan.Edits);
+        }
+
+        [Fact]
+        public void A_heading_row_skips_fields_that_are_left_out()
+        {
+            var cells = new TableCells(Schema, CultureInfo.GetCultureInfo("en-US").NumberFormat);
+            var row = new TableEditorRow("P1", 1,
+                new Dictionary<string, CellValue> { ["Pile"] = T("P1"), ["Length"] = N(11), ["Cover"] = N(0) });
+            var plan = TablePaste.Plan(Schema, cells, new[] { "Pile", "Length" }, new[] { row }, 1, 1,
+                TablePaste.ClipboardBlock("Pile\tMine\tLength\nA\tz\t1"), null, new TableEditorWords(), fields: new[] { 0, 2 });
+            Assert.Null(plan.Refusal);
+            Assert.Equal(new[] { T("A"), N(1) }, plan.Edits.Select(e => e.After));
+        }
+
+        [Fact]
+        public void A_heading_row_does_not_count_against_can_add_false()
+        {
+            var cells = new TableCells(Schema, CultureInfo.GetCultureInfo("en-US").NumberFormat);
+            var row = new TableEditorRow("P1", 1,
+                new Dictionary<string, CellValue> { ["Pile"] = T("P1"), ["Length"] = N(11), ["Cover"] = N(0) });
+            var plan = TablePaste.Plan(Schema, cells, new[] { "Length" }, new[] { row }, 1, 1,
+                TablePaste.ClipboardBlock("Length\n7"), null, new TableEditorWords(), canAdd: false);
+            Assert.Null(plan.Refusal);
+            Assert.Equal(N(7), Assert.Single(plan.Edits).After);
+        }
+
         private static string Number(double n) =>
             "<Cell><Data s:Type='Number'>" + n.ToString("R", CultureInfo.InvariantCulture) + "</Data></Cell>";
 
