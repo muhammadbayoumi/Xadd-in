@@ -113,6 +113,14 @@
   max-width: 100%;
 }
 
+/* The label is outside the switch. Align the track with the other controls and keep a 56 by 28 target. */
+.settings-row > .switch {
+  grid-template-columns: max-content;
+  gap: 0;
+  padding: 4px 10px;
+  margin-inline-end: -10px;
+}
+
 /* As a card's answers: words wider than the row take more lines. */
 .settings-row > .button:not(.dropdown) {
   --button-height: auto;
@@ -148,33 +156,6 @@
   .settings-help {
     font: inherit;
     margin-block-start: 4px;
-  }
-
-  /* Keep icon centres fixed as the selection changes. The outer buttons include the rounded ends. */
-  .settings-row > .choice {
-    --choice-height: 28px;
-  }
-
-  .settings-row > .choice > .button[role="radio"] {
-    min-width: 24px;
-    width: var(--choice-height);
-  }
-
-  .settings-row > .choice > .button[role="radio"]:not(:first-child, :last-child) {
-    width: 24px;
-  }
-
-  /* The label is outside the switch. Align the track with the other controls and keep a 56 by 28 target. */
-  .settings-row > .switch {
-    --inset: 2px;
-    grid-template-columns: max-content;
-    gap: 0;
-    padding: 4px 10px;
-    margin-inline-end: -10px;
-  }
-
-  .settings-row > .switch::before {
-    aspect-ratio: 1.8;
   }
 }
 

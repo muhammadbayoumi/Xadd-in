@@ -91,9 +91,10 @@ test('Settings fits the full and snapped frames', async () => {
 });
 
 test('Rows fit their text and switches line up', async () => {
-  for (const [width, height] of [[1920, 1032], [958, 515]]) {
+  const wide = [69, 69, 69, 69, 53, 53, 53], narrow = Array(7).fill(68);
+  for (const [width, height, heights] of [[1920, 1032, wide], [958, 515, wide], [640, 672, narrow]]) {
     const { page, get, all, box, say } = await openSettings(width, height);
-    equal(all('.settings-row').map(row => box(row)[3]), [69, 69, 69, 69, 53, 53, 53]);
+    equal(all('.settings-row').map(row => box(row)[3]), heights);
     const toggle = get('.settings .switch'), track = page.getComputedStyle(toggle, '::before');
     equal([track.width, track.height, box(toggle).slice(2)], ['36px', '20px', [56, 28]]);
     const knob = page.getComputedStyle(toggle, '::after');
@@ -574,7 +575,7 @@ test('A choice is one track with a plate as high', async () => {
   const { page, get, all, theme, box } = await openSettings();
   const values = { '--color-tertiary': 'rgb(1, 1, 1)', '--color-secondary': 'rgb(2, 2, 2)', '--color-muted': 'rgb(3, 3, 3)', '--color-border': 'rgb(4, 4, 4)' };
   const [x, y, width, height] = box('.choice'), buttons = all('.choice > button');
-  equal([width, height, buttons.map(box)], [80, 28, [[x, y, 28, 28], [x + 28, y, 24, 28], [x + 52, y, 28, 28]]]);
+  equal([width, height, buttons.map(box)], [84, 28, [0, 1, 2].map((at) => [x + at * 28, y, 28, 28])]);
   equal(all('.choice svg').map((each) => box(each).slice(2)), [[20, 20], [20, 20], [20, 20]]);
   const look = (each) => { const { backgroundColor, borderColor, boxShadow } = page.getComputedStyle(each); return [backgroundColor, borderColor, boxShadow]; };
   const clear = 'rgba(0, 0, 0, 0)', chosen = get('.choice > [aria-checked="true"]'), other = get('.choice > [aria-checked="false"]');
