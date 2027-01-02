@@ -199,7 +199,8 @@ namespace RebarX.Pages.Tests
                         if (tab.Id == RebarXTabs.HelpId)
                         {
                             // Help holds them where the page has a table.
-                            Assert.Equal(tables.Length > 0, sketch && word);
+                            Assert.Equal(tables.Length > 0, word);
+                            Assert.Equal(tables.Length > 0 && page.Id != "title-block", sketch);
                         }
                         else
                         {
@@ -228,7 +229,7 @@ namespace RebarX.Pages.Tests
         public void Properties_shows_the_row_of_the_page_in_front()
         {
             Open("12-three-types");
-            const string elsewhere = "Select a row in Pile types, Cage, Piles, or Pile caps to see its properties.";
+            const string elsewhere = "Select a row in Pile types, Cage, Piles, Pile caps, or Title block to see its properties.";
             void Is(string title, string none) => Assert.Equal((title, none), (Details.Title, Details.None));
             string First() => Details.Sections.Single().Facts[0].Value;
             _pages.Opened("pile-types");
@@ -387,7 +388,7 @@ namespace RebarX.Pages.Tests
             var none = RebarXHelp.Of(null, null);
             Assert.Equal(("Help", FactsLook.Words), (none.Title, none.Look));
             Assert.Empty(none.Sections);
-            Assert.Equal("Open Pile types, Cage, Piles or Pile caps to read about its columns.", none.None);
+            Assert.Equal("Open Pile types, Cage, Piles, Pile caps or Title block to read about its columns.", none.None);
         }
 
         [Fact]
@@ -443,6 +444,18 @@ namespace RebarX.Pages.Tests
             Check(RebarXTables.Piles, "Cap", "The pile cap it stands under, one of Pile caps. Left blank, none.");
             Check(RebarXTables.PileCaps, "Cap", "The cap's name, which Piles uses.");
             Check(RebarXTables.PileCaps, "Thickness", "The cap's thickness, typed once for every pile under it.");
+            Check(RebarXTables.Parties, "Role", "Which party this is. Each has its own block on the sheet.");
+            Check(RebarXTables.Parties, "Name", "The party's name, as its block prints it.");
+            Check(RebarXTables.Parties, "Arabic name", "Optional. Printed under the name.");
+            Check(RebarXTables.Parties, "Address", "Optional. Printed under the names.");
+            Check(RebarXTables.Revisions, "Rev", "The revision's number or letter.");
+            Check(RebarXTables.Revisions, "Date", "The revision's date, as a date or as text.");
+            Check(RebarXTables.Revisions, "Description", "What this revision changed.");
+            Check(RebarXTables.Revisions, "By", "Who drew it.");
+            Check(RebarXTables.Revisions, "Checked", "Who checked it.");
+            Check(RebarXTables.Revisions, "Approved", "Who approved it.");
+            Check(RebarXTables.References, "Type", "What kind of document it is, such as GENERAL ARRANGEMENT.");
+            Check(RebarXTables.References, "Document no.", "Its number, as the sheet prints it.");
             Check(RebarXTables.PileTypes, "Mass", RebarXColumnWords.Mass);
             Assert.Equal("Cover (mm)", RebarXHelp.Of(Types, "Cover").Sections[0].Facts[0].Name);
             Assert.Equal("Mass (kg)", RebarXHelp.Of(Types, "Mass").Sections[0].Facts[0].Name);
@@ -451,8 +464,8 @@ namespace RebarX.Pages.Tests
         [Fact]
         public void RebarXHelpTests_names_match_pages_columns_and_choices()
         {
-            Assert.Equal(new[] { "Pile types", "Cage", "Piles", "Pile caps", "Settings" },
-                new[] { RebarXPages.PileTypesPage, RebarXPages.CagePage, RebarXPages.PilesPage, RebarXPages.PileCapsPage, RebarXPages.SettingsPage }
+            Assert.Equal(new[] { "Pile types", "Cage", "Piles", "Pile caps", "Title block", "Settings" },
+                new[] { RebarXPages.PileTypesPage, RebarXPages.CagePage, RebarXPages.PilesPage, RebarXPages.PileCapsPage, RebarXPages.TitleBlockPage, RebarXPages.SettingsPage }
                     .Select(id => RebarXPages.Of(id).Title));
             Assert.Equal("Key plan piles", RebarXTables.HeaderOf(PileTables.Settings, PileTables.KeyPlanPiles));
             Assert.Equal("Chosen piles", RebarXTables.ChoiceText(PileTables.Settings, PileTables.KeyPlanPiles, (int)KeyPlanPiles.ChosenPiles));

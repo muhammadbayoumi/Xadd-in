@@ -431,7 +431,7 @@ namespace RebarX.Pages.Tests
         {
             var read = Case(1).Current;
             var gone = new PageSelection(Piles.TableId, null, 999);
-            string elsewhere = "Select a row in Pile types, Cage, Piles, or Pile caps to see its properties.";
+            string elsewhere = "Select a row in Pile types, Cage, Piles, Pile caps, or Title block to see its properties.";
             foreach (var (page, words) in new[]
             {
                 ("pile-types", "Select a pile type to see its properties."), ("cage", "Select a zone to see its properties."),

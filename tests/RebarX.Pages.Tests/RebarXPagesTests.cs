@@ -16,7 +16,7 @@ namespace RebarX.Pages.Tests
         public void Each_section_is_a_page_in_the_same_order() => Assert.Equal(RebarXSections.Ids, RebarXPages.All.Select(p => p.Id));
 
         [Fact]
-        public void The_tree_is_these_six_pages_in_this_order()
+        public void The_tree_is_these_seven_pages_in_this_order()
         {
             Assert.Equal(new[]
             {
@@ -24,6 +24,7 @@ namespace RebarX.Pages.Tests
                 "cage | Cage | Input | drawing | - | LongitudinalZones (Longitudinal), SpiralZones (Spiral), RingZones (Rings)",
                 "piles | Piles | Input | drawing | counted | Piles",
                 "pile-caps | Pile caps | Input | - | counted | PileCaps",
+                "title-block | Title block | Input | drawing | - | Parties (Parties), Revisions (Revisions), References (References)",
                 "schedule | Bar schedule | Output | - | counted | " + mbi.rebarx.ui.results.BbsTable.Schema.TableId,
                 "settings | Settings | - | - | - | Settings",
             }, RebarXPages.All.Select(p => string.Join(" | ", p.Id, p.Title, p.Section ?? "-", p.ShowsDrawing ? "drawing" : "-", p.CountsRows ? "counted" : "-",
@@ -41,15 +42,15 @@ namespace RebarX.Pages.Tests
         [InlineData("Piles", "piles", null)]
         [InlineData("PileCaps", "pile-caps", null)]
         [InlineData("Settings", "settings", null)]
-        [InlineData("Parties", null, null)]
-        [InlineData("Revisions", null, null)]
-        [InlineData("References", null, null)]
+        [InlineData("Parties", "title-block", "Parties")]
+        [InlineData("Revisions", "title-block", "Revisions")]
+        [InlineData("References", "title-block", "References")]
         [InlineData("x", null, null)]
         [InlineData(null, null, null)]
         public void Every_table_a_page_shows_names_its_page(string tableId, string page, string caption)
         {
             Assert.Equal((page, caption), (RebarXPages.SectionOf(tableId), RebarXPages.CaptionOf(tableId)));
-            // The three tables no page shows are RebarX's own, so a renamed one does not pass as "x" does.
+            // Check the table ids against the schema too.
             if (tableId != null && tableId != "x") Assert.Contains(RebarXTables.All, s => s.TableId == tableId);
         }
 

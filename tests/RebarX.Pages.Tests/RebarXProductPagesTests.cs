@@ -980,7 +980,7 @@ namespace RebarX.Pages.Tests
             Assert.Equal(("RebarX", "rebarx"), (group.Title, group.Glyph));
             var pages = Assert.Single(group.Elements).Pages;
             var work = (RebarXProject)_project.Work;
-            var offered = new ProductPage[] { new PileTypesPage(work), new CagePage(work, this, _ => { }), new PilesPage(work), new PileCapsPage() };
+            var offered = new ProductPage[] { new PileTypesPage(work), new CagePage(work, this, _ => { }), new PilesPage(work), new PileCapsPage(), new TitleBlockPage() };
             Assert.Equal(offered.Where(p => p.Offered).Select(p => p.Id).Concat(new[] { "schedule", "drawing", "settings" }), pages.Select(p => p.Id));
             var types = pages.First();
             Assert.Equal(("pile-types", "Input", (int?)1, "rebarx.drawing"), (types.Id, types.Section, types.Count, types.OpensWithTab));
@@ -1047,6 +1047,7 @@ namespace RebarX.Pages.Tests
         [InlineData("pile-types")]
         [InlineData("cage")]
         [InlineData("pile-caps")]
+        [InlineData("title-block")]
         public void The_tab_opens_at_the_pages_own_drawing(string page)
         {
             Open();
@@ -1173,8 +1174,8 @@ namespace RebarX.Pages.Tests
             {
                 _pages.Opened(page.Id);
                 Assert.True(Details.None != null || Details.Sections.Count > 0, page.Id);
-                bool table = new[] { "pile-types", "cage", "piles", "pile-caps", "settings" }.Contains(page.Id);
-                Assert.Equal(table ? null : "Open Pile types, Cage, Piles or Pile caps to read about its columns.", Help.None);
+                bool table = new[] { "pile-types", "cage", "piles", "pile-caps", "title-block", "settings" }.Contains(page.Id);
+                Assert.Equal(table ? null : "Open Pile types, Cage, Piles, Pile caps or Title block to read about its columns.", Help.None);
             }
         }
 
@@ -1215,8 +1216,8 @@ namespace RebarX.Pages.Tests
             Assert.Equal("Select a pile type to see its properties.", Details.None);
             Assert.StartsWith("About · ", Help.Title);
             _pages.Opened("drawing");
-            Assert.Equal("Open Pile types, Cage, Piles or Pile caps to read about its columns.", Help.None);
-            Assert.Equal("Select a row in Pile types, Cage, Piles, or Pile caps to see its properties.", Details.None);
+            Assert.Equal("Open Pile types, Cage, Piles, Pile caps or Title block to read about its columns.", Help.None);
+            Assert.Equal("Select a row in Pile types, Cage, Piles, Pile caps, or Title block to see its properties.", Details.None);
         }
 
         [Theory]

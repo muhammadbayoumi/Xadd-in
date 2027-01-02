@@ -22,7 +22,7 @@ namespace RebarX.UI.Tests
     /// </summary>
     public class WindowContentTests
     {
-        private static readonly string[] Order = { "Pile types", "Cage", "Piles", "Pile caps", "Bar schedule", "Settings" };
+        private static readonly string[] Order = { "Pile types", "Cage", "Piles", "Pile caps", "Title block", "Bar schedule", "Settings" };
 
         // The moment of the samples' press: fixed, so the stamp is the same at each run.
         private static readonly DateTimeOffset Pressed = new DateTimeOffset(2026, 12, 21, 0, 0, 0, TimeSpan.Zero);
@@ -65,9 +65,9 @@ namespace RebarX.UI.Tests
                 Assert.Equal("Piles", element.Title);
                 Assert.Equal(Order, element.Pages.Select(p => p.Title));
 
-                // A page of one table counts its rows; Cage's three tables and Settings' one row are not counted, and Bar
+                // A page of one table counts its rows; Cage, Title block and Settings are not counted, and Bar
                 // schedule has no count while the workbook holds no schedule.
-                Assert.Equal(new int?[] { 1, null, Example.Rows()[PileTables.Piles].Length, 1, null, null }, element.Pages.Select(p => p.Count));
+                Assert.Equal(new int?[] { 1, null, Example.Rows()[PileTables.Piles].Length, 1, null, null, null }, element.Pages.Select(p => p.Count));
             }
         }
 
@@ -82,11 +82,11 @@ namespace RebarX.UI.Tests
             {
                 WindowPage[] pages = Pages(content).ToArray();
                 Assert.Equal(Order, pages.Select(p => p.Title));
-                // The four input pages, and only they, sit under Input.
+                // The five input pages, and only they, sit under Input.
                 Assert.Equal(new[] { RebarXContent.PileTypesPage, RebarXContent.CagePage, RebarXContent.PilesPage,
-                                 RebarXContent.PileCapsPage },
+                                 RebarXContent.PileCapsPage, "title-block" },
                     pages.Where(p => p.Section == RebarXContent.InputSection).Select(p => p.Id));
-                Assert.Equal(new string[] { "Input", "Input", "Input", "Input", "Output", null }, pages.Select(p => p.Section));
+                Assert.Equal(new string[] { "Input", "Input", "Input", "Input", "Input", "Output", null }, pages.Select(p => p.Section));
                 Assert.Equal(RebarXContent.SettingsPage, pages.Single(p => p.Section == null).Id);
             }
 
@@ -130,7 +130,7 @@ namespace RebarX.UI.Tests
             using (var content = new RebarXContent(null, Reader.Of(new[] { Example.Table(PileTables.Piles) })))
             {
                 Assert.Equal(Order, Pages(content).Select(p => p.Title));
-                Assert.Equal(new int?[] { null, null, Example.Rows()[PileTables.Piles].Length, null, null, null }, Pages(content).Select(p => p.Count));
+                Assert.Equal(new int?[] { null, null, Example.Rows()[PileTables.Piles].Length, null, null, null, null }, Pages(content).Select(p => p.Count));
             }
         }
 
@@ -279,10 +279,10 @@ namespace RebarX.UI.Tests
             using (var content = new RebarXContent(null, Reader.Of(RebarXTables.All.Select(t => Example.Table(t.TableId)))))
             {
                 WindowPage[] pages = Pages(content).ToArray();
-                Assert.Equal(new[] { "Pile types", "Cage", "Piles", "Pile caps", "Bar schedule", "Settings" }, pages.Select(p => p.Title));
-                // The one page under Output (v26, review-v26.html line 185), fifth.
+                Assert.Equal(new[] { "Pile types", "Cage", "Piles", "Pile caps", "Title block", "Bar schedule", "Settings" }, pages.Select(p => p.Title));
+                // The one page under Output (v26, review-v26.html line 185), sixth.
                 WindowPage schedule = Assert.Single(pages, p => p.Section == RebarXContent.OutputSection);
-                Assert.Same(pages[4], schedule);
+                Assert.Same(pages[5], schedule);
                 Assert.Equal(("schedule", "Output"), (RebarXContent.SchedulePage, schedule.Section));
                 Assert.Equal(RebarXContent.SchedulePage, schedule.Id);
                 // Calculate's output: it opens no tab and exports no sheet, as the pages a pile type is drawn from do.

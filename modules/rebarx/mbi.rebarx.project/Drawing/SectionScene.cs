@@ -98,14 +98,35 @@ namespace mbi.rebarx.ui.drawing
         internal static Scene OnSheet(PileTypeSchedule type, SectionCut cut, double ratio, string version, double extraBelow = 0)
             => Annotated(type, cut, ratio, version, true, extraBelow);
 
+        // Measure the complete set of callouts before placing any titles. Keep
+        // the steel and leaders for the views instead of drawing them twice.
+        internal static Scene[] OnSheets(PileTypeSchedule type, IReadOnlyList<SectionCut> cuts, double ratio)
+        {
+            var scenes = cuts.Select(c => Annotated(type, c, ratio, "place", false, 0)).ToArray();
+            SectionUnits.MeasureCuts(type, cuts, ratio, scenes);
+            for (int i = 0; i < scenes.Length; i++)
+            {
+                var layers = scenes[i].Layers.ToList();
+                layers.Add(Title(type, cuts[i], ratio, 0));
+                scenes[i] = new Scene(scenes[i].LocalOrigin, layers, 1, "place");
+            }
+            return scenes;
+        }
+
+        private static Layer Title(PileTypeSchedule type, SectionCut cut, double ratio, double extraBelow)
+        {
+            var paper = new DetailParts.Paper(ratio);
+            var pile = new EntityRef(PileEntities.Type, type.Mark);
+            string name = "SECTION " + cut.Letter + "–" + cut.Letter + (cut.AtLap ? " · AT LAP" : "");
+            var baseline = paper.P(SectionUnits.TitleX(type, ratio, name), -SectionUnits.TitleDepth(type, ratio) - extraBelow);
+            return new Layer("title", PileRoles.Annotation, SectionUnits.Caption(pile, baseline, name, ratio), 3);
+        }
+
         private static Scene Annotated(PileTypeSchedule type, SectionCut cut, double ratio, string version, bool caption, double extraBelow)
         {
             Scene drawn = Steel(type, cut, version, ratio);
             var paper = new DetailParts.Paper(ratio);
             var pile = new EntityRef(PileEntities.Type, type.Mark);
-            string name = "SECTION " + cut.Letter + "–" + cut.Letter + (cut.AtLap ? " · AT LAP" : "");
-            var baseline = paper.P(SectionUnits.TitleX(type, ratio, name), -SectionUnits.TitleDepth(type, ratio) - extraBelow);
-            var title = new Layer("title", PileRoles.Annotation, SectionUnits.Caption(pile, baseline, name, ratio), 3);
             var rows = Description(type, cut, ratio);
             double extra = (rows.Count - 1) * NoteStep;
             var dims = Dimensions(type.Mark, type.Row.Diameter, type.Cover, ratio, extra).ToList<Primitive>();
@@ -115,7 +136,7 @@ namespace mbi.rebarx.ui.drawing
             var layers = drawn.Layers.ToList();
             layers.Add(new Layer("dimensions", PileRoles.Annotation, dims, 3));
             layers.Add(new Layer("callouts", PileRoles.Annotation, Callouts(type, cut, drawn, paper).ToList(), 3));
-            if (caption) layers.Add(title);
+            if (caption) layers.Add(Title(type, cut, ratio, extraBelow));
             return new Scene(drawn.LocalOrigin, layers, 1, version);
         }
 

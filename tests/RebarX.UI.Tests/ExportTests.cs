@@ -83,7 +83,7 @@ namespace RebarX.UI.Tests
                     Assert.Equal(ButtonState.Active, Slot(export).State);
                     Assert.Equal(ButtonState.Active, Slot(cad).State);
                 }
-                Assert.Equal(new[] { RebarXContent.PileTypesPage, RebarXContent.CagePage, RebarXContent.PilesPage },
+                Assert.Equal(new[] { RebarXContent.PileTypesPage, RebarXContent.CagePage, RebarXContent.PilesPage, "title-block" },
                              pages.Where(p => p.Export != null).Select(p => p.Id));
             }
         }

@@ -98,8 +98,8 @@ namespace mbi.rebarx.ui.results
         internal static string Refused(EditTicket ticket, TableSnapshot table)
         {
             string key = ticket.Refusal == EditRefusal.DuplicateKey ? ticket.Problems.Select(p => p.Key).FirstOrDefault(k => !string.IsNullOrEmpty(k)) : null;
-            string noun = table.TableId == PileTables.Types ? "Type " : table.TableId == PileTables.Piles ? "Pile "
-                        : table.TableId == PileTables.Caps ? "Cap " : null;
+            var schema = RebarXTables.Find(table.TableId);
+            string noun = schema?.KeyHeaders.Count == 1 ? schema.KeyHeaders[0] + " " : null;
             if (key == null || noun == null) return null;
             RowSnapshot held = table.Rows.FirstOrDefault(r => TableReading.KeyComparer.Equals(r.Key, key));
             string name = noun + TableReading.DisplayKey(key);

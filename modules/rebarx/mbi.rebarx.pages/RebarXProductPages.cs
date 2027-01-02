@@ -82,7 +82,7 @@ namespace mbi.rebarx.pages
             _parts = new RebarXParts(work.ReadOf, new RebarXResults(work.Core), _cage);
             _schedule = new SchedulePage(work, log, place => Going?.Invoke(place), () => StatusChanged?.Invoke());
             _settings = new SettingsPage(work);
-            _inputs = new ProductPage[] { new PileTypesPage(work), cage, new PilesPage(work), new PileCapsPage(), _schedule, _settings }
+            _inputs = new ProductPage[] { new PileTypesPage(work), cage, new PilesPage(work), new PileCapsPage(), new TitleBlockPage(), _schedule, _settings }
                 .Where(page => page.Offered).ToArray();
             _pages = _inputs.Select(page => RebarXPages.Of(page.Id))
                 .Select(page => new WindowPage(page.Id, page.Title, opensWithTab: RebarXTabs.OpensWith(page.Id), section: page.Section,
@@ -153,7 +153,7 @@ namespace mbi.rebarx.pages
                 {
                     var setting = RebarXIssues.SettingDestination(finding);
                     if (setting != null) return setting;
-                    var subject = finding.Subjects.FirstOrDefault();
+                    var subject = RebarXIssues.Destination(finding);
                     if (!TableEntities.TryRead(subject, out var table, out var key, out _)) return null;
                     _project.Edits.Current.Tables.TryGetValue(table, out var snapshot);
                     var place = PlaceOf(table, snapshot?.Rows.FirstOrDefault(row => TableReading.KeyComparer.Equals(row.Key, key)));
