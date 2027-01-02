@@ -37,7 +37,7 @@ If a new product has to copy code, or a new program has to write a calculation a
 | **Oxygen** (Interface) | How everything looks, and how each control behaves | Anything of one product | [Its own project](https://github.com/muhammadbayoumi/Oxygen) |
 | **mbi-lab** | Collects and checks prices and other lists, and publishes them as tables | A paid or private price in a published table | Its own project |
 
-Each product also has a small entry, `mbi.<product>.ui`, which the add-in loads by its name in [ModuleCatalog.cs](../../mbiXaddin/Core/Modules/ModuleCatalog.cs). `mbi.platform` holds the contract between the two: `IModule` and `IModuleHost`.
+Each product also has a button in the add-in's ribbon, a row in [ModuleCatalog.cs](../../mbiXaddin/Core/Modules/ModuleCatalog.cs), and a small entry, `mbi.<product>.ui`, which the add-in loads by the name in that row. `mbi.platform` holds the contract for loading it: `IModule` and `IModuleHost`.
 
 ## Who may use whom
 
@@ -75,7 +75,7 @@ flowchart TD
 An arrow means "may use". These are the main ones. None goes back, and none goes from one product to another.
 
 - **The window never asks which product it draws.** What differs between products is data in their pages.
-- **A product never calls its program or the data.** It asks through a C# interface in a shared part, and the host answers. `IContentHasher` in `mbi.project.core` shows how: the add-in answers it in `mbiXaddin/PlatformBridge`.
+- **A product never calls its program or the data.** It asks through a C# interface in a shared part that it may use, most often `mbi.project.core`, and the host answers. `IContentHasher` is one: the add-in answers it in `mbiXaddin/PlatformBridge`.
 - **The add-in names no type of a product.** It loads the product and hands its pages to the window.
 - **Tests hold this.** The whole list is in [DependencyRuleTests.cs](../../tests/Modules.Tests/DependencyRuleTests.cs). [PlatformBridgeFolderRuleGuardTests.cs](../../tests/Sync.Tests/PlatformBridgeFolderRuleGuardTests.cs) keeps our types in one folder of the add-in.
 
@@ -88,8 +88,8 @@ The first yes decides.
 | 1 | Does it collect, check or publish a list, such as prices? | mbi-lab |
 | 2 | Is it a colour, a size, a control such as a list with a search, or how a control behaves? | Oxygen first, then the window |
 | 3 | Can only Excel, AutoCAD or a browser do it? | The host, behind a C# interface in a shared part |
-| 4 | Is it a figure or a row that a user or an engineer may correct, such as a price or a waste percentage? | A published table, or the project when it is the user's own. A limit from a design code is a rule: see 6 |
-| 5 | Would another product need it if only its data changed? | A shared part: the window for what is shown, the project file for what is kept or checked, the drawings for what is drawn |
+| 4 | Is it a figure or a row that a user or an engineer may correct, such as a price or a waste percentage? | A published table. What the user types over it goes in the project. A limit from a design code is a rule: see 6 |
+| 5 | Would another product need it if only its data changed? | A shared part: the window for what is shown, the project file for what is typed, kept or checked, the drawings for what is drawn |
 | 6 | Is it a rule or a calculation? | The product's engine, tested with figures that come from outside the code |
 | 7 | Is it what the product keeps or prints, or what its user sees in the window? | Its project half, or its pages |
 
@@ -103,19 +103,19 @@ The first yes decides.
 
 ## The order
 
-The owner approved it on 2 January 2027.
+The owner approved it on 2 January 2027. Its steps, and what each one waits for, are in [#679](https://github.com/muhammadbayoumi/Xadd-in/issues/679).
 
 1. **RebarX first:** the sheets of its first real project, and the move from the old window to the new one. RebarX has the first claim on every builder and reviewer.
 2. **One window for every product,** so that RateX and StationX have their place in it.
-3. **RateX and StationX side by side, screen by screen,** each with one open pull request. It begins at the press on the product's button. First the screen, finished and merged, then what works behind it, then the next screen. The owner chooses each screen from pictures before it is built. Until what is behind it works, the product stays `Dark` in `ModuleCatalog.cs`, and only Developer builds show it.
-4. **The data, beside them:** first what the ribbon shows today is put right, then a short list of real prices, then more.
+3. **RateX and StationX side by side, screen by screen,** each with one open pull request. It begins at the press on the product's button. First the screen, finished and merged, then what works behind it, then the next screen. The owner chooses each screen from pictures before it is built. Until what is behind it works, the product stays `Dark` in `ModuleCatalog.cs`: Developer builds show it, the released add-in does not.
+4. **The data, at the same time as 1 to 3:** first what the ribbon shows today is put right, then a short list of real prices, then more.
 5. **Later, each on the owner's word:** AutoCAD and Civil 3D, the web, and a server for paid tables.
 
 ## The plans
 
 | Plan | Where |
 |---|---|
-| RateX, and the order above step by step | [#679](https://github.com/muhammadbayoumi/Xadd-in/issues/679) |
+| RateX | [#679](https://github.com/muhammadbayoumi/Xadd-in/issues/679) |
 | StationX | [StationX phase 1](https://github.com/muhammadbayoumi/Xadd-in/milestone/1) |
 | The window, and one window for every product | [#1969](https://github.com/muhammadbayoumi/Xadd-in/issues/1969), [#3027](https://github.com/muhammadbayoumi/Xadd-in/issues/3027) |
 | RebarX's first real project | [#3186](https://github.com/muhammadbayoumi/Xadd-in/issues/3186) |
@@ -124,7 +124,7 @@ The owner approved it on 2 January 2027.
 
 ## In the other projects
 
-- **Oxygen** names no product. What a product lacks is added there, and the product draws nothing of its own.
+- **Oxygen** names no product. What a product lacks is added there.
 - **mbi-lab** promises a table: one key for each row, its source, its date, and a version mark that changes with the table. How it collects is its own matter.
 - **mbi-skills** holds how we plan, hand over and review. A task for a builder links this page and names the part it changes.
 
