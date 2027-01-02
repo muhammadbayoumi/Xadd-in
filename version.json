@@ -1,7 +1,8 @@
 {
-  "version": "1.0.1.90",
-  "url": "https://github.com/muhammadbayoumi/mbiX-hub/releases/download/v1.0.1.90/1.0.1.90.zip",
-  "notes": "- Arabic names now print correctly in exported PDF sheets: their letters are joined and read right to left, with Latin marks and numbers on the same line kept in order.\n- In RebarX, Choose element \u203a Pile now also creates three empty tables for the drawing sheet's blocks: Parties, Revisions and References.\n- In RebarX's Drawing tab, the mouse wheel now scrolls the side pane and Ctrl+wheel zooms a drawing about the pointer. Clicking a drawing no longer makes the pane jump. Zooming out stops when the whole drawing fits.\n- The SBC button in Codes & Standards now shows a map of Saudi Arabia in place of the Saudi flag.\n- In the Module tab, the RebarX button now shows RebarX's icon: reinforcing bars over broken concrete, the same mark as in the RebarX window.\n- In RebarX's pile drawings, the cross-section now shows its concrete in the same light wash as the elevation, on screen and on paper, so the bars inside it stay visible.\n- In the mbi window, the top row no longer shows an unused Share button. Its place is kept for a page's Export button.",
-  "sha256": "1f4a41e97b1a2ee6159be26a4c68a47145d147eb7fe9ac83d21d92dec445f153",
-  "isRequired": false
+  "version": "1.0.1.91",
+  "url": "https://github.com/muhammadbayoumi/mbiX-hub/releases/download/v1.0.1.91/1.0.1.91.zip",
+  "notes": "- After this upgrade, eligible optional updates can install quietly while you work. Once Update Ready appears, save your work and reopen Excel when convenient. A change of publisher still needs your approval.\n- You can retry an interrupted required update from the same pane. Updates leave your open workbooks and other Excel sessions alone.\n- RebarX and StationX now ask you to show hidden rows before pasting or filling across them. If you edited a filtered table in an earlier version, check that the values reached the intended rows.\n- RebarX gives you more control over cage and lap sections, reinforcement colours and drawing details. New A4 bar schedules fit their columns together on the printed page.\n- New project sheets start with column A on the left. The add-in window remembers its size, and messages open over the window you are using.",
+  "sha256": "d2608e539c5a84595c14b75193ebcfe95f16a1e45198ce8f5deba86168dc12d6",
+  "isRequired": false,
+  "isBackground": false
 }

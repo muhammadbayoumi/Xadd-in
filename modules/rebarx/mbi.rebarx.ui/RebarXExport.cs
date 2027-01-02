@@ -240,7 +240,7 @@ namespace mbi.rebarx.ui
         {
             foreach (int n in sheets.LayoutPages) sheets.LayoutSheet(n);
             return ProjectWarnings.Of(sheets.Size, sheets.Read, sheets.Drawings.LeftOut, missing,
-                               sheets.ScaleWarnings, sheets.DetailsWarnings, sheets.ListWarnings, sheets.ColumnWarnings);
+                               sheets.ScaleWarnings, sheets.DetailsWarnings, sheets.ListWarnings, sheets.ColumnWarnings, sheets.ZoneWarnings);
         }
 
         /// <summary>

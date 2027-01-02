@@ -279,10 +279,10 @@ namespace RebarX.UI.Tests.Drawing
             }
         }
 
-        internal static void Check(string name, PlatformSheet page, List<string> failures)
+        internal static void Check(string name, PlatformSheet page, List<string> failures, SheetSize size = null)
         {
             Assert.NotNull(page);
-            Assert.Equal(SheetSize.A1.Paper, page.Size.Paper);
+            Assert.Equal((size ?? SheetSize.A1).Paper, page.Size.Paper);
             foreach (var view in page.Viewports.Where(v => v.Id == RebarXSheet2.HeadDetailSlot || v.Id == RebarXSheet2.ToeDetailSlot))
             {
                 var title = Assert.Single(view.Scene.Layers.SelectMany(l => l.Primitives).OfType<Label>(),
@@ -328,9 +328,9 @@ namespace RebarX.UI.Tests.Drawing
                     box = full;
                     // Grid coordinates belong in the margin, between its ticks and outside the inside line.
                     bool grid = layer.Id == "sheet.grid";
-                    if (!grid) Within("frame", RebarXSheet2.Inside(SheetSize.A1));
-                    else if (box.MinX < RebarXSheet2.Inside(SheetSize.A1).MaxX && box.MaxX > RebarXSheet2.Inside(SheetSize.A1).MinX
-                             && box.MinY < RebarXSheet2.Inside(SheetSize.A1).MaxY && box.MaxY > RebarXSheet2.Inside(SheetSize.A1).MinY)
+                    if (!grid) Within("frame", RebarXSheet2.Inside(page.Size));
+                    else if (box.MinX < RebarXSheet2.Inside(page.Size).MaxX && box.MaxX > RebarXSheet2.Inside(page.Size).MinX
+                             && box.MinY < RebarXSheet2.Inside(page.Size).MaxY && box.MaxY > RebarXSheet2.Inside(page.Size).MinY)
                         failures.Add($"{name} grid letter '{label.Text}' stands inside the frame");
                     if (view.Id == RebarXSheet2.PaperId) Within("cell", Cell(view, label.Anchor, grid));
                 }

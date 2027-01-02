@@ -172,7 +172,7 @@ namespace RebarX.UI.Tests.Drawing
         public async Task SmallerPaper(int size)
         {
             var sheets = RebarXSheets.Of(await ProjectPaperTests.TwoTypes(), size: size == 2 ? SheetSize.A2 : SheetSize.A3);
-            Assert.Equal(size - 1, sheets.SectionPages("P2"));
+            Assert.Equal(size == 2 ? 1 : 3, sheets.SectionPages("P2"));
             var set = Check(sheets);
             Assert.Equal(sheets.Numbers.Total, set.Pages.Count);
             Assert.Equal(new[] { "CONTRACTOR", "CONTRACTOR'S DESIGNER", "OWNER'S CONSULTANT", "OWNER'S DESIGNER",

@@ -9,7 +9,7 @@ namespace mbi.rebarx.ui
     /// <summary>
     /// The words RebarX's window takes data with (#1277 part 3, #1285): each keyed table's empty state and its Add button,
     /// the owner's table (option 1, #1277 -7902415745), and the one-time notice after the window's first write (Q3, #1277
-    /// -7902987302). One place, so the tables still to come (Parties, Revisions, References: #1264) each add one line.
+    /// -7902987302).
     /// </summary>
     internal static class RebarXWords
     {
@@ -30,6 +30,9 @@ namespace mbi.rebarx.ui
             [PileTables.Rings] = new TablePartWords("Add zone", "New zone", "No ring zones yet."),
             [PileTables.Piles] = new TablePartWords("Add pile", "New pile",
                 "No piles yet. Add one, or leave the table empty: the schedule then uses each type's typed count.", rowMarks: true),
+            [PileTables.Parties] = new TablePartWords("Add party", "New party", "No parties yet."),
+            [PileTables.Revisions] = new TablePartWords("Add revision", "New revision", "No revisions yet."),
+            [PileTables.References] = new TablePartWords("Add reference", "New reference", "No references yet."),
             [PileTables.Caps] = new TablePartWords("Add pile cap", "New pile cap", "No pile caps yet."),
         };
 

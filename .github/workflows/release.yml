@@ -226,13 +226,10 @@ jobs:
           # command reported success while publish\1.0.1.71 was never created.
           $publishDir = "mbiXaddin\bin\Release\app.publish"
           if (-not (Test-Path $publishDir)) { throw "Expected publish output at $publishDir." }
-          if (-not (Get-ChildItem $publishDir -Filter *.vsto -Recurse)) {
-              throw 'No .vsto in the publish output - the installer locates the manifest by recursive search.'
-          }
+          ./tools/verify-release-root.ps1 -Directory $publishDir
 
           # Stage a copy so the ClickOnce bootstrapper can be dropped. setup.exe is several MB and the
-          # updater never touches it: UpdateService locates the .vsto by recursive search and hands it to
-          # VSTOInstaller /Install. Nothing in the update path references setup.exe or the bootstrapper.
+          # updater uses only the root mbiXaddin.vsto. The nested copy cannot replace it.
           # This matches what the owner has been shipping by hand.
           $stageRoot = Join-Path $env:RUNNER_TEMP 'pkg'
           if (Test-Path $stageRoot) { Remove-Item $stageRoot -Recurse -Force }
@@ -247,15 +244,14 @@ jobs:
                       $dropped.Count, $saved, (($dropped | ForEach-Object { $_.Name }) -join ', '))
 
           # The manifest is what the installer actually runs - if dropping the exe took it, stop now.
-          if (-not (Get-ChildItem $stage -Filter *.vsto -Recurse -File)) {
-              throw 'No .vsto left after excluding executables - the package would not install.'
-          }
+          ./tools/verify-release-root.ps1 -Directory $stage
 
           # Zip the version folder ITSELF, matching the layout of the shipped v1.0.0.50 asset. Do not
           # hand-assemble the contents: the internal names come from MSBuild's publish target.
           $zip = "$v.zip"
           if (Test-Path $zip) { Remove-Item $zip -Force }
           Compress-Archive -Path $stage -DestinationPath $zip
+          ./tools/verify-release-root.ps1 -Package $zip -Version $v
 
           $sha = (Get-FileHash $zip -Algorithm SHA256).Hash.ToLowerInvariant()
           if ([string]::IsNullOrWhiteSpace($sha)) { throw 'Empty SHA-256.' }

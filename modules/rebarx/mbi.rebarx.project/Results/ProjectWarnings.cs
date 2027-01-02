@@ -105,10 +105,11 @@ namespace mbi.rebarx.ui.results
         /// <param name="listWarnings">The extra sheet number and the lists that needed it, by type.</param>
         /// <param name="columnWarnings">Boxes omitted for lack of room, by sheet number.</param>
         /// <param name="size">The project drawing paper.</param>
+        /// <param name="zoneWarnings">Zone figures omitted where a dimension chain is full.</param>
         internal static ProjectWarnings Of(SheetSize size, RebarXRead read, IReadOnlyList<PileLeftOut> leftOut, IReadOnlyDictionary<string, string> noSheets = null,
                                            IReadOnlyDictionary<string, string> scaleWarnings = null, IReadOnlyDictionary<string, string> detailsWarnings = null,
                                            IReadOnlyDictionary<string, (int Number, string Detail)> listWarnings = null,
-                                           IReadOnlyDictionary<int, string> columnWarnings = null)
+                                           IReadOnlyDictionary<int, string> columnWarnings = null, IReadOnlyDictionary<string, (string Title, string Detail)> zoneWarnings = null)
         {
             if (read == null) throw new ArgumentNullException(nameof(read));
             if (leftOut == null) throw new ArgumentNullException(nameof(leftOut));
@@ -152,6 +153,9 @@ namespace mbi.rebarx.ui.results
                         types.Add(new TypeWarnings(type.Mark, true, "No sheet", Ordered(ofType[type.Mark])));
                     continue;
                 }
+                if (zoneWarnings != null && zoneWarnings.TryGetValue(type.Mark, out var zones))
+                    ofType[type.Mark].Add(new Finding("Sheet " + Counts.Number(fit.First) + " zones", Severity.Warning,
+                        zones.Title, zones.Detail, null, null, null, null));
                 if (scaleWarnings != null && scaleWarnings.TryGetValue(type.Mark, out string warning))
                 {
                     InputCell cell = read.Input.Find(new SourceRef(PileTables.Types, type.Row.Row, PileTables.Diameter));
@@ -160,7 +164,7 @@ namespace mbi.rebarx.ui.results
                                                       cell == null ? "See Diameter in Pile types." : null, null, subjects, null, null));
                 }
                 if (detailsWarnings != null && detailsWarnings.TryGetValue(type.Mark, out string details))
-                    ofType[type.Mark].Add(new Finding("Sheet " + fit.Sections.ToString(CultureInfo.InvariantCulture) + " details", Severity.Warning, details,
+                    ofType[type.Mark].Add(new Finding("Sheet " + RebarXSheet3.FirstSection(size, type, fit.First).ToString(CultureInfo.InvariantCulture) + " details", Severity.Warning, details,
                         "See the Bar schedule for each bar's A, B and Length. B is the spiral pitch or the ring lap.",
                         null, null, null, null));
                 if (columnWarnings != null)

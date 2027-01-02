@@ -237,11 +237,10 @@ namespace RebarX.UI.Tests
                     Assert.Equal("Rings not checked.", list.StateWords);
                     cageShowsTypes = false;
 
-                    // No page shows Parties.
+                    // Title block shows Parties, so its page says why as well (#2910).
                     missing.Add(RebarXTables.Parties);
                     findings.Raise(new FindingSet(new Finding[0], 0, "parties"));
-                    Assert.EndsWith(".", list.StateWords);
-                    Assert.DoesNotContain("says why", list.StateWords);
+                    Assert.Equal("Not checked: Rings, Parties. Each table's page says why.", list.StateWords);
 
                     missing.Clear();
                     missing.Add(RebarXTables.PileCaps);
