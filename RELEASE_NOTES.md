@@ -16,7 +16,7 @@ asks for a release. A release fails when its top heading is not its version. The
 
 ## Unreleased
 
-- In RebarX, export one pile type or all pile types from Drawing. The folder includes an A1 drawing PDF, an A4 bar schedule PDF, an Excel workbook of bar schedules, and DWG and DXF files. To save separate PDFs, choose **One file for each sheet** in **Settings** under **Exported files**.
+- In RebarX, export one pile type or all pile types from Drawing. The folder includes an A1 drawing PDF, an A4 bar schedule PDF, an Excel workbook of bar schedules, and DWG and DXF files. To save separate PDFs, open **Settings** and set **PDF files** to **One file for each sheet**.
 - RebarX has a Title block page for the parties, revisions and references that the sheets print.
 
 ## 1.0.1.91

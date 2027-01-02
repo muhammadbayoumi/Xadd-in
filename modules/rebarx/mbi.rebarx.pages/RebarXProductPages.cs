@@ -200,10 +200,10 @@ namespace mbi.rebarx.pages
             // A type that the drawings leave out has no sheets: the page says why, and so does the button.
             var omitted = Sheets?.Drawings.LeftOut.FirstOrDefault(type => PileMarks.Comparer.Equals(type.Mark, _cage.CageType));
             _canExport = omitted == null && _export.Can(Sheets, _cage.CageType);
+            _canExportAll = _canExport || _folder.Any(Sheets, _export.Can);
             var body = _bodies.Sheets(Sheets, _cage.CageType, _view, type => Choose(type),
                 view => { _view = view; BodyChanged?.Invoke(RebarXPages.DrawingPage); }, why, cell, OnCage, _canExport);
             _whyNot = _canExport ? null : omitted != null ? body.Shown.WhyNone : _export.WhyNot(Sheets, _cage.CageType) ?? why;
-            _canExportAll = _canExport || SheetExport.Any(Sheets, _export.Can);
             bool multiple = Sheets?.Schedule.Types.Count > 1;
             if (_exportMark != _cage.CageType || _multiple != multiple)
             {

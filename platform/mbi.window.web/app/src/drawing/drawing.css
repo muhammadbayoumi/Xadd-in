@@ -82,3 +82,15 @@
   background: var(--drawing-paper);
   pointer-events: none;
 }
+
+/* Words in the place of a drawing that could not be shown. */
+.drawing-failed:not(:empty) {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  overflow: auto;
+  overflow-wrap: anywhere;
+  text-align: center;
+  background: var(--drawing-paper);
+}

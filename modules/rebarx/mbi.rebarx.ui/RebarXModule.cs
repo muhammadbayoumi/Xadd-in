@@ -58,7 +58,7 @@ namespace mbi.rebarx.ui
 
         // Made when a window asks for it, and not in Initialize: nothing of that window can then stop RebarX's own button.
         private RebarXPaged Paged => _paged ?? (_paged = new RebarXPaged(_host.Log, SheetFontFile.Read, new RebarXExport(
-            _host.Dialogs, _host.Log, Background, workbook: Service<IResultWorkbook>(), hasher: Service<IContentHasher>()), Service<IPictureDecoder>()));
+            _host.Dialogs, _host.Log, Background, workbook: Service<IResultWorkbook>(), hasher: Service<IContentHasher>(), ui: _host.Ui), Service<IPictureDecoder>()));
 
         private T Service<T>() where T : class => _host.TryGetService(out T service) ? service : null;
 

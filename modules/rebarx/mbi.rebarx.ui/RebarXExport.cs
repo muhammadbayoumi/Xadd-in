@@ -53,6 +53,7 @@ namespace mbi.rebarx.ui
         private readonly IResultWorkbook _workbook;
         private readonly IContentHasher _hasher;
         private readonly IDialogs _dialogs;
+        private readonly IUiDispatcher _ui;
         private readonly IModuleLog _log;
         private readonly Func<IValidationScheduler> _background;
         private static readonly CadWarmup SharedWarmup = new CadWarmup(WarmCad);
@@ -115,9 +116,11 @@ namespace mbi.rebarx.ui
         /// <param name="warmup">The shared CAD warmup unless a test supplies its own.</param>
         /// <param name="workbook">Writes standalone results.</param>
         /// <param name="hasher">Stamps the exported results.</param>
+        /// <param name="ui">The dispatcher of the window that owns the export.</param>
         internal RebarXExport(IDialogs dialogs, IModuleLog log, Func<IValidationScheduler> background = null, CadWarmup warmup = null,
-            IResultWorkbook workbook = null, IContentHasher hasher = null)
+            IResultWorkbook workbook = null, IContentHasher hasher = null, IUiDispatcher ui = null)
         {
+            _ui = ui;
             _workbook = workbook;
             _hasher = hasher;
             _background = background;
@@ -134,6 +137,14 @@ namespace mbi.rebarx.ui
             return CanExport(sheets, mark);
         }
 
+        /// <inheritdoc/>
+        public void OnWindow(Action action)
+        {
+            void Run() => ModuleGuard.Run(_log, "Finishing the folder export", action);
+            if (_ui == null || _ui.IsUiThread) Run();
+            else _ui.Post(Run);
+        }
+
         /// <summary>Exports one type or the project. The caller cancels on window or project close.</summary>
         public async Task<FolderResult> Folder(RebarXSheets sheets, string mark, string projectName, bool apart,
             Action<string> progress, System.Threading.CancellationToken stop)
@@ -146,11 +157,12 @@ namespace mbi.rebarx.ui
                 return null;
             }
             string folder = null;
+            FolderResult Unchanged() => string.IsNullOrEmpty(folder) ? null :
+                new FolderResult(0, RebarXFolder.NameOf(folder), "", "");
             try
             {
-                var ui = System.Threading.SynchronizationContext.Current;
                 var scheduler = _background?.Invoke();
-                if (ui == null || scheduler == null)
+                if (_ui == null || scheduler == null)
                 {
                     _dialogs.Error(title, "Background export is unavailable. Reopen the project and export again.");
                     return null;
@@ -159,7 +171,8 @@ namespace mbi.rebarx.ui
                 var size = sheets.Size;
                 string data = sheets.Data;
                 folder = _dialogs.ChooseFolder(title);
-                if (string.IsNullOrEmpty(folder) || stop.IsCancellationRequested) return null;
+                if (string.IsNullOrEmpty(folder)) return null;
+                stop.ThrowIfCancellationRequested();
 
                 async Task<IReadOnlyList<string>> Ask(RebarXFolder plan)
                 {
@@ -168,12 +181,12 @@ namespace mbi.rebarx.ui
                     var answer = new TaskCompletionSource<IReadOnlyList<string>>(TaskCreationOptions.RunContinuationsAsynchronously);
                     using (stop.Register(() => answer.TrySetCanceled()))
                     {
-                        ui.Post(_ =>
+                        _ui.Post(() => ModuleGuard.Run(_log, "Asking whether to replace files", () =>
                         {
                             if (stop.IsCancellationRequested) return;
                             try { answer.TrySetResult(plan.Approved(_dialogs.Confirm, paths)); }
                             catch (Exception ex) { answer.TrySetException(ex); }
-                        }, null);
+                        }));
                         return await answer.Task.ConfigureAwait(false);
                     }
                 }
@@ -182,25 +195,27 @@ namespace mbi.rebarx.ui
                     void Report(int done, int total)
                     {
                         // A throw out of a posted callback ends the host, so a line that cannot be drawn is logged instead.
-                        if (progress != null) ui.Post(_ => ModuleGuard.Run(_log, "Showing the export's progress", () =>
+                        if (progress != null) _ui.Post(() => ModuleGuard.Run(_log, "Showing the export's progress", () =>
                         {
                             if (!stop.IsCancellationRequested) progress(done + " of " + total + " files");
-                        }), null);
+                        }));
                     }
                     var plan = RebarXFolder.Of(read, size, data, folder, projectName, mark, apart, stop, null);
                     if (plan.Files.Count == 0) return new FolderResult(0, null, plan.Skipped, "");
                     Report(0, plan.Files.Count);
                     string earlier = plan.EarlierFiles();
                     var targets = plan.Targets(_workbook, _hasher, stop, Report);
-                    if (!await RebarXFolder.Write(targets, () => Ask(plan), stop).ConfigureAwait(false)) return null;
+                    if (!await RebarXFolder.Write(targets, () => Ask(plan), stop).ConfigureAwait(false)) return Unchanged();
                     return new FolderResult(plan.Files.Count, RebarXFolder.NameOf(folder), plan.Skipped, earlier);
-                });
+                }).ConfigureAwait(false);
             }
-            catch (OperationCanceledException) when (stop.IsCancellationRequested) { return null; }
+            catch (OperationCanceledException) when (stop.IsCancellationRequested) { return Unchanged(); }
             catch (Exception ex)
             {
+                // This line leaves the machine, so it names no folder. A closing window may drop the card: the path of the
+                // user's earlier copy is then in the exception, which the log on this machine keeps.
                 _log?.Error("RebarX could not export the folder (" + ex.GetType().Name + ").", ex);
-                _dialogs.Error(title, RebarXFolder.Failure(folder, ex));
+                OnWindow(() => _dialogs.Error(title, RebarXFolder.Failure(folder, ex)));
                 return null;
             }
         }

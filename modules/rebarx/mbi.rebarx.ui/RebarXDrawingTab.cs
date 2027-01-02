@@ -57,7 +57,7 @@ namespace mbi.rebarx.ui
         private readonly IContentHasher _hasher;
         // The host can supply its dialogs after the tab is built. Take them when the button is used.
         private ISheetExport Exporter => new RebarXExport(_context?.Dialogs, _context?.Log,
-            () => _context.ValidationScheduler(), workbook: _results, hasher: _hasher);
+            () => _context.ValidationScheduler(), workbook: _results, hasher: _hasher, ui: _context?.Dispatcher);
         private bool _disposed;
         // What the core makes of the reads, the content's one read of them, which the result columns share (#1378 part 2).
         private readonly Func<IReadOnlyDictionary<TableSchema, ReadResult>, RebarXRead> _core;
@@ -123,7 +123,7 @@ namespace mbi.rebarx.ui
         internal SheetExport Folder { get; } = new SheetExport();
 
         internal PageAction Export => Folder.Menu(ChosenMark(), Current(ReadsShown())?.Schedule.Types.Count > 1,
-            () => !_disposed, HasSheet, () => SheetExport.Any(Current(ReadsShown()), RebarXExport.CanExport),
+            () => !_disposed, HasSheet, () => HasSheet() || Folder.Any(Current(ReadsShown()), RebarXExport.CanExport),
             WhyNoExport, Run, (all, token) =>
             {
                 Exporting?.Invoke();
