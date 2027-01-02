@@ -89,6 +89,9 @@ namespace mbi.rebarx.ui
         /// <summary>The rules the project turns off for reports.</summary>
         internal const string WarningChoices = "WarningChoices";
 
+        /// <summary>Generated notes the project omits from drawing sheets.</summary>
+        internal const string NoteChoices = "NoteChoices";
+
         /// <summary>The fixed part of the drawing number.</summary>
         public const string DrawingNumberPrefix = "DrawingNumberPrefix";
 
@@ -378,6 +381,7 @@ namespace mbi.rebarx.ui
                 OptionalText(DocumentType, keepsTyped: true),
                 OptionalText(DrawingTitle, keepsTyped: true),
                 OptionalText(Scale, keepsTyped: true),
+                OptionalText(NoteChoices),
             });
 
             PileTypes = Add(PileTables.Types, "One row for each pile type. Its " + Header(PileTables.Type) + " starts every bar mark, such as P1-04. A blank "

@@ -54,7 +54,7 @@ namespace RebarX.Pages.Tests
         }
 
         private static readonly string[] NoDefault = { RebarXTables.ProjectName, RebarXTables.DrawnBy, RebarXTables.CheckedBy,
-            RebarXTables.ApprovedBy, RebarXTables.Notes, Slump, ConcreteMethod, ConcreteTests, RebarXTables.WarningChoices,
+            RebarXTables.ApprovedBy, RebarXTables.Notes, Slump, ConcreteMethod, ConcreteTests, RebarXTables.WarningChoices, RebarXTables.NoteChoices,
             RebarXTables.DrawingNumberPrefix, RebarXTables.DocumentType, RebarXTables.DrawingTitle, RebarXTables.Scale };
 
         [Fact]

@@ -18,6 +18,58 @@ namespace Platform.Tests.Drawing
     /// </summary>
     internal static class KindSamples
     {
+        // PNG with one uncompressed deflate block, independent of the writer.
+        internal static byte[] Png(int w, int h, int type = 6, int depth = 8, int interlace = 0, int filter = 0,
+                                  int block = 1, bool key = false, byte[][] filteredRows = null)
+        {
+            var bytes = new List<byte> { 137, 80, 78, 71, 13, 10, 26, 10 };
+            byte[] Big(uint n) => new[] { (byte)(n >> 24), (byte)(n >> 16), (byte)(n >> 8), (byte)n };
+            void Chunk(string name, params byte[] data)
+            {
+                bytes.AddRange(Big((uint)data.Length));
+                uint crc = uint.MaxValue;
+                foreach (byte b in Encoding.ASCII.GetBytes(name).Concat(data))
+                {
+                    bytes.Add(b);
+                    crc ^= b;
+                    for (int k = 0; k < 8; k++) crc = (crc >> 1) ^ ((crc & 1) == 0 ? 0 : 0xedb88320u);
+                }
+                bytes.AddRange(Big(~crc));
+            }
+            Chunk("IHDR", Big((uint)w).Concat(Big((uint)h)).Concat(new byte[] { (byte)depth, (byte)type, 0, 0, (byte)interlace }).ToArray());
+            if (type == 3)
+            {
+                Chunk("PLTE", 12, 100, 130, 247, 133, 36);
+                Chunk("tRNS", 0, 180);
+            }
+            if (key) Chunk("tRNS", 0, 247, 0, 133, 0, 36);
+            var raw = new List<byte>();
+            for (int y = 0; y < h; y++)
+            {
+                raw.Add((byte)filter);
+                if (filteredRows != null)
+                {
+                    raw.AddRange(filteredRows[y]);
+                    continue;
+                }
+                for (int x = 0; x < w; x++)
+                {
+                    bool stripe = (x + y) % 14 < 5;
+                    byte[] pixel = type == 3 ? new byte[] { (byte)(x % 2) }
+                        : stripe ? new byte[] { 247, 133, 36, 255 } : new byte[] { 12, 100, 130, 180 };
+                    foreach (byte sample in pixel.Take(new[] { 1, 0, 3, 1, 2, 0, 4 }[type]))
+                        for (int i = 0; i < depth / 8; i++) raw.Add(sample);
+                }
+            }
+            int n = raw.Count;
+            uint a = 1, b = 0;
+            foreach (byte v in raw) { a = (a + v) % 65521; b = (b + a) % 65521; }
+            Chunk("IDAT", new byte[] { 120, 1, (byte)block, (byte)n, (byte)(n >> 8), (byte)~n, (byte)(~n >> 8) }
+                .Concat(raw).Concat(Big((b << 16) | a)).ToArray());
+            Chunk("IEND");
+            return bytes.ToArray();
+        }
+
         /// <summary>One shape of each kind, sized in <paramref name="unit"/> where the kind takes a unit, near <paramref name="at"/>.</summary>
         public static IReadOnlyList<Primitive> All(SizeUnit unit, Point2 at)
         {
@@ -25,6 +77,7 @@ namespace Platform.Tests.Drawing
             Point2 P(double dx, double dy) => new Point2(at.X + dx, at.Y + dy);
             return new Primitive[]
             {
+                new SceneImage(new Bounds(at.X, at.Y, at.X + 2, at.Y + 1), new ImageData(Png(2, 1))),
                 new Polyline(Entity("polyline"), new[] { P(0, 0), P(3, 1), P(1, 4) }, false, stroke),
                 new Polygon(Entity("polygon"), new[] { P(0, 0), P(2, 0), P(2, 2) }, null, "drawing.concrete", stroke),
                 // The same kind with its fill hatched (#141 phase 2): it is drawn inside the area, so it reaches no further.
@@ -57,6 +110,7 @@ namespace Platform.Tests.Drawing
         {
             switch (primitive)
             {
+                case SceneImage _: return 0; // The sample fills its box at 1 and stays inside it at any exaggeration.
                 case Polyline line:
                     return Pixels(line.Stroke.Width, line.Stroke.Unit, view) / 2;
                 case Polygon area:
@@ -152,6 +206,7 @@ namespace Platform.Tests.Drawing
         {
             switch (primitive)
             {
+                case SceneImage _:
                 case Polyline _:
                 case Polygon _:
                 case Arc _:

@@ -166,6 +166,7 @@
         "Checking Updates...": "",
         "Installing Update...": "",
         "Restart Excel": "btnCheckUpdates/alert-square.svg",
+        "Update Ready": "splitbtnData/cloud-check.png",
         "Updates Offline": "",
         "Update Check Failed": "",
         "Critical Update": "btnCheckUpdates/bomb (filled).png",

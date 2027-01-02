@@ -350,10 +350,11 @@ namespace RebarX.UI.Tests
                 var project = projects.New(product);
                 var row = project.Edits.Current.Tables[PileTables.Settings].Rows.Single();
                 Assert.True(row["Warning choices"].IsBlank);
+                Assert.True(row["Note choices"].IsBlank);
                 var edit = new EditBatch("Settings");
                 var values = new Dictionary<string, string>
                 {
-                    ["Warning choices"] = "P-06 off", ["Drawing number prefix"] = "ABC-ST",
+                    ["Warning choices"] = "P-06 off", ["Note choices"] = "N-05 off", ["Drawing number prefix"] = "ABC-ST",
                     ["Document type"] = "رسم & تفاصيل", ["Drawing title"] = "TENSION & COMPRESSION", ["Scale"] = "1:50"
                 };
                 foreach (var pair in values)
@@ -364,6 +365,7 @@ namespace RebarX.UI.Tests
                 projects.Close(project);
                 var book = projects.OpenAsync(saved).Result.Project.Edits.Current;
                 Assert.Equal("P-06 off", PileInput.Read(book).Warnings.Text);
+                Assert.False(PileInput.Read(book).NoteChoices.IsOn("N-05"));
                 foreach (var pair in values)
                     Assert.Equal(CellValue.FromText(pair.Value), book.Tables[PileTables.Settings].Rows.Single()[pair.Key]);
             }

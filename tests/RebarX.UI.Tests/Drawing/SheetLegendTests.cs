@@ -49,6 +49,20 @@ namespace RebarX.UI.Tests.Drawing
             Assert.Equal(new[] { "NTS", "REV", "CHK", "APP", "NO." }, entries.Select(e => e.Symbol));
         }
 
+        [Theory]
+        [InlineData("N-01", " (NOTE 2)")]
+        [InlineData("N-02", " (NOTE 2)")]
+        [InlineData("N-03", "")]
+        public void BarAndBundlePointersFollowSteel(string off, string pointer)
+        {
+            var schedule = RebarXSheet2Tests.Schedule();
+            var type = schedule.Types.Single();
+            var notes = SheetNotes.Lines(type, schedule.Preferences, new[] { "H: STEEL" }, print: id => id != off);
+            var entries = SheetLegend.Of(type, new[] { View("12 H25", "13\u00D72H32") }, notes);
+            Assert.Equal("BARS: NUMBER, STEEL" + pointer + ", SIZE mm", entries[0].Meaning);
+            Assert.Equal("BUNDLES \u00D7 BARS IN EACH, STEEL" + pointer + ", SIZE mm", entries[1].Meaning);
+        }
+
         /// <summary>Continuation lines do not count toward the steel note number.</summary>
         [Fact]
         public void Steel()

@@ -24,15 +24,20 @@ namespace mbi.rebarx.ui.drawing
         internal delegate RebarXListsSheet FitType(SheetSize size, PileTypeSchedule type, PileSchedule schedule, PileInput input,
             Func<string, double> width, int first, int digits);
 
-        internal ProjectSheets(SheetSize size, PileSchedule schedule, PileInput input, FitType fitType, PileLayout layout = null)
+        internal ProjectSheets(SheetSize size, PileSchedule schedule, PileInput input, FitType fitType, PileLayout layout = null, System.Threading.CancellationToken stop = default)
         {
             var font = SheetFont.Read(out _);
             var width = font == null ? null : SheetFont.Width(font);
             Layout = layout ?? PileLayout.Fit(input, size, "project", schedule: schedule);
             Total = Layout.Count;
-            int digits = (Total + schedule.Types.Sum(t => t.Zones.Count == 0 || PileScenes.Refusal(t) != null ? 0 : 3 + Math.Max(1, RebarXSheet3.Count(size, t)))).ToString(CultureInfo.InvariantCulture).Length;
+            int digits = (Total + schedule.Types.Sum(t =>
+            {
+                stop.ThrowIfCancellationRequested();
+                return t.Zones.Count == 0 || PileScenes.Refusal(t) != null ? 0 : 3 + Math.Max(1, RebarXSheet3.Count(size, t));
+            })).ToString(CultureInfo.InvariantCulture).Length;
             foreach (var type in schedule.Types)
             {
+                stop.ThrowIfCancellationRequested();
                 if (type.Zones.Count == 0 || PileScenes.Refusal(type) != null) continue;
                 RebarXListsSheet fit;
                 try
@@ -47,6 +52,7 @@ namespace mbi.rebarx.ui.drawing
                 _fits.Add(type.Mark, fit);
                 Total = fit.Sheets;
             }
+            stop.ThrowIfCancellationRequested();
         }
 
         /// <summary>Number of sheets for the project, including coordinate pages.</summary>
