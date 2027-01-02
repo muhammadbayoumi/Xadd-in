@@ -3,6 +3,7 @@ using System.IO;
 using System.Linq;
 using System.Reflection;
 using System.Text;
+using System.Threading.Tasks;
 using System.Text.RegularExpressions;
 using ACadSharp.IO;
 using mbi.gallery;
@@ -208,7 +209,7 @@ namespace Gallery.Tests
             {
                 var log = new WebLog();
                 var owner = WebProduct.RebarX(log);
-                Destination.For(owner, out var picker);
+                Destination.For(owner, out var picker, hasWindow: true);
                 picker.Folder = root;
                 using var projects = WebProduct.ProjectsFor(owner, log);
                 var path = Path.Combine(root, "12-three-types.xlsx");
@@ -284,15 +285,35 @@ namespace Gallery.Tests
         private static string Cases => Path.GetFullPath(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "../../../../../docs/rebarx/cases"));
 
         // Both windows ask the same internal writer. Replace only its file picker, before creating the pages.
-        private sealed class Destination : IDialogs
+        private sealed class Destination : IDialogs, mbi.platform.modules.IUiDispatcher
         {
-            public static object For(object owner, out Destination picker)
+            public static object For(object owner, out Destination picker, bool hasWindow = false)
             {
                 const BindingFlags hidden = BindingFlags.Instance | BindingFlags.NonPublic;
                 var writer = owner.GetType().GetField("_export", hidden).GetValue(owner);
                 picker = new Destination();
                 writer.GetType().GetField("_dialogs", hidden).SetValue(writer, picker);
+                // Without a window, this thread runs what the export posts to one.
+                if (!hasWindow) writer.GetType().GetField("_ui", hidden).SetValue(writer, picker);
                 return writer;
+            }
+
+            private readonly int _thread = Environment.CurrentManagedThreadId;
+            private readonly System.Collections.Concurrent.ConcurrentQueue<Action> _posted = new System.Collections.Concurrent.ConcurrentQueue<Action>();
+            public bool IsUiThread => _thread == Environment.CurrentManagedThreadId;
+            public void Post(Action action) => _posted.Enqueue(action);
+
+            public void Finish(Task export)
+            {
+                Assert.True(export.Wait(TimeSpan.FromMinutes(1)), "The export did not end");
+                while (_posted.TryDequeue(out var action)) action();
+            }
+
+            public void Press(PageAction action)
+            {
+                var slot = new ButtonSlot(ButtonScope.Fixed, action.Id, null, action.Action);
+                Assert.True(slot.Press());
+                Finish(slot.Running.Task);
             }
 
             public string Folder;
@@ -347,7 +368,7 @@ namespace Gallery.Tests
                     picker.Folder = Path.Combine(root.FullName, folder);
                     var split = pages.Content.Page("drawing").Export;
                     foreach (var action in split.Alternatives.Where(a => a.Id == "rebarx.export-pdf" || a.Id == "rebarx.export-cad"))
-                        Assert.True(new ButtonSlot(ButtonScope.Fixed, action.Id, null, action.Action).Press());
+                        picker.Press(action);
                     return Directory.GetFiles(picker.Folder);
                 }
 
@@ -418,15 +439,18 @@ namespace Gallery.Tests
                         {
                             bool cad = action.Id == "rebarx.export-cad";
                             picker.Folder = Path.Combine(dir, "web");
-                            Assert.True(new ButtonSlot(ButtonScope.Fixed, action.Id, null, action.Action).Press());
+                            picker.Press(action);
                             picker.Folder = Path.Combine(dir, "tab");
-                            Assert.NotNull(writer.GetType().GetMethod("Run").Invoke(writer,
-                                new object[] { cad, sheets, mark, project.Name, new Func<bool>(() => true) }));
+                            var run = (Task<string>)writer.GetType().GetMethod("Run").Invoke(writer,
+                                new object[] { cad, sheets, mark, project.Name, null, System.Threading.CancellationToken.None });
+                            picker.Finish(run);
+                            Assert.NotNull(run.Result);
                             foreach (var path in Directory.GetFiles(picker.Folder, "*Warnings.pdf"))
                                 Assert.Equal(File.ReadAllBytes(path), File.ReadAllBytes(Path.Combine(dir, "web", Path.GetFileName(path))));
                         }
                         var files = Directory.GetFiles(Path.Combine(dir, "web"));
-                        Assert.Equal(3 * body.Views.Count + 2, files.Length);
+                        // A PDF for each sheet, the bar schedule and the warnings page; one DWG with its DXF and the frame.
+                        Assert.Equal(body.Views.Count + 5, files.Length);
                         Assert.Equal(files.Length, Directory.GetFiles(picker.Folder).Length);
                         foreach (var source in files)
                         {
