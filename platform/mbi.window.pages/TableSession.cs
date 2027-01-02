@@ -752,8 +752,9 @@ namespace mbi.window.pages
                 now.Inserts.Add(line);
             }
             if (begin && run.First != null) CloseDraft(run.First, run.Header);
-            if (plan.UsedShownNumbers && run.First != null)
-                _warning = new TableMarks.PasteWarning(run.First.Row, run.Header, _words);
+            string warning = plan.Warning(_words);
+            if (warning != null && run.First != null)
+                _warning = new TableMarks.PasteWarning(run.First.Row, run.Header, warning, _words);
             run.Remaining = 1;
             if (later.Parts.Count > 0)
             {

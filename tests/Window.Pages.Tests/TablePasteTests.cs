@@ -344,6 +344,19 @@ namespace Window.Pages.Tests
             Assert.Equal(N(7), Assert.Single(plan.Edits).After);
         }
 
+        [Fact]
+        public void Warning_says_what_was_left_out_or_rounded()
+        {
+            var words = new TableEditorWords();
+            const string heading = "<Row><Cell><Data s:Type='String'>Length</Data></Cell></Row>";
+            Assert.Null(Paste("Length", "7", exact: new[] { 7.0 }).Warning(words));
+            Assert.Equal(words.PasteWithoutHeadings, Paste("Length", "Length\n7", xml: heading + "<Row>" + Number(7) + "</Row>").Warning(words));
+            Assert.Equal(words.PasteAsShown, Paste("Length", "12\n12\n15", count: 3, exact: new[] { 12.1, 12.4, 11.6, 15 }).Warning(words));
+            string xml = heading + string.Concat(new[] { 12.1, 12.4, 11.6, 15 }.Select(n => "<Row>" + Number(n) + "</Row>"));
+            Assert.Equal(words.PasteWithoutHeadings + "\n" + words.PasteAsShown,
+                Paste("Length", "Length\n12\n12\n15", count: 3, xml: xml).Warning(words));
+        }
+
         private static string Number(double n) =>
             "<Cell><Data s:Type='Number'>" + n.ToString("R", CultureInfo.InvariantCulture) + "</Data></Cell>";
 

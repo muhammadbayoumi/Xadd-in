@@ -15,6 +15,15 @@ namespace mbi.platform.window
         internal List<Dictionary<string, CellValue>> Inserted { get; } = new List<Dictionary<string, CellValue>>();
         internal PasteRefusedEventArgs Refusal { get; private set; }
         internal bool UsedShownNumbers { get; private set; }
+        internal bool SkippedHeadings { get; private set; }
+
+        internal string Warning(TableEditorWords words)
+        {
+            if (SkippedHeadings && UsedShownNumbers) return words.PasteWithoutHeadings + "\n" + words.PasteAsShown;
+            if (SkippedHeadings) return words.PasteWithoutHeadings;
+            if (UsedShownNumbers) return words.PasteAsShown;
+            return null;
+        }
         internal List<(TableEditorRow Row, string Header)> Covered { get; } = new List<(TableEditorRow, string)>();
 
         private static TablePaste Refuse(string header, TableEditorRow row, int line, string message) =>
@@ -63,7 +72,7 @@ namespace mbi.platform.window
 
             if (!canAdd && height > rows.Count) return Refuse(columns[0], first, 1, words.PastePastLastRow);
 
-            var plan = new TablePaste();
+            var plan = new TablePaste { SkippedHeadings = skip != 0 };
             bool mismatch = exact != null && !exact.Matches(block);
             NumberFormatInfo sourceFormat = exact?.SourceFormat(cells.Numbers);
             var numbers = exact != null && exact.Count > 0 && !mismatch

@@ -57,6 +57,9 @@ namespace mbi.platform.window
         public string PasteAsShown { get; set; } = "The numbers were pasted as Excel shows them, so decimals it does not show are missing. " +
             "To keep them, show all the rows and columns you are copying, then copy again.";
 
+        /// <summary>When the paste left out a heading row copied from Excel.</summary>
+        public string PasteWithoutHeadings { get; set; } = "The heading row was not pasted.";
+
         /// <summary>A paste Windows refused because another program holds the clipboard.</summary>
         public string ClipboardBusy { get; set; } = "Another program is using the clipboard, so nothing was pasted. Try again.";
 
