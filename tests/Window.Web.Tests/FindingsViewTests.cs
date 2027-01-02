@@ -298,6 +298,95 @@ namespace Window.Web.Tests
         }
 
         [Fact]
+        public void A_list_that_cannot_be_updated_says_so_over_the_rows_it_has_until_it_is()
+        {
+            var checks = new Checks(project);
+            using var pages = new DuctX().CreatePages(checks, project.Open);
+            using var view = new FindingsView(frame, selections, sent.Add, later.Enqueue);
+            bool broken = false;
+            var subject = TableEntities.Column("ducts", "Size");
+            // The words of a row come last: by then the new rows are known, and the page does not have them.
+            Issues(checks, Listing(pages, new FindingsBody(_ => "Here", f => PagePlace.Of("ducts", f.Subjects[0]), (_, _) => "Lost",
+                new FindingsListOptions(_ => true, "Failed.", "None.", () => { }),
+                action: _ => broken ? throw new InvalidOperationException("Product") : "Go")));
+            string Said() => "\"note\":\"" + FindingsView.NotUpdatedText + "\"";
+            void Logged() => Assert.Equal("Product", Assert.Throws<InvalidOperationException>(Flush).Message);
+
+            checks.Tell(About("a", subject));
+            string good = Assert.Single(sent);
+            broken = true;
+            checks.Tell(About("b", subject));
+            Assert.Equal(good.Replace("\"note\":null", Said()), sent.Last());
+            Logged();
+            // The same failure again says nothing new.
+            int count = sent.Count;
+            checks.Tell(About("c", subject));
+            Logged();
+            Assert.Equal(count, sent.Count);
+            // Close takes the words away and asks the product nothing.
+            Assert.Equal(FrameAnswer.Done, PressIssue(view, "close"));
+            Assert.Equal(good, sent.Last());
+            Flush();
+            checks.Tell(About("d", subject));
+            Assert.Contains(Said(), sent.Last());
+            Logged();
+            broken = false;
+            checks.Tell(About("e", subject));
+            Assert.Contains("\"note\":null", sent.Last());
+            Assert.NotEqual(good, sent.Last());
+        }
+
+        [Fact]
+        public void A_list_that_never_showed_says_it_could_not_be_updated_and_shows_no_check_under_way()
+        {
+            var checks = new Checks(project);
+            using var pages = new DuctX().CreatePages(checks, project.Open);
+            using var view = new FindingsView(frame, selections, sent.Add, later.Enqueue);
+            bool broken = true;
+            var options = new FindingsListOptions(_ => true, "Failed.", "None.", () => { });
+            var shown = new FrameProject(checks, Listing(pages, new FindingsBody(_ => "Here", _ => null, (_, _) => "Lost", options,
+                notice: () => broken ? throw new InvalidOperationException("Product") : null)), Array.Empty<string>());
+            frame.Add(shown);
+            frame.Open(checks.Key, DuctX.SettingsPage);
+            frame.ShowTab("issues");
+            Assert.Throws<InvalidOperationException>(Flush);
+            string last = sent.Last(m => m.StartsWith("{\"t\":\"findings\""));
+            Assert.Contains("\"rows\":[],\"failed\":null,\"checking\":null,\"empty\":null,\"note\":\"" + FindingsView.NotUpdatedText, last);
+            Assert.Equal(FrameAnswer.Dropped, PressIssue(view, "finding", "1"));
+            Assert.Equal(FrameAnswer.Dropped, PressIssue(view, "again"));
+            Assert.Equal(FrameAnswer.Done, PressIssue(view, "close"));
+            Assert.Contains("\"note\":null", sent.Last());
+
+            // The list works again while the checks are under way, and says that they are. Then it fails: no skeleton stays.
+            broken = false;
+            var finding = About("a", TableEntities.Column("ducts", "Size"));
+            selections.Go(shown, PagePlace.Of("issues", finding));
+            Flush();
+            Assert.Contains("\"checking\":{", sent.Last(m => m.StartsWith("{\"t\":\"findings\"")));
+            broken = true;
+            checks.Tell(finding);
+            Assert.Contains("\"checking\":null", sent.Last());
+            Assert.Contains(FindingsView.NotUpdatedText, sent.Last());
+            Assert.Throws<InvalidOperationException>(Flush);
+        }
+
+        [Fact]
+        public void A_page_that_takes_no_message_holds_back_no_other_listener()
+        {
+            var checks = new Checks(project);
+            using var pages = new DuctX().CreatePages(checks, project.Open);
+            bool gone = false;
+            using var view = new FindingsView(frame, selections, m => { if (gone) throw new InvalidOperationException("Page"); sent.Add(m); }, later.Enqueue);
+            Issues(checks, pages);
+            int heard = 0;
+            checks.Changed += (_, _) => heard++;
+            gone = true;
+            checks.Tell(About("a", TableEntities.Column("ducts", "Size")));
+            Assert.Equal(1, heard);
+            Assert.Equal("Page", Assert.Throws<InvalidOperationException>(Flush).Message);
+        }
+
+        [Fact]
         public void A_tab_opened_again_has_new_numbers_a_free_button_and_no_old_request()
         {
             var checks = new Checks(project);

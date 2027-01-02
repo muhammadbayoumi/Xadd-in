@@ -51,7 +51,7 @@ namespace mbi.rebarx.ui
 
         // Made when a window asks for it, and not in Initialize, which does no work.
         private RebarXPaged Paged => _paged ?? (_paged = new RebarXPaged(_host.Log, SheetFontFile.Read, new RebarXExport(
-            _host.Dialogs, _host.Log, Background, workbook: Service<IResultWorkbook>(), hasher: Service<IContentHasher>())));
+            _host.Dialogs, _host.Log, Background, workbook: Service<IResultWorkbook>(), hasher: Service<IContentHasher>(), ui: _host.Ui)));
 
         private T Service<T>() where T : class => _host.TryGetService(out T service) ? service : null;
 

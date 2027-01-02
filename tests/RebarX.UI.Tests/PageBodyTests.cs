@@ -574,7 +574,7 @@ namespace RebarX.UI.Tests
                 {
                     H(PileTables.KeyPlanPiles), H(PileTables.CageSections), H(PileTables.LapSections), H(PileTables.ZoneLengths), H(PileTables.VaryingLevels), H(PileTables.TestPileTitle), H(PileTables.SettingOutPiles), H(PileTables.CoordinateGrid),
                     H(RebarXTables.ProjectName), H(RebarXTables.DrawnBy), H(RebarXTables.CheckedBy),
-                    H(RebarXTables.ApprovedBy), H(RebarXTables.Notes),
+                    H(RebarXTables.ApprovedBy), H(RebarXTables.Notes), "PDF files",
                 }, Column(sections[2]));
                 // The values are the table's one row's: the stock length as the grid shows it, with its unit.
                 DataGridViewRow stock = Row(sections, H(PileTables.StockLength));
@@ -756,6 +756,7 @@ namespace RebarX.UI.Tests
                     { H(PileTables.LapSections), "None" },
                     { H(PileTables.ZoneLengths), "Beside the line" },
                     { H(PileTables.VaryingLevels), "From highest to lowest" },
+                    { "PDF files", "One file" },
                 };
                 // The box beside the code (#1556) is an option too: blank, it is ticked, as the reading takes it.
                 Assert.Equal("d", Row(sections, H(PileTables.Projection)).Cells["Unit"].Value);

@@ -232,7 +232,11 @@ test('What is not a drawing is refused, the next shows', async () => {
     equal(page.sent.length, 2);
     const failed = page.sent[1];
     equal([failed.t, failed.text], ['failed', 'Uncaught Error: ' + reason]);
+    const words = page.document.querySelector('.drawing-failed');
+    equal([words.textContent, words.role], ["Couldn't show this drawing. The log has the cause.", 'status']);
+    equal([words.offsetWidth, words.offsetHeight], [box(page).offsetWidth, box(page).offsetHeight]);
     say(page, 'P1', SHEET);
+    equal([words.textContent, words.offsetHeight], ['', 0]);
     sees(page, 2, -8, -58);
   }
   equal(globalThis.ran, undefined);
