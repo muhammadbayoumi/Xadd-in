@@ -906,7 +906,7 @@ are not.
 | Source | What it fixes for the shell |
 |---|---|
 | R1 | inputs live in tables inside the user's workbook; the shell edits workbook tables and has no file of its own |
-| R2 | no private copy; each edit written to its table at once; tables re-read at once when one changes while the window is open; manual edits through the same checks; sheets not locked; the window's undo for its edits, Excel's for manual ones. Section 3.6 is this ruling built once |
+| R2 | **Replaced on 2 January 2027 ([what replaced it](design-after-26-december.md)): edits move when the user switches between the window and Excel.** It was: no private copy; each edit written to its table at once; tables re-read at once when one changes while the window is open; manual edits through the same checks; sheets not locked; the window's undo for its edits, Excel's for manual ones. Section 3.6 is this ruling built once |
 | R3 | result sheets as values with a stamp and an input fingerprint; the shell gives the write path and serialises it with the edits (3.6.9) |
 | R4 | calculate what can be calculated; an Error blocks only what it feeds; every finding carries its fix (3.6.8) |
 | R5, R7 | no importer, no legacy layout; the two bridges are test data only |
