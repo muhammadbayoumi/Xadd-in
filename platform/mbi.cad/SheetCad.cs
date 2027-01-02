@@ -60,11 +60,17 @@ namespace mbi.cad
     /// </summary>
     public static class SheetCad
     {
-        /// <summary>Files to save beside this DWG or DXF, keyed by relative filename.</summary>
-        public static IReadOnlyDictionary<string, byte[]> ImageFiles(Sheet sheet, string drawing = null, IDictionary<string, byte[]> shared = null)
+        /// <summary>
+        /// Files to save beside this DWG or DXF, keyed by relative filename. The name comes from the picture, so the drawings given one
+        /// <paramref name="pictures"/> share each file, and a file never changes under another drawing.
+        /// </summary>
+        /// <param name="sheet">The sheet.</param>
+        /// <param name="pictures">What the files' names start with, as the writer is given it, or null for "image".</param>
+        /// <param name="shared">The bytes of the pictures met so far, kept once for many sheets.</param>
+        public static IReadOnlyDictionary<string, byte[]> ImageFiles(Sheet sheet, string pictures = null, IDictionary<string, byte[]> shared = null)
         {
             if (sheet == null) throw new ArgumentNullException(nameof(sheet));
-            return ImageFiles(sheet.Viewports.SelectMany(VisibleImages), drawing, shared);
+            return ImageFiles(sheet.Viewports.SelectMany(VisibleImages), pictures, shared);
         }
 
         internal static IEnumerable<SceneImage> Images(Scene scene)
@@ -73,7 +79,7 @@ namespace mbi.cad
         internal static IEnumerable<SceneImage> VisibleImages(Viewport viewport)
             => Images(viewport.Scene).Where(i => i.OnPaper(viewport.Transform) != null);
 
-        internal static IReadOnlyDictionary<string, byte[]> ImageFiles(IEnumerable<SceneImage> images, string drawing = null, IDictionary<string, byte[]> shared = null)
+        internal static IReadOnlyDictionary<string, byte[]> ImageFiles(IEnumerable<SceneImage> images, string pictures = null, IDictionary<string, byte[]> shared = null)
         {
             var files = new Dictionary<string, byte[]>();
             foreach (ImageData data in images.GroupBy(i => i.Data.Key).Select(g => g.First().Data))
@@ -83,21 +89,13 @@ namespace mbi.cad
                     bytes = data.Bytes;
                     shared?.Add(data.Key, bytes);
                 }
-                files.Add(FileName(data, drawing), bytes);
+                files.Add(FileName(data, pictures), bytes);
             }
             return files;
         }
 
-        private static string FileName(ImageData data, string drawing)
-        {
-            string suffix = data.IsJpeg ? ".jpg" : ".png";
-            if (drawing == null) return "image-" + data.Key + suffix;
-            using (var hash = System.Security.Cryptography.SHA256.Create())
-            {
-                byte[] id = hash.ComputeHash(System.Text.Encoding.UTF8.GetBytes(drawing + ":" + data.Key));
-                return "image-" + BitConverter.ToString(id, 0, 16).Replace("-", "") + suffix;
-            }
-        }
+        private static string FileName(ImageData data, string pictures) =>
+            (pictures == null ? "image-" + data.Key : pictures + " " + data.Key.Substring(0, 8)) + (data.IsJpeg ? ".jpg" : ".png");
 
         /// <summary>The text style name before adding the sheet's prefix.</summary>
         public const string TextStyleName = "Segoe UI";
@@ -159,11 +157,11 @@ namespace mbi.cad
         /// Writes the DWG and returns a writer for its companion ASCII DXF. Both use the same document.
         /// Invoke the writer once, on the same thread. Each writer may close its own stream.
         /// </summary>
-        public static Action<Stream> WriteDwgWithDxf(Stream stream, Sheet sheet, string drawing = null)
+        public static Action<Stream> WriteDwgWithDxf(Stream stream, Sheet sheet, string pictures = null)
         {
             if (stream == null) throw new ArgumentNullException(nameof(stream));
             if (sheet == null) throw new ArgumentNullException(nameof(sheet));
-            CadDocument document = new Writer(null, sheet.Print, drawing).Draw(sheet);
+            CadDocument document = new Writer(null, sheet.Print, pictures).Draw(sheet);
             DwgWriter.Write(stream, document, null, null);
             return dxf => DxfWriter.Write(dxf, document, false, null, null);
         }
@@ -238,11 +236,11 @@ namespace mbi.cad
             internal CadDocument Document => document;
             private readonly PrintPalette print;
 
-            private readonly string drawing;
+            private readonly string pictures;
 
-            public Writer(string coordinateSystem, PrintPalette print, string drawing = null)
+            public Writer(string coordinateSystem, PrintPalette print, string pictures = null)
             {
-                this.drawing = drawing;
+                this.pictures = pictures;
                 this.print = print;
                 textStyle = new TextStyle(print.LayerPrefix + TextStyleName) { Filename = FontFile };
                 document.TextStyles.Add(textStyle);
@@ -314,7 +312,7 @@ namespace mbi.cad
                 {
                     definition = new ImageDefinition("image-" + data.Key)
                     {
-                        FileName = @".\" + FileName(data, drawing),
+                        FileName = @".\" + FileName(data, pictures),
                         Size = new XY(data.Width, data.Height),
                         DefaultSize = new XY(1, 1),
                         IsLoaded = true,

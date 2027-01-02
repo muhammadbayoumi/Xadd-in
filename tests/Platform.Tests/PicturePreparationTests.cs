@@ -168,6 +168,34 @@ namespace Platform.Tests
             Assert.Equal(8, Converted(bytes.ToArray()).Width);
         }
 
+        /// <summary>What a broken download leaves. WPF draws it, black or grey from the damage on.</summary>
+        [Fact]
+        public void ACutOrChangedPictureIsRefused()
+        {
+            using var bitmap = new Bitmap(300, 200);
+            using (var g = Graphics.FromImage(bitmap))
+                for (int i = 0; i < 300; i += 7) g.FillEllipse(i % 2 == 0 ? Brushes.Red : Brushes.Blue, i, i / 2, 40, 30);
+            byte[] Saved(ImageFormat format)
+            {
+                using var stream = new MemoryStream();
+                bitmap.Save(stream, format);
+                return stream.ToArray();
+            }
+            byte[] png = Saved(ImageFormat.Png), jpeg = Saved(ImageFormat.Jpeg), changed = (byte[])png.Clone();
+            changed[png.Length / 2] ^= 1;
+            // A thumbnail in front, with an end marker of its own.
+            byte[] thumbnail = new byte[] { 255, 216, 255, 225, 0, 8, 1, 2, 255, 217, 3, 4 }.Concat(jpeg.Skip(2)).ToArray();
+            void Refused(byte[] bytes)
+            {
+                Assert.Null(PicturePreparation.Prepare(new mbiXaddin.PlatformBridge.PictureDecoder(), bytes, 804, 213, out string reason));
+                Assert.Equal("The picture could not be read. Save a new PNG copy and try again.", reason);
+            }
+            foreach (byte[] bad in new[] { png.Take(png.Length / 2).ToArray(), png.Take(png.Length - 12).ToArray(), changed,
+                jpeg.Take(jpeg.Length / 2).ToArray(), jpeg.Take(jpeg.Length - 2).ToArray(), thumbnail.Take(thumbnail.Length / 2).ToArray() }) Refused(bad);
+            // Cameras and editors add their own bytes after the end.
+            foreach (byte[] good in new[] { png, jpeg, thumbnail, jpeg.Concat(new byte[] { 1, 2, 3 }).ToArray() }) Assert.Equal(300, Converted(good).Width);
+        }
+
         [Fact]
         public void RefusesBeforeDecoding()
         {

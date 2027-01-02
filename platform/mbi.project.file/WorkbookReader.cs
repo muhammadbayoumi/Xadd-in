@@ -88,9 +88,9 @@ namespace mbi.project.file
             }
 
             IReadOnlyList<(string Id, string Type, string Target)> links = package.Links(workbookPart);
-            foreach (var link in links.Where(l => l.Type == "customXml"))
+            foreach (string target in links.Where(l => l.Type == "customXml").Select(l => l.Target).Distinct(StringComparer.OrdinalIgnoreCase))
             {
-                string data = package.ProductData(link.Target);
+                string data = package.ProductData(target);
                 if (data != null) content.ProjectData = content.ProjectData == null ? data : string.Empty;
             }
             string stringsPart = links.FirstOrDefault(l => l.Type == "sharedStrings").Target;

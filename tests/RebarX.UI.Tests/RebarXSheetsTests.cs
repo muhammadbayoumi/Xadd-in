@@ -24,7 +24,7 @@ namespace RebarX.UI.Tests
     public class RebarXSheetsTests
     {
         // What the core makes of the example, with the tables given in place of its own, and one table refused, if any.
-        private static RebarXRead Read(TableSchema refused, params TableSnapshot[] instead)
+        internal static RebarXRead Read(TableSchema refused, params TableSnapshot[] instead)
         {
             WorkbookSnapshot book = Example.Workbook(instead);
             return RebarXRead.Of(RebarXTables.All.ToDictionary(schema => schema, schema => schema == refused
@@ -80,6 +80,17 @@ namespace RebarX.UI.Tests
             Assert.Contains(page.Types.Single(t => t.Mark == null).Findings, f => f.Title == warning);
         }
 
+        /// <summary>Every edit makes the sheets again. The logos are checked once for as long as their text is the same.</summary>
+        [Fact]
+        public void LogosAreCheckedOnceForOneDocument()
+        {
+            var read = Read(null, Sheet.Read(RebarXTables.Parties, Sheet.Row("Owner", "Studio")));
+            string data = PartyLogos.Write(new Dictionary<PartyRole, IReadOnlyList<ImageData>> { [PartyRole.Owner] = new[] { SampleLogo(0) } });
+            ImageData Logo(string text) => Assert.Single(((PartyLogos)RebarXSheets.Of(read, data: text).Parties).For(PartyRole.Owner, 170));
+            Assert.Same(Logo(data), Logo(data));
+            Assert.Equal(Logo(data).Bytes, Logo(string.Copy(data)).Bytes);
+        }
+
         private static ImageData SampleLogo(int index, int width = 804, int height = 213)
         {
             using var bitmap = new System.Drawing.Bitmap(width, height);
@@ -113,7 +124,9 @@ namespace RebarX.UI.Tests
             var sheet = sheets.SheetOf("P1", out _);
             var files = mbi.cad.SheetCad.ImageFiles(sheet, "sample");
             Assert.Equal(6, files.Count);
-            Assert.Empty(files.Keys.Intersect(mbi.cad.SheetCad.ImageFiles(sheet, "another").Keys));
+            Assert.All(files.Keys, name => Assert.Matches("^sample [0-9A-F]{8}[.]png$", name));
+            // Every drawing of the project names the same file for the same picture.
+            Assert.Equal(files.Keys, mbi.cad.SheetCad.ImageFiles(sheets.ScheduleSheetOf("P1", out _), "sample").Keys);
             using var dwg = new System.IO.MemoryStream();
             using var dxf = new System.IO.MemoryStream();
             mbi.cad.SheetCad.WriteDwgWithDxf(dwg, sheet, "sample")(dxf);
@@ -130,7 +143,7 @@ namespace RebarX.UI.Tests
                 }
             }
             var plan = RebarXFolder.Of(sheets, System.IO.Path.GetTempPath(), "Sample", "P1", true, default);
-            Assert.Equal(6 * plan.Files.Count(f => f.Key.EndsWith(".dwg")), plan.Files.Count(f => f.Key.EndsWith(".png")));
+            Assert.Equal(6, plan.Files.Count(f => f.Key.EndsWith(".png")));
         }
 
         private static TableSnapshot Types(params object[][] rows) => Sheet.Read(RebarXTables.PileTypes, rows);

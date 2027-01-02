@@ -81,7 +81,8 @@ namespace RebarX.UI.Tests
             Assert.NotNull(export.Run(true, sheets, "P1", "Sample", () => true));
             var drawings = Directory.GetFiles(_folder, "*.dwg");
             Assert.NotEmpty(drawings);
-            Assert.Equal(drawings.Length, Directory.GetFiles(_folder, "*.png").Length);
+            // One file for the one picture, named with the project.
+            Assert.Matches("^Sample - logo [0-9A-F]{8}[.]png$", Path.GetFileName(Assert.Single(Directory.GetFiles(_folder, "*.png"))));
             foreach (var path in drawings)
             {
                 var image = Assert.Single(DxfReader.Read(Path.ChangeExtension(path, ".dxf"), null).Entities.OfType<RasterImage>());

@@ -538,7 +538,7 @@ namespace mbi.project.file
         {
             var entry = zip.CreateEntry("customXml/item1.xml", CompressionLevel.Optimal);
             entry.LastWriteTime = new DateTimeOffset(1980, 1, 1, 0, 0, 0, TimeSpan.Zero);
-            using (var writer = new StreamWriter(entry.Open(), new UTF8Encoding(false))) writer.Write(data);
+            using (var writer = new StreamWriter(entry.Open(), new UTF8Encoding(false))) writer.Write(ProjectDocument.WithoutDeclaration(data));
             Relationships(zip, "customXml/_rels/item1.xml.rels", (Links + "/customXmlProps", "itemProps1.xml"));
             Part(zip, "customXml/itemProps1.xml", x =>
             {

@@ -138,10 +138,10 @@ namespace mbiXaddin.PlatformBridge
         public WriteResult ReadData(out string data)
         {
             string read = null;
-            WriteResult result = OnData((all, part, duplicate) =>
+            WriteResult result = OnData((all, parts) =>
             {
-                if (duplicate) read = string.Empty;
-                else if (part != null) read = (string)Ask(part, "XML", BindingFlags.GetProperty);
+                if (parts.Count > 1) read = string.Empty;
+                else if (parts.Count == 1) read = (string)Ask(parts[0], "XML", BindingFlags.GetProperty);
                 return WriteResult.Written;
             });
             data = read;
@@ -149,41 +149,34 @@ namespace mbiXaddin.PlatformBridge
         }
 
         /// <inheritdoc/>
-        public WriteResult WriteData(string data, string name) => OnData((all, part, duplicate) =>
+        public WriteResult WriteData(string data, string name) => OnData((all, parts) =>
         {
-            if (data == null)
+            object added = null;
+            Func<object> add = null;
+            if (data != null)
+                add = () => added = Ask(all, "Add", BindingFlags.InvokeMethod | BindingFlags.OptionalParamBinding, data, Type.Missing)
+                    ?? throw new InvalidOperationException();
+            try { ProjectDocument.Replace(parts, add, part => Ask(part, "Delete", BindingFlags.InvokeMethod)); }
+            catch (InvalidOperationException) when (data != null && added == null)
             {
-                if (part != null) Ask(part, "Delete", BindingFlags.InvokeMethod);
-            }
-            else if (part == null)
-                ComInterop.Release(Ask(all, "Add", BindingFlags.InvokeMethod | BindingFlags.OptionalParamBinding, data, Type.Missing));
-            else if (!(bool)Ask(part, "LoadXML", BindingFlags.InvokeMethod, data))
                 return WriteResult.Fail(WriteOutcome.Failed, "Excel could not save the " + name + ". Save again.");
+            }
+            finally { ComInterop.Release(added); }
             return WriteResult.Written;
-        }, true, data);
+        });
 
-        private WriteResult OnData(Func<object, object, bool, WriteResult> action, bool writing = false, string data = null)
+        // The project's documents in the workbook: one, or more where another program copied it.
+        private WriteResult OnData(Func<object, IReadOnlyList<object>, WriteResult> action)
         {
-            object all = null, matches = null, part = null;
+            object all = null, matches = null;
+            var parts = new List<object>();
             try
             {
                 all = Workbook.CustomXMLParts;
                 matches = Ask(all, "SelectByNamespace", BindingFlags.InvokeMethod, ProjectDocument.Namespace);
                 int count = (int)Ask(matches, "Count", BindingFlags.GetProperty);
-                if (count > 1)
-                {
-                    if (!writing) return action(all, null, true);
-                    ProjectDocument.ReplaceDuplicates(count, index =>
-                    {
-                        part = Ask(matches, "Item", BindingFlags.GetProperty, index);
-                        Ask(part, "Delete", BindingFlags.InvokeMethod);
-                        ComInterop.Release(part);
-                        part = null;
-                    }, value => ComInterop.Release(Ask(all, "Add", BindingFlags.InvokeMethod | BindingFlags.OptionalParamBinding, value, Type.Missing)), data);
-                    return WriteResult.Written;
-                }
-                if (count == 1) part = Ask(matches, "Item", BindingFlags.GetProperty, 1);
-                return action(all, part, false);
+                for (int i = 1; i <= count; i++) parts.Add(Ask(matches, "Item", BindingFlags.GetProperty, i));
+                return action(all, parts);
             }
             catch (InvalidComObjectException)
             {
@@ -195,7 +188,7 @@ namespace mbiXaddin.PlatformBridge
             }
             finally
             {
-                ComInterop.Release(part);
+                foreach (object part in parts) ComInterop.Release(part);
                 ComInterop.Release(matches);
                 ComInterop.Release(all);
             }

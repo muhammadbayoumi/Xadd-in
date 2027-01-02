@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Xml;
 using System.Xml.Linq;
 using mbi.platform.editing;
@@ -36,11 +37,33 @@ namespace mbi.platform.projects
         /// <summary>Namespace reserved for a project's product document.</summary>
         public const string Namespace = "urn:mbi:project";
 
-        /// <summary>Replace duplicate workbook documents, deleting from the last one-based index first.</summary>
-        public static void ReplaceDuplicates(int count, Action<int> remove, Action<string> add, string replacement)
+        /// <summary>
+        /// Puts a document in place of those a workbook has. The new one is added before the old are deleted, and taken out again if one of
+        /// them stays, so a refusal never leaves the workbook without a document.
+        /// </summary>
+        /// <param name="old">The documents it has.</param>
+        /// <param name="add">Adds the new one and gives it, or null for none.</param>
+        /// <param name="delete">Deletes one.</param>
+        public static void Replace<T>(IReadOnlyList<T> old, Func<T> add, Action<T> delete) where T : class
         {
-            for (int i = count; i > 0; i--) remove(i);
-            if (replacement != null) add(replacement);
+            T added = add?.Invoke();
+            try
+            {
+                foreach (T one in old) delete(one);
+            }
+            catch
+            {
+                if (added != null) delete(added);
+                throw;
+            }
+        }
+
+        /// <summary>The document without its XML declaration, whose encoding need not be that of the file it is written to.</summary>
+        public static string WithoutDeclaration(string text)
+        {
+            if (text == null || !text.StartsWith("<?xml ", StringComparison.Ordinal)) return text;
+            int end = text.IndexOf("?>", StringComparison.Ordinal);
+            return end < 0 ? text : text.Substring(end + 2).TrimStart();
         }
 
         // Excel can reserialize a document on opening it. Keep the original text if only its spelling changed.

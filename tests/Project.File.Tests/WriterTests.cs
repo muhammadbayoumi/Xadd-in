@@ -130,6 +130,82 @@ namespace Project.File.Tests
             Assert.Null(ProjectFileWriter.Refusal(Format, new ProjectFileContent(new[] { Ducts(Own), Settings }, projectData: read.ProjectData)));
         }
 
+        private const string Logos = "<data xmlns=\"urn:mbi:project\" version=\"1\"/>";
+
+        // The workbook with these parts under customXml, each linked as often as it is named. Null is a link to a part that is not there.
+        private static ProjectFileRead WithParts(string data, params (string Name, byte[] Bytes)[] parts)
+        {
+            using var file = new MemoryStream();
+            byte[] bytes = ProjectFileWriter.Write(Format, new ProjectFileContent(new[] { Ducts(Own), Settings }, projectData: data));
+            file.Write(bytes, 0, bytes.Length);
+            using (var zip = new ZipArchive(file, ZipArchiveMode.Update, true))
+            {
+                var rels = zip.GetEntry("xl/_rels/workbook.xml.rels");
+                string text;
+                using (var reader = new StreamReader(rels.Open())) text = reader.ReadToEnd();
+                rels.Delete();
+                int id = 0;
+                foreach (var (name, content) in parts)
+                {
+                    text = text.Replace("</Relationships>", "<Relationship Id=\"more" + id++ +
+                        "\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/customXml\" Target=\"../customXml/" + name + "\"/></Relationships>");
+                    if (content == null) continue;
+                    using var part = zip.CreateEntry("customXml/" + name).Open();
+                    part.Write(content, 0, content.Length);
+                }
+                using var writer = new StreamWriter(zip.CreateEntry("xl/_rels/workbook.xml.rels").Open());
+                writer.Write(text);
+            }
+            file.Position = 0;
+            var read = ProjectFileReader.Read(file, Format);
+            Assert.Equal(FileOutcome.Read, read.Outcome);
+            return read;
+        }
+
+        public static IEnumerable<object[]> OtherPrograms => new[]
+        {
+            new object[] { "windows-1256", new byte[] { 0xC7, 0xE1 }.Aggregate(Encoding.ASCII.GetBytes("<?xml version='1.0' encoding='windows-1256'?><a>"), (all, b) => all.Concat(new[] { b }).ToArray()).Concat(Encoding.ASCII.GetBytes("</a>")).ToArray() },
+            new object[] { "UTF-16 without its mark", new UnicodeEncoding(false, false).GetBytes("<?xml version='1.0' encoding='utf-16'?><a/>") },
+            new object[] { "a document type", Encoding.ASCII.GetBytes("<!DOCTYPE a><a/>") },
+            new object[] { "not well formed", Encoding.ASCII.GetBytes("<a><b></a>") },
+            new object[] { "empty", new byte[0] },
+            new object[] { "not there", null },
+        };
+
+        [Theory]
+        [MemberData(nameof(OtherPrograms))]
+        public void AnotherProgramsPartNeverStopsASave(string what, byte[] part)
+        {
+            Assert.NotNull(what);
+            Assert.Null(WithParts(null, ("item7.xml", part)).ProjectData);
+            Assert.Equal(Logos, WithParts(Logos, ("item7.xml", part)).ProjectData);
+        }
+
+        [Fact]
+        public void OurDamagedPartStopsASaveInAnyEncoding()
+        {
+            string cut = Logos.Replace("/>", "><png>");
+            Assert.Equal("", WithParts(null, ("item7.xml", Encoding.UTF8.GetBytes(cut))).ProjectData);
+            Assert.Equal("", WithParts(null, ("item7.xml", new UnicodeEncoding(false, false).GetBytes(cut))).ProjectData);
+        }
+
+        [Fact]
+        public void TwoDocumentsAreDamageAndOneLinkedTwiceIsNot()
+        {
+            Assert.Equal("", WithParts(Logos, ("item7.xml", Encoding.UTF8.GetBytes(Logos))).ProjectData);
+            Assert.Equal(Logos, WithParts(Logos, ("item1.xml", null)).ProjectData);
+        }
+
+        // Excel gives a document with the declaration of its own text, which is UTF-16.
+        [Fact]
+        public void ADocumentIsWrittenWithoutItsDeclaration()
+        {
+            byte[] file = ProjectFileWriter.Write(Format, new ProjectFileContent(new[] { Ducts(Own), Settings },
+                projectData: "<?xml version=\"1.0\" encoding=\"utf-16\"?>\r\n" + Logos));
+            Assert.Equal(ProjectDocument.Namespace, Part(file, "customXml/item1.xml").Name.NamespaceName);
+            Assert.Equal(Logos, Read(file).ProjectData);
+        }
+
         private static CellValue T(string text) => CellValue.FromText(text);
 
         private static CellValue N(double number) => CellValue.FromNumber(number);

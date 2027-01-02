@@ -698,6 +698,43 @@ namespace Project.File.Tests
             Assert.Equal("old", MarkIn(disk.Files[Path1]));
         }
 
+        private static ProjectFileContent WithLogos(string data) => new ProjectFileContent(Content("old").Tables, projectData: data);
+
+        private const string Logos = "<logos xmlns='urn:mbi:project' version='1'/>", Declared = "<?xml version='1.0' encoding='utf-16'?>";
+
+        [Fact]
+        public void Logos_another_program_changed_are_not_written_over()
+        {
+            var (disk, store, version) = Opened();
+            byte[] theirs = ProjectFileWriter.Write(Book.Format(), WithLogos(Logos));
+            disk.Files[Path1] = theirs;
+            Assert.Equal(FileProblem.Changed, Save(store, Path1, Content("new"), version).Problem);
+            Assert.Same(theirs, disk.Files[Path1]);
+        }
+
+        [Fact]
+        public void A_save_that_loses_the_logos_is_not_a_save()
+        {
+            var (disk, _, version) = Opened();
+            byte[] old = disk.Files[Path1];
+            var store = new ProjectFileStore(Book.Format(), disk, (ProjectFormat format, ProjectFileContent content, out string reason) =>
+                { reason = null; return ProjectFileWriter.Write(format, new ProjectFileContent(content.Tables)); });
+            ProjectFileSaved saved = Save(store, Path1, WithLogos(Logos), version);
+            Assert.Equal(FileProblem.Other, saved.Problem);
+            Assert.Contains("did not read back", saved.Reason);
+            Assert.Empty(disk.Calls);
+            Assert.Same(old, disk.Files[Path1]);
+        }
+
+        [Fact]
+        public void Logos_that_came_from_excel_with_a_declaration_are_saved()
+        {
+            var (disk, store, version) = Opened();
+            var saved = Save(store, Path1, WithLogos(Declared + Logos), version);
+            Assert.Equal(FileProblem.None, saved.Problem);
+            Assert.Equal(FileProblem.None, Save(store, Path1, Content("new"), saved.Version).Problem);
+        }
+
         // This store wrote both files, but one now stands where the other was.
         [Fact]
         public void A_file_put_in_another_projects_place_is_a_change_there()

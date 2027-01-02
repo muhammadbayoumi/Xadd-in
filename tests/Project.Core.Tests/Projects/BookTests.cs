@@ -58,8 +58,9 @@ namespace Platform.Tests.ProjectList
             public WriteResult ReadData(out string value) { value = Data; return WriteResult.Written; }
             public WriteResult WriteData(string value, string name) { Data = value; return WriteResult.Written; }
             public WriteResult CanSave() => WriteResult.Written;
-            public WriteResult Save() => throw new NotSupportedException();
-            public string WriteResults(ProjectFileResults results) => throw new NotSupportedException();
+            public WriteResult Saved;
+            public WriteResult Save() => Saved ?? throw new NotSupportedException();
+            public string WriteResults(ProjectFileResults results) => null;
             public void Show(string name) => throw new NotSupportedException();
         }
 
@@ -172,9 +173,42 @@ namespace Platform.Tests.ProjectList
         public void ProjectDataRepairRemovesAllDuplicateDocuments(string replacement)
         {
             var documents = new List<string> { "first", "second", "third" };
-            ProjectDocument.ReplaceDuplicates(documents.Count, i => documents.RemoveAt(i - 1), documents.Add, replacement);
+            ProjectDocument.Replace(documents.ToArray(), replacement == null ? (Func<string>)null : () => { documents.Add(replacement); return replacement; }, d => documents.Remove(d));
             if (replacement == null) Assert.Empty(documents);
             else Assert.Equal(replacement, Assert.Single(documents));
+        }
+
+        [Fact]
+        public void ProjectDataARefusedDocumentLeavesTheOldOne()
+        {
+            var documents = new List<string> { "old" };
+            Assert.Throws<InvalidOperationException>(() => ProjectDocument.Replace<string>(documents.ToArray(), () => throw new InvalidOperationException(), d => documents.Remove(d)));
+            Assert.Equal(new[] { "old" }, documents);
+            Assert.Throws<InvalidOperationException>(() => ProjectDocument.Replace(documents.ToArray(), () => { documents.Add("new"); return "new"; },
+                d => { if (d == "old") throw new InvalidOperationException(); documents.Remove(d); }));
+            Assert.Equal(new[] { "old" }, documents);
+        }
+
+        [Fact]
+        public void ProjectDataAloneChangesWhatASaveWouldWrite()
+        {
+            string before = _project.Mark;
+            _project.ReplaceData("Add", "<data xmlns='urn:mbi:project'/>");
+            Assert.NotEqual(before, _project.Mark);
+        }
+
+        private sealed class SeenFile : FileVersion { public SeenFile(ProjectFileRead content) : base(content) { } }
+
+        [Fact]
+        public void ProjectDataAFileWithoutItIsNotSaved()
+        {
+            const string data = "<data xmlns='urn:mbi:project'/>";
+            _project.ReplaceData("Add", data);
+            var book = new DataBook { Cells = _excel, Saved = WriteResult.WrittenUnseen };
+            Assert.Equal(WriteOutcome.Written, _project.SaveIn(book, out _).Outcome);
+            FileVersion File(string held) => new SeenFile(ProjectFileRead.Of(Tables(Types, Zones, Piles), new string[0], new UnreadCell[0], null, null, false, projectData: held));
+            Assert.True(_project.IsNotSaved(File(null)));
+            Assert.False(_project.IsNotSaved(File(data)));
         }
 
         [Fact]

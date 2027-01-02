@@ -308,16 +308,17 @@ namespace mbi.rebarx.ui
             }
             if (cad)
             {
+                string folder = Path.GetDirectoryName(path) ?? "", logos = RebarXFolder.Logos(folder, ProjectName(sheets, projectName));
+                var images = new HashSet<string>();
                 foreach (KeyValuePair<string, Sheet> one in files)
                 {
                     Sheet drawn = one.Value;
-                    string stem = Path.GetFileNameWithoutExtension(one.Key);
-                    foreach (var image in SheetCad.ImageFiles(drawn, stem))
-                        targets.Add(new KeyValuePair<string, Action<Stream>>(Path.Combine(Path.GetDirectoryName(one.Key), image.Key),
+                    foreach (var image in SheetCad.ImageFiles(drawn, logos).Where(i => images.Add(i.Key)))
+                        targets.Add(new KeyValuePair<string, Action<Stream>>(Path.Combine(folder, image.Key),
                             stream => stream.Write(image.Value, 0, image.Value.Length)));
                     // FileSet opens these in order. Release each document before starting the next sheet.
                     Action<Stream> dxf = null;
-                    targets.Add(new KeyValuePair<string, Action<Stream>>(one.Key, stream => dxf = SheetCad.WriteDwgWithDxf(stream, drawn, stem)));
+                    targets.Add(new KeyValuePair<string, Action<Stream>>(one.Key, stream => dxf = SheetCad.WriteDwgWithDxf(stream, drawn, logos)));
                     targets.Add(new KeyValuePair<string, Action<Stream>>(Path.ChangeExtension(one.Key, ".dxf"), stream =>
                     {
                         dxf(stream);

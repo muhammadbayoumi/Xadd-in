@@ -123,25 +123,56 @@ namespace mbi.project.file
         /// <summary>An attribute with no prefix, or null.</summary>
         internal static string Attribute(XElement element, string name) => element.Attribute(name)?.Value;
 
-        // Preserve unknown versions verbatim. Null means another namespace, empty means unsafe to overwrite.
+        // Preserve unknown versions verbatim. Null means another program's part, whatever its state. Empty means ours, unsafe to overwrite.
         internal string ProductData(string part)
+        {
+            using (var bytes = new MemoryStream())
+            {
+                try
+                {
+                    if (_parts.TryGetValue(part, out var found))
+                    {
+                        using (var stream = new PartStream(found.Entry.Open(), _streamedLimit, found.Checksum, part))
+                        {
+                            stream.CopyTo(bytes);
+                            stream.Finish();
+                        }
+                        bytes.Position = 0;
+                        using (var reader = new StreamReader(bytes, new UTF8Encoding(false, true), true, 4096, true))
+                        {
+                            string text = reader.ReadToEnd();
+                            return IsProjectData(text) ? ProjectDocument.WithoutDeclaration(text) : null;
+                        }
+                    }
+                }
+                catch (Exception e) when (IsDamage(e)) { }
+                return Names(bytes) || SaysOurs(part) ? string.Empty : null;
+            }
+        }
+
+        private static bool IsDamage(Exception e) => e is FileRefusedException || e is InvalidDataException || e is IOException ||
+                                                     e is XmlException || e is DecoderFallbackException;
+
+        // Our namespace is ASCII, so it is found in what could be read, in UTF-16 too once its zeros are out.
+        private static bool Names(MemoryStream bytes)
+        {
+            string wanted = ProjectDocument.Namespace;
+            int at = 0;
+            bytes.Position = 0;
+            for (int b = bytes.ReadByte(); b >= 0 && at < wanted.Length; b = bytes.ReadByte())
+                if (b != 0) at = b == wanted[at] ? at + 1 : b == wanted[0] ? 1 : 0;
+            return at == wanted.Length;
+        }
+
+        // Excel writes each part's namespaces beside it, in its itemProps.
+        private bool SaysOurs(string part)
         {
             try
             {
-                if (!_parts.TryGetValue(part, out var found)) return string.Empty;
-                using (var stream = new PartStream(found.Entry.Open(), _streamedLimit, found.Checksum, part))
-                using (var reader = new StreamReader(stream, new UTF8Encoding(false, true)))
-                {
-                    string text = reader.ReadToEnd();
-                    stream.Finish();
-                    return IsProjectData(text) ? text : null;
-                }
+                return Links(part).Where(l => l.Type == "customXmlProps").Any(l => Load(l.Target).Descendants()
+                    .Any(e => e.Name.LocalName == "schemaRef" && e.Attributes().Any(a => a.Name.LocalName == "uri" && a.Value == ProjectDocument.Namespace)));
             }
-            catch (Exception e) when (e is FileRefusedException || e is InvalidDataException || e is IOException ||
-                                      e is XmlException || e is DecoderFallbackException)
-            {
-                return string.Empty;
-            }
+            catch (Exception e) when (IsDamage(e)) { return false; }
         }
 
         internal static bool CanWrite(string text)

@@ -65,6 +65,7 @@ namespace RebarX.Pages.Tests
             const string future = "<logos xmlns='urn:mbi:project' version='2'/>";
             _project.ReplaceData("Replace", future);
             Assert.Contains("newer", Assert.Single(pages.Sheets.LogoWarnings));
+            Assert.Contains(Sheets.Notes, n => n.Text.Contains("newer"));
             Assert.Equal(future, _project.ProjectData);
             Assert.Contains(RebarXPages.DrawingPage, _events);
             _project.Edits.Undo();

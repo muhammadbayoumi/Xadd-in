@@ -586,6 +586,65 @@ namespace RebarX.UI.Tests
             }, paths));
         }
 
+        private static ImageData Logo(int size)
+        {
+            using var bitmap = new System.Drawing.Bitmap(size, size);
+            using var png = new MemoryStream();
+            bitmap.Save(png, System.Drawing.Imaging.ImageFormat.Png);
+            return new ImageData(png.ToArray());
+        }
+
+        private static RebarXSheets WithLogo(int size) => RebarXSheets.Of(RebarXSheetsTests.Read(null, Sheet.Read(RebarXTables.Parties, Sheet.Row("Owner", "Sample"))),
+            data: size == 0 ? null : PartyLogos.Write(new Dictionary<PartyRole, IReadOnlyList<ImageData>> { [PartyRole.Owner] = new[] { Logo(size) } }));
+
+        /// <summary>The button's own path, from the sheets on the screen to the files.</summary>
+        [Theory]
+        [InlineData("Bridge")]
+        [InlineData("جسر 1")]
+        public async Task TheExportButtonWritesTheLogos(string project)
+        {
+            var export = new RebarXExport(new RebarXExportTests.Dialogs { Folder = folder }, null, () => new RebarXExportTests.Pool(),
+                workbook: new ResultWorkbook(), hasher: new Hash(), ui: new WindowThread());
+            Assert.NotNull(await export.Folder(WithLogo(20), "P1", project, false, null, default));
+            string name = Path.GetFileName(Assert.Single(Directory.GetFiles(folder, "*.png")));
+            Assert.StartsWith(project + " - logo ", name);
+            void Names(ACadSharp.CadDocument drawing) =>
+                Assert.Equal(name, Path.GetFileName(Assert.Single(drawing.Entities.OfType<ACadSharp.Entities.RasterImage>()).Definition.FileName));
+            Assert.All(Directory.GetFiles(folder, "*.dxf"), path => Names(ACadSharp.IO.DxfReader.Read(path, null)));
+            Assert.All(Directory.GetFiles(folder, "*.dwg"), path => Names(ACadSharp.IO.DwgReader.Read(path, null)));
+        }
+
+        /// <summary>A changed logo leaves its old file, and the export names it. One that did not change is not asked about.</summary>
+        [Theory]
+        [InlineData(30)]
+        [InlineData(0)]
+        public void AnOlderLogoIsNamedAsLeftOver(int next)
+        {
+            string Export(int size, string mark)
+            {
+                var plan = RebarXFolder.Of(WithLogo(size), folder, "Bridge", mark, false, default);
+                string asked = "";
+                plan.Approved((_, question, _) => { asked = question; return true; });
+                FileSet.Write("RebarX", plan.Targets(new ResultWorkbook(), new Hash(), default).ToArray(), default);
+                return asked;
+            }
+            Export(20, null);
+            string old = Path.GetFileName(Assert.Single(Directory.GetFiles(folder, "*.png")));
+            Assert.DoesNotContain("more", Export(20, "P1").Split('\n').First());
+            Assert.DoesNotContain("logo", Export(20, null));
+            File.WriteAllText(Path.Combine(folder, "Tower - logo 1A2B3C4D.png"), "");
+            Export(next, null);
+            string left = RebarXFolder.Of(WithLogo(next), folder, "Bridge", null, false, default).EarlierFiles();
+            Assert.Contains(old, left);
+            Assert.DoesNotContain("Tower", left);
+            // Another type's drawing can still use it.
+            Assert.DoesNotContain(old, RebarXFolder.Of(WithLogo(next), folder, "Bridge", "P1", false, default).EarlierFiles());
+            File.WriteAllText(Path.Combine(folder, old), "changed");
+            string question = null;
+            RebarXFolder.Of(WithLogo(20), folder, "Bridge", null, false, default).Approved((_, q, _) => { question = q; return true; }, new[] { Path.Combine(folder, old) });
+            Assert.Equal("Replace " + old + "?", question);
+        }
+
         /// <summary>The folder holds every picture its DWG and DXF files name, and only those.</summary>
         [Fact]
         public void LogosAreSavedBesideTheDrawings()
@@ -615,7 +674,7 @@ namespace RebarX.UI.Tests
                 Assert.Equal(png.ToArray(), File.ReadAllBytes(Path.Combine(folder, name)));
             }
             Assert.NotEmpty(named);
-            Assert.Equal(named.OrderBy(n => n), Directory.GetFiles(folder, "*.png").Select(Path.GetFileName).OrderBy(n => n));
+            Assert.Equal(named.Distinct(), Directory.GetFiles(folder, "*.png").Select(Path.GetFileName).OrderBy(n => n));
         }
 
         /// <summary>Cancellation between the PDF passes must stop drawing.</summary>

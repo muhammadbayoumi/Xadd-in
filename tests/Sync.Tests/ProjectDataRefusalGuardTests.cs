@@ -10,7 +10,9 @@ namespace Sync.Tests
         public void ARefusedDocumentSaysWhatWasNotSaved()
         {
             string code = File.ReadAllText(Path.Combine(SourceTextGuard.RepoRoot(), "mbiXaddin", "PlatformBridge", "ExcelOpenBook.cs"));
-            Assert.Contains("\"LoadXML\"", code);
+            // Microsoft shows LoadXML only on a part just added. The order of adding and deleting is ProjectDocument.Replace's, with its own tests.
+            Assert.DoesNotContain("LoadXML", code);
+            Assert.Contains("ProjectDocument.Replace(", code);
             Assert.Contains("\"Excel could not save the \" + name + \". Save again.\"", code);
         }
     }
