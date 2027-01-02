@@ -75,7 +75,7 @@ namespace mbi.rebarx.ui.drawing
         }
 
         /// <summary>The role of the size at an index among the type's sizes, largest first.</summary>
-        private static string Role(int index)
+        internal static string Role(int index)
         {
             return BarPrefix + Math.Min(index + 1, MostBarRoles);
         }
