@@ -260,16 +260,14 @@ namespace mbi.platform.projects
 
             IReadOnlyDictionary<string, string> parts = now.PartsOf(id, old), others = now.PartsOf(id, name), none = now.PartsOf(id, "\0");
             IEnumerable<KeyLink> links = now.Format.Links.Where(l => l.TargetTableId == id);
-            bool HasNumber(KeyLink link, int row) => now.KeyOf(now.Of(link.TableId), row).Length > 0;
-            var theirParts = links.Where(now.Format.IsPart).ToDictionary(l => l, l => now.RowsNaming(l, name).Where(r => HasNumber(l, r)).ToList());
+            var theirParts = links.Where(now.Format.IsPart).ToDictionary(l => l, l => now.RowsNaming(l, name));
             bool hasParts = theirParts.Values.Any(p => p.Count > 0);
             foreach (KeyLink link in links)
             {
                 TableContent of = now.Of(link.TableId);
                 IReadOnlyList<int> rows = now.RowsNaming(link, old);
                 bool stay = true;
-                List<int> theirRows;
-                if (theirParts.TryGetValue(link, out theirRows))
+                if (theirParts.TryGetValue(link, out IReadOnlyList<int> theirRows))
                 {
                     string then;
                     if (!question.Parts.TryGetValue(link.TableId, out then)) then = none[link.TableId];
@@ -277,14 +275,14 @@ namespace mbi.platform.projects
                     stay = theirRows.Count == 0 || (changed && others[link.TableId] == then);
 
                     // With parts under the new name elsewhere, this table may have been missed or cleared on purpose.
-                    if (theirRows.Count == 0 && hasParts && rows.Any(r => HasNumber(link, r)))
+                    if (theirRows.Count == 0 && hasParts && rows.Count > 0)
                         notes.Add(new JoinNote(JoinNoteKind.PartsTaken, link.TableId, name));
                     if (stay) foreach (int row in theirRows) batch.DeleteRow(link.TableId, Ref(of, row));
                     else
                     {
                         foreach (int row in rows) batch.DeleteRow(link.TableId, Ref(of, row));
                         if (changed) notes.Add(new JoinNote(JoinNoteKind.PartsTaken, link.TableId, name, Dropped(now, link, rows, theirRows)));
-                        else if (Missing(now, link, rows, theirRows)) notes.Add(new JoinNote(JoinNoteKind.PartsTaken, link.TableId, name));
+                        else if (Missing(now, link, rows, theirRows.ToList())) notes.Add(new JoinNote(JoinNoteKind.PartsTaken, link.TableId, name));
                     }
                 }
                 if (stay) foreach (int row in rows) batch.Set(link.TableId, Ref(of, row), link.Header, table.Rows[to][KeyAt(table, schema)]);

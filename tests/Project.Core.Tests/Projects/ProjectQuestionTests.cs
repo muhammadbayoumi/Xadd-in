@@ -139,31 +139,38 @@ namespace Platform.Tests.ProjectList
         [Theory]
         [InlineData(LongerZones9, "L P1 1 40", "L P9 1 40", "PartsTaken bands P9")]
         [InlineData(Zones9, "", "L P9 1 40", "PartsTaken bands P9")]
+        [InlineData("P9 1 10; P2 1 30", "", "L P9 1 40", "PartsTaken zones P9\nPartsTaken bands P9")]
+        [InlineData(Zones9, "", "L P9 _ 40", "PartsTaken bands P9", "L P1 _ 40")]
+        [InlineData(Zones, "L P9 _ 40", "L P9 _ 40", "PartsTaken zones P9", "L P1 _ 40")]
         [InlineData(Zones, "L P9 1 40", "L P9 1 40", "PartsTaken zones P9")]
         [InlineData(Zones, "L P1 1 40", "L P9 1 40", "")]
-        [InlineData(Zones + "; P9 _ 50", "L P1 1 40", "L P9 1 40", "")]
+        [InlineData(Zones + "; P9 _ 50", "L P1 1 40", "L P9 1 40", "PartsTaken zones P9\nPartsTaken bands P9", "L P1 1 40", "P2 1 30; P9 _ 50")]
+        [InlineData(Zones + "; P9 _ 50", "L P1 _ 40", "L P9 _ 40", "PartsTaken zones P9\nPartsTaken bands P9", "L P1 _ 40", "P2 1 30; P9 _ 50")]
         [InlineData(LongerZones9, "l P9 1 45", "l P9 1 45", "")]
         [InlineData(LongerZones9, "R P9 1 45", "R P9 1 45", "PartsTaken bands P9")]
         [InlineData(LongerZones9, "L P9 2 45", "L P9 2 45", "PartsTaken bands P9")]
-        public void Each_table_of_parts_follows_the_rename_on_its_own(string zones, string bands, string expected, string told)
+        public void Each_table_of_parts_follows_the_rename_on_its_own(string zones, string bands, string expected, string told, string before = "L P1 1 40", string expectedZones = null)
         {
             var format = new ProjectFormat("PileX", 1, Format.Tables.Append(Schema("bands", new[] { "Side", "Type", "No." }, "Side", "Type", "No.", "Width")).ToList(),
                 links: Format.Links.Append(new KeyLink("bands", "Type", "types")).ToList());
             TableContent[] WithBands(IReadOnlyList<TableContent> tables, string rows) =>
                 tables.Append(ProjectJoinTests.Table("bands", rows, "Side", "Type", "No.", "Width")).ToArray();
             var rig = new Rig(new PileX(format: format));
-            rig.Files.Files[Rig.TowerA] = ProjectFileRead.Of(WithBands(Tables(), "L P1 1 40"), new string[0], new UnreadCell[0], null, null, false);
+            rig.Files.Files[Rig.TowerA] = ProjectFileRead.Of(WithBands(Tables(), before), new string[0], new UnreadCell[0], null, null, false);
             OpenProject project = rig.Opened();
             project.Set("types", "P1", "Pitch", 160);
             var book = new ExcelLike(format, WithBands(Tables(Types9, zones, Piles9), bands));
             Assert.Equal(WriteOutcome.Written, project.Meet(book, null).Outcome);
-            RenameAndUndo(project, WithBands(Tables("P9 600 160; P2 700 200", zones.Replace("P1", "P9"), Piles9), expected), told);
+            RenameAndUndo(project, WithBands(Tables("P9 600 160; P2 700 200", expectedZones ?? zones.Replace("P1", "P9"), Piles9), expected), told);
         }
 
         [Theory]
         [InlineData("P1 1 10; P1 2 20; P1 3 30", "P1 1 10; P9 2 20; P1 3 30", "P9 2 20")]
         [InlineData("P1 1 10; P1 2 20", "P9 1 10; P9 3 30", "P9 1 10; P9 3 30")]
         [InlineData("P1 1 10; P1 1 20", "P9 1 10", "P9 1 10")]
+        [InlineData("P1 1 10; P1 _ 20", "P1 1 10; P9 _ 20", "P9 _ 20")]
+        [InlineData("P1 1 10; P1 _ 50", "P9 1 10", "P9 1 10")]
+        [InlineData("P1 _ 10; P1 _ 20", "P9 _ 10", "P9 _ 10")]
         [InlineData("P1 1 10; P1 1 20", "P9 1 10; P9 2 30", "P9 1 10; P9 2 30")]
         public void A_missing_zone_is_told_once_without_calling_its_cells_changes_here(string before, string there, string left)
         {
@@ -173,11 +180,63 @@ namespace Platform.Tests.ProjectList
             RenameAndUndo(project, Tables("P9 600 160; P2 700 200", left, Piles9), "PartsTaken zones P9");
         }
 
-        [Fact]
-        public void An_empty_zone_number_does_not_give_the_new_type_zones()
+        [Theory]
+        [InlineData("P1 _ 10", "P9 _ 10")]
+        [InlineData("P1 _ 10", "P9 _ 99")]
+        [InlineData("P1 1 10; P1 _ 20", "P9 1 10; P9 _ 20")]
+        [InlineData("P1 _ 10", "P9 _ 10; P9 _ 20")]
+        public void A_zone_without_a_number_already_under_the_new_name_is_not_added_again(string before, string there)
         {
-            OpenProject project = Renamed(zones: Zones + "; P9 _ 99", piles: Piles);
-            RenameAndUndo(project, Tables("P9 600 160; P2 700 200", Zones9 + "; P9 _ 99", Piles9));
+            OpenProject project = Open(Tables(zones: before));
+            project.Set("types", "P1", "Pitch", 160);
+            project = Save(project, Tables(Types9, there, Piles9));
+            RenameAndUndo(project, Tables("P9 600 160; P2 700 200", there, Piles9));
+        }
+
+        [Theory]
+        [InlineData("P1\u001F1", "P9 1 12; P9 _ 20")]
+        [InlineData("", "P9 1 10; P9 _ 12")]
+        public void A_changed_length_goes_over_once_even_with_a_zone_without_a_number(string key, string expected)
+        {
+            OpenProject project = Open(Tables(zones: "P1 1 10; P1 _ 20"));
+            project.Set("zones", key, "Length", 12);
+            project = Save(project, Tables(Types9, "P9 1 10; P9 _ 20", Piles9));
+            RenameAndUndo(project, Tables(Types9, expected, Piles9));
+        }
+
+        [Fact]
+        public void With_the_number_column_deleted_each_length_stands_once()
+        {
+            OpenProject project = Open(Tables(zones: "P1 1 10; P1 2 20"));
+            project.Set("types", "P1", "Pitch", 160);
+            TableContent[] there = Tables(Types9, piles: Piles9).ToArray();
+            there[1] = ProjectJoinTests.Table("zones", "P9 10; P9 20", "Type", "Length");
+            project = Save(project, there);
+            TableContent[] expected = Tables("P9 600 160; P2 700 200", piles: Piles9).ToArray();
+            expected[1] = there[1];
+            RenameAndUndo(project, expected);
+        }
+
+        [Fact]
+        public void Renamed_only_in_types_the_zones_follow_with_or_without_a_number()
+        {
+            const string zones = "P1 1 10; P1 _ 50";
+            OpenProject project = Open(Tables(zones: zones));
+            project.Set("types", "P1", "Pitch", 160);
+            project = Save(project, Tables(Types9, zones));
+            RenameAndUndo(project, Tables("P9 600 160; P2 700 200", "P9 1 10; P9 _ 50", Piles9));
+        }
+
+        [Theory]
+        [InlineData("P1 1 10", "P9 _ 10", Piles9, "P9 _ 10")]
+        [InlineData("P1 1 10; P1 2 20", "P9 1 10; P9 _ 20", Piles9, "P9 1 10; P9 _ 20")]
+        [InlineData(Zones, Zones + "; P9 _ 99", Piles, "P2 1 30; P9 _ 99")]
+        public void A_zone_without_a_number_stands_and_the_missing_numbers_are_told(string before, string there, string piles, string left)
+        {
+            OpenProject project = Open(Tables(zones: before));
+            project.Set("types", "P1", "Pitch", 160);
+            project = Save(project, Tables(Types9, there, piles));
+            RenameAndUndo(project, Tables("P9 600 160; P2 700 200", left, Piles9), "PartsTaken zones P9");
         }
 
         [Fact]
