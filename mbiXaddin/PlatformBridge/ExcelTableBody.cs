@@ -20,18 +20,23 @@ namespace mbiXaddin.PlatformBridge
         public bool IsSheetFiltered => HasFilterOn(_worksheet);
 
         /// <inheritdoc/>
-        public object RowHidden(int bodyRow)
+        public object RowHidden(int bodyRow) => Hidden(bodyRow, 1, byRow: true);
+
+        /// <inheritdoc/>
+        public object ColumnHidden(int column) => Hidden(1, column, byRow: false);
+
+        private object Hidden(int bodyRow, int column, bool byRow)
         {
-            Excel.Range cell = null, row = null;
+            Excel.Range cell = null, entire = null;
             try
             {
-                cell = (Excel.Range)_cells[bodyRow, 1];
-                row = cell.EntireRow;
-                return row.Hidden;
+                cell = (Excel.Range)_cells[bodyRow, column];
+                entire = byRow ? cell.EntireRow : cell.EntireColumn;
+                return entire.Hidden;
             }
             finally
             {
-                ComInterop.Release(row);
+                ComInterop.Release(entire);
                 ComInterop.Release(cell);
             }
         }
@@ -40,12 +45,11 @@ namespace mbiXaddin.PlatformBridge
         public void Write(TableCellBlock block) => With(block, target => target.Value2 = block.Rows == 1 && block.Columns == 1 ? block.Values[0, 0] : block.Values);
 
         /// <summary>
-        /// Whether any filter hides rows on a sheet now: a table's, or one of plain cells. The sheet and each of its tables are asked, and one yes is enough: whether the
-        /// sheet speaks for all of its tables wherever the selection is, no run has shown.
+        /// Whether any filter hides rows on the sheet. The sheet's FilterMode depends on the selection, so ask the filter of plain cells and each table's too.
         /// </summary>
         internal static bool HasFilterOn(Excel.Worksheet worksheet)
         {
-            if (worksheet.FilterMode) return true;
+            if (worksheet.FilterMode || FilterMode(worksheet.AutoFilter)) return true;
             Excel.ListObjects tables = null;
             try
             {
@@ -67,14 +71,11 @@ namespace mbiXaddin.PlatformBridge
         }
 
         /// <summary>Whether a table's own filter hides rows of it now. Excel then takes no row in or out of it but at its end, and says that it is busy.</summary>
-        internal static bool IsFiltered(Excel.ListObject table)
+        internal static bool IsFiltered(Excel.ListObject table) => FilterMode(table.AutoFilter);
+
+        private static bool FilterMode(Excel.AutoFilter filter)
         {
-            Excel.AutoFilter filter = null;
-            try
-            {
-                filter = table.AutoFilter;
-                return filter != null && filter.FilterMode;
-            }
+            try { return filter != null && filter.FilterMode; }
             finally { ComInterop.Release(filter); }
         }
 

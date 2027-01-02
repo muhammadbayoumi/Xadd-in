@@ -3,23 +3,30 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Runtime.InteropServices;
 using mbi.platform.editing;
+using mbi.platform.hosting;
+using mbi.rebarx.ui;
 using mbiXaddin.PlatformBridge;
 using Xunit;
 
 namespace Modules.Tests
 {
     /// <summary>
-    /// Values go into the rows that they are for, or nowhere (#2697). The body here is made up, and answers and writes as the real Excel did on 2026-12-29 (step "hidden"
-    /// of the run on #1956): <see cref="The_made_up_table_does_what_Excel_did"/> holds it to that record. An earlier one answered as its author thought Excel would,
+    /// Values go into the cells that they are for, or nowhere (#2697, #3288). The body here answers and writes as Excel did on 2026-12-29 and 2026-12-30:
+    /// <see cref="The_made_up_table_does_what_Excel_did"/> holds it to that record. An earlier one answered as its author thought Excel would,
     /// and passed a mend that failed there.
     /// </summary>
     public class BlocksInPlaceTests
     {
-        private sealed class MadeUpBody : ITableBody
+        private sealed class MadeUpBody : ITableBody, IContentHasher
         {
             internal readonly object[][] Rows;
             private readonly HashSet<int> _hidden;
-            internal int Writes, RowsAsked;
+            internal readonly HashSet<int> HiddenColumns = new HashSet<int>();
+            internal readonly List<int> ColumnsAsked = new List<int>();
+            internal readonly List<int> RowsAsked = new List<int>();
+            internal int Writes;
+            internal int ColumnAnswerOn;
+            internal object ColumnAnswer;
 
             /// <summary>What is answered on a row in place of the truth; an exception is thrown.</summary>
             internal object Answer;
@@ -32,7 +39,7 @@ namespace Modules.Tests
             /// <param name="rows">How many rows it has.</param>
             internal MadeUpBody(bool isFiltered, IEnumerable<int> hidden, int rows = 6)
             {
-                Rows = Enumerable.Range(1, rows).Select(r => Enumerable.Range(1, 3).Select(c => (object)("old " + r + "." + c)).ToArray()).ToArray();
+                Rows = Enumerable.Range(1, rows).Select(r => Enumerable.Range(1, 5).Select(c => (object)("old " + r + "." + c)).ToArray()).ToArray();
                 IsSheetFiltered = isFiltered;
                 _hidden = new HashSet<int>(hidden);
             }
@@ -41,28 +48,41 @@ namespace Modules.Tests
 
             public object RowHidden(int bodyRow)
             {
-                RowsAsked++;
+                RowsAsked.Add(bodyRow);
                 if (AnswerOn != 0 && AnswerOn != bodyRow) return _hidden.Contains(bodyRow);
                 if (Answer is Exception error) throw error;
                 return Answer == null ? _hidden.Contains(bodyRow) : Answer == (object)"nothing" ? null : Answer;
             }
 
-            // While a filter is on, an array over shown and hidden rows goes to each group of those that show, from its beginning.
+            public object ColumnHidden(int column)
+            {
+                ColumnsAsked.Add(column);
+                if (column != ColumnAnswerOn) return HiddenColumns.Contains(column);
+                if (ColumnAnswer is Exception error) throw error;
+                return ColumnAnswer;
+            }
+
+            // Excel starts the array over at every visible rectangle. If no cell shows, it writes the whole array.
             public void Write(TableCellBlock block)
             {
                 Writes++;
-                int hidden = Hidden(block);
-                bool skips = IsSheetFiltered && block.Rows > 1 && hidden > 0 && hidden < block.Rows;
-                int from = 0;
+                bool skips = IsSheetFiltered && Enumerable.Range(block.BodyRow, block.Rows).Any(row => !_hidden.Contains(row)) &&
+                             Enumerable.Range(block.Column, block.Columns).Any(column => !HiddenColumns.Contains(column));
+                int fromRow = 0;
                 for (int r = 0; r < block.Rows; r++)
                 {
-                    if (skips && _hidden.Contains(block.BodyRow + r)) { from = 0; continue; }
-                    for (int c = 0; c < block.Columns; c++) Rows[block.BodyRow + r - 1][block.Column + c - 1] = block.Values[from, c];
-                    from++;
+                    if (skips && _hidden.Contains(block.BodyRow + r)) { fromRow = 0; continue; }
+                    int fromColumn = 0;
+                    for (int c = 0; c < block.Columns; c++)
+                    {
+                        if (skips && HiddenColumns.Contains(block.Column + c)) { fromColumn = 0; continue; }
+                        Rows[block.BodyRow + r - 1][block.Column + c - 1] = block.Values[fromRow, fromColumn++];
+                    }
+                    fromRow++;
                 }
             }
 
-            private int Hidden(TableCellBlock block) => Enumerable.Range(block.BodyRow, block.Rows).Count(_hidden.Contains);
+            string IContentHasher.Sha256Hex(string text) => text;
 
             internal string All => string.Join("/", Rows.Select(row => string.Join("|", row)));
         }
@@ -89,7 +109,7 @@ namespace Modules.Tests
 
         /// <summary>
         /// The record of the real Excel: the numbers 81, 82 and 83 over the rows 1 to 3 of six that hold 1001 to 1006. It was the same by the table's own filter, by one
-        /// of a table beside it, by one of plain cells, and by hand while a filter was on.
+        /// of a table beside it, by one of plain cells, and by hand while a filter was on. The last two records are for a hidden middle column.
         /// </summary>
         [Theory]
         [InlineData(true, "", "81,82,83,1004,1005,1006")]
@@ -103,14 +123,137 @@ namespace Modules.Tests
         [InlineData(false, "2", "81,82,83,1004,1005,1006")]
         [InlineData(false, "3", "81,82,83,1004,1005,1006")]
         [InlineData(false, "1,2,3", "81,82,83,1004,1005,1006")]
-        public void The_made_up_table_does_what_Excel_did(bool isFiltered, string hidden, string held)
+        [InlineData(false, "", "11,12,13/21,22,23/31,32,33", 2)]
+        [InlineData(true, "5", "11,old,11/21,old,21/31,old,31", 2)]
+        public void The_made_up_table_does_what_Excel_did(bool isFiltered, string hidden, string held, int hiddenColumn = 0)
         {
             var body = new MadeUpBody(isFiltered, Numbers(hidden));
+            if (hiddenColumn != 0)
+            {
+                body.HiddenColumns.Add(hiddenColumn);
+                for (int r = 0; r < 3; r++) body.Rows[r][hiddenColumn - 1] = "old";
+                body.Write(new TableCellBlock(1, 1, new object[,] { { 11, 12, 13 }, { 21, 22, 23 }, { 31, 32, 33 } }));
+                Assert.Equal(held, string.Join("/", body.Rows.Take(3).Select(row => string.Join(",", row.Take(3)))));
+                return;
+            }
+
             for (int r = 0; r < 6; r++) body.Rows[r][0] = 1001 + r;
             var block = new TableCellBlock(1, 1, new object[,] { { 81 }, { 82 }, { 83 } });
 
             body.Write(block);
             Assert.Equal(held, string.Join(",", body.Rows.Select(row => row[0])));
+        }
+
+        [Theory]
+        [InlineData(1, 3, 3, "5", "2", 5)]
+        [InlineData(1, 3, 3, "5", "1", 4)]
+        [InlineData(1, 3, 3, "5", "3", 4)]
+        [InlineData(1, 2, 5, "5", "2,3", 6)]
+        [InlineData(1, 3, 3, "5", "1,2,3", 9)]
+        [InlineData(2, 1, 3, "5", "2", 3)]
+        [InlineData(1, 3, 3, "1,2,3", "2", 5)]
+        [InlineData(1, 3, 3, "5", "5", 1)]
+        public void Only_under_a_filter_each_hidden_cell_goes_in_alone(int row, int rows, int columns, string hiddenRows, string hiddenColumns, int writes)
+        {
+            var block = Block(row, 1, rows, columns);
+            foreach (bool filtered in new[] { false, true })
+            {
+                var body = new MadeUpBody(filtered, Numbers(hiddenRows));
+                body.HiddenColumns.UnionWith(Numbers(hiddenColumns));
+                Assert.True(Put(body, new[] { block }));
+                Assert.Equal(Due(block), body.All);
+                Assert.Equal(filtered ? writes : 1, body.Writes);
+                Assert.Equal(Enumerable.Range(1, filtered ? columns : 0), body.ColumnsAsked.OrderBy(c => c));
+                if (!filtered) Assert.Empty(body.RowsAsked);
+            }
+        }
+
+        [Fact]
+        public void Two_blocks_over_the_same_columns_ask_each_column_once()
+        {
+            var body = new MadeUpBody(true, new[] { 3 }) { HiddenColumns = { 3 } };
+            var blocks = new[] { Block(1, 2, 2, 3), Block(4, 2, 2, 3) };
+            Assert.True(Put(body, blocks));
+            Assert.Equal(Due(blocks), body.All);
+            Assert.Equal(new[] { 2, 3, 4 }, body.ColumnsAsked.OrderBy(c => c));
+        }
+
+        [Theory]
+        [InlineData(1, 3)]
+        [InlineData(3, 9)]
+        public void New_rows_are_split_at_a_hidden_column(int rows, int writes)
+        {
+            var body = new MadeUpBody(true, new[] { 3 }) { HiddenColumns = { 2 } };
+            var block = Block(2, 1, rows, 3);
+            BlocksInPlace.PutNew(body, block);
+            Assert.Equal((Due(block), writes), (body.All, body.Writes));
+            Assert.Equal(new[] { 1, 2, 3 }, body.ColumnsAsked.OrderBy(c => c));
+        }
+
+        [Theory]
+        [InlineData(null)]
+        [InlineData("?")]
+        [InlineData(0)]
+        public void An_unclear_column_answer_counts_as_hidden(object answer)
+        {
+            var body = new MadeUpBody(true, new[] { 5 }) { ColumnAnswerOn = 2, ColumnAnswer = answer, HiddenColumns = { 2 } };
+            var block = Block(1, 1, 3, 3);
+            Assert.True(Put(body, new[] { block }));
+            Assert.Equal((Due(block), 5), (body.All, body.Writes));
+        }
+
+        [Fact]
+        public void An_error_on_the_last_column_leaves_the_whole_plan_unwritten()
+        {
+            var error = new COMException("Excel says no.");
+            var body = new MadeUpBody(true, new[] { 5 }) { ColumnAnswerOn = 5, ColumnAnswer = error, HiddenColumns = { 2 } };
+            var blocks = new[] { Block(1, 1, 2, 3), Block(3, 4, 2, 2) };
+            Assert.Same(error, Assert.Throws<COMException>(() => Put(body, blocks)));
+            Assert.Equal((Due(), 0), (body.All, body.Writes));
+        }
+
+        [Fact]
+        public void Six_edits_saved_together_read_back_as_the_window_wrote_them()
+        {
+            var body = new MadeUpBody(true, new[] { 5 }) { HiddenColumns = { 3 } };
+            TableSchema schema = RebarXTables.PileCaps;
+            var headers = new object[,] { { schema.Columns[0].Header, schema.Columns[1].Header, "B", "C", "Notes" } };
+            TableSnapshot Read()
+            {
+                var values = new object[6, 5];
+                for (int r = 0; r < 6; r++) for (int c = 0; c < 5; c++) values[r, c] = body.Rows[r][c];
+                return TableReading.Read(schema, new RawTable(schema.DefaultName, 1, 5, headers, 6, values, false), body);
+            }
+
+            TableSnapshot before = Read();
+            var writes = new List<CellWrite>();
+            for (int r = 0; r < 2; r++)
+            {
+                RowSnapshot row = before.Rows[r];
+                for (int c = 1; c <= 3; c++)
+                {
+                    string header = before.Headers[c];
+                    writes.Add(new CellWrite(new RowRef(row.Key, row.SheetRow), header, row[header], CellValue.FromNumber(10 * (r + 1) + c), isHeld: true));
+                }
+            }
+            TableWritePlan plan = TableWriteMap.Write(ReadResult.Of(before), schema, writes);
+            Assert.Null(plan.Refusal);
+            var blocks = TableWriteMap.Blocks(plan.Cells);
+            Assert.Single(blocks);
+            Assert.True(Put(body, blocks));
+            TableSnapshot after = Read();
+            foreach (CellWrite write in writes)
+                Assert.Equal(write.Value, after.Rows[write.Row.SheetRow - after.HeaderRow - 1][write.Header]);
+        }
+
+        [Fact]
+        public void Three_thousand_rows_by_three_columns_are_asked_once_and_written_once()
+        {
+            var body = new MadeUpBody(true, new int[0], 3000);
+            Assert.True(Put(body, new[] { Block(1, 1, 3000, 3) }));
+            Assert.Equal(Enumerable.Range(1, 3000), body.RowsAsked.OrderBy(r => r));
+            Assert.Equal(new[] { 1, 2, 3 }, body.ColumnsAsked.OrderBy(c => c));
+            Assert.Equal(1, body.Writes);
         }
 
         [Theory]
@@ -158,7 +301,8 @@ namespace Modules.Tests
         {
             var body = new MadeUpBody(isFiltered, Numbers(hidden), 3000);
             Assert.Equal(goesIn, Put(body, new[] { Block(1, 1, 3000, 1), Block(1, 3, 3000, 1), Block(1, 2, 1, 1) }));
-            Assert.Equal((asked, goesIn ? 3 : 0), (body.RowsAsked, body.Writes));
+            Assert.Equal((asked, goesIn ? 3 : 0), (body.RowsAsked.Count, body.Writes));
+            Assert.Empty(body.ColumnsAsked);
             Assert.Equal(goesIn ? "300001" : "old 3000.1", Convert.ToString(body.Rows[2999][0], System.Globalization.CultureInfo.InvariantCulture));
         }
 
@@ -176,7 +320,7 @@ namespace Modules.Tests
             Assert.Equal((Due(), 0), (body.All, body.Writes));
         }
 
-        /// <summary>The cells of one row go in right always, so nothing is asked for them, and no answer can keep them out.</summary>
+        /// <summary>One row cannot mix shown and hidden rows, so its row visibility is never asked for.</summary>
         [Theory]
         [InlineData(1)]
         [InlineData(2)]
@@ -185,7 +329,7 @@ namespace Modules.Tests
             var body = new MadeUpBody(true, new[] { 2 }) { Answer = "nothing" };
             var block = Block(row, 1, 1, 3);
             Assert.True(Put(body, new[] { block }));
-            Assert.Equal((Due(block), 0), (body.All, body.RowsAsked));
+            Assert.Equal((Due(block), 0), (body.All, body.RowsAsked.Count));
         }
 
         [Fact]
@@ -214,9 +358,10 @@ namespace Modules.Tests
         [Fact]
         public void One_block_that_cannot_go_in_keeps_the_others_of_its_plan_out()
         {
-            var body = new MadeUpBody(true, new[] { 5 });
+            var body = new MadeUpBody(true, new[] { 5 }) { HiddenColumns = { 2 } };
             Assert.False(Put(body, new[] { Block(1, 1, 2, 2), Block(4, 1, 2, 2) }));
             Assert.Equal((Due(), 0), (body.All, body.Writes));
+            Assert.Empty(body.ColumnsAsked);
         }
 
         /// <summary>
@@ -228,10 +373,11 @@ namespace Modules.Tests
         [InlineData("", WriteOutcome.Locked, true)]
         public void Rows_that_cannot_go_in_are_told_before_a_lock(string hidden, WriteOutcome told, bool isLockAsked)
         {
-            var body = new MadeUpBody(true, Numbers(hidden));
+            var body = new MadeUpBody(true, Numbers(hidden)) { HiddenColumns = { 2 } };
             bool asked = false;
             WriteResult result = BlocksInPlace.Put(body, new[] { Block(1, 1, 3, 2) }, "RebarX Piles", () => asked = true);
             Assert.Equal((told, isLockAsked, Due(), 0), (result.Outcome, asked, body.All, body.Writes));
+            Assert.Empty(body.ColumnsAsked);
         }
 
         [Fact]
