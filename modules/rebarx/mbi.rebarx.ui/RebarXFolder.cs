@@ -291,7 +291,7 @@ namespace mbi.rebarx.ui
         internal ProjectWarnings Warnings { get; private set; }
         internal IReadOnlyList<KeyValuePair<string, Item>> Files => _files;
         internal IReadOnlyList<Item> Pages => _pages;
-        internal string Skipped => string.Join(Environment.NewLine, _skipped);
+        internal string Skipped => string.Join(Environment.NewLine, _skipped.Concat(_cad.FrameNote == null ? new string[0] : new[] { _cad.FrameNote }));
         private IEnumerable<Target> Destinations => _files.Select(f => new Target(f.Key, null));
 
         private RebarXFolder(RebarXRead read, SheetSize size, string folder, int layouts)
@@ -450,6 +450,7 @@ namespace mbi.rebarx.ui
                 Add(dwg, new Item((stream, token) => _cad.WriteDwg(stream, mark, frame, token)));
                 Add(dxf, new Item((stream, token) => _cad.WriteDxf(stream)));
             }
+            string only = null;
             if (_cad.OneDrawing) Cad(drawing, drawingDxf, null);
             // After one type's export, the project's drawing may be the only one of the other types.
             else if (all) foreach (string whole in new[] { drawing, drawingDxf }) _earlier.Add(Path.GetFileName(whole));
@@ -458,10 +459,14 @@ namespace mbi.rebarx.ui
                 stop.ThrowIfCancellationRequested();
                 int rank = Rank(type, "");
                 string dwg = names.Take(Prefix(type.Mark), ".dwg", rank), dxf = names.Take(Prefix(type.Mark), ".dxf", rank);
-                if (!_cad.OneDrawing && selected.Contains(type)) Cad(dwg, dxf, type.Mark);
+                if (!_cad.OneDrawing && selected.Contains(type))
+                {
+                    Cad(dwg, dxf, type.Mark);
+                    if (!all) only = dwg;
+                }
                 else if (all || _cad.OneDrawing) foreach (string other in new[] { dwg, dxf }) _earlier.Add(Path.GetFileName(other));
             }
-            if (!_cad.Complete) Add(frame, new Item((stream, token) => _cad.WriteFrame(stream)));
+            if (!_cad.Complete) Add(frame, new Item((stream, token) => _cad.WriteFrame(stream, frame, only)));
             foreach (var form in names.Schedules(types, stop, project))
             {
                 if (selected.Contains(form.Type) && form.Type.Bars.Count > 0)

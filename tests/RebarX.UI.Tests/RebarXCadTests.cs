@@ -348,6 +348,61 @@ namespace RebarX.UI.Tests
             Assert.Equal(drawings == null ? 2 : 6, Tabs(drawing).Length);
         }
 
+        // P2's drawing is in the folder, and then P1 alone is exported with another project's name, or the same one.
+        private async Task<(string Said, bool Changed)> FrameAfter(bool dialog, string name, bool others = true, string drawings = null, string frame = null)
+        {
+            string file = Path.Combine(folder, "Bridge - Frame A1.dwg");
+            RebarXSheets Page(string owner)
+            {
+                var tables = Example.Workbook(RebarXSheetsTests.Copies(2)).Tables.ToDictionary(t => t.Key, t => t.Value);
+                tables[RebarXTables.Parties.TableId] = Sheet.Read(RebarXTables.Parties, Sheet.Row("Owner", owner));
+                return Sheets(tables, drawings, frame, null);
+            }
+            async Task<string> Export(RebarXSheets page, string mark)
+            {
+                if (dialog && mark != null) return new RebarXExport(Choose("Bridge - " + mark + ".dwg"), null).Run(true, page, mark, "Bridge", null);
+                var plan = Plan(page, mark);
+                Assert.True(await RebarXFolder.Write(plan.Targets(null, null, default).Where(t => t.Key.EndsWith(".dwg") || t.Key.EndsWith(".dxf")), () => Task.FromResult(plan.Replaced()), default));
+                return plan.Skipped;
+            }
+            await Export(Page("First"), others ? null : "P1");
+            byte[] before = File.Exists(file) ? File.ReadAllBytes(file) : null;
+            string said = await Export(Page(name), "P1");
+            return (said, before != null && !before.SequenceEqual(File.ReadAllBytes(file)));
+        }
+
+        /// <summary>
+        /// One type's export replaces the frame that the other types' drawings read. Where the frame now holds something else,
+        /// the message says so. A frame written anew with the same items is no change, though its bytes differ.
+        /// </summary>
+        [Theory]
+        [InlineData(false)]
+        [InlineData(true)]
+        public async Task ChangedFrameIsSaid(bool dialog)
+        {
+            const string note = "Bridge - Frame A1.dwg has changed, and earlier drawings that read it now show the new one. Export all pile types to update them.";
+            Assert.EndsWith(note, (await FrameAfter(dialog, "Second")).Said);
+            Assert.DoesNotContain("has changed", (await FrameAfter(dialog, "First")).Said);
+            Assert.DoesNotContain("has changed", (await FrameAfter(dialog, "Second", drawings: Project)).Said);
+            foreach (string file in Directory.GetFiles(folder)) File.Delete(file);
+            Assert.DoesNotContain("has changed", (await FrameAfter(dialog, "Second", others: false)).Said);
+            Assert.DoesNotContain("has changed", (await FrameAfter(dialog, "Second", frame: Inside)).Said);
+        }
+
+        /// <summary>Export CAD goes through every type once for a read, not at each press.</summary>
+        [Fact]
+        public void TypesAreComposedOnce()
+        {
+            var page = Copies(2);
+            Assert.Same(RebarXCad.Of(page), RebarXCad.Of(page));
+            Assert.NotSame(RebarXCad.Of(page), RebarXCad.Of(Copies(2)));
+            foreach (string mark in new[] { "P1", "P2", "P1" })
+            {
+                Assert.StartsWith("Saved", new RebarXExport(Choose("Bridge - " + mark + ".dwg"), null).Run(true, page, mark, "Bridge", null));
+                Assert.Equal(2, Tabs(Dwg(File.ReadAllBytes(Path.Combine(folder, "Bridge - " + mark + ".dwg")))).Length);
+            }
+        }
+
         /// <summary>A frame that another program holds open stops the whole export: no drawing is left reading an older frame.</summary>
         [Fact]
         public void LockedFrame()

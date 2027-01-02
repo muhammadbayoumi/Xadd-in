@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
 using System.Linq;
+using System.Runtime.CompilerServices;
 using System.Threading;
 using mbi.cad;
 using mbi.platform.drawing;
@@ -28,6 +29,26 @@ namespace mbi.rebarx.ui
         private readonly int _most;
         private LayoutPlan _plan;
         private byte[] _frameFile;
+
+        // For each read, the types gone through once: an export from the window asks at every press.
+        private static readonly ConditionalWeakTable<RebarXSheets, RebarXCad> Gone = new ConditionalWeakTable<RebarXSheets, RebarXCad>();
+
+        /// <summary>The CAD files of the sheets, with all the types added. The first call for a read composes them, and the next ones do not.</summary>
+        internal static RebarXCad Of(RebarXSheets sheets) => Gone.GetValue(sheets, s =>
+        {
+            var cad = new RebarXCad(s);
+            cad.Missing = cad.AddTypes(CancellationToken.None);
+            return cad;
+        });
+
+        /// <summary>Why each type that cannot be drawn is refused, by its mark, where <see cref="Of"/> made this.</summary>
+        internal IReadOnlyDictionary<string, string> Missing { get; private set; }
+
+        /// <summary>
+        /// What the export of one type did to the others' drawings: null where the frame in the folder held the same as the new
+        /// one, or no other drawing is there.
+        /// </summary>
+        internal string FrameNote { get; private set; }
 
         /// <summary>Whether one drawing holds the whole project, in place of one for each pile type.</summary>
         internal bool OneDrawing { get; }
@@ -119,7 +140,35 @@ namespace mbi.rebarx.ui
             _plan = null;
         }
 
-        /// <summary>Writes the frame's file. Call it after the drawings.</summary>
-        internal void WriteFrame(Stream output) => output.Write(_frameFile, 0, _frameFile.Length);
+        /// <summary>
+        /// Writes the frame's file. Call it after the drawings, and before the file at <paramref name="path"/> is replaced.
+        /// <paramref name="only"/> is the drawing of the one type exported, or null where every drawing is written anew.
+        /// </summary>
+        internal void WriteFrame(Stream output, string path, string only)
+        {
+            output.Write(_frameFile, 0, _frameFile.Length);
+            FrameNote = only != null && !OneDrawing && File.Exists(path) && OthersBeside(path, only) && Differs(path)
+                ? Path.GetFileName(path) + " has changed, and earlier drawings that read it now show the new one. Export all pile types to update them."
+                : null;
+        }
+
+        private static bool OthersBeside(string frame, string only) =>
+            Directory.EnumerateFiles(Path.GetDirectoryName(Path.GetFullPath(frame)), "*.dwg").Any(file =>
+                !string.Equals(Path.GetFileName(file), Path.GetFileName(frame), StringComparison.OrdinalIgnoreCase) &&
+                !string.Equals(Path.GetFileName(file), Path.GetFileName(only), StringComparison.OrdinalIgnoreCase));
+
+        private bool Differs(string path)
+        {
+            try
+            {
+                using (var old = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete))
+                using (var now = new MemoryStream(_frameFile)) return !LayoutCad.SameModel(old, now);
+            }
+            catch (Exception)
+            {
+                // A file that cannot be read as a frame is not this one. Where it is locked, replacing it says so.
+                return true;
+            }
+        }
     }
 }

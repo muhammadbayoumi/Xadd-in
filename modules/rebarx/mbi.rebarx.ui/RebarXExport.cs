@@ -259,8 +259,8 @@ namespace mbi.rebarx.ui
             string listsView = sheets.ListsSheetView(mark);
             Sheet lists = listsView == null ? null : sheets.ListsSheetOf(mark, out _);
             if (listsView != null && lists == null) return null;
-            RebarXCad drawing = cad ? new RebarXCad(sheets) : null;
-            IReadOnlyDictionary<string, string> missing = cad ? drawing.AddTypes(System.Threading.CancellationToken.None) : sheets.NoSheets();
+            RebarXCad drawing = cad ? RebarXCad.Of(sheets) : null;
+            IReadOnlyDictionary<string, string> missing = cad ? drawing.Missing : sheets.NoSheets();
             ProjectWarnings warnings = Warnings(sheets, missing);
             // Without the host's dialogs there is no one to ask where, so nothing is written.
             IDialogs dialogs = _dialogs;
@@ -307,7 +307,7 @@ namespace mbi.rebarx.ui
                 targets.Add(new KeyValuePair<string, Action<Stream>>(path,
                     stream => drawing.WriteDwg(stream, mark, frame, System.Threading.CancellationToken.None)));
                 targets.Add(new KeyValuePair<string, Action<Stream>>(Path.ChangeExtension(path, ".dxf"), drawing.WriteDxf));
-                if (!drawing.Complete) targets.Add(new KeyValuePair<string, Action<Stream>>(frame, drawing.WriteFrame));
+                if (!drawing.Complete) targets.Add(new KeyValuePair<string, Action<Stream>>(frame, stream => drawing.WriteFrame(stream, frame, path)));
             }
             else
             {
@@ -364,6 +364,7 @@ namespace mbi.rebarx.ui
             string saved = "Saved " + Path.GetFileName(path);
             if (cad && !drawing.Complete) saved += (warnings.IsEmpty ? " and " : ", ") + Path.GetFileName(frame);
             string without = cad && drawing.OneDrawing ? string.Concat(missing.Select(m => " " + RebarXFolder.LeftOut(m.Key, m.Value))) : "";
+            if (cad && drawing.FrameNote != null) without += " " + drawing.FrameNote;
             if (!warnings.IsEmpty) return saved + " and " + Path.GetFileName(page) + " (" + warnings.Count + ")." + without;
             // The page of an earlier export is the user's file, so it is never deleted: the line says it is out of date.
             return File.Exists(page) ? saved + ". No warnings now: " + Path.GetFileName(page) + " is from an earlier export." + without : saved + "." + without;
