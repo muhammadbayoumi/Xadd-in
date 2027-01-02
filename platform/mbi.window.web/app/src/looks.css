@@ -50,11 +50,6 @@
   --choice-plate: var(--color-tertiary);
 }
 
-:root[data-theme="mbi.dark"] .settings {
-  --choice-track: var(--window-settings-edge, var(--color-muted));
-  --choice-plate: var(--window-settings-choice, var(--color-tertiary));
-}
-
 /* Windows promises only these pairs, and keeps GrayText for what is off (issue 2015). A plate is the ground itself there, so an
    edge is what shows a button. */
 :root[data-theme="contrast"] {

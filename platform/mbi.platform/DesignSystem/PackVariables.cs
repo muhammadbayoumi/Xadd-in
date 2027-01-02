@@ -22,7 +22,7 @@ namespace mbi.platform.designsystem
     /// <c>drawing.ring</c> is a steel ring of the cage, and it is the one that gives <c>--drawing-ring</c>.
     /// The names that begin with <c>--window-</c> are the few colours of the web window's frame that no pack has: the
     /// sidebar's shade, the shadows, the dark layer behind a card, the tooltip, and the words of a row that destroys while
-    /// the pointer is on it. They follow the drawn frame (#1969) and the Settings study (#961). Once Oxygen has a role for one, the role takes
+    /// the pointer is on it. They are the drawn frame's of 2026-12-26 (#1969). Once Oxygen has a role for one, the role takes
     /// its place.
     /// </summary>
     public static class PackVariables
@@ -77,23 +77,7 @@ namespace mbi.platform.designsystem
             variables["--window-tip-quiet"] = "#b4b4b4";
             variables["--window-tip-edge"] = page.IsDark ? "#ffffff29" : "transparent";
             variables["--window-stop-hover"] = Css(page.StopTextHover);
-            Settings(variables, pack.Id == PackRegistry.MbiDark.Id);
             return variables;
-        }
-
-        // The owner's dark Settings reference (#961, 2026-12-30). Only the dialog takes these shades.
-        // Keep the divider neutral (the measured channels differ by one) and the other looks on their own roles.
-        private static void Settings(Dictionary<string, string> variables, bool darkMbi)
-        {
-            variables["--window-settings-background"] = darkMbi ? "#1f1f1f" : variables["--color-background"];
-            variables["--window-settings-words"] = darkMbi ? "#efefef" : variables["--color-foreground"];
-            variables["--window-settings-side"] = darkMbi ? "#191919" : variables["--color-background"];
-            variables["--window-settings-current"] = darkMbi ? "#3b3b3b" : variables["--color-tertiary"];
-            variables["--window-settings-choice"] = darkMbi ? "#555555" : variables["--color-tertiary"];
-            variables["--window-settings-edge"] = darkMbi ? "#2a2a2a" : variables["--color-border"];
-            variables["--window-settings-header"] = darkMbi ? "#3a3a3a" : variables["--color-border"];
-            variables["--window-settings-divider"] = darkMbi ? "#303030" : variables["--color-border"];
-            variables["--window-settings-dim"] = darkMbi ? "#00000080" : variables["--window-dim"];
         }
 
         /// <summary>
@@ -129,7 +113,6 @@ namespace mbi.platform.designsystem
                 variables["--window-" + name] = "CanvasText";
             variables["--window-stop-hover"] = "HighlightText";
             variables["--window-pressed"] = "Highlight";
-            Settings(variables, false);
             return variables;
         }
 

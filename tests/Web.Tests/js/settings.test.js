@@ -119,46 +119,6 @@ test('Row edges stay put across long and short sections', async () => {
   equal([overflows(), width()], [false, before]);
 });
 
-test('Settings colours change only inside the card', async () => {
-  const { page, get, all, theme } = await openSettings();
-  const style = (selector, part) => page.getComputedStyle(get(selector), part);
-  const paint = () => [
-    style('.settings').backgroundColor, style('.settings h2').color, style('.settings-sections').backgroundColor,
-    style('.settings [aria-current=page]').backgroundColor, style('.settings').borderTopColor,
-    style('.settings-row').borderBottomColor, style('.settings > header').borderBottomColor,
-    style('.settings-sections').borderInlineEndColor, style('.settings', '::backdrop').backgroundColor,
-  ];
-  const colour = n => `rgb(${n}, ${n}, ${n})`;
-  const base = { '--color-background': colour(10), '--color-foreground': colour(11), '--color-tertiary': colour(12),
-    '--color-border': colour(13), '--window-dim': colour(14), '--color-muted': colour(15) };
-  const keys = ['background', 'words', 'side', 'current', 'edge', 'header', 'divider', 'dim', 'choice'];
-  const card = Object.fromEntries(keys.map((name, i) => ['--window-settings-' + name, colour(i + 1)]));
-  theme('mbi.dark', { ...base, ...card });
-  equal(paint(), [1, 2, 3, 4, 5, 5, 6, 7, 8].map(colour));
-  const labels = all('.settings-sections .nav-row .fade');
-  equal(labels.map(label => page.getComputedStyle(label).color), Array(settings.sections.length).fill(colour(2)));
-  equal(style('.sidebar [aria-current=page]').backgroundColor, colour(12));
-  // The same control outside Settings keeps the normal dark track and selection.
-  const outside = get('.settings .choice').cloneNode(true);
-  page.document.body.append(outside);
-  const selectedButton = outside.querySelector('[aria-checked=true]');
-  equal([page.getComputedStyle(outside).backgroundColor, page.getComputedStyle(selectedButton).backgroundColor],
-    [colour(15), colour(12)]);
-  outside.remove();
-  theme('contrast', { '--window-settings-current': 'Highlight', '--window-settings-dim': 'transparent' });
-  const probe = page.document.createElement('i');
-  probe.style.cssText = 'background: Highlight; color: HighlightText';
-  page.document.body.append(probe);
-  const selected = style('.settings [aria-current=page]'), system = page.getComputedStyle(probe);
-  equal([selected.backgroundColor, selected.color, style('.settings', '::backdrop').backgroundColor],
-    [system.backgroundColor, system.color, 'rgba(0, 0, 0, 0)']);
-  probe.remove();
-  for (const id of ['mbi.light', 'clay.dark', 'supabase.light']) {
-    theme(id, base);
-    equal(paint(), [10, 11, 10, 12, 13, 13, 13, 13, 14].map(colour));
-  }
-});
-
 test('The switch marks open pages and sections live', async () => {
   const { page, get, sent, theme } = await openSettings();
   const toggle = get('.settings [role=switch]');
@@ -596,9 +556,7 @@ test('A choice is one track with a plate as high', async () => {
   equal(all('.choice svg').map((each) => box(each).slice(2)), [[20, 20], [20, 20], [20, 20]]);
   const look = (each) => { const { backgroundColor, borderColor, boxShadow } = page.getComputedStyle(each); return [backgroundColor, borderColor, boxShadow]; };
   const clear = 'rgba(0, 0, 0, 0)', chosen = get('.choice > [aria-checked="true"]'), other = get('.choice > [aria-checked="false"]');
-  values['--window-settings-edge'] = 'rgb(6, 6, 6)';
-  values['--window-settings-choice'] = 'rgb(7, 7, 7)';
-  for (const [id, track, plate] of [['mbi.dark', 6, 7], ['mbi.light', 1, 2], ['clay.light', 1, 2], ['supabase.light', 1, 2], ['clay.dark', 3, 1], ['supabase.dark', 3, 1]]) {
+  for (const [id, track, plate] of [['mbi.dark', 3, 1], ['mbi.light', 1, 2], ['clay.light', 1, 2], ['supabase.light', 1, 2], ['clay.dark', 3, 1], ['supabase.dark', 3, 1]]) {
     theme(id, values);
     await until(() => look(chosen)[0] === `rgb(${plate}, ${plate}, ${plate})`);
     equal([look(get('.choice'))[0], look(chosen).slice(1), look(other)], [`rgb(${track}, ${track}, ${track})`, ['rgb(4, 4, 4)', 'none'], [clear, clear, 'none']]);

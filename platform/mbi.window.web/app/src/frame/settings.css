@@ -13,15 +13,15 @@
   margin: auto;
   padding: 0;
   overflow: hidden;
-  border: 1px solid var(--window-settings-edge, var(--color-border));
+  border: 1px solid var(--color-border);
   border-radius: 16px;
   outline: none;
-  background: var(--window-settings-background, var(--color-background));
-  color: var(--window-settings-words, var(--color-foreground));
+  background: var(--color-background);
+  color: var(--color-foreground);
 }
 
 .settings::backdrop {
-  background: var(--window-settings-dim, var(--window-dim)); /* cover the top row too, issue 2332 */
+  background: var(--window-dim);              /* the top row too: the owner, Xadd-in issue 2332, 2026-12-27 */
 }
 
 .settings > header {
@@ -30,7 +30,7 @@
   align-items: center;
   justify-content: space-between;
   padding: 0 8px 0 16px;
-  border-bottom: 1px solid var(--window-settings-header, var(--color-border));
+  border-bottom: 1px solid var(--color-border);
 }
 
 /* Enlarge just the glyph inside the shared 28 px close button. */
@@ -49,16 +49,7 @@
   grid-area: 2 / 1;
   padding: 16px;
   overflow: auto;
-  background: var(--window-settings-side, var(--color-background));
-  border-inline-end: 1px solid var(--window-settings-divider, var(--color-border));
-}
-
-.settings-sections > .nav-row {
-  color: inherit;
-}
-
-.settings-sections > .nav-row[aria-current="page"] {
-  background: var(--window-settings-current, var(--color-tertiary));
+  border-inline-end: 1px solid var(--color-border);
 }
 
 .settings-rows {
@@ -100,7 +91,7 @@
   min-height: 68px;
   margin: 0 16px;
   padding: 8px 0;
-  border-bottom: 1px solid var(--window-settings-edge, var(--color-border));
+  border-bottom: 1px solid var(--color-border);
 }
 
 .settings-words {
@@ -195,7 +186,7 @@
     padding: 8px;
     overflow: auto hidden;
     border-inline-end: 0;
-    border-bottom: 1px solid var(--window-settings-divider, var(--color-border));
+    border-bottom: 1px solid var(--color-border);
   }
 
   .settings-sections > .nav-row {

@@ -116,26 +116,16 @@ namespace Platform.Tests.DesignSystem
             Assert.Equal(Sorted(PackVariables.Contrast()).Select(pair => pair.Key), Sorted(variables).Select(pair => pair.Key));
         }
 
+        // The add-in writes no colour of its own (CLAUDE.md, Separation). These ten names are the whole exception, until Oxygen
+        // has a role for each. A page that needs one more asks Oxygen for it: no name is added here.
         [Theory]
-        [InlineData("background", "#1f1f1f", "--color-background")]
-        [InlineData("words", "#efefef", "--color-foreground")]
-        [InlineData("side", "#191919", "--color-background")]
-        [InlineData("current", "#3b3b3b", "--color-tertiary")]
-        [InlineData("choice", "#555555", "--color-tertiary")]
-        [InlineData("edge", "#2a2a2a", "--color-border")]
-        [InlineData("header", "#3a3a3a", "--color-border")]
-        [InlineData("divider", "#303030", "--color-border")]
-        [InlineData("dim", "#00000080", "--window-dim")]
-        public void Only_dark_mbi_uses_the_measured_settings_surfaces(string part, string measured, string normal)
+        [MemberData(nameof(Packs))]
+        public void The_window_adds_these_ten_names_to_Oxygen_s_and_no_other(string id)
         {
-            string name = "--window-settings-" + part;
-            foreach (Pack pack in PackRegistry.All)
-            {
-                var variables = PackVariables.Of(pack);
-                Assert.Equal(pack.Id == "mbi.dark" ? measured : variables[normal], variables[name]);
-            }
-            var contrast = PackVariables.Contrast();
-            Assert.Equal(contrast[normal], contrast[name]);
+            string[] oxygens = { "--color-", "--drawing-", "--sheet-", "--standard-", "--choice-" };
+            string[] own = { "dim", "pressed", "shadow", "side", "stop-hover", "tab-shadow", "tip", "tip-edge", "tip-quiet", "tip-words" };
+            Assert.Equal(own.Select(name => "--window-" + name), Sorted(PackVariables.Of(PackOf(id))).Select(pair => pair.Key)
+                .Where(name => !oxygens.Any(start => name.StartsWith(start, StringComparison.Ordinal))));
         }
 
         // The owner's words, 2026-12-29 (#2932): mbi's colours are white and black, with blue nowhere.
