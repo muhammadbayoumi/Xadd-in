@@ -67,6 +67,9 @@ namespace mbi.rebarx.pages
         private IDisposable _savedTimer;
         private bool _disposed, _exporting, _canExport;
         private string _whyNot;
+        private readonly SheetExport _folder = new SheetExport();
+        private string _exportMark;
+        private bool _multiple, _canExportAll;
 
         internal RebarXProductPages(IProject project, RebarXProject work, IModuleLog log, ISheetExport export)
         {
@@ -181,22 +184,38 @@ namespace mbi.rebarx.pages
             // A type that the drawings leave out has no sheets: the page says why, and so does the button.
             var omitted = Sheets?.Drawings.LeftOut.FirstOrDefault(type => PileMarks.Comparer.Equals(type.Mark, _cage.CageType));
             _canExport = omitted == null && _export.Can(Sheets, _cage.CageType);
+            _canExportAll = _canExport || _folder.Any(Sheets, _export.Can);
             var body = _bodies.Sheets(Sheets, _cage.CageType, _view, type => Choose(type),
                 view => { _view = view; BodyChanged?.Invoke(RebarXPages.DrawingPage); }, why, cell, OnCage, _canExport);
             _whyNot = _canExport ? null : omitted != null ? body.Shown.WhyNone : _export.WhyNot(Sheets, _cage.CageType) ?? why;
+            bool multiple = Sheets?.Schedule.Types.Count > 1;
+            if (_exportMark != _cage.CageType || _multiple != multiple)
+            {
+                _exportMark = _cage.CageType;
+                _multiple = multiple;
+                Content.Page(RebarXPages.DrawingPage).SetExport(Export());
+            }
             _view = body.Shown.Id;
             return body;
         }
 
-        private PageAction Export()
-        {
-            ButtonAction Job(bool cad) => new ButtonAction(() => Run(cad),
-                () => _canExport && !_disposed && !_exporting, () => _whyNot);
-            return new PageAction(SheetExport.PdfAction, SheetExport.PdfText, null, Job(false), new[]
+        private PageAction Export() => _folder.Menu(_exportMark, _multiple, () => !_disposed && !_exporting,
+            () => _canExport, () => _canExportAll, () => _whyNot, Run, (all, token) =>
             {
-                new PageAction(SheetExport.CadAction, SheetExport.CadText, null, Job(true))
+                Prepare(_work.Read);
+                string mark = _cage.CageType;
+                if (!all && mark == null) return System.Threading.Tasks.Task.CompletedTask;
+                _savedTimer?.Dispose();
+                return _folder.Write(_export, Sheets, all ? null : mark, _project.Name, token, text =>
+                    {
+                        if (_disposed) return;
+                        var page = Content.Page(RebarXPages.DrawingPage);
+                        if (_folder.Details != null) page.Show(_folder.Details);
+                        else page.Close(SheetExport.DetailsId);
+                        if (_folder.Progress == null) page.SetExport(Export());
+                        Saved(text);
+                    }, () => StatusChanged?.Invoke());
             });
-        }
 
         private void Run(bool cad)
         {
@@ -217,6 +236,11 @@ namespace mbi.rebarx.pages
         private IEnumerable<StatusItem> Items(string saved)
         {
             yield return _schedule.Item;
+            if (_folder.Progress != null)
+            {
+                yield return _folder.Progress;
+                yield return _folder.Stop;
+            }
             if (ShowIssues) yield return _issueCount;
             if (saved != null) yield return new StatusItem("rebarx.saved", saved);
         }
@@ -455,6 +479,7 @@ namespace mbi.rebarx.pages
         public void Dispose()
         {
             _disposed = true;
+            _folder.Cancel();
             _work.Calculated -= Calculated;
             _schedule.Dispose();
             _savedTimer?.Dispose();
