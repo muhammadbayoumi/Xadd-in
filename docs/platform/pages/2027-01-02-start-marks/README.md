@@ -1,6 +1,6 @@
 # RateX's and StationX's marks and one-line texts
 
-Four questions for the owner, 2 January 2027, for the shared start page (https://github.com/muhammadbayoumi/Xadd-in/issues/3248). **Nothing is chosen, and nothing of it is built.** `index.html` is the page for the owner, in Arabic.
+Four questions for the owner, 2 January 2027, for the shared start page (https://github.com/muhammadbayoumi/Xadd-in/issues/3248). **Nothing is chosen, and nothing of it is built.** `index.html` is the page for the owner, in Arabic, also at https://claude.ai/artifact/DJY1o65VtP4iJH7qeqY5fJ (private).
 
 A mark stands in three places: the product's button in Excel, the start page, and small beside a project's name in the sidebar. Each is drawn in light and dark beside RebarX's built mark.
 
