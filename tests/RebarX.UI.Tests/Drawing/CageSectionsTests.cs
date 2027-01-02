@@ -72,7 +72,7 @@ namespace RebarX.UI.Tests.Drawing
                 }
             }
             Assert.True(failures.Count == 0, string.Join("\n", failures));
-            Assert.Equal(new[] { "10-P1", "12-P3" }, stacked.OrderBy(k => k));
+            Assert.Equal(new[] { "12-P3" }, stacked.OrderBy(k => k));
         }
 
         [Fact]

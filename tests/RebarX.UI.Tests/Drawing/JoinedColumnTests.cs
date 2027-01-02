@@ -227,6 +227,25 @@ namespace RebarX.UI.Tests.Drawing
             Assert.Contains(labels, l => l.Text == "DOCUMENT TYPE");
         }
 
+        /// <summary>A long owner's name is cut at its half of the column, whatever the column's width.</summary>
+        [Theory]
+        [InlineData("100", 100)]
+        [InlineData("170", 170)]
+        public void PrintedOwnerFillsItsHalf(string typed, double column)
+        {
+            var settings = Example.ExampleDrawingSettings();
+            var keys = RebarXTables.CoreColumns(PileTables.Settings).ToList();
+            Array.Resize(ref settings, keys.Count);
+            settings[keys.IndexOf(RebarXTables.LegalOwner)] = "Owner";
+            settings[keys.IndexOf(RebarXTables.TitleColumnWidth)] = typed;
+            var project = FullProject(SheetSize.A1, settings: settings, owner: new string('W', 200));
+            string owner = project.ScheduleSheetOf("P1", out _).Viewports[0].Scene.Layers.Single(l => l.Id == "block.title").Primitives
+                .OfType<Label>().Single(l => l.Text.EndsWith("\u2026", StringComparison.Ordinal)).Text;
+            var width = SheetFont.Width(ZoneChainsTests.Font);
+            Assert.True(SheetFont.Fits(owner, width, 2, column));
+            Assert.False(SheetFont.Fits("W" + owner, width, 2, column));
+        }
+
         [Fact]
         public void PrintedOwnerSurvivesOmittedContractor()
         {

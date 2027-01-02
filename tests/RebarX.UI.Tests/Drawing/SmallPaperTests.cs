@@ -94,6 +94,9 @@ namespace RebarX.UI.Tests.Drawing
                     {
                         var line = FontMeasure.OnPaper(see, sheet.Viewports[0].Transform, ZoneChainsTests.Font, fromCapitals: true).Inflate(0, 2);
                         failures.AddRange(views.SelectMany(CentringMarks.Words).Where(line.Intersects).Select(word => id + " sections' line too near " + word));
+                        // Its height leaves the line over the elevation in every case but one, whose head detail is named beside it.
+                        bool moved = Math.Abs(see.Anchor.X - RebarXSheet2.Layout.Of(size, type).SeeSections.Anchor.X) > 1e-6;
+                        if (moved != (n == 14 && size == SheetSize.A2)) failures.Add(id + " sections' line moved: " + moved);
                     }
                     bool picture = size != SheetSize.A1 && (n == 1 || n == 2 || n == 11 || n == 12 || n == 16);
                     if (size == SheetSize.A1 || picture)

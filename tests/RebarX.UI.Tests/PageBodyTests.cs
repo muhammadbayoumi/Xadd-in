@@ -608,7 +608,7 @@ namespace RebarX.UI.Tests
                 // The drawing sheet's values: its key plan, then its title block and notes (#755, #681).
                 Assert.Equal(new[]
                 {
-                    H(PileTables.KeyPlanPiles), H(PileTables.CageSections), H(PileTables.LapSections), H(PileTables.ZoneLengths), H(PileTables.VaryingLevels), H(PileTables.TestPileTitle), H(PileTables.SettingOutPiles), H(PileTables.CoordinateGrid),
+                    H(PileTables.KeyPlanPiles), H(PileTables.CageSections), H(PileTables.LapSections), H(PileTables.ZoneLengths), H(PileTables.VaryingLevels), H(PileTables.TestPileTitle), H(PileTables.SettingOutPiles), H(PileTables.CoordinateGrid), H(RebarXTables.TitleColumnWidth),
                     H(RebarXTables.ProjectName), H(RebarXTables.DrawnBy), H(RebarXTables.CheckedBy),
                     H(RebarXTables.ApprovedBy), H(RebarXTables.Notes),
                 }, Column(sections[2]));
@@ -677,6 +677,7 @@ namespace RebarX.UI.Tests
                 // The rows that say where their value comes from; every other row says nothing.
                 var sources = new Dictionary<string, string>
                 {
+                    { H(RebarXTables.TitleColumnWidth), "ISO 9431:1990, 5.1" },
                     // The bar mass's two fixed rows (#1024).
                     { RebarXSettings.DensityLabel, "Nominal density of steel bars" },
                     { RebarXSettings.MassLabel, "Steel density 7,850 kg/m\u00B3 times the bar's nominal area; d in mm" },

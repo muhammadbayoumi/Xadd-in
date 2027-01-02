@@ -48,8 +48,8 @@ namespace RebarX.UI.Tests.Drawing
             return PileSchedule.Build(project).Types.Single();
         }
 
-        private static PlatformSheet Sheet(PileTypeSchedule type)
-            => RebarXSheet2.Of(SheetSize.A1, type, new TitleBlock("[Legal owner]", "[Project]", "[Client]", "[AB]", "[CD]", "[EF]", TitleBlock.DefaultStatus, "PRJ-RX", null),
+        private static PlatformSheet Sheet(PileTypeSchedule type, SheetSize size = null)
+            => RebarXSheet2.Of(size ?? SheetSize.A1, type, new TitleBlock("[Legal owner]", "[Project]", "[Client]", "[AB]", "[CD]", "[EF]", TitleBlock.DefaultStatus, "PRJ-RX", null),
                                new[] { "ALL DIMENSIONS ARE IN mm AND LEVELS IN m. DO NOT SCALE." }, [], [], [], null, 3, "v1", new List<string>().AddRange);
 
         private static Viewport Detail(PileTypeSchedule type) => Sheet(type).Find(RebarXSheet2.HeadDetailSlot);
@@ -361,14 +361,15 @@ namespace RebarX.UI.Tests.Drawing
 
         // Check the actual layout first. Then exercise the warning at the former pair scale,
         // independently of how much room the current layout can find for these piles.
-        private static PlatformSheet CheckEnlargement(PileTypeSchedule type, double ratio, double former)
+        private static PlatformSheet CheckEnlargement(PileTypeSchedule type, double ratio, double former, SheetSize size = null)
         {
-            var sheet = Sheet(type);
-            Assert.True(ratio < RebarXSheet2.ElevationRatioOf(SheetSize.A1, type));
+            size ??= SheetSize.A1;
+            var sheet = Sheet(type, size);
+            Assert.True(ratio < RebarXSheet2.ElevationRatioOf(size, type));
             Assert.Null(RebarXSheet2.ScaleWarning(type, sheet));
             Assert.Equal(ratio, sheet.Find(RebarXSheet2.HeadDetailSlot).Transform.Ratio, 6);
             Assert.Equal(ratio, sheet.Find(RebarXSheet2.ToeDetailSlot).Transform.Ratio, 6);
-            var original = RebarXSheet2.Layout.BeforeEnlargement(SheetSize.A1, type, SheetFont.Read(out _));
+            var original = RebarXSheet2.Layout.BeforeEnlargement(size, type, SheetFont.Read(out _));
             var views = original.DetailViews(type, "v1");
             Assert.All(views, view => Assert.Equal(former, view.Transform.Ratio, 6));
             return new PlatformSheet(sheet.Size, views, sheet.Print);
@@ -409,7 +410,8 @@ namespace RebarX.UI.Tests.Drawing
         {
             // The elevation spans 88 mm. Ratios 29.98 and 29.99 must not round to the shared 1:30.
             PileTypeSchedule type = Wide(diameter);
-            PlatformSheet sheet = CheckEnlargement(type, 25, 30);
+            // The pair reaches 1:30 in the room that a 150 mm title column leaves.
+            PlatformSheet sheet = CheckEnlargement(type, 25, 30, SheetSize.A1.WithTitleColumnWidth(150));
             Assert.Equal(30, sheet.Find(RebarXSheet2.HeadDetailSlot).Transform.Ratio, 6);
             Assert.Equal(30, sheet.Find(RebarXSheet2.ToeDetailSlot).Transform.Ratio, 6);
             string warning = RebarXSheet2.ScaleWarning(type, sheet);
@@ -429,14 +431,15 @@ namespace RebarX.UI.Tests.Drawing
             var runs = Enumerable.Range(0, 5).Select(i =>
                 new LongitudinalZoneRow(i, "P1", i * 600, (i + 1) * 600, 24 - 2 * i, i < 3 ? 25 : 20)).ToArray();
             PileTypeSchedule type = PileBottomTests.Type(new double?[] { 75, 300 }, 2500, 3000, runs: runs);
-            PlatformSheet sheet = CheckEnlargement(type, 25, 25);
+            var size = SheetSize.A1.WithTitleColumnWidth(150);
+            PlatformSheet sheet = CheckEnlargement(type, 25, 25, size);
             Assert.Equal(25, sheet.Find(RebarXSheet2.ToeDetailSlot).Transform.Ratio, 6);
             Assert.Equal(25, sheet.Find(RebarXSheet2.HeadDetailSlot).Transform.Ratio, 6);
             Assert.Null(RebarXSheet2.ScaleWarning(type, sheet));
             // The enlarged pair now fits at 1:25. A wider pile with a second
             // line of levels still needs a smaller pair than the elevation.
             var wider = PileBottomTests.Type(new double?[] { 75, 300 }, 3519, 3000, cutOffs: new[] { -2.0, -2.4 }, runs: runs);
-            var crowded = Sheet(wider);
+            var crowded = Sheet(wider, size);
             Assert.Equal(40, crowded.Find(RebarXSheet2.ToeDetailSlot).Transform.Ratio, 6);
             Assert.Contains("head detail at 1:40 and the toe detail at 1:40", RebarXSheet2.ScaleWarning(wider, crowded));
         }

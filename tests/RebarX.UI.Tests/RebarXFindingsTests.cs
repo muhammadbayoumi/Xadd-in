@@ -57,6 +57,21 @@ namespace RebarX.UI.Tests
             Assert.Equal(new[] { TableEntities.Cell(PileTables.Settings, "", header) }, warning.Subjects);
         }
 
+        /// <summary>The project's name is measured against the title column's own width.</summary>
+        [Fact]
+        public void ProjectName_WarnsByTheColumnsWidth()
+        {
+            string name = new string('W', Enumerable.Range(1, 400).TakeWhile(n => mbi.rebarx.ui.drawing.SheetFont.ProjectNameFits(new string('W', n), 170)).Last());
+            bool Warns(string width)
+            {
+                var settings = FindingWordsTests.Put(PileTables.Settings, 0, RebarXTables.TitleColumnWidth, width);
+                settings.Value[0][RebarXTables.CoreColumns(PileTables.Settings).ToList().IndexOf(RebarXTables.ProjectName)] = name;
+                return RebarXFindings.Of(FindingWordsTests.Workbook(settings), CancellationToken.None).Findings.Any(f => f.RuleId == "V-07");
+            }
+            Assert.False(Warns("170"));
+            Assert.True(Warns("160"));
+        }
+
         [Fact]
         public void OwnerWarningPointsToThePartyName()
         {

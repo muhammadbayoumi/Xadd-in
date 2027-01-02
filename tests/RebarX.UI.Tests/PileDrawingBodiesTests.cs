@@ -256,7 +256,7 @@ namespace RebarX.UI.Tests
             var body = _bodies.Sheets(simple, "P1", "Schedule", _ => { }, _ => { });
             Assert.Equal("Sheet 2", body.Shown.Title);
             body = _bodies.Sheets(trial, "P1", body.Shown.Id, _ => { }, _ => { });
-            Assert.Equal("Sheet 3", body.Shown.Title);
+            Assert.Equal("Sheet 4", body.Shown.Title);
             Assert.Same(trial.ScheduleSheetOf("P1", out _), body.Shown.Sheet);
             var empty = Sheets(Sheet.Read(RebarXTables.PileTypes, Sheet.Row("P2", 1200, 75, 18000, 4)));
             body = _bodies.Sheets(empty, "P2", body.Shown.Id, _ => { }, _ => { });
@@ -291,7 +291,12 @@ namespace RebarX.UI.Tests
         [Fact]
         public void The_sheets_own_warnings_are_counted_and_told_with_no_press()
         {
-            var sheets = Sheets(RebarXSheetsTests.SmallerDetails());
+            // At the default 170 mm this pile's details get a larger scale and no warning.
+            var settings = Example.ExampleDrawingSettings();
+            var columns = RebarXTables.CoreColumns(PileTables.Settings).ToList();
+            Array.Resize(ref settings, columns.Count);
+            settings[columns.IndexOf(RebarXTables.TitleColumnWidth)] = "150";
+            var sheets = Sheets(RebarXSheetsTests.SmallerDetails().Append(Example.Settings(settings)).ToArray());
             var notes = _bodies.Sheets(sheets, "P1", null, _ => { }, _ => { }).Notes;
             Assert.Equal("P1 has 5 warnings. The export adds a page that lists them.", notes.First().Text);
             Assert.NotNull(notes.First().GoTo);
@@ -316,12 +321,12 @@ namespace RebarX.UI.Tests
             body = _bodies.Sheets(simple, "P1", simpleViewId, _ => { }, _ => { });
             Assert.Same(simple.ListsSheetOf("P1", out _), body.Shown.Sheet);
             body = _bodies.Sheets(trial, "P1", body.Shown.Id, _ => { }, _ => { });
-            Assert.Equal(new[] { "Sheet 1", "Sheet 2", "Sheet 3", "Sheet 4" }, body.Views.Select(v => v.Title));
-            Assert.Equal("Sheet 4", body.Shown.Title);
+            Assert.Equal(new[] { "Sheet 1", "Sheet 2", "Sheet 3", "Sheet 4", "Sheet 5" }, body.Views.Select(v => v.Title));
+            Assert.Equal("Sheet 5", body.Shown.Title);
             Assert.Equal(simpleViewId, body.Shown.Id);
             Assert.Same(trial.ListsSheetOf("P1", out _), body.Shown.Sheet);
             body = _bodies.Sheets(Sheets(ExportTests.CaseTables(true, false)), "P1", body.Shown.Id, _ => { }, _ => { });
-            Assert.Equal(new[] { "Sheet 1", "Sheet 2", "Sheet 3" }, body.Views.Select(v => v.Title));
+            Assert.Equal(new[] { "Sheet 1", "Sheet 2", "Sheet 3", "Sheet 4" }, body.Views.Select(v => v.Title));
             Assert.Equal("Sheet 1", body.Shown.Title);
         }
 
