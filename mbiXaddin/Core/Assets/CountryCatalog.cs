@@ -50,6 +50,11 @@ namespace mbiXaddin.Core.Assets
         /// <summary>The asset's key in assets_map.json: the manifest decides which file that is.</summary>
         public const string AssetKey = "countries";
 
+        // A Regions tab may still hold UNK, the key Kosovo used before countriesV4.json moved it to XKX;
+        // neither code is an official ISO 3166 one.
+        private const string KosovoLegacyKey = "UNK";
+        private const string KosovoKey = "XKX";
+
         private readonly Dictionary<string, Country> _byCode;
         private readonly Dictionary<string, Country> _byKey;
 
@@ -77,12 +82,17 @@ namespace mbiXaddin.Core.Assets
 
         /// <summary>
         /// The country with this ISO three-letter key ("ARE"), ignoring case and surrounding spaces; null when
-        /// unknown. The Regions tab names countries by key (#854).
+        /// unknown. The Regions tab names countries by key (#854). Kosovo's older key, UNK, finds it too (#3215).
         /// </summary>
         public Country FindByKey(string key)
         {
             if (string.IsNullOrWhiteSpace(key)) return null;
-            return _byKey.TryGetValue(key.Trim(), out Country c) ? c : null;
+            string k = key.Trim();
+            if (_byKey.TryGetValue(k, out Country c)) return c;
+            if (string.Equals(k, KosovoLegacyKey, StringComparison.OrdinalIgnoreCase)
+                && _byKey.TryGetValue(KosovoKey, out c))
+                return c;
+            return null;
         }
 
         /// <summary>Reads the asset file. Throws when the file is missing or is not a JSON array.</summary>
