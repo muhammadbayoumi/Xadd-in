@@ -4,6 +4,7 @@ using System.IO;
 using System.Linq;
 using System.Threading.Tasks;
 using ACadSharp;
+using ACadSharp.Entities;
 using ACadSharp.IO;
 using mbi.platform.drawing;
 using mbi.platform.drawing.pdf;
@@ -13,6 +14,7 @@ using mbi.rebarx.core;
 using mbi.rebarx.ui;
 using mbi.rebarx.ui.drawing;
 using Xunit;
+using CadDimension = ACadSharp.Entities.Dimension;
 
 namespace RebarX.UI.Tests
 {
@@ -190,12 +192,88 @@ namespace RebarX.UI.Tests
             }
         }
 
-        /// <summary>The other setting's files, a removed type's pair and an earlier release's sheets stay in the folder, and the message names them.</summary>
+        /// <summary>
+        /// A CAD program cuts at the viewport. No viewport ends at a letter: each keeps 2 mm round what it shows, or what the next
+        /// viewport and the border leave, and no two meet.
+        /// </summary>
+        [Theory]
+        [InlineData(1)]
+        [InlineData(10)]
+        [InlineData(12)]
+        [InlineData(16)]
+        public async Task ViewportsKeepRoom(int number)
+        {
+            var page = await Case(number);
+            foreach (string mark in page.Schedule.Types.Select(t => t.Mark))
+            {
+                var pages = RebarXSheetSet.Pages(page, mark);
+                var laid = RebarXSheetSet.Build(pages).Pages;
+                for (int i = 0; i < pages.Count; i++)
+                {
+                    var sheet = pages[i].Sheet.Viewports.Where(v => v.Id != RebarXSheet2.PaperId).ToArray();
+                    var boxes = laid[i].Views.Select(v => v.Paper).ToArray();
+                    Assert.Equal(sheet.Length, boxes.Length);
+                    for (int k = 0; k < boxes.Length; k++)
+                    {
+                        var ink = NarrowSections.Ink(sheet[k], printed: true);
+                        Assert.True(boxes[k].Contains(ink.Inflate(0.49, 0.49)), number + " " + sheet[k].Id + " " + ink + " in " + boxes[k]);
+                        if (sheet[k].Id.StartsWith("detail")) Assert.True(boxes[k].Contains(ink.Inflate(1, 1)), number + " " + sheet[k].Id + " " + ink + " in " + boxes[k]);
+                        Assert.DoesNotContain(boxes.Where((_, other) => other != k), other => Overlap(boxes[k], other));
+                    }
+                }
+            }
+        }
+
+        private static bool Overlap(Bounds a, Bounds b) => Math.Min(a.MaxX, b.MaxX) - Math.Max(a.MinX, b.MinX) > 1e-6 &&
+            Math.Min(a.MaxY, b.MaxY) - Math.Max(a.MinY, b.MinY) > 1e-6;
+
+        /// <summary>The lap's words stand on white over the spiral, and a dimension's words on a mask, in the order the files keep.</summary>
+        [Fact]
+        public async Task WordsStandOnWhite()
+        {
+            var page = await Case(1);
+            var files = Write(Plan(page));
+            string file = Name(page) + " - P1";
+            foreach (var drawing in new[] { Dwg(files[file + ".dwg"]), DxfReader.Read(new MemoryStream(files[file + ".dxf"]), null) })
+            {
+                var items = drawing.ModelSpace.Entities.ToList();
+                int words = items.FindIndex(e => e is CadDimension d && d.Text.StartsWith("LAP 576"));
+                int ground = items.FindLastIndex(words, e => e is Hatch h && h.IsSolid && h.Color.IsTrueColor && h.Color.R == 255 && h.Color.G == 255 && h.Color.B == 255);
+                int note = items.FindIndex(e => e is MText t && t.Value.StartsWith("ANGLE"));
+                var corners = ((Hatch)items[ground]).Paths.SelectMany(p => p.Edges).SelectMany(CadPlot.Ends).ToArray();
+                double left = corners.Min(c => c.X), right = corners.Max(c => c.X), foot = corners.Min(c => c.Y), top = corners.Max(c => c.Y);
+                // The last thick line that crosses the ground is the spiral's: the lap's own thin lines come after it.
+                int spiral = items.FindLastIndex(e => e is LwPolyline l && (l.ConstantWidth > 0 || l.LineWeight > LineWeightType.W25) &&
+                    l.Vertices.Zip(l.Vertices.Skip(1), (v, w) => (A: v.Location, B: w.Location)).Any(c =>
+                        Math.Max(c.A.X, c.B.X) > left && Math.Min(c.A.X, c.B.X) < right && Math.Max(c.A.Y, c.B.Y) > foot && Math.Min(c.A.Y, c.B.Y) < top));
+                Assert.True(spiral >= 0 && spiral < ground && ground < note, spiral + " " + ground + " " + words + " " + note);
+                Assert.Contains(items.OfType<CadDimension>().SelectMany(d => d.Block.Entities.OfType<MText>()), t =>
+                    t.Value == "1000" && t.BackgroundScale > 1 &&
+                    t.BackgroundFillFlags == (BackgroundFillFlags.UseBackgroundFillColor | BackgroundFillFlags.UseDrawingWindowColor));
+            }
+        }
+
+        /// <summary>Exporting one type writes the project's drawing, so the message names the type that the drawing cannot hold.</summary>
+        [Fact]
+        public void ProjectDrawingNamesLeftOutType()
+        {
+            var tables = RebarXSheetsTests.Copies(2);
+            tables[2] = Sheet.Read(RebarXTables.SpiralZones, Sheet.Row("P1", 1, 18000, 12, 12), Sheet.Row("P2", 1, 18000, 12, 150));
+            var read = Example.Workbook(tables).Tables;
+            const string said = "The project's drawing leaves out P1 (bars run into each other).";
+            Assert.Equal(said, Plan(Sheets(read, Project, null, null), "P2").Skipped);
+            Assert.Equal("", Plan(Sheets(read, null, null, null), "P2").Skipped);
+            Assert.EndsWith(" " + said, new RebarXExport(Choose("Bridge.dwg"), null).Run(true, Sheets(read, Project, null, null), "P2", "Bridge", null));
+            Assert.DoesNotContain("leaves out", new RebarXExport(Choose("Bridge - P2.dwg"), null).Run(true, Sheets(read, null, null, null), "P2", "Bridge", null));
+        }
+
+        /// <summary>The other setting's files and an earlier release's sheets stay in the folder, and the message names them.</summary>
         [Fact]
         public void EarlierFiles()
         {
-            string[] own = { "Bridge - Site plan.dwg", "Bridge2.dwg", "Bridge - Frame.dwg", "Bridge - Frame A1.dxf" };
-            string[] old = { "Bridge - P1 - Sheet 1.dwg", "Bridge - P9.dwg", "Bridge - P9.dxf", "Bridge - Frame A3.dwg" };
+            // The last pair can be the drawing of a project named "Bridge - North".
+            string[] own = { "Bridge - Site plan.dwg", "Bridge2.dwg", "Bridge - Frame.dwg", "Bridge - Frame A1.dxf", "Bridge - North.dwg", "Bridge - North.dxf" };
+            string[] old = { "Bridge - P1 - Sheet 1.dwg", "Bridge - Frame A3.dwg" };
             foreach (string name in own.Concat(old)) File.WriteAllText(Path.Combine(folder, name), "old");
             foreach (string name in Cad(Plan(Copies(2)))) File.WriteAllText(Path.Combine(folder, name), "old");
 
@@ -204,8 +282,8 @@ namespace RebarX.UI.Tests
                 .OrderBy(n => n, StringComparer.OrdinalIgnoreCase), project.Left());
             foreach (string name in new[] { "Bridge.dwg", "Bridge.dxf" }) File.WriteAllText(Path.Combine(folder, name), "old");
             Assert.Equal(old.Concat(new[] { "Bridge.dwg", "Bridge.dxf" }).OrderBy(n => n, StringComparer.OrdinalIgnoreCase), Plan(Copies(2)).Left());
-            // One type's export is silent about the other types and the frames their drawings can read.
-            Assert.Equal(new[] { "Bridge - P1 - Sheet 1.dwg", "Bridge.dwg", "Bridge.dxf" }, Plan(Copies(2), "P1").Left());
+            // One type's export does not say to delete what the other types can need: their drawings, the project's and the frames.
+            Assert.Equal(new[] { "Bridge - P1 - Sheet 1.dwg" }, Plan(Copies(2), "P1").Left());
             // A complete export has no use for a frame.
             Assert.Contains("Bridge - Frame A1.dwg", Plan(Copies(2, null, Inside)).Left());
         }

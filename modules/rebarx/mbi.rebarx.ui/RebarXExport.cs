@@ -260,7 +260,8 @@ namespace mbi.rebarx.ui
             Sheet lists = listsView == null ? null : sheets.ListsSheetOf(mark, out _);
             if (listsView != null && lists == null) return null;
             RebarXCad drawing = cad ? new RebarXCad(sheets) : null;
-            ProjectWarnings warnings = Warnings(sheets, cad ? drawing.AddTypes(System.Threading.CancellationToken.None) : sheets.NoSheets());
+            IReadOnlyDictionary<string, string> missing = cad ? drawing.AddTypes(System.Threading.CancellationToken.None) : sheets.NoSheets();
+            ProjectWarnings warnings = Warnings(sheets, missing);
             // Without the host's dialogs there is no one to ask where, so nothing is written.
             IDialogs dialogs = _dialogs;
             if (dialogs == null) return null;
@@ -362,9 +363,10 @@ namespace mbi.rebarx.ui
             }
             string saved = "Saved " + Path.GetFileName(path);
             if (cad && !drawing.Complete) saved += (warnings.IsEmpty ? " and " : ", ") + Path.GetFileName(frame);
-            if (!warnings.IsEmpty) return saved + " and " + Path.GetFileName(page) + " (" + warnings.Count + ").";
+            string without = cad && drawing.OneDrawing ? string.Concat(missing.Select(m => " " + RebarXFolder.LeftOut(m.Key, m.Value))) : "";
+            if (!warnings.IsEmpty) return saved + " and " + Path.GetFileName(page) + " (" + warnings.Count + ")." + without;
             // The page of an earlier export is the user's file, so it is never deleted: the line says it is out of date.
-            return File.Exists(page) ? saved + ". No warnings now: " + Path.GetFileName(page) + " is from an earlier export." : saved + ".";
+            return File.Exists(page) ? saved + ". No warnings now: " + Path.GetFileName(page) + " is from an earlier export." + without : saved + "." + without;
         }
 
         /// <summary>

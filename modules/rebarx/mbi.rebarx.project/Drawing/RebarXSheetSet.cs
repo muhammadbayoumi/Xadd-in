@@ -95,6 +95,36 @@ namespace mbi.rebarx.ui.drawing
             x.Alignment == y.Alignment && x.Angle == y.Angle && x.Role == y.Role && x.Bold == y.Bold && x.Halo == y.Halo &&
             x.OffsetAcross == y.OffsetAcross && x.OffsetUp == y.OffsetUp && x.Annotation == y.Annotation;
 
+        /// <summary>The room a CAD viewport keeps round what it shows, in millimetres of paper. This session's own choice.</summary>
+        internal const double ViewportRoomMm = 2;
+
+        /// <summary>
+        /// A view's box in a layout. The sheet's own can end at its last letter, and a CAD program, which cuts at the viewport,
+        /// may draw the font a hair wider. So the box grows to keep <see cref="ViewportRoomMm"/> round what it shows, no
+        /// further than the sheet's drawing area and half the way to the next view. The drawing does not move.
+        /// </summary>
+        internal static Bounds Roomy(Viewport view, IReadOnlyList<Viewport> all, SheetSize size)
+        {
+            Bounds own = view.Paper, room = RebarXSheet3.Room(size).Union(own);
+            Bounds box = own.Union(NarrowSections.Ink(view).Inflate(ViewportRoomMm, ViewportRoomMm));
+            double left = Math.Max(box.MinX, room.MinX), right = Math.Min(box.MaxX, room.MaxX);
+            double bottom = Math.Max(box.MinY, room.MinY), top = Math.Min(box.MaxY, room.MaxY);
+            foreach (var other in all.Where(v => v != view).Select(v => v.Paper))
+            {
+                // Both views of a pair take the wider gap between them, so they never meet.
+                double across = Math.Max(other.MinX - own.MaxX, own.MinX - other.MaxX);
+                double up = Math.Max(other.MinY - own.MaxY, own.MinY - other.MaxY);
+                if (across >= up)
+                {
+                    if (other.Centre.X > own.Centre.X) right = Math.Min(right, Math.Max(own.MaxX, (own.MaxX + other.MinX) / 2));
+                    else left = Math.Max(left, Math.Min(own.MinX, (own.MinX + other.MaxX) / 2));
+                }
+                else if (other.Centre.Y > own.Centre.Y) top = Math.Min(top, Math.Max(own.MaxY, (own.MaxY + other.MinY) / 2));
+                else bottom = Math.Max(bottom, Math.Min(own.MinY, (own.MinY + other.MaxY) / 2));
+            }
+            return new Bounds(left, bottom, right, top);
+        }
+
         internal sealed class Page
         {
             internal readonly Sheet Sheet;
@@ -162,9 +192,13 @@ namespace mbi.rebarx.ui.drawing
 
             internal SheetPage Layout(HashSet<string> common, bool sharedMark)
             {
-                var views = Sheet.Viewports.Where(v => v.Id != RebarXSheet2.PaperId).Select(v =>
-                    new SheetView(new ModelDrawing(_id + "/" + v.Id, v.Scene, v.Transform.Ratio, DrawingPlacement.Placed),
-                        v.Paper, v.Transform.WorldCentre)).ToArray();
+                var drawn = Sheet.Viewports.Where(v => v.Id != RebarXSheet2.PaperId).ToArray();
+                var views = drawn.Select(v =>
+                {
+                    var box = Roomy(v, drawn, Sheet.Size);
+                    return new SheetView(new ModelDrawing(_id + "/" + v.Id, v.Scene, v.Transform.Ratio, DrawingPlacement.Placed),
+                        box, RebarXSheet2.Placed(box, v.Transform.Ratio, v.Transform.VerticalExaggeration, v.Transform.ToPaper(default)).WorldCentre);
+                }).ToArray();
                 return new SheetPage(_id, Tab, Sheet.Size, Part(common, sharedMark, false), views);
             }
         }

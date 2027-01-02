@@ -104,7 +104,7 @@ namespace RebarX.UI.Tests
             }
         }
 
-        private static IEnumerable<XY> Ends(Hatch.BoundaryPath.Edge edge)
+        internal static IEnumerable<XY> Ends(Hatch.BoundaryPath.Edge edge)
         {
             switch (edge)
             {

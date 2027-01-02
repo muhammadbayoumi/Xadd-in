@@ -69,8 +69,11 @@ namespace RebarX.UI.Tests.Drawing
                 for (int i = 0; i < views.Length; i++)
                 {
                     var view = page.Views[i];
-                    Assert.Equal(views[i].Paper, view.Paper);
-                    Assert.Equal(views[i].Transform.WorldCentre, view.Centre);
+                    // The box may grow (ViewportsKeepRoom), and the drawing stays where the sheet has it.
+                    Assert.True(view.Paper.Contains(views[i].Paper), views[i].Id + " " + views[i].Paper + " in " + view.Paper);
+                    var middle = views[i].Transform.ToPaper(view.Centre);
+                    Assert.Equal(view.Paper.Centre.X, middle.X, 6);
+                    Assert.Equal(view.Paper.Centre.Y, middle.Y, 6);
                     Assert.Equal(views[i].Transform.Ratio, view.Drawing.Ratio);
                     Assert.Equal(views[i].Scene.LocalOrigin, view.Drawing.Scene.LocalOrigin);
                     var expected = views[i].Scene.Layers;

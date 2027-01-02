@@ -235,9 +235,20 @@ namespace mbi.rebarx.ui
 
         internal static string Reason(string mark, string why, bool retained = false)
         {
+            if (!retained && why.StartsWith(mark + " ", StringComparison.Ordinal)) return why;
+            why = Because(mark, why);
+            if (retained) return "RebarX left out the drawings for " + mark + " (" + why + ") but kept its bars in the Excel schedule.";
+            return "RebarX skipped " + mark + " (" + why + "). Check the pile type and export again.";
+        }
+
+        /// <summary>The words for a type that the project's drawing leaves out while another type is exported.</summary>
+        internal static string LeftOut(string mark, string why) => "The project's drawing leaves out " + mark + " (" + Because(mark, why) + ").";
+
+        // A refusal as a few words to stand in brackets.
+        private static string Because(string mark, string why)
+        {
             if (why.StartsWith(mark + " ", StringComparison.Ordinal))
             {
-                if (!retained) return why;
                 int colon = why.IndexOf(": ", mark.Length, StringComparison.Ordinal);
                 if (colon >= 0) why = why.Substring(colon + 2);
                 int end = why.IndexOf(". ", StringComparison.Ordinal);
@@ -245,9 +256,7 @@ namespace mbi.rebarx.ui
             }
             if (why == nameof(PileLeftOutReason.Error)) why = "an error in the cage prevents drawing";
             if (why == nameof(PileLeftOutReason.Proportion)) why = "the cage is too long or too short to draw";
-            if (retained) return "RebarX left out the drawings for " + mark + " (" + why.TrimEnd(' ', '.') +
-                ") but kept its bars in the Excel schedule.";
-            return "RebarX skipped " + mark + " (" + why.TrimEnd(' ', '.') + "). Check the pile type and export again.";
+            return why.TrimEnd(' ', '.');
         }
 
         private string _project;
@@ -273,7 +282,6 @@ namespace mbi.rebarx.ui
         private readonly List<KeyValuePair<string, Item>> _files = new List<KeyValuePair<string, Item>>();
         private readonly HashSet<string> _earlier = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         private Regex _former;
-        private string _formerStart;
         private readonly List<Item> _pages = new List<Item>();
         private readonly List<string> _skipped = new List<string>();
         private readonly List<PileTypeSchedule> _types = new List<PileTypeSchedule>();
@@ -330,6 +338,8 @@ namespace mbi.rebarx.ui
                 plan._skipped.Add(tooMany);
                 return plan;
             }
+            // The project's drawing holds the other types too, so it says which of them it cannot.
+            if (mark != null && plan._cad.OneDrawing) plan._skipped.AddRange(missing.Select(m => LeftOut(m.Key, m.Value)));
             plan.Warnings = RebarXExport.Warnings(sheets, missing);
             string project = RebarXExport.ProjectName(sheets, projectName);
             plan._project = project;
@@ -398,7 +408,6 @@ namespace mbi.rebarx.ui
             var former = all && project != null
                 ? new[] { Regex.Escape(RebarXExport.FileName(project)) + " - .+" + views + @"( \([0-9]+\))?" }
                 : (all ? types : _types).Select(Former);
-            if (all && project != null) _formerStart = RebarXExport.FileName(project) + " - ";
             // A frame that no drawing of this export reads. Another type's drawing can still read it, so one type's export leaves it out.
             string frames = all || _cad.OneDrawing
                 ? "|" + Regex.Escape(RebarXExport.FileName(RebarXCad.FrameStem(project))) + @" - Frame A[0-9]\.dwg" : "";
@@ -442,7 +451,8 @@ namespace mbi.rebarx.ui
                 Add(dxf, new Item((stream, token) => _cad.WriteDxf(stream)));
             }
             if (_cad.OneDrawing) Cad(drawing, drawingDxf, null);
-            else foreach (string whole in new[] { drawing, drawingDxf }) _earlier.Add(Path.GetFileName(whole));
+            // After one type's export, the project's drawing may be the only one of the other types.
+            else if (all) foreach (string whole in new[] { drawing, drawingDxf }) _earlier.Add(Path.GetFileName(whole));
             foreach (var type in types)
             {
                 stop.ThrowIfCancellationRequested();
@@ -481,18 +491,7 @@ namespace mbi.rebarx.ui
         // The set's other names, and its types' files under an earlier number or mark. Another project's files do not match, except
         // one whose name begins with this project's name and a dash, as a type's would.
         internal string[] Left() => FileSet.Left(_folder, "", new[] { "" }, Destinations)
-            .Where(name => _earlier.Contains(name) || _former?.IsMatch(name) == true || IsFormerDrawing(name)).ToArray();
-
-        // The drawing of a type that is now renamed or removed. Its name alone could be any file of the user's, so both of its
-        // files must be there.
-        private bool IsFormerDrawing(string name)
-        {
-            string other = name.EndsWith(".dwg", StringComparison.OrdinalIgnoreCase) ? ".dxf"
-                         : name.EndsWith(".dxf", StringComparison.OrdinalIgnoreCase) ? ".dwg" : null;
-            if (other == null || _formerStart == null || !name.StartsWith(_formerStart, StringComparison.OrdinalIgnoreCase)) return false;
-            string pair = Path.Combine(_folder, Path.ChangeExtension(name, other));
-            return File.Exists(pair) && !_files.Any(f => string.Equals(f.Key, pair, StringComparison.OrdinalIgnoreCase));
-        }
+            .Where(name => _earlier.Contains(name) || _former?.IsMatch(name) == true).ToArray();
 
         internal string EarlierFiles()
         {
