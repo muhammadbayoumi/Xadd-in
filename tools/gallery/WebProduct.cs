@@ -28,8 +28,26 @@ namespace mbi.gallery
     /// <summary>The web window with the samples or a saved RebarX workbook.</summary>
     internal static class WebProduct
     {
-        internal static IPagedProduct RebarX(IModuleLog log) => new RebarXPaged(log, SheetFontFile.Read, new RebarXExport(new ExportDialogs(), log, () => Scheduler(log),
-            workbook: CreateResultWorkbook(), hasher: TableEditorSamples.Hasher.Instance));
+        private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<IPagedProduct, WindowDispatcher> Dispatchers =
+            new System.Runtime.CompilerServices.ConditionalWeakTable<IPagedProduct, WindowDispatcher>();
+
+        private sealed class WindowDispatcher : IUiDispatcher
+        {
+            internal IUiDispatcher Window;
+            /// <inheritdoc/>
+            public bool IsUiThread => Window.IsUiThread;
+            /// <inheritdoc/>
+            public void Post(Action action) => Window.Post(action);
+        }
+
+        internal static IPagedProduct RebarX(IModuleLog log)
+        {
+            var dispatcher = new WindowDispatcher();
+            var product = new RebarXPaged(log, SheetFontFile.Read, new RebarXExport(new ExportDialogs(), log, () => Scheduler(log),
+                workbook: CreateResultWorkbook(), hasher: TableEditorSamples.Hasher.Instance, ui: dispatcher));
+            Dispatchers.Add(product, dispatcher);
+            return product;
+        }
 
         internal static IResultWorkbook CreateResultWorkbook() => new ResultWorkbook();
 
@@ -135,6 +153,7 @@ namespace mbi.gallery
             var shown = new ProductWindow(api, NativeDpiApi.Instance, NativeWindowFrameApi.Instance, engine, store, log, product.Product.Name, api.Foreground(), WebRun.PlaceId,
                                           settings => pack != null ? WindowTheme.From(pack) : signals.ThemeFor(settings), product.Product.Name, typeof(WebProduct).Assembly.GetName().Version.ToString(),
                                           NumberFormatInfo.CurrentInfo, font, places);
+            if (Dispatchers.TryGetValue(product, out var dispatcher)) dispatcher.Window = shown.Window;
             shown.ShowMark(product.Product.Glyph);
             return shown;
         }
