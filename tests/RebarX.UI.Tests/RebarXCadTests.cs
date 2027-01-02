@@ -27,21 +27,33 @@ namespace RebarX.UI.Tests
         /// <inheritdoc/>
         public void Dispose() => Directory.Delete(folder, true);
 
-        internal static async Task<RebarXSheets> Case(int number, string drawings = null, string frame = null)
+        internal static async Task<RebarXSheets> Case(int number, string drawings = null, string frame = null, string notes = null)
         {
             var book = await Drawing.SheetTextFitTests.Book(number);
-            return Sheets(book.Tables, drawings, frame, RebarXSheets.DefaultSize);
+            return Sheets(book.Tables, drawings, frame, RebarXSheets.DefaultSize, notes);
         }
 
         private static RebarXSheets Copies(int count, string drawings = null, string frame = null, SheetSize size = null) =>
             Sheets(Example.Workbook(RebarXSheetsTests.Copies(count)).Tables, drawings, frame, size);
 
-        private static RebarXSheets Sheets(IReadOnlyDictionary<string, TableSnapshot> tables, string drawings, string frame, SheetSize size)
+        // Three types, and the last has no rings, so the notes on its sheets say less. With nine more notes a line of text
+        // meets the frame's right mark on the first two types' sheets, where it stops at the border, and not on the last's.
+        private static async Task<RebarXSheets> MarksDiffer()
+        {
+            var tables = (await Drawing.SheetTextFitTests.Book(12)).Tables.ToDictionary(t => t.Key, t => t.Value);
+            var rings = tables[PileTables.Rings];
+            string type = RebarXTables.HeaderOf(PileTables.Rings, PileTables.Type);
+            tables[PileTables.Rings] = Sheet.Read(RebarXTables.RingZones, rings.Rows.Where(r => r[type].Text != "P3")
+                .Select(r => rings.Headers.Select(h => Value(r[h])).ToArray()).ToArray());
+            return Sheets(tables, null, null, null, string.Join("\n", Enumerable.Repeat("KEEP DRY", 9)));
+        }
+
+        private static RebarXSheets Sheets(IReadOnlyDictionary<string, TableSnapshot> tables, string drawings, string frame, SheetSize size, string notes = null)
         {
             var settings = tables[PileTables.Settings];
             var headers = RebarXTables.Settings.Columns.Select(c => c.Header).ToArray();
             object[] row = headers.Select((h, i) =>
-                h == "CAD drawings" ? drawings : h == "CAD frame" ? frame :
+                h == "CAD drawings" ? drawings : h == "CAD frame" ? frame : h == "Project notes" && notes != null ? notes :
                 settings.Rows.Count == 0 || !settings.Headers.Contains(h) ? null : Value(settings.Rows[0][h])).ToArray();
             return RebarXSheets.Of(RebarXRead.Of(RebarXTables.All.ToDictionary(s => s, s =>
                 s == RebarXTables.Settings ? ReadResult.Of(Sheet.Read(s, row)) :
@@ -128,6 +140,37 @@ namespace RebarX.UI.Tests
             }
         }
 
+        /// <summary>What differs on one type's sheets stays out of the frame, whichever type is exported, and each sheet keeps its own.</summary>
+        [Fact]
+        public async Task FrameLeavesOutWhatOneTypeChanges()
+        {
+            var page = await MarksDiffer();
+            Assert.Equal(new double[] { 10, 10, 20 }, page.Schedule.Types.Select(t => RebarXSheetSet.Pages(page, t.Mark)[0].Mark.Bounds.Width));
+            string name = Name(page);
+            var all = Write(Plan(page));
+            var frame = Dwg(all[name + " - Frame A1.dwg"]);
+            foreach (var type in page.Schedule.Types)
+            {
+                var one = Write(Plan(await MarksDiffer(), type.Mark));
+                Assert.Empty(CadPlot.Model(frame).Missing(CadPlot.Model(Dwg(one[name + " - Frame A1.dwg"])), 0));
+                Assert.Empty(CadPlot.Model(Dwg(one[name + " - Frame A1.dwg"])).Missing(CadPlot.Model(frame), 0));
+                PlotsAs(page, type.Mark, Dwg(one[name + " - " + type.Mark + ".dwg"]), frame);
+            }
+        }
+
+        private static void PlotsAs(RebarXSheets page, string mark, CadDocument drawing, CadDocument frame)
+        {
+            foreach (var sheet in RebarXSheetSet.Pages(page, mark))
+            {
+                using var before = new MemoryStream();
+                mbi.cad.SheetCad.WriteDwg(before, sheet.Sheet);
+                var old = CadPlot.Model(Dwg(before.ToArray()));
+                var now = CadPlot.Layout(drawing, sheet.Tab, frame);
+                Assert.Empty(old.Missing(now, 0.5));
+                Assert.Empty(now.Missing(old, 0.5));
+            }
+        }
+
         /// <summary>Each layout prints each item of the sheet's own DWG, as it was written before, at the same place.</summary>
         [Theory]
         [InlineData(16, null, null)]
@@ -143,15 +186,7 @@ namespace RebarX.UI.Tests
             {
                 string file = drawings == null ? name + " - " + type.Mark : name;
                 foreach (var drawing in new[] { Dwg(files[file + ".dwg"]), DxfReader.Read(new MemoryStream(files[file + ".dxf"]), null) })
-                    foreach (var sheet in RebarXSheetSet.Pages(page, type.Mark))
-                    {
-                        using var before = new MemoryStream();
-                        mbi.cad.SheetCad.WriteDwg(before, sheet.Sheet);
-                        var old = CadPlot.Model(Dwg(before.ToArray()));
-                        var now = CadPlot.Layout(drawing, sheet.Tab, frame);
-                        Assert.Empty(old.Missing(now, 0.5));
-                        Assert.Empty(now.Missing(old, 0.5));
-                    }
+                    PlotsAs(page, type.Mark, drawing, frame);
             }
         }
 

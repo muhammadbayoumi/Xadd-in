@@ -161,7 +161,9 @@ namespace RebarX.UI.Tests
                 {
                     var drawings = Directory.GetFiles(actual, "*.dwg");
                     Assert.NotEmpty(drawings);
-                    Assert.All(drawings, file => Assert.True(File.Exists(Path.ChangeExtension(file, ".dxf"))));
+                    // The sheets' frame is a drawing of its own, and has no DXF.
+                    Assert.Single(drawings, file => file.EndsWith(" - Frame A1.dwg"));
+                    Assert.All(drawings, file => Assert.Equal(!file.EndsWith(" - Frame A1.dwg"), File.Exists(Path.ChangeExtension(file, ".dxf"))));
                     return;
                 }
                 string expected = Directory.CreateDirectory(Path.Combine(root, "expected")).FullName;
