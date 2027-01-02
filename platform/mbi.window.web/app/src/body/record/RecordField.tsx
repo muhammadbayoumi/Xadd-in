@@ -2,6 +2,7 @@ import { useEffectEvent, useLayoutEffect, useRef, useState } from 'react';
 import { putDropDownOn } from '../../controls/dropdown.js';
 import { Icon } from '../../Icon';
 import type { RecordRow } from '../messages';
+import { pasteLine } from '../table/clipboard';
 import { choose, confirmRecord, record, recordCell, take, writeDraft } from './record';
 import '../../controls/checkbox.css';
 
@@ -95,7 +96,7 @@ export function RecordField({ row, column, description, unit }: Props) {
   };
   return <label className="input">
     {lines ? <textarea {...input} rows={3} dir="auto" /> :
-      <input {...input} dir="auto" inputMode={head?.side === 'right' ? 'decimal' : undefined} />}
+      <input {...input} onPaste={event => pasteLine(event.nativeEvent)} dir="auto" inputMode={head?.side === 'right' ? 'decimal' : undefined} />}
     {row.unit && !row.unitColumn && <span className="input-unit">{row.unit}</span>}
   </label>;
 }

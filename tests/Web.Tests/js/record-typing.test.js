@@ -1,4 +1,4 @@
-import { click, equal, press, test, type } from './run.js';
+import { click, equal, press, setClipboard, test, type } from './run.js';
 import { openPage } from './page.js';
 import { editing, inputs, searchable } from './record.data.js';
 import { changed } from './tables.js';
@@ -27,6 +27,22 @@ test('Record Tab takes changed text once', async () => {
   cover.focus();
   await press('Tab');
   equal(sent('typed').length, 1);
+});
+
+test('Record takes the first of pasted lines', async () => {
+  const { cover, get, sent } = await start();
+  await click(cover);
+  cover.select();
+  await setClipboard({ 'text/plain': '1\r\n234\r\n' });
+  await press('Ctrl+v');
+  equal(cover.value, '1');
+  await press('Enter');
+  equal(sent('typed').map(m => m.text), ['1']);
+  const notes = get('textarea');
+  await click(notes);
+  notes.select();
+  await press('Ctrl+v');
+  equal(notes.value, '1\n234\n');
 });
 
 test('Record number opens with no separator', async () => {
