@@ -206,6 +206,7 @@ namespace Platform.Tests.ProjectList
                 bool takeMine = empty || (changed && Of(were).PartsOf(id, name)["zones"] == question.Parts["zones"]);
                 Assert.True(takeMine ? isMine : Zones(now, name) == Zones(were, name), "Wrong side's zones. " + story);
                 bool missing = Numbers(were, old).Except(Numbers(now, name)).Any();
+                missing |= Numbers(were, name).Any() && !Numbers(now, name).Any();
                 Assert.True(!missing || notes.Any(n => n.Kind == JoinNoteKind.PartsTaken && n.TableId == "zones" && n.Key == name), "A zone went untold. " + story);
 
                 // Answer the same question with one part of the new type in another table.
@@ -215,7 +216,9 @@ namespace Platform.Tests.ProjectList
                     TableContent bands = ProjectJoinTests.Table("bands", name + " 1 1 2 3", "Type", "No.", "Row", "A", "B");
                     var again = new List<JoinNote>();
                     OpenQuestions.Renamed(new QuestionTables(WithBands, Sha256Hasher.Instance, were.Append(bands)), question, again);
-                    string expected = Numbers(were, old).Any() ? "PartsTaken zones " + name + "\n" : "";
+                    // Where the first zones of the type were added here, the other program never had one to miss.
+                    bool hadZones = question.Parts["zones"] != Of(were).PartsOf(id, "\0")["zones"];
+                    string expected = hadZones && Numbers(were, old).Any() ? "PartsTaken zones " + name + "\n" : "";
                     Assert.Equal(expected, Joins.Text(again.Where(n => n.Kind == JoinNoteKind.PartsTaken)));
                 }
             }

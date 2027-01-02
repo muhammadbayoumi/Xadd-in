@@ -146,10 +146,12 @@ namespace Platform.Tests.ProjectList
         [InlineData(Zones, "L P1 1 40", "L P9 1 40", "")]
         [InlineData(Zones + "; P9 _ 50", "L P1 1 40", "L P9 1 40", "PartsTaken zones P9\nPartsTaken bands P9", "L P1 1 40", "P2 1 30; P9 _ 50")]
         [InlineData(Zones + "; P9 _ 50", "L P1 _ 40", "L P9 _ 40", "PartsTaken zones P9\nPartsTaken bands P9", "L P1 _ 40", "P2 1 30; P9 _ 50")]
+        [InlineData(Zones9, "", "L P9 1 40", "", "", null, true)]
+        [InlineData("P9 1 10; P2 1 30; P9 2 20", "L P9 1 40", "L P9 1 40", "")]
         [InlineData(LongerZones9, "l P9 1 45", "l P9 1 45", "")]
         [InlineData(LongerZones9, "R P9 1 45", "R P9 1 45", "PartsTaken bands P9")]
         [InlineData(LongerZones9, "L P9 2 45", "L P9 2 45", "PartsTaken bands P9")]
-        public void Each_table_of_parts_follows_the_rename_on_its_own(string zones, string bands, string expected, string told, string before = "L P1 1 40", string expectedZones = null)
+        public void Each_table_of_parts_follows_the_rename_on_its_own(string zones, string bands, string expected, string told, string before = "L P1 1 40", string expectedZones = null, bool isAddedHere = false)
         {
             var format = new ProjectFormat("PileX", 1, Format.Tables.Append(Schema("bands", new[] { "Side", "Type", "No." }, "Side", "Type", "No.", "Width")).ToList(),
                 links: Format.Links.Append(new KeyLink("bands", "Type", "types")).ToList());
@@ -159,6 +161,7 @@ namespace Platform.Tests.ProjectList
             rig.Files.Files[Rig.TowerA] = ProjectFileRead.Of(WithBands(Tables(), before), new string[0], new UnreadCell[0], null, null, false);
             OpenProject project = rig.Opened();
             project.Set("types", "P1", "Pitch", 160);
+            if (isAddedHere) project.Do(b => b.InsertRow("bands", 0, new Dictionary<string, CellValue> { ["Side"] = CellValue.FromText("L"), ["Type"] = CellValue.FromText("P1"), ["No."] = CellValue.FromNumber(1), ["Width"] = CellValue.FromNumber(40) }));
             var book = new ExcelLike(format, WithBands(Tables(Types9, zones, Piles9), bands));
             Assert.Equal(WriteOutcome.Written, project.Meet(book, null).Outcome);
             RenameAndUndo(project, WithBands(Tables("P9 600 160; P2 700 200", expectedZones ?? zones.Replace("P1", "P9"), Piles9), expected), told);
@@ -240,9 +243,21 @@ namespace Platform.Tests.ProjectList
         }
 
         [Fact]
+        public void Zones_of_the_new_type_that_go_because_the_kept_ones_were_deleted_as_doubled_are_told()
+        {
+            OpenProject project = Open();
+            project.Set("types", "P1", "Pitch", 160);
+            project = Save(project, Tables(Types9, Zones9, Piles9));
+            project.Do(b => b.DeleteRow("zones", project.Row("zones", "P1\u001F1")).DeleteRow("zones", project.Row("zones", "P1\u001F2")));
+            RenameAndUndo(project, Tables("P9 600 160; P2 700 200", "P2 1 30", Piles9), "PartsTaken zones P9");
+        }
+
+        [Fact]
         public void A_zone_number_can_be_text_or_a_number_and_compares_as_a_key()
         {
-            OpenProject project = Open(Tables(zones: "P1 1 10; P1 A 20; P1 3 30"));
+            TableContent[] before = Tables(zones: "P1 1 10; P1 A 20; P1 3 30; P1 B 40").ToArray();
+            before[1] = new TableContent("zones", "PileX_zones", 4, before[1].Headers, before[1].Rows.Select(r => r.Select(c => c.Text == "B" ? CellValue.FromText(" B ") : c).ToArray()));
+            OpenProject project = Open(before);
             project.Set("types", "P1", "Pitch", 160);
             TableContent[] there = Tables(Types9).ToArray();
             there[1] = new TableContent("zones", "PileX_zones", 4, there[1].Headers, new[]
@@ -250,6 +265,7 @@ namespace Platform.Tests.ProjectList
                 new[] { CellValue.FromText("P9"), CellValue.FromText("1"), CellValue.FromNumber(11) },
                 new[] { CellValue.FromText("P9"), CellValue.FromText(" a "), CellValue.FromNumber(22) },
                 new[] { CellValue.FromText("P9"), CellValue.FromNumber(3.0000000000000004), CellValue.FromNumber(33) },
+                new[] { CellValue.FromText("P9"), CellValue.FromText("b"), CellValue.FromNumber(44) },
             });
             project = Save(project, there);
             TableContent[] expected = Tables("P9 600 160; P2 700 200", piles: Piles9).ToArray();
@@ -327,7 +343,7 @@ namespace Platform.Tests.ProjectList
         [Theory]
         [InlineData("P1 1 10; P1 2 25; P2 1 30", Zones9, "P9 1 10; P9 2 25; P2 1 30", "")]
         [InlineData("P1 1 10; P1 2 20; P1 3 5; P2 1 30", Zones9, "P9 1 10; P9 2 20; P9 3 5; P2 1 30", "")]
-        [InlineData("P2 1 30", Zones9, "P2 1 30", "")]
+        [InlineData("P2 1 30", Zones9, "P2 1 30", "PartsTaken zones P9")]
         [InlineData(Zones, "P9 1 10; P9 2 99; P2 1 30", "P9 1 10; P9 2 99; P2 1 30", "")]
         [InlineData("P1 1 10; P1 2 25; P2 1 30", "P9 1 10; P9 2 99; P2 1 30", "P9 1 10; P9 2 99; P2 1 30", "PartsTaken zones P9 [zones P1/2 Length ht 25|99]")]
         [InlineData("P1 1 10; P1 2 25; P2 1 30", "P9 1 10; P2 1 30", "P9 1 10; P2 1 30", "PartsTaken zones P9 [zones P1/2 Length ht 25|]")]

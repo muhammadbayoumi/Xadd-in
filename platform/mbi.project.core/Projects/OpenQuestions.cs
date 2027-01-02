@@ -274,8 +274,9 @@ namespace mbi.platform.projects
                     bool changed = parts[link.TableId] != then && parts[link.TableId] != others[link.TableId];
                     stay = theirRows.Count == 0 || (changed && others[link.TableId] == then);
 
-                    // With parts under the new name elsewhere, this table may have been missed or cleared on purpose.
-                    if (theirRows.Count == 0 && hasParts && rows.Count > 0)
+                    // With parts under the new name elsewhere, this table may have been missed there or cleared on purpose. And where the kept row
+                    // has none left, the new one's go, whether that was meant or the kept row's were deleted as the second ones.
+                    if (theirRows.Count == 0 ? hasParts && rows.Count > 0 && then != none[link.TableId] : stay && rows.Count == 0)
                         notes.Add(new JoinNote(JoinNoteKind.PartsTaken, link.TableId, name));
                     if (stay) foreach (int row in theirRows) batch.DeleteRow(link.TableId, Ref(of, row));
                     else
