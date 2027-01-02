@@ -34,7 +34,8 @@ namespace RebarX.UI.Tests
             public FolderResult Result;
             public bool Can(RebarXSheets sheets, string mark) => true;
             public string WhyNot(RebarXSheets sheets, string mark) => null;
-            public string Run(bool cad, RebarXSheets sheets, string mark, string name, Func<bool> alive) => throw new NotSupportedException();
+            public Task<string> Run(bool cad, RebarXSheets sheets, string mark, string name, Action<string> progress,
+                System.Threading.CancellationToken stop) => throw new NotSupportedException();
             public IDisposable After(int ms, Action action) => throw new NotSupportedException();
             public Task<FolderResult> Folder(RebarXSheets sheets, string mark, string name, bool apart, Action<string> progress,
                 System.Threading.CancellationToken stop) => Task.FromResult(Result);
@@ -55,7 +56,7 @@ namespace RebarX.UI.Tests
             void Export()
             {
                 var sheets = RebarXSheets.Of(RebarXRead.Of(content.Reads, TextHasher.Instance));
-                content.Folder.Write(new FolderProbe { Result = result }, sheets, null, "Bridge", default,
+                content.Folder.Write(SheetExport.Kind.All, new FolderProbe { Result = result }, sheets, null, "Bridge", default,
                     _ => RecognizeAgain(content), () => { }).GetAwaiter().GetResult();
             }
             Export();

@@ -2,6 +2,8 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
+using System.Threading;
+using System.Threading.Tasks;
 using mbi.platform;
 using mbi.platform.editing;
 using mbi.platform.modules;
@@ -65,7 +67,7 @@ namespace mbi.rebarx.pages
         private bool _followNextSelection;
         private const int SavedShownMs = 4000;
         private IDisposable _savedTimer;
-        private bool _disposed, _exporting, _canExport;
+        private bool _disposed, _canExport;
         private string _whyNot;
         private readonly SheetExport _folder = new SheetExport();
         private string _exportMark;
@@ -199,38 +201,25 @@ namespace mbi.rebarx.pages
             return body;
         }
 
-        private PageAction Export() => _folder.Menu(_exportMark, _multiple, () => !_disposed && !_exporting,
-            () => _canExport, () => _canExportAll, () => _whyNot, Run, (all, token) =>
-            {
-                Prepare(_work.Read);
-                string mark = _cage.CageType;
-                if (!all && mark == null) return System.Threading.Tasks.Task.CompletedTask;
-                _savedTimer?.Dispose();
-                return _folder.Write(_export, Sheets, all ? null : mark, _project.Name, token, text =>
-                    {
-                        if (_disposed) return;
-                        var page = Content.Page(RebarXPages.DrawingPage);
-                        if (_folder.Details != null) page.Show(_folder.Details);
-                        else page.Close(SheetExport.DetailsId);
-                        if (_folder.Progress == null) page.SetExport(Export());
-                        Saved(text);
-                    }, () => StatusChanged?.Invoke());
-            });
+        private PageAction Export() => _folder.Menu(_exportMark, _multiple, () => !_disposed,
+            () => _canExport, () => _canExportAll, () => _whyNot, Run);
 
-        private void Run(bool cad)
+        private Task Run(SheetExport.Kind kind, CancellationToken token)
         {
             // Ending the typed row can change the read before the frame asks for the body again.
             Prepare(_work.Read);
-            string mark = _cage.CageType;
-            if (!_export.Can(Sheets, mark)) return;
-            _exporting = true;
-            string saved;
-            try { saved = _export.Run(cad, Sheets, mark, _project.Name, () => !_disposed); }
-            finally { _exporting = false; }
-            if (saved == null || _disposed) return;
-            _savedTimer?.Dispose();
-            _savedTimer = _export.After(SavedShownMs, () => Saved(null));
-            Saved(saved);
+            return _folder.Write(kind, _export, Sheets, _cage.CageType, _project.Name, token, text =>
+            {
+                if (_disposed) return;
+                _savedTimer?.Dispose();
+                var page = Content.Page(RebarXPages.DrawingPage);
+                if (_folder.Details != null) page.Show(_folder.Details);
+                else page.Close(SheetExport.DetailsId);
+                if (_folder.Progress == null) page.SetExport(Export());
+                if (text != null && (kind == SheetExport.Kind.Pdf || kind == SheetExport.Kind.Cad))
+                    _savedTimer = _export.After(SavedShownMs, () => Saved(null));
+                Saved(text);
+            }, () => StatusChanged?.Invoke());
         }
 
         private IEnumerable<StatusItem> Items(string saved)

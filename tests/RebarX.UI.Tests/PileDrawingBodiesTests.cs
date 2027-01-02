@@ -123,7 +123,8 @@ namespace RebarX.UI.Tests
         {
             var services = new NoHost();
             var dialogs = new Dialogs();
-            var writer = new RebarXExport(dialogs, services);
+            var ui = new RebarXFolderTests.QueueUi();
+            var writer = new RebarXExport(dialogs, services, () => new RebarXExportTests.Pool(), ui: ui);
             var product = new RebarXPaged(services, SheetFontFile.Read, writer);
             using var projects = new Projects(new[] { product.Product }, new ProjectFiles(), TextHasher.Instance,
                 services, services, () => DateTimeOffset.Now, TimeSpan.Zero);
@@ -149,6 +150,7 @@ namespace RebarX.UI.Tests
                     return choice == "cancel" ? null : Path.Combine(actual, name);
                 };
                 Assert.True(slot.Press());
+                ui.Finish(slot.Running.Task);
                 Assert.Equal(1, dialogs.Calls);
                 if (choice == "cancel" || choice == "close")
                 {
@@ -168,7 +170,8 @@ namespace RebarX.UI.Tests
                 }
                 string expected = Directory.CreateDirectory(Path.Combine(root, "expected")).FullName;
                 dialogs.Answer = name => Path.Combine(expected, name);
-                Assert.Equal(writer.Run(false, pages.Sheets, "P1", project.Name, () => true), saved);
+                var task = writer.Run(false, pages.Sheets, "P1", project.Name, null, default);
+                Assert.Equal(ui.Finish(task), saved);
                 var files = Directory.GetFiles(expected);
                 Assert.NotEmpty(files);
                 Assert.Equal(files.Length, Directory.GetFiles(actual).Length);
@@ -220,10 +223,10 @@ namespace RebarX.UI.Tests
                         Assert.Equal(why, lists.WhyNone);
                     }
                     using var files = new SheetFiles();
-                    var export = new RebarXExport(files, null);
+                    var export = RebarXExportTests.Writer(files);
                     if (export.Can(sheets, mark))
                     {
-                        Assert.NotNull(export.Run(false, sheets, mark, "Example", () => true));
+                        Assert.NotNull(await export.Run(false, sheets, mark, "Example", null, default));
                         Assert.Equal(files.Titles(), body.Views.Select(v => v.Title));
                     }
                     else Assert.Contains(body.Views, v => v.WhyNone == export.WhyNot(sheets, mark));

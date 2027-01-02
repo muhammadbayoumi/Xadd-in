@@ -33,8 +33,11 @@ namespace RebarX.UI.Tests
         {
             SheetFont.From(SheetFontFile.Read);
             _dialogs.Answer = name => Path.Combine(_folder, name);
-            _export = new RebarXExport(_dialogs, null);
+            _export = Writer(_dialogs);
         }
+
+        internal static RebarXExport Writer(IDialogs dialogs) =>
+            new RebarXExport(dialogs, null, () => new Pool(), ui: new RebarXFolderTests.WindowThread());
 
         public void Dispose() => Directory.Delete(_folder, true);
 
@@ -42,9 +45,10 @@ namespace RebarX.UI.Tests
         public async Task FirstExportIncludesOtherTypesSectionsWarnings()
         {
             var sheets = RebarXSheets.Of(await Drawing.ProjectPaperTests.TwoTypes(), size: SheetSize.A3);
-            Assert.NotNull(_export.Run(false, sheets, "P1", "Bridge", null));
+            Assert.NotNull(await _export.Run(false, sheets, "P1", "Bridge", null, default));
             using var pdf = PdfDocument.Open(Assert.Single(Directory.GetFiles(_folder, "*Warnings.pdf")));
             var text = string.Concat(pdf.GetPages().Select(p => p.Text)).Replace(" ", "");
+            Assert.True(RebarXExport.CanExport(sheets, "P2"));
             int first = sheets.Numbers["P2"].Sections;
             foreach (int page in new[] { first, first + 1 })
                 Assert.Contains(sheets.ColumnWarnings[page].Replace(" ", ""), text);
@@ -52,16 +56,16 @@ namespace RebarX.UI.Tests
 
         /// <summary>Selecting only P2 leaves both its PDFs unchanged.</summary>
         [Fact]
-        public void ProjectNumbersExport()
+        public async Task ProjectNumbersExport()
         {
             var book = Example.Workbook(RebarXSheetsTests.Copies(2));
             var sheets = Sheets(book);
             byte[][] Pages() => new[] { 3, 4 }.Select(n => File.ReadAllBytes(Path.Combine(_folder, "Bridge - P2 - Sheet " + n + ".pdf"))).ToArray();
-            Assert.NotNull(_export.Run(false, sheets, "P2", "Bridge", null));
+            Assert.NotNull(await _export.Run(false, sheets, "P2", "Bridge", null, default));
             var alone = Pages();
             foreach (string file in Directory.GetFiles(_folder)) File.Delete(file);
             sheets = Sheets(book);
-            foreach (string mark in new[] { "P1", "P2" }) Assert.NotNull(_export.Run(false, sheets, mark, "Bridge", null));
+            foreach (string mark in new[] { "P1", "P2" }) Assert.NotNull(await _export.Run(false, sheets, mark, "Bridge", null, default));
             Assert.Equal(alone, Pages());
         }
 
@@ -83,7 +87,7 @@ namespace RebarX.UI.Tests
             Assert.True(_export.Can(sheets, mark), _export.WhyNot(sheets, mark));
             foreach (bool cad in new[] { false, true })
             {
-                string saved = _export.Run(cad, sheets, mark, "Bridge", () => true);
+                string saved = await _export.Run(cad, sheets, mark, "Bridge", null, default);
                 Assert.Empty(_dialogs.Errors);
                 Assert.NotNull(saved);
                 if (pitch.HasValue)
@@ -98,7 +102,7 @@ namespace RebarX.UI.Tests
 
         /// <summary>The bar schedule's PDF is given the issues the workbook keeps, whose Revs its lines print (#1652).</summary>
         [Fact]
-        public void TheBarSchedulesPdfPrintsTheKeptRevs()
+        public async Task TheBarSchedulesPdfPrintsTheKeptRevs()
         {
             WorkbookSnapshot book = Example.Workbook(Example.SettingsWithStock(9000),
                 Sheet.Read(RebarXTables.Revisions, Sheet.Row("0", "2026-01-01", "Issue"), Sheet.Row("1", "2026-01-02", "Issue")));
@@ -110,7 +114,7 @@ namespace RebarX.UI.Tests
             var sheets = RebarXSheets.Of(RebarXRead.Of(RebarXTables.All.ToDictionary(s => s, s => ReadResult.Of(book.Tables[s.TableId]))
                 .Concat(new[] { new KeyValuePair<TableSchema, ReadResult>(schema, ReadResult.Of(table)) }).ToDictionary(p => p.Key, p => p.Value), TextHasher.Instance));
 
-            Assert.NotNull(_export.Run(false, sheets, "P1", "Bridge", () => true));
+            Assert.NotNull(await _export.Run(false, sheets, "P1", "Bridge", null, default));
             Assert.Empty(_dialogs.Errors);
             var schedule = sheets.Read.Schedule;
             byte[] Pdf(ScheduleIssues issues) => BarSchedulePdf.Write(SheetSize.A1, schedule.Types.Single(), schedule.Preferences, sheets.Title, sheets.Revisions, SheetFont.Read(out _), issues);
@@ -123,9 +127,9 @@ namespace RebarX.UI.Tests
         [Theory]
         [InlineData("B.02 Abutment")]
         [InlineData("Pier 1.1")]
-        public void ADotInTheProjectsNameStays(string name)
+        public async Task ADotInTheProjectsNameStays(string name)
         {
-            Assert.NotNull(_export.Run(false, Sheets(Example.Workbook(RoundedPitch())), "P1", name, () => true));
+            Assert.NotNull(await _export.Run(false, Sheets(Example.Workbook(RoundedPitch())), "P1", name, null, default));
             Assert.StartsWith(name + " - P1 - Sheet 1", Assert.Single(_dialogs.Asked));
             Assert.Contains(name + " - Warnings.pdf", Directory.GetFiles(_folder).Select(Path.GetFileName));
         }
@@ -144,7 +148,7 @@ namespace RebarX.UI.Tests
                 System.Threading.Interlocked.Increment(ref calls);
                 throw new InvalidOperationException();
             });
-            var export = new RebarXExport(_dialogs, null, () => new Pool(), warm);
+            var export = new RebarXExport(_dialogs, null, () => new Pool(), warm, ui: new RebarXFolderTests.WindowThread());
             var sheets = Sheets(Example.Workbook());
             Assert.True(RebarXExport.CanExport(sheets, "P1"));
             Assert.False(entered.IsSet);
@@ -155,14 +159,15 @@ namespace RebarX.UI.Tests
             await warm.Start(new Pool());
             Assert.NotEqual(caller, worker);
             Assert.Equal(1, calls);
-            Assert.NotNull(export.Run(true, sheets, "P1", "Bridge", null));
+            Assert.NotNull(await export.Run(true, sheets, "P1", "Bridge", null, default));
             Assert.Empty(_dialogs.Errors);
         }
 
         // The host's background, as the add-in's scheduler is.
         internal sealed class Pool : IValidationScheduler
         {
-            public IDisposable After(TimeSpan delay, Action action) => throw new NotSupportedException();
+            // As in NoHost, no validation debounce elapses during a test edit.
+            public IDisposable After(TimeSpan delay, Action action) => null;
             public Task<T> Background<T>(Func<Task<T>> work) => Task.Run(work);
         }
 
@@ -178,10 +183,10 @@ namespace RebarX.UI.Tests
         {
             using var never = new System.Threading.ManualResetEventSlim();
             var warm = new RebarXExport.CadWarmup(() => never.Wait());
-            var export = new RebarXExport(_dialogs, null, () => new Pool(), warm);
+            var export = new RebarXExport(_dialogs, null, () => new Pool(), warm, ui: new RebarXFolderTests.WindowThread());
             var sheets = Sheets(Example.Workbook());
             Assert.True(export.Can(sheets, "P1"));
-            var press = Task.Run(() => export.Run(true, sheets, "P1", "Bridge", null));
+            var press = export.Run(true, sheets, "P1", "Bridge", null, default);
             bool ended = press.Wait(TimeSpan.FromSeconds(30));
             never.Set();
             Assert.True(ended);
@@ -257,17 +262,20 @@ namespace RebarX.UI.Tests
         [Theory]
         [InlineData(false)]
         [InlineData(true)]
-        public async Task AHostWithoutABackgroundWarmsNothingAndExports(bool isBroken)
+        public async Task AHostWithoutABackgroundWarmsNothingAndReportsTheFailure(bool isBroken)
         {
             int calls = 0;
             var warm = new RebarXExport.CadWarmup(() => calls++);
-            var export = new RebarXExport(_dialogs, null, isBroken ? () => new Broken() : (Func<IValidationScheduler>)null, warm);
+            var export = new RebarXExport(_dialogs, null, isBroken ? () => new Broken() : (Func<IValidationScheduler>)null, warm,
+                ui: new RebarXFolderTests.QueueUi());
             var sheets = Sheets(Example.Workbook());
             Assert.True(export.Can(sheets, "P1"));
             await warm.Start(null);
-            Assert.NotNull(export.Run(true, sheets, "P1", "Bridge", null));
+            Assert.Null(await export.Run(true, sheets, "P1", "Bridge", null, default));
             Assert.Equal(0, calls);
-            Assert.Empty(_dialogs.Errors);
+            Assert.Equal(("Export CAD", isBroken ? "RebarX could not export the files. Open Log Viewer for details." :
+                "Background export is unavailable. Reopen the project and export again."), Assert.Single(_dialogs.Errors));
+            Assert.Empty(Directory.GetFiles(_folder));
 
             // One that comes later is still used, but not after an attempt that failed to start.
             await warm.Start(new Pool());
@@ -301,7 +309,7 @@ namespace RebarX.UI.Tests
                 Sheet.Read(RebarXTables.RingZones, Sheet.Row("P1", 1, 9000, 20, 1275)) };
             var sheets = Sheets(Example.Workbook(tables.Concat(ExportTests.CaseTables(false, false)).ToArray()));
             _dialogs.Answer = name => Path.Combine(_folder, "chosen - Sheet 1.pdf");
-            Assert.Equal("Saved chosen - Sheet 1.pdf.", _export.Run(false, sheets, "P1", null, () => true));
+            Assert.Equal("Saved chosen - Sheet 1.pdf.", await _export.Run(false, sheets, "P1", null, null, default));
             Assert.Equal(new[] { "chosen - Bar schedule.pdf", "chosen - Sheet 1.pdf", "chosen - Sheet 2.pdf", "chosen - Sheet 3.pdf" },
                 Directory.GetFiles(_folder).Select(Path.GetFileName).OrderBy(n => n));
         }
@@ -326,33 +334,57 @@ namespace RebarX.UI.Tests
         [Theory]
         [InlineData(true)]
         [InlineData(false)]
-        public void CancelOrNoLongerAlive(bool cancel)
+        public async Task CancelOrNoLongerAlive(bool cancel)
         {
-            if (cancel) _dialogs.Answer = name => null;
-            bool asked = false;
-            bool Alive()
+            using var stop = new System.Threading.CancellationTokenSource();
+            _dialogs.Answer = name =>
             {
                 Assert.Single(_dialogs.Asked);
                 Assert.Empty(Directory.GetFiles(_folder));
-                asked = true;
-                return false;
-            }
-            Assert.Null(_export.Run(false, Sheets(Example.Workbook()), "P1", "Bridge", Alive));
+                if (cancel) return null;
+                stop.Cancel();
+                return Path.Combine(_folder, name);
+            };
+            Assert.Null(await _export.Run(false, Sheets(Example.Workbook()), "P1", "Bridge", null, stop.Token));
             Assert.Single(_dialogs.Asked);
-            Assert.Equal(!cancel, asked);
+            Assert.Equal(!cancel, stop.IsCancellationRequested);
             Assert.Empty(_dialogs.Errors);
             Assert.Empty(Directory.GetFiles(_folder));
         }
 
+        [Theory]
+        [InlineData(false)]
+        [InlineData(true)]
+        public async Task SingleExportFreezesTheReadBeforeAsking(bool cad)
+        {
+            var rows = Example.Rows()[PileTables.Piles].Append(Sheet.Row("New")).ToArray();
+            var page = Sheets(Example.Workbook(RebarXSheetsTests.Copies(2).Append(Sheet.Read(RebarXTables.Piles, rows)).ToArray()));
+            Assert.True(_export.Can(page, "P1"));
+            int made = page.Made;
+            var typed = new TypedRow(PileTables.Piles, page.Read.Snapshot.Tables[PileTables.Piles].Rows.Last().SheetRow);
+            _dialogs.Answer = name =>
+            {
+                page.Read.Typed = typed;
+                return Path.Combine(_folder, "Chosen");
+            };
+            Assert.NotNull(await _export.Run(cad, page, "P1", "Bridge", null, default));
+            Assert.Same(typed, page.Read.Typed);
+            Assert.True(File.Exists(Path.Combine(_folder, "Chosen")));
+            if (cad) Assert.True(File.Exists(Path.Combine(_folder, "Chosen.dxf")));
+            using var pdf = PdfDocument.Open(Path.Combine(_folder, "Bridge - Warnings.pdf"));
+            Assert.Contains("Type is empty", string.Concat(pdf.GetPages().Select(p => p.Text)));
+            Assert.Equal(made, page.Made);
+        }
+
         [Fact]
-        public void LockedDxfRestoresFolder()
+        public async Task LockedDxfRestoresFolder()
         {
             string dwg = Path.Combine(_folder, "Bridge - P1.dwg");
             string dxf = Path.Combine(_folder, "Bridge - P1.dxf");
             File.WriteAllText(dwg, "old dwg");
             File.WriteAllText(dxf, "old dxf");
             using (File.Open(dxf, FileMode.Open, FileAccess.Read, FileShare.None))
-                Assert.Null(_export.Run(true, Sheets(Example.Workbook()), "P1", "Bridge", () => true));
+                Assert.Null(await _export.Run(true, Sheets(Example.Workbook()), "P1", "Bridge", null, default));
             Assert.Equal(("Export CAD", "RebarX could not replace Bridge - P1.dxf. If it is open in another program, close it there, then export again. Nothing was written."),
                 Assert.Single(_dialogs.Errors));
             Assert.Equal(new[] { dwg, dxf }, Directory.GetFiles(_folder).OrderBy(p => p));
@@ -364,13 +396,13 @@ namespace RebarX.UI.Tests
         private static TableSnapshot RoundedPitch() => Sheet.Read(RebarXTables.SpiralZones, Sheet.Row("P1", 1, 18000, 12, 148));
 
         [Fact]
-        public void SecondExportKeepsEarlierWarnings()
+        public async Task SecondExportKeepsEarlierWarnings()
         {
-            Assert.NotNull(_export.Run(false, Sheets(Example.Workbook(RoundedPitch())), "P1", "Bridge", () => true));
+            Assert.NotNull(await _export.Run(false, Sheets(Example.Workbook(RoundedPitch())), "P1", "Bridge", null, default));
             string page = Path.Combine(_folder, "Bridge - Warnings.pdf");
             byte[] earlier = File.ReadAllBytes(page);
             Assert.Equal("Saved Bridge - P1 - Sheet 1.pdf. No warnings now: Bridge - Warnings.pdf is from an earlier export.",
-                _export.Run(false, Sheets(Example.Workbook()), "P1", "Bridge", () => true));
+                await _export.Run(false, Sheets(Example.Workbook()), "P1", "Bridge", null, default));
             Assert.Equal(earlier, File.ReadAllBytes(page));
         }
 
@@ -393,7 +425,7 @@ namespace RebarX.UI.Tests
 
         /// <summary>A type whose only zone has no bar size has a cage and no bar: its sheets are saved, and no A4 bar schedule (#2635).</summary>
         [Fact]
-        public void TypeWithNoBars_SavesItsSheetsAndNoBarSchedule()
+        public async Task TypeWithNoBars_SavesItsSheetsAndNoBarSchedule()
         {
             var sheets = Sheets(Example.Workbook(
                 Sheet.Read(RebarXTables.LongitudinalZones, Sheet.Row("P1", 1, 18000, 12, null)),
@@ -401,7 +433,7 @@ namespace RebarX.UI.Tests
             Assert.Empty(sheets.Schedule.Types.Single(type => type.Mark == "P1").Bars);
             Assert.True(_export.Can(sheets, "P1"), _export.WhyNot(sheets, "P1"));
             _dialogs.Answer = name => Path.Combine(_folder, name);
-            Assert.NotNull(_export.Run(false, sheets, "P1", "Bridge", () => true));
+            Assert.NotNull(await _export.Run(false, sheets, "P1", "Bridge", null, default));
             Assert.Empty(_dialogs.Errors);
             string[] files = Directory.GetFiles(_folder).Select(Path.GetFileName).ToArray();
             Assert.Contains("Bridge - P1 - Sheet 1.pdf", files);
@@ -416,7 +448,7 @@ namespace RebarX.UI.Tests
         [Theory]
         [InlineData(240, "Bar schedule")]
         [InlineData(241, "BBS")]
-        public void LongTypeNameInALongFolder_ShortensOnlyWhereItMust(int length, string view)
+        public async Task LongTypeNameInALongFolder_ShortensOnlyWhereItMust(int length, string view)
         {
             string stem = "Bridge - " + new string('P', 60);
             // The folder that makes the path of "<stem> - Bar schedule.pdf" exactly as long as asked.
@@ -431,19 +463,19 @@ namespace RebarX.UI.Tests
             Assert.Equal(room, deep.Length);
             Directory.CreateDirectory(deep);
             _dialogs.Answer = name => Path.Combine(deep, stem + " - Sheet 1.pdf");
-            Assert.NotNull(_export.Run(false, Sheets(Example.Workbook()), "P1", "Bridge", () => true));
+            Assert.NotNull(await _export.Run(false, Sheets(Example.Workbook()), "P1", "Bridge", null, default));
             Assert.Empty(_dialogs.Errors);
             Assert.Equal(new[] { stem + " - " + view + ".pdf", stem + " - Sheet 1.pdf", stem + " - Sheet 2.pdf" },
                 Directory.GetFiles(deep, stem + "*").Select(Path.GetFileName).OrderBy(n => n));
         }
 
         [Fact]
-        public void SlashAndLongPath()
+        public async Task SlashAndLongPath()
         {
             var sheets = Sheets(Example.Workbook(RoundedPitch(), Example.Settings(Example.SettingsRow().Concat(new object[] { "East/West" }).ToArray())));
             string deep = Directory.CreateDirectory(Path.Combine(_folder, new string('a', 223 - _folder.Length))).FullName;
             _dialogs.Answer = name => Path.Combine(deep, "s.pdf");
-            Assert.NotNull(_export.Run(false, sheets, "P1", "Bridge", () => true));
+            Assert.NotNull(await _export.Run(false, sheets, "P1", "Bridge", null, default));
             Assert.Equal("East_West - P1 - Sheet 1.pdf", Assert.Single(_dialogs.Asked));
             Assert.Equal(new[] { "s - BBS.pdf", "s - Sheet 2.pdf", "s.pdf", "Warnings.pdf" },
                 Directory.GetFiles(deep).Select(Path.GetFileName).OrderBy(n => n, StringComparer.OrdinalIgnoreCase));

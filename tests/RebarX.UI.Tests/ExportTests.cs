@@ -57,7 +57,7 @@ namespace RebarX.UI.Tests
             var context = new Context { Answer = name => Path.Combine(_folder, name) };
             using (RebarXContent content = Content(context, reader))
             {
-                Assert.True(Slot(Export(content)).Press());
+                Assert.True(context.Press(Export(content)));
                 Assert.Contains(content.Content.StatusItems, i => i.Text.EndsWith("(1 warning turned off in Settings).", StringComparison.Ordinal));
                 string page = Assert.Single(Directory.GetFiles(_folder, "*Warnings.pdf"));
                 Assert.Contains(Squeezed("1 warning turned off in Settings"), PdfText(page));
@@ -120,7 +120,7 @@ namespace RebarX.UI.Tests
             var context = new Context { Answer = name => Path.Combine(_folder, name) };
             using (RebarXContent content = Content(context, Named()))
             {
-                Assert.True(Slot(Export(content)).Press());
+                Assert.True(context.Press(Export(content)));
 
                 // The default name: the workbook's, as the project has none, then the type and the sheet.
                 (string title, string fileName, string filter) = Assert.Single(context.Asked);
@@ -167,7 +167,7 @@ namespace RebarX.UI.Tests
             });
             using (RebarXContent content = Content(context, reader))
             {
-                Assert.True(Slot(Export(content)).Press());
+                Assert.True(context.Press(Export(content)));
 
                 (string title, string fileName, string filter) = Assert.Single(context.Asked);
                 Assert.Equal("Export PDF", title);
@@ -204,7 +204,7 @@ namespace RebarX.UI.Tests
             var context = new Context { Answer = name => Path.Combine(_folder, name) };
             using (RebarXContent content = Content(context, Named()))
             {
-                Assert.True(Slot(Export(content)).Press());
+                Assert.True(context.Press(Export(content)));
 
                 string text = PdfText(Path.Combine(_folder, "Tower A - P1 - Sheet 1.pdf"));
                 Assert.Contains(Squeezed("1. ALL DIMENSIONS ARE IN mm AND LEVELS IN m. DO NOT SCALE. 2. SHAPE CODES AND STEEL NOTATION TO BS 8666:2005."
@@ -226,7 +226,7 @@ namespace RebarX.UI.Tests
             var context = new Context { Answer = name => Path.Combine(_folder, name) };
             using (RebarXContent content = Content(context, Named()))
             {
-                Assert.True(Slot(Export(content)).Press());
+                Assert.True(context.Press(Export(content)));
 
                 (string title, string fileName, string filter) = Assert.Single(context.Asked);
                 Assert.Equal("Export PDF", title);
@@ -260,7 +260,7 @@ namespace RebarX.UI.Tests
             var context = new Context { Answer = name => Path.Combine(_folder, name) };
             using (RebarXContent content = Content(context))
             {
-                Assert.True(Slot(Export(content)).Press());
+                Assert.True(context.Press(Export(content)));
                 Assert.Equal("Bridge - P1 - Sheet 1.pdf", Assert.Single(context.Asked).FileName);
                 Assert.Equal(new[] { Path.Combine(_folder, "Bridge - P1 - Bar schedule.pdf"), Path.Combine(_folder, "Bridge - P1 - Sheet 1.pdf"), Path.Combine(_folder, "Bridge - P1 - Sheet 2.pdf") }, Directory.GetFiles(_folder).OrderBy(p => p));
             }
@@ -279,8 +279,8 @@ namespace RebarX.UI.Tests
             var context = new Context { Answer = name => Path.Combine(_folder, name) };
             using (RebarXContent content = Content(context))
             {
-                Assert.True(Slot(Export(content)).Press());
-                Assert.True(Slot(Split(content).Alternatives.Last()).Press());
+                Assert.True(context.Press(Export(content)));
+                Assert.True(context.Press(Split(content).Alternatives.Last()));
 
                 Assert.Empty(context.Errors);
                 Assert.Contains(Squeezed("DRAWING NO: 02 01"), PdfText(bars));
@@ -309,7 +309,7 @@ namespace RebarX.UI.Tests
             using (RebarXContent content = Content(context))
             using (new FileStream(dxf, FileMode.Open, FileAccess.Read, FileShare.None))
             {
-                Slot(Split(content).Alternatives.Last()).Press();
+                context.Press(Split(content).Alternatives.Last());
 
                 (string title, string message) = Assert.Single(context.Errors);
                 Assert.Equal("Export CAD", title);
@@ -329,7 +329,7 @@ namespace RebarX.UI.Tests
             Reader reader = Named();
             using (var content = new RebarXContent(context, reader, hasher: TextHasher.Instance))
             {
-                Assert.True(Slot(Export(content)).Press());
+                Assert.True(context.Press(Export(content)));
                 string path = Path.Combine(_folder, "Tower A - P1 - Sheet 1.pdf");
                 Assert.Contains(Squeezed("Dana Drafter"), PdfText(path));
 
@@ -337,7 +337,7 @@ namespace RebarX.UI.Tests
                 PageAction recognize = content.Content.Page(RebarXContent.PilesPage).OtherActions
                                               .Single(a => a.Id == RebarXContent.RecognizeAgainAction);
                 Assert.True(Slot(recognize).Press());
-                Assert.True(Slot(Export(content)).Press());
+                Assert.True(context.Press(Export(content)));
 
                 string text = PdfText(path);
                 Assert.Contains(Squeezed("Sami Second"), text);
@@ -370,7 +370,7 @@ namespace RebarX.UI.Tests
                 Assert.Contains("4 OF 5", Texts(sheet.Scene));
 
                 // The sections and schedule are beside the chosen file.
-                Assert.True(Slot(Export(content)).Press());
+                Assert.True(context.Press(Export(content)));
                 Assert.Equal("Bridge - P5 - Sheet 3.pdf", Assert.Single(context.Asked).FileName);
                 string two = Path.Combine(_folder, "Bridge - P5 - Sheet 3.pdf"), three = Path.Combine(_folder, "Bridge - P5 - Sheet 4.pdf");
                 string bars = Path.Combine(_folder, "Bridge - P5 - Bar schedule.pdf");
@@ -382,7 +382,7 @@ namespace RebarX.UI.Tests
                 Assert.Contains(Squeezed("4 OF 5"), PdfText(three));
 
                 // Its CAD: one DWG and its DXF, with the frame beside them.
-                Assert.True(Slot(Split(content).Alternatives.Last()).Press());
+                Assert.True(context.Press(Split(content).Alternatives.Last()));
                 Assert.Empty(context.Errors);
                 Assert.Equal(7, Directory.GetFiles(_folder).Length);
                 Assert.True(File.Exists(Path.Combine(_folder, "Bridge - Frame A1.dwg")));
@@ -649,7 +649,7 @@ namespace RebarX.UI.Tests
             using var content = Content(context, reader);
             using var body = Assert.IsAssignableFrom<Panel>(content.CreateTabBody(RebarXDrawingTab.TabId));
             Assert.Equal(new[] { "Elevation and sections" }.Concat(numbers.Select(n => "Sheet " + n)), Choices(body).Select(c => c.Text));
-            Assert.True(Slot(cad ? Split(content).Alternatives.Last() : Export(content)).Press());
+            Assert.True(context.Press(cad ? Split(content).Alternatives.Last() : Export(content)));
             Assert.Empty(context.Errors);
             string first = Assert.Single(context.Asked).FileName;
             string bars = Path.Combine(_folder, Path.ChangeExtension(first.Replace(cad ? "P1" : "Sheet 1", cad ? "P1 - Bar schedule" : "Bar schedule"), ".pdf"));
@@ -732,7 +732,7 @@ namespace RebarX.UI.Tests
             using (var body = Assert.IsAssignableFrom<Panel>(content.CreateTabBody(RebarXDrawingTab.TabId)))
             {
                 Assert.Equal(new[] { "Elevation and sections" }.Concat(numbers.Select(n => "Sheet " + n)), Choices(body).Select(c => c.Text));
-                Assert.True(Slot(cad ? Split(content).Alternatives.Last() : Export(content)).Press());
+                Assert.True(context.Press(cad ? Split(content).Alternatives.Last() : Export(content)));
                 Assert.Empty(context.Errors);
             }
             if (cad && !paired && !lists)
@@ -772,7 +772,7 @@ namespace RebarX.UI.Tests
             using (var content = Content(context, reader))
             using (var body = Assert.IsAssignableFrom<Panel>(content.CreateTabBody(RebarXDrawingTab.TabId)))
             {
-                Assert.True(Slot(Export(content)).Press());
+                Assert.True(context.Press(Export(content)));
                 Assert.Empty(context.Errors);
             }
             Assert.Contains(Squeezed("1 OF 7"), PdfText(Path.Combine(_folder, "Tower A - P1 - Sheet 1.pdf")));
@@ -814,7 +814,7 @@ namespace RebarX.UI.Tests
             using (var content = Content(context, Lists(38, 8)))
             using (new FileStream(locked, FileMode.Open, FileAccess.Read, FileShare.None))
             {
-                Slot(Export(content)).Press();
+                context.Press(Export(content));
                 Assert.Single(context.Errors);
                 // The log gives the type's row, never its name (#2252).
                 string line = Assert.Single(context.Warnings, w => w.StartsWith("RebarX could not write the sheets", StringComparison.Ordinal));
@@ -914,7 +914,7 @@ namespace RebarX.UI.Tests
             var context = new Context { Answer = name => Path.Combine(_folder, name) };
             using (RebarXContent content = Content(context, reader))
             {
-                Slot(Export(content)).Press();
+                context.Press(Export(content));
                 Assert.Empty(context.Errors);
                 string text = PdfText(Path.Combine(_folder, "Bridge - Warnings.pdf"));
                 int p4 = text.IndexOf(Squeezed("Pile type P4"), StringComparison.Ordinal), p5 = text.IndexOf(Squeezed("Pile type P5"), StringComparison.Ordinal);
@@ -972,7 +972,7 @@ namespace RebarX.UI.Tests
             reader.Add(new[] { types });
             using (RebarXContent content = Content(context, reader))
             {
-                Slot(Export(content)).Press();
+                context.Press(Export(content));
                 Assert.Contains("P1", Assert.Single(context.Asked).ToString());
                 Assert.Contains(Squeezed("P2 has no elevation sheet: its cage isn't entered yet. Type its zones in Cage first."), PdfText(Path.Combine(_folder, "Bridge - Warnings.pdf")));
                 Assert.Contains(content.Content.StatusItems, i => i.Text.EndsWith("Bridge - Warnings.pdf (1 pile type with no sheet).", StringComparison.Ordinal));
@@ -1001,7 +1001,7 @@ namespace RebarX.UI.Tests
             var context = new Context { Answer = name => Path.Combine(_folder, name) };
             using (RebarXContent content = Content(context, ThreeTypes()))
             {
-                Slot(Export(content)).Press();
+                context.Press(Export(content));
                 string text = PdfText(Path.Combine(_folder, "Bridge - Warnings.pdf"));
                 Assert.Contains(Squeezed("Pile type P3"), text);
                 Assert.Contains(Squeezed("P3 has no Sheet 5: its drawings don't fit on the sheet."), text);
@@ -1050,7 +1050,7 @@ namespace RebarX.UI.Tests
             using (var body = Assert.IsAssignableFrom<Panel>(content.CreateTabBody(RebarXDrawingTab.TabId)))
             {
                 body.Controls.OfType<ComboBox>().Single().SelectedItem = "P5";
-                Assert.True(Slot(Export(content)).Press());
+                Assert.True(context.Press(Export(content)));
                 string third = Path.Combine(_folder, "Bridge - P5 - Sheet 4.pdf");
                 Assert.DoesNotContain(Squeezed("Sami Second"), PdfText(third));
 
@@ -1059,7 +1059,7 @@ namespace RebarX.UI.Tests
                                               .Single(a => a.Id == RebarXContent.RecognizeAgainAction);
                 Assert.True(Slot(recognize).Press());
                 Assert.Equal("P5", body.Controls.OfType<ComboBox>().Single().SelectedItem);
-                Assert.True(Slot(Export(content)).Press());
+                Assert.True(context.Press(Export(content)));
                 Assert.Contains(Squeezed("Sami Second"), PdfText(third));
             }
         }
@@ -1112,7 +1112,7 @@ namespace RebarX.UI.Tests
                 // The sheet view shows P2's sheet, as the export writes it.
                 DrawingCanvas sheet = body.Controls.OfType<DrawingCanvas>().Single(c => c.AccessibleName == "Sheet 3, P2");
                 Assert.Contains(Texts(sheet.Scene), t => t.Contains("PILE TYPE P2"));
-                Assert.True(Slot(Export(content)).Press());
+                Assert.True(context.Press(Export(content)));
                 Assert.Equal("Bridge - P2 - Sheet 3.pdf", Assert.Single(context.Asked).FileName);
                 string text = PdfText(Path.Combine(_folder, "Bridge - P2 - Sheet 3.pdf"));
                 Assert.Contains(Squeezed("PILE TYPE P2"), text);
@@ -1141,7 +1141,7 @@ namespace RebarX.UI.Tests
             using (var body = Assert.IsAssignableFrom<Panel>(content.CreateTabBody(RebarXDrawingTab.TabId)))
             {
                 body.Controls.OfType<ComboBox>().Single().SelectedIndex = 1;
-                Assert.True(Slot(cad ? Split(content).Alternatives.Last() : Export(content)).Press());
+                Assert.True(context.Press(cad ? Split(content).Alternatives.Last() : Export(content)));
                 Assert.Empty(context.Errors);
             }
             if (cad) Assert.Equal(new[] { "3 - P4", "4 - P4", "5 - P4" }, CadLayouts(Path.Combine(_folder, "Bridge - P4.dwg")));
@@ -1158,7 +1158,7 @@ namespace RebarX.UI.Tests
             var context = new Context { Answer = name => Path.Combine(_folder, name) };
             using (RebarXContent content = Content(context, Overflowing(six ? 3000 : 1200, spirals, six ? new[] { 16, 20, 25 } : new[] { 20 })))
             {
-                Assert.True(Slot(Export(content)).Press());
+                Assert.True(context.Press(Export(content)));
                 Assert.Empty(context.Errors);
             }
             string path = Path.Combine(_folder, "Bridge - Warnings.pdf");
@@ -1216,7 +1216,7 @@ namespace RebarX.UI.Tests
                     Assert.Single(caps().Banners, b => b.Id == "rebarx.undo-notice");
                     Assert.True(caps().Close("rebarx.undo-notice"));
 
-                    Assert.True(Slot(Export(content)).Press());
+                    Assert.True(context.Press(Export(content)));
 
                     Assert.Contains(content.Content.StatusItems, i => i.Text.StartsWith("Saved", StringComparison.Ordinal));
                     Assert.Empty(caps().Banners);
@@ -1234,7 +1234,7 @@ namespace RebarX.UI.Tests
             // A project's name, typed in Settings, names the files before the workbook's does.
             using (RebarXContent content = Content(context, Named()))
             {
-                Assert.True(Slot(Split(content).Alternatives.Last()).Press());
+                Assert.True(context.Press(Split(content).Alternatives.Last()));
 
                 (string title, string fileName, string filter) = Assert.Single(context.Asked);
                 Assert.Equal("Export CAD", title);
@@ -1299,7 +1299,7 @@ namespace RebarX.UI.Tests
             var context = new Context { Answer = name => Path.Combine(_folder, name) };
             using (RebarXContent content = Content(context, reader))
             {
-                Assert.True(Slot(cad ? Split(content).Alternatives.Last() : Export(content)).Press(),
+                Assert.True(context.Press(cad ? Split(content).Alternatives.Last() : Export(content)),
                     string.Join(", ", context.Errors.Select(e => e.Message)));
                 Assert.Empty(context.Errors);
             }
@@ -1320,7 +1320,7 @@ namespace RebarX.UI.Tests
             var context = new Context { Answer = name => Path.Combine(_folder, name) };
             using (RebarXContent content = Content(context, Warned()))
             {
-                Assert.True(Slot(cad ? Split(content).Alternatives.Last() : Export(content)).Press());
+                Assert.True(context.Press(cad ? Split(content).Alternatives.Last() : Export(content)));
 
                 Assert.Empty(context.Errors);
                 Assert.Single(context.Asked);
@@ -1392,7 +1392,7 @@ namespace RebarX.UI.Tests
             var context = new Context { Answer = name => Path.Combine(_folder, name) };
             using (RebarXContent content = Content(context, reader))
             {
-                Slot(Export(content)).Press();
+                context.Press(Export(content));
                 Assert.Empty(context.Errors);
             }
             string text = PdfText(Path.Combine(_folder, "Bridge - Warnings.pdf"));
@@ -1421,7 +1421,7 @@ namespace RebarX.UI.Tests
             var context = new Context { Answer = name => Path.Combine(_folder, name) };
             using (RebarXContent content = Content(context, reader))
             {
-                Slot(Export(content)).Press();
+                context.Press(Export(content));
 
                 Assert.Empty(context.Errors);
                 string text = PdfText(Path.Combine(_folder, "Bridge - Warnings.pdf"));
@@ -1440,7 +1440,7 @@ namespace RebarX.UI.Tests
             var context = new Context { Answer = name => Path.Combine(deep, "s.pdf") };
             using (RebarXContent content = Content(context, Warned()))
             {
-                Slot(Export(content)).Press();
+                context.Press(Export(content));
 
                 Assert.Empty(context.Errors);
                 Assert.Equal(new[] { "s - BBS.pdf", "s - Sheet 2.pdf", "s.pdf", "Warnings.pdf" }, Directory.GetFiles(deep).Select(Path.GetFileName).OrderBy(n => n, StringComparer.OrdinalIgnoreCase));
@@ -1457,7 +1457,7 @@ namespace RebarX.UI.Tests
             reader.Add(new[] { Sheet.Read(RebarXTables.RingZones, Sheet.Row("P1", 1, 18000, 16, 1195)) });
             using (RebarXContent content = Content(context, reader))
             {
-                Assert.True(Slot(Export(content)).Press());
+                Assert.True(context.Press(Export(content)));
 
                 Assert.Equal("earlier", File.ReadAllText(page));
                 Assert.Contains(content.Content.StatusItems,
@@ -1475,14 +1475,14 @@ namespace RebarX.UI.Tests
             {
                 using (new FileStream(page, FileMode.Open, FileAccess.Read, FileShare.None))
                 {
-                    Slot(Export(content)).Press();
+                    context.Press(Export(content));
 
                     Assert.Contains("Bridge - Warnings.pdf", Assert.Single(context.Errors).Message);
                     Assert.Equal(new[] { page }, Directory.GetFiles(_folder));
                 }
                 Assert.Equal("earlier", File.ReadAllText(page));
                 // Closed, the next export replaces it.
-                Slot(Export(content)).Press();
+                context.Press(Export(content));
                 Assert.Contains(Squeezed("Pile type P4"), PdfText(page));
             }
         }
@@ -1493,7 +1493,7 @@ namespace RebarX.UI.Tests
             var context = new Context { Answer = name => Path.Combine(_folder, "Bridge - Warnings.pdf") };
             using (RebarXContent content = Content(context, Warned()))
             {
-                Slot(Export(content)).Press();
+                context.Press(Export(content));
 
                 Assert.Contains(Squeezed("PILE TYPE P1"), PdfText(Path.Combine(_folder, "Bridge - Warnings.pdf")));
                 Assert.Contains(Squeezed("Pile type P4"), PdfText(Path.Combine(_folder, "Bridge - Warnings (2).pdf")));
@@ -1515,7 +1515,7 @@ namespace RebarX.UI.Tests
             var context = new Context { Answer = name => Path.Combine(_folder, name) };
             using (RebarXContent content = Content(context, reader))
             {
-                Slot(Export(content)).Press();
+                context.Press(Export(content));
                 Assert.Empty(context.Errors);
             }
             using (PdfDocument pdf = PdfDocument.Open(File.ReadAllBytes(Path.Combine(_folder, "Bridge - Warnings.pdf"))))
@@ -1549,7 +1549,7 @@ namespace RebarX.UI.Tests
             });
             var context = new Context { Answer = name => Path.Combine(_folder, name) };
             using var content = Content(context, reader);
-            Assert.True(Slot(Export(content)).Press());
+            Assert.True(context.Press(Export(content)));
             string page = PdfText(Path.Combine(_folder, "Tower A - P1 - Bar schedule.pdf"));
             foreach (string value in Typed.Take(3)) Assert.Contains(Squeezed(value), page);
             Assert.Contains(Squeezed("DRAWING NO: 02 01 B"), page);
@@ -1566,7 +1566,7 @@ namespace RebarX.UI.Tests
             reader.Add(new[] { Example.Settings(settings) });
             var context = new Context { Answer = name => Path.Combine(_folder, name) };
             using var content = Content(context, reader);
-            Assert.True(Slot(Export(content)).Press());
+            Assert.True(context.Press(Export(content)));
             Assert.Contains(Squeezed("SHAPE CODES AND STEEL NOTATION TO BS 8666:2005."),
                 PdfText(Path.Combine(_folder, "Bridge - P1 - Bar schedule.pdf")));
         }
@@ -1581,7 +1581,7 @@ namespace RebarX.UI.Tests
             using var content = Content(context);
             using (new FileStream(bars, FileMode.Open, FileAccess.Read, FileShare.None))
             {
-                Slot(Export(content)).Press();
+                context.Press(Export(content));
                 Assert.Contains(Path.GetFileName(bars), Assert.Single(context.Errors).Message);
                 Assert.Equal(new[] { bars }, Directory.GetFiles(_folder));
             }
@@ -1594,8 +1594,8 @@ namespace RebarX.UI.Tests
             var context = new Context { Answer = name => null };
             using (RebarXContent content = Content(context))
             {
-                Slot(Export(content)).Press();
-                Slot(Split(content).Alternatives.Last()).Press();
+                context.Press(Export(content));
+                context.Press(Split(content).Alternatives.Last());
 
                 Assert.Equal(2, context.Asked.Count);
                 Assert.Empty(Directory.GetFileSystemEntries(_folder));
@@ -1612,8 +1612,8 @@ namespace RebarX.UI.Tests
             var context = new Context { Answer = name => Path.Combine(gone, name) };
             using (RebarXContent content = Content(context))
             {
-                Slot(Export(content)).Press();
-                Slot(Split(content).Alternatives.Last()).Press();
+                context.Press(Export(content));
+                context.Press(Split(content).Alternatives.Last());
 
                 Assert.Equal(new[] { "Export PDF", "Export CAD" }, context.Errors.Select(e => e.Title));
                 Assert.All(context.Errors, e => Assert.Contains("gone", e.Message));
@@ -1628,7 +1628,7 @@ namespace RebarX.UI.Tests
             using (RebarXContent content = Content(second))
             using (new FileStream(locked, FileMode.Open, FileAccess.Read, FileShare.None))
             {
-                Slot(Export(content)).Press();
+                second.Press(Export(content));
 
                 (string title, string message) = Assert.Single(second.Errors);
                 Assert.Equal("Export PDF", title);
@@ -1837,7 +1837,7 @@ namespace RebarX.UI.Tests
         /// The window's side: canvases it makes without showing them, a workbook named Bridge.xlsx, and dialogs that never
         /// open: the save dialog answers with <see cref="Answer"/> of the name it was given, and the others are kept.
         /// </summary>
-        private sealed class Context : IShellContext, IModuleLog, IDialogs, IWorkbookInfo
+        private sealed class Context : IShellContext, IShellValidation, IModuleLog, IDialogs, IWorkbookInfo
         {
             public Func<string, string> Answer { get; set; } = name => null;
             public List<(string Title, string FileName, string Filter)> Asked { get; } = new List<(string, string, string)>();
@@ -1849,7 +1849,16 @@ namespace RebarX.UI.Tests
 
             public IWorkbookInfo Workbook => this;
             public string DisplayName => "Bridge.xlsx";
-            public IShellDispatcher Dispatcher => null;
+            private readonly RebarXFolderTests.QueueUi _ui = new RebarXFolderTests.QueueUi();
+            public IShellDispatcher Dispatcher => _ui;
+            public IValidationScheduler Scheduler { get; } = new RebarXExportTests.Pool();
+            public bool Press(PageAction action)
+            {
+                var slot = Slot(action);
+                if (!slot.Press()) return false;
+                _ui.Finish(slot.Running.Task);
+                return true;
+            }
             public IDialogs Dialogs => this;
             public IModuleLog Log => this;
             public void Redraw() => Redraws++;

@@ -3,7 +3,6 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
 using System.Linq;
-using System.Runtime.CompilerServices;
 using System.Threading;
 using mbi.cad;
 using mbi.platform.drawing;
@@ -30,20 +29,6 @@ namespace mbi.rebarx.ui
         private LayoutPlan _plan;
         private byte[] _frameFile;
 
-        // For each read, the types gone through once: an export from the window asks at every press.
-        private static readonly ConditionalWeakTable<RebarXSheets, RebarXCad> Gone = new ConditionalWeakTable<RebarXSheets, RebarXCad>();
-
-        /// <summary>The CAD files of the sheets, with all the types added. The first call for a read composes them, and the next ones do not.</summary>
-        internal static RebarXCad Of(RebarXSheets sheets) => Gone.GetValue(sheets, s =>
-        {
-            var cad = new RebarXCad(s);
-            cad.Missing = cad.AddTypes(CancellationToken.None);
-            return cad;
-        });
-
-        /// <summary>Why each type that cannot be drawn is refused, by its mark, where <see cref="Of"/> made this.</summary>
-        internal IReadOnlyDictionary<string, string> Missing { get; private set; }
-
         /// <summary>
         /// What the export of one type did to the others' drawings: null where the frame in the folder held the same as the new
         /// one, or no other drawing is there.
@@ -69,14 +54,9 @@ namespace mbi.rebarx.ui
         /// frame, whichever of them is exported, so exporting one type leaves the frame that the other drawings read as it is.
         /// </summary>
         internal Dictionary<string, string> AddTypes(CancellationToken stop, Action<PileTypeSchedule, string> added = null)
-        {
-            var missing = new Dictionary<string, string>(PileMarks.Comparer);
-            foreach (var type in _sheets.Schedule.Types)
+            => RebarXExport.ComposeTypes(_sheets, stop, (type, why) =>
             {
-                stop.ThrowIfCancellationRequested();
-                string why = RebarXExport.Refusal(_sheets, type.Mark, stop);
-                if (why != null) missing[type.Mark] = why;
-                else if (!_printable.ContainsKey(type.Mark))
+                if (why == null && !_printable.ContainsKey(type.Mark))
                 {
                     // The sheets just composed are kept for this mark, so this composes none again.
                     var pages = RebarXSheetSet.Pages(_sheets, type.Mark);
@@ -85,9 +65,7 @@ namespace mbi.rebarx.ui
                     _marks.Add(type.Mark);
                 }
                 added?.Invoke(type, why);
-            }
-            return missing;
-        }
+            });
 
         /// <summary>Why the drawing of <paramref name="mark"/>, or of the project, cannot be written; null where it can.</summary>
         internal string Refusal(string mark)

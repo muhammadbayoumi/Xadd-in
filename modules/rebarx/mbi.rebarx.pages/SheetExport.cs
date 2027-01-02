@@ -35,10 +35,10 @@ namespace mbi.rebarx.pages
         string WhyNot(RebarXSheets sheets, string mark);
 
         /// <summary>
-        /// Asks where to save, then writes the type's sheets there: the sheet 2 as a PDF, or as a DWG with a DXF beside it, with
-        /// the type's other sheets each in its own file beside it, and the project's warnings page where there is anything to warn
-        /// of. All of the files are written or none, and an earlier file is never lost. It reads no control and no window, and
-        /// runs on the window's thread that asks (the owner's word on #1327).
+        /// Asks where to save, then writes the sheets in the background. A PDF export writes a file for each sheet and
+        /// a bar schedule where there are bars. A CAD export writes one DWG with a layout for each sheet, its DXF and the
+        /// frame's DWG unless the frame is inside the drawing. Both include the project's warnings page where needed.
+        /// All files are written or none, and an earlier file is never lost.
         /// </summary>
         /// <param name="cad">True for a DWG with a DXF beside it; false for a PDF.</param>
         /// <param name="sheets">What one read of the tables gives, the read the page shows: its sheets are written and its warnings told.</param>
@@ -47,16 +47,15 @@ namespace mbi.rebarx.pages
         /// The project's name where Settings gives none: the name of what the window opened, a workbook's without its ending. It is
         /// written as it is given, since a dot in it, as in "Pier 1.1", ends no name. Null for none.
         /// </param>
-        /// <param name="alive">
-        /// Asked after the dialog and before the first file: where it says no, nothing is written, as where the window is gone
-        /// by then. Null is not asked.
-        /// </param>
+        /// <param name="progress">Receives progress on the window's thread.</param>
+        /// <param name="stop">Cancelled by Stop or when the project or window closes.</param>
         /// <returns>
         /// The words of what was saved, for the window to show as it will, such as «Saved Bridge - P1 - Sheet 2.pdf and Bridge -
         /// Warnings.pdf (1 warning).»; null where nothing was written: a type with no sheet, a cancel, or a write that failed,
         /// whose error the export has shown itself.
         /// </returns>
-        string Run(bool cad, RebarXSheets sheets, string mark, string projectName, Func<bool> alive);
+        Task<string> Run(bool cad, RebarXSheets sheets, string mark, string projectName,
+            Action<string> progress, CancellationToken stop);
 
         /// <summary>
         /// Runs <paramref name="action"/> once, <paramref name="milliseconds"/> from now, on the window's thread that asks: for
@@ -92,9 +91,11 @@ namespace mbi.rebarx.pages
         internal string Kept { get; }
     }
 
-    /// <summary>One project's split button and the folder job shared by all its Drawing views.</summary>
+    /// <summary>One project's split button and the export job shared by all its Drawing views.</summary>
     internal sealed class SheetExport
     {
+        internal enum Kind { Current, All, Pdf, Cad }
+
         private CancellationTokenSource _job;
         internal const string DetailsId = "rebarx.export-details";
         /// <summary>The last export's notice, until the user closes it or another export ends.</summary>
@@ -130,7 +131,7 @@ namespace mbi.rebarx.pages
         internal void Cancel() => _job?.Cancel();
 
         internal PageAction Menu(string mark, bool multiple, Func<bool> ready, Func<bool> can,
-            Func<bool> any, Func<string> why, Action<bool> single, Func<bool, CancellationToken, Task> folder)
+            Func<bool> any, Func<string> why, Func<Kind, CancellationToken, Task> run)
         {
             bool Idle() => _job == null && ready();
             bool One() => Idle() && can();
@@ -141,13 +142,14 @@ namespace mbi.rebarx.pages
             string shortLabel = label;
             var letters = System.Globalization.StringInfo.ParseCombiningCharacters(label);
             if (letters.Length > 20) shortLabel = label.Substring(0, letters[19]) + "…";
-            var current = new ButtonAction((token, _) => folder(false, token), One, Why);
+            ButtonAction Single(Kind kind) => new ButtonAction((token, _) => run(kind, token), One, Why);
+            var current = Single(Kind.Current);
             var items = new List<PageAction> { new PageAction("rebarx.export-current", label, null, current) };
             if (multiple)
                 items.Add(new PageAction("rebarx.export-all", "Export all pile types", null,
-                    new ButtonAction((token, _) => folder(true, token), All, Why)));
-            items.Add(new PageAction("rebarx.export-pdf", "Export PDF", null, new ButtonAction(() => single(false), One, Why)));
-            items.Add(new PageAction("rebarx.export-cad", "Export CAD (DWG + DXF)", null, new ButtonAction(() => single(true), One, Why)));
+                    new ButtonAction((token, _) => run(Kind.All, token), All, Why)));
+            items.Add(new PageAction("rebarx.export-pdf", "Export PDF", null, Single(Kind.Pdf)));
+            items.Add(new PageAction("rebarx.export-cad", "Export CAD (DWG + DXF)", null, Single(Kind.Cad)));
             return new PageAction("rebarx.export-folder", shortLabel, null, current, items);
         }
 
@@ -166,25 +168,33 @@ namespace mbi.rebarx.pages
             return _any;
         }
 
-        internal async Task Write(ISheetExport writer, RebarXSheets sheets, string mark, string name,
+        internal async Task Write(Kind kind, ISheetExport writer, RebarXSheets sheets, string mark, string name,
             CancellationToken token, Action<string> status, Action refresh)
         {
-            if (_job != null || sheets == null || (mark == null ? !Any(sheets, writer.Can) : !writer.Can(sheets, mark))) return;
+            if (_job != null || sheets == null || token.IsCancellationRequested) return;
+            bool all = kind == Kind.All;
+            if (all ? !Any(sheets, writer.Can) : mark == null || !writer.Can(sheets, mark)) return;
             var job = CancellationTokenSource.CreateLinkedTokenSource(token);
             _job = job;
             Progress = new StatusItem("rebarx.progress", "Preparing files…");
             Stop = new StatusItem("rebarx.stop", "Stop", action: new ButtonAction(Cancel,
                 () => _job == job && !job.IsCancellationRequested, () => "The export is stopping."));
             FolderResult result = null;
+            string saved = null;
+            void ReportProgress(string text)
+            {
+                if (_job != job || job.IsCancellationRequested) return;
+                Progress.Text = text;
+                refresh();
+            }
             try
             {
                 status(null);
-                result = await writer.Folder(sheets, mark, name, RebarXTables.SeparatePdfs(sheets.Read.Input), text =>
-                {
-                    if (_job != job || job.IsCancellationRequested) return;
-                    Progress.Text = text;
-                    refresh();
-                }, job.Token).ConfigureAwait(false);
+                if (kind == Kind.Cad || kind == Kind.Pdf)
+                    saved = await writer.Run(kind == Kind.Cad, sheets, mark, name, ReportProgress, job.Token).ConfigureAwait(false);
+                else
+                    result = await writer.Folder(sheets, all ? null : mark, name, RebarXTables.SeparatePdfs(sheets.Read.Input),
+                        ReportProgress, job.Token).ConfigureAwait(false);
             }
             finally
             {
@@ -194,7 +204,7 @@ namespace mbi.rebarx.pages
                     Progress = Stop = null;
                     job.Dispose();
                     // A Stop during replacement may still leave the whole set written.
-                    status(Report(result));
+                    status(saved ?? Report(result));
                 });
             }
         }
