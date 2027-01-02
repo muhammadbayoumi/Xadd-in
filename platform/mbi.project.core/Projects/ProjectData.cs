@@ -25,7 +25,9 @@ namespace mbi.platform.projects
         WriteResult ReadData(out string data);
 
         /// <summary>Replace the document or remove it for null.</summary>
-        WriteResult WriteData(string data);
+        /// <param name="data">The document.</param>
+        /// <param name="name">What it holds, for a refusal's words (<see cref="ProjectFormat.DataName"/>).</param>
+        WriteResult WriteData(string data, string name);
     }
 
     /// <summary>Identity of the product document across package and host saves.</summary>
@@ -56,6 +58,7 @@ namespace mbi.platform.projects
         }
 
         /// <summary>Reason a damaged document must not be overwritten.</summary>
-        public const string Damaged = "The project data cannot be read. Saving would lose it. Restore a good copy first.";
+        /// <param name="name">What the document holds, in the plural (<see cref="ProjectFormat.DataName"/>).</param>
+        public static string Damaged(string name) => "The " + name + " in this project cannot be read, and saving would lose them. Restore a good copy first.";
     }
 }

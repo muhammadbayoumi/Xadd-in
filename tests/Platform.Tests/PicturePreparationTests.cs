@@ -12,11 +12,8 @@ namespace Platform.Tests
     public class PicturePreparationTests
     {
         [Fact]
-        public void MissingDecoderExplainsWhy()
-        {
-            Assert.Null(PicturePreparation.Prepare(null, new byte[10], 804, 213, out var why));
-            Assert.Contains("unavailable", why);
-        }
+        public void AMissingDecoderIsTheCallersMistake() =>
+            Assert.Throws<ArgumentNullException>(() => PicturePreparation.Prepare(null, new byte[10], 804, 213, out _));
 
         [Theory]
         [InlineData(1, 1, 1, 1)]

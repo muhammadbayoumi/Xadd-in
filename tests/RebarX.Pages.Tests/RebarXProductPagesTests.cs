@@ -61,7 +61,7 @@ namespace RebarX.Pages.Tests
             Open();
             var pages = (RebarXProductPages)_pages;
             Assert.Null(pages.PrepareLogo(new byte[1], out string why));
-            Assert.Contains("unavailable", why);
+            Assert.Equal("Logos can be added only in Excel. Open the project there.", why);
             const string future = "<logos xmlns='urn:mbi:project' version='2'/>";
             _project.ReplaceData("Replace", future);
             Assert.Contains("newer", Assert.Single(pages.Sheets.LogoWarnings));

@@ -149,7 +149,7 @@ namespace mbiXaddin.PlatformBridge
         }
 
         /// <inheritdoc/>
-        public WriteResult WriteData(string data) => OnData((all, part, duplicate) =>
+        public WriteResult WriteData(string data, string name) => OnData((all, part, duplicate) =>
         {
             if (data == null)
             {
@@ -158,7 +158,7 @@ namespace mbiXaddin.PlatformBridge
             else if (part == null)
                 ComInterop.Release(Ask(all, "Add", BindingFlags.InvokeMethod | BindingFlags.OptionalParamBinding, data, Type.Missing));
             else if (!(bool)Ask(part, "LoadXML", BindingFlags.InvokeMethod, data))
-                return WriteResult.Fail(WriteOutcome.Failed, "Excel could not update the project data.");
+                return WriteResult.Fail(WriteOutcome.Failed, "Excel could not save the " + name + ". Save again.");
             return WriteResult.Written;
         }, true, data);
 

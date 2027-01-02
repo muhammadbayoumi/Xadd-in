@@ -29,7 +29,7 @@ namespace mbi.project.file
         {
             if (format == null) throw new ArgumentNullException(nameof(format));
             if (content == null) throw new ArgumentNullException(nameof(content));
-            if (content.ProjectData != null && !WorkbookPackage.CanWrite(content.ProjectData)) return ProjectDocument.Damaged;
+            if (content.ProjectData != null && !WorkbookPackage.CanWrite(content.ProjectData)) return ProjectDocument.Damaged(format.DataName);
             foreach (TableContent table in content.Tables)
             {
                 TableSchema schema = format.Tables.FirstOrDefault(t => t.TableId == table.TableId);

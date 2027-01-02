@@ -68,7 +68,9 @@ namespace Project.File.Tests
             damaged.Position = 0;
             var broken = ProjectFileReader.Read(damaged, Format);
             Assert.Equal(FileOutcome.Read, broken.Outcome);
-            Assert.NotNull(ProjectFileWriter.Refusal(Format, new ProjectFileContent(tables, projectData: broken.ProjectData)));
+            var logos = new ProjectFormat(Format.Product, Format.Version, Format.Tables, dataName: "logos");
+            Assert.Equal("The logos in this project cannot be read, and saving would lose them. Restore a good copy first.",
+                ProjectFileWriter.Refusal(logos, new ProjectFileContent(tables, projectData: broken.ProjectData)));
         }
 
         [Fact]

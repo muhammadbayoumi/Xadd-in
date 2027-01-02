@@ -26,8 +26,7 @@ namespace mbi.platform.drawing
         /// <summary>Returns a PNG for the requested slot, or null with a reason.</summary>
         public static byte[] Prepare(IPictureDecoder decoder, byte[] bytes, int maxWidth, int maxHeight, out string reason)
         {
-            reason = "Picture preparation is unavailable in this host. Open the project in the add-in to add a picture.";
-            if (decoder == null) return null;
+            if (decoder == null) throw new System.ArgumentNullException(nameof(decoder));
             reason = "Choose a PNG or JPEG. For a vector picture, save it as PNG first.";
             if (bytes == null || bytes.Length < 8) return null;
             if (bytes.Length > 50 * 1024 * 1024) { reason = "The picture exceeds 50 MB. Save a smaller copy."; return null; }

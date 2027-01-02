@@ -56,7 +56,7 @@ namespace Platform.Tests.ProjectList
             public WriteResult ReadQuestions(out string value) { value = null; return WriteResult.Written; }
             public WriteResult WriteQuestions(string value) => WriteResult.Written;
             public WriteResult ReadData(out string value) { value = Data; return WriteResult.Written; }
-            public WriteResult WriteData(string value) { Data = value; return WriteResult.Written; }
+            public WriteResult WriteData(string value, string name) { Data = value; return WriteResult.Written; }
             public WriteResult CanSave() => WriteResult.Written;
             public WriteResult Save() => throw new NotSupportedException();
             public string WriteResults(ProjectFileResults results) => throw new NotSupportedException();
@@ -83,7 +83,9 @@ namespace Platform.Tests.ProjectList
         public void ProjectDataDamageCannotBeWrittenToTheBook()
         {
             var book = new DataBook { Cells = _excel, Data = string.Empty };
-            Assert.Equal(WriteOutcome.Failed, _project.GiveTo(book).Outcome);
+            var answer = _project.GiveTo(book);
+            Assert.Equal(WriteOutcome.Failed, answer.Outcome);
+            Assert.Equal(ProjectDocument.Damaged(_project.Product.Format.DataName), answer.Detail);
             Assert.Equal(string.Empty, book.Data);
         }
 

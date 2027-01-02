@@ -77,8 +77,11 @@ namespace mbi.rebarx.pages
         private string _exportMark;
         private bool _multiple, _canExportAll;
 
-        internal byte[] PrepareLogo(byte[] bytes, out string reason) =>
-            PicturePreparation.Prepare(_decoder, bytes, PartyLogos.MaxWidthPx, PartyLogos.MaxHeightPx, out reason);
+        internal byte[] PrepareLogo(byte[] bytes, out string reason)
+        {
+            reason = "Logos can be added only in Excel. Open the project there.";
+            return _decoder == null ? null : PicturePreparation.Prepare(_decoder, bytes, PartyLogos.MaxWidthPx, PartyLogos.MaxHeightPx, out reason);
+        }
 
         private readonly IPictureDecoder _decoder;
 

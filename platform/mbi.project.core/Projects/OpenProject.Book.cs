@@ -386,9 +386,9 @@ namespace mbi.platform.projects
         {
             if (book == null) throw new ArgumentNullException(nameof(book));
             if (ReadOnlyReason != null) throw new InvalidOperationException("The project is read-only, and so is its workbook to it.");
-            if (ProjectData == string.Empty) return new BookAnswer(WriteOutcome.Failed, null, ProjectDocument.Damaged);
+            if (ProjectData == string.Empty) return new BookAnswer(WriteOutcome.Failed, null, ProjectDocument.Damaged(Product.Format.DataName));
             BookAnswer met = LookAt(book);
-            if (ProjectData == string.Empty) return new BookAnswer(WriteOutcome.Failed, null, ProjectDocument.Damaged);
+            if (ProjectData == string.Empty) return new BookAnswer(WriteOutcome.Failed, null, ProjectDocument.Damaged(Product.Format.DataName));
             if (met.Outcome != WriteOutcome.Written) return met;
 
             // Before anything is written, and not only where a value differs (#2816): a row can be replaced by one with its values. One that cannot be saved, or of which
@@ -412,7 +412,7 @@ namespace mbi.platform.projects
                 WroteQuestions();
                 if (_book.Data != ProjectData)
                 {
-                    WriteResult result = book is IBookData target ? target.WriteData(ProjectData)
+                    WriteResult result = book is IBookData target ? target.WriteData(ProjectData, Product.Format.DataName)
                         : WriteResult.Fail(WriteOutcome.Failed, "This workbook cannot store project data.");
                     if (result.Outcome != WriteOutcome.Written) return Heard(new BookAnswer(result.Outcome, null, result.Detail, news));
                     lock (_gate) _book = new Kept(_book.Tables, _book.Questions, ProjectData, _book.Names);
