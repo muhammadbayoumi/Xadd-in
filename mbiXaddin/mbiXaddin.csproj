@@ -645,6 +645,10 @@
       <Name>mbi.stationx.core</Name>
       <Private>True</Private>
     </ProjectReference>
+    <ProjectReference Include="..\modules\stationx\mbi.stationx.project\mbi.stationx.project.csproj">
+      <Name>mbi.stationx.project</Name>
+      <Private>True</Private>
+    </ProjectReference>
     <ProjectReference Include="..\modules\stationx\mbi.stationx.ui\mbi.stationx.ui.csproj">
       <Name>mbi.stationx.ui</Name>
       <Private>True</Private>

@@ -5,6 +5,7 @@
   <Project Path="modules/rebarx/mbi.rebarx.project/mbi.rebarx.project.csproj" />
   <Project Path="modules/rebarx/mbi.rebarx.ui/mbi.rebarx.ui.csproj" />
   <Project Path="modules/stationx/mbi.stationx.core/mbi.stationx.core.csproj" />
+  <Project Path="modules/stationx/mbi.stationx.project/mbi.stationx.project.csproj" />
   <Project Path="modules/stationx/mbi.stationx.ui/mbi.stationx.ui.csproj" />
   <Project Path="platform/mbi.platform/mbi.platform.csproj" />
   <Project Path="platform/mbi.cad/mbi.cad.csproj" />
@@ -32,6 +33,7 @@
   <Project Path="tests/RebarX.Project.Tests/RebarX.Project.Tests.csproj" />
   <Project Path="tests/RebarX.UI.Tests/RebarX.UI.Tests.csproj" />
   <Project Path="tests/StationX.Core.Tests/StationX.Core.Tests.csproj" />
+  <Project Path="tests/StationX.Project.Tests/StationX.Project.Tests.csproj" />
   <Project Path="tests/Sync.Tests/Sync.Tests.csproj" />
   <Project Path="tests/SyncDb.Tests/SyncDb.Tests.csproj" />
   <Project Path="tests/UI.Tests/UI.Tests.csproj" />

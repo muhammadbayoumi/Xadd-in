@@ -59,6 +59,8 @@ namespace Modules.Tests
             ["mbi.rebarx.pages"] = new[] { Column.BaseLibrary, Column.WindowCore, Column.ProjectCore, Column.DrawingCore, Column.WindowPages, Column.Core, Column.ModuleProject },
             ["mbi.rebarx.ui"] = new[] { Column.BaseLibrary, Column.WinFormsAndDrawing, Column.Platform, Column.WindowCore, Column.ProjectCore, Column.DrawingCore, Column.WindowPages, Column.Core, Column.ModuleProject, Column.ModulePages, Column.CadAssembly },
             ["mbi.stationx.core"] = new[] { Column.BaseLibrary },
+            // StationX with no window: its tables. Nothing may reference it yet.
+            ["mbi.stationx.project"] = new[] { Column.BaseLibrary, Column.ProjectCore, Column.Core },
             ["mbi.platform"] = new[] { Column.BaseLibrary, Column.WinFormsAndDrawing, Column.WindowCore, Column.ProjectCore, Column.DrawingCore, Column.WindowPages },
             ["mbi.stationx.ui"] = new[] { Column.BaseLibrary, Column.WinFormsAndDrawing, Column.Platform, Column.WindowCore, Column.ProjectCore, Column.DrawingCore, Column.WindowPages, Column.Core },
             ["mbi.window.core"] = new[] { Column.BaseLibrary },
@@ -116,6 +118,7 @@ namespace Modules.Tests
         [Theory]
         [InlineData("mbi.rebarx.ui", "mscorlib;mbi.platform;mbi.rebarx.core", "")]
         [InlineData("mbi.rebarx.ui", "mbi.rebarx.core;mbi.stationx.core", "mbi.stationx.core (module stationx)")]
+        [InlineData("mbi.rebarx.ui", "mbi.stationx.project", "mbi.stationx.project (module stationx)")]
         [InlineData("mbi.stationx.ui", "mbi.rebarx.project", "mbi.rebarx.project (module rebarx)")]
         [InlineData("mbi.stationx.ui", "MBI.REBARX.CORE", "MBI.REBARX.CORE (module rebarx)")]
         [InlineData("mbi.platform", "mbi.rebarx.core;mbi.stationx.ui", "mbi.rebarx.core (module rebarx); mbi.stationx.ui (module stationx)")]
@@ -123,7 +126,7 @@ namespace Modules.Tests
         {
             var moduleOf = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
             {
-                ["mbi.rebarx.core"] = "rebarx", ["mbi.rebarx.project"] = "rebarx", ["mbi.rebarx.pages"] = "rebarx", ["mbi.rebarx.ui"] = "rebarx", ["mbi.stationx.core"] = "stationx", ["mbi.stationx.ui"] = "stationx",
+                ["mbi.rebarx.core"] = "rebarx", ["mbi.rebarx.project"] = "rebarx", ["mbi.rebarx.pages"] = "rebarx", ["mbi.rebarx.ui"] = "rebarx", ["mbi.stationx.core"] = "stationx", ["mbi.stationx.project"] = "stationx", ["mbi.stationx.ui"] = "stationx",
             };
 
             Assert.Equal(expected, string.Join("; ", ForeignReferences(assemblyName, references.Split(';'), moduleOf)));
@@ -139,6 +142,7 @@ namespace Modules.Tests
             Assert.Equal("rebarx", moduleOf["mbi.rebarx.pages"]);
             Assert.Equal("rebarx", moduleOf["mbi.rebarx.ui"]);
             Assert.Equal("stationx", moduleOf["mbi.stationx.core"]);
+            Assert.Equal("stationx", moduleOf["mbi.stationx.project"]);
             Assert.Equal("stationx", moduleOf["mbi.stationx.ui"]);
             Assert.False(moduleOf.ContainsKey("mbi.platform"));
             Assert.False(moduleOf.ContainsKey("mbi.window.core"));
@@ -202,6 +206,8 @@ namespace Modules.Tests
         [InlineData("mbi.window.pages", Column.WindowPages)]
         [InlineData("mbi.window.pages.extra", Column.NotInTheTable)]
         [InlineData("mbi.stationx.core", Column.Core)]
+        [InlineData("mbi.stationx.project", Column.ModuleProject)]
+        [InlineData("mbi.stationx.project.extra", Column.NotInTheTable)]
         [InlineData("mbi.stationx.ui", Column.Ui)]
         [InlineData("mbi.rebarx.core", Column.Core)]
         [InlineData("mbi.rebarx.project", Column.ModuleProject)]
@@ -339,7 +345,7 @@ namespace Modules.Tests
             if (Is(name, "mbi.drawing.core")) return Column.DrawingCore;
             if (Is(name, "mbi.window.pages")) return Column.WindowPages;
             if (Is(name, "mbi.stationx.core") || Is(name, "mbi.rebarx.core")) return Column.Core;
-            if (Is(name, "mbi.rebarx.project")) return Column.ModuleProject;
+            if (Is(name, "mbi.rebarx.project") || Is(name, "mbi.stationx.project")) return Column.ModuleProject;
             if (Is(name, "mbi.rebarx.pages")) return Column.ModulePages;
             if (Is(name, "mbi.stationx.ui") || Is(name, "mbi.rebarx.ui")) return Column.Ui;
             if (Is(name, "mbiXaddin")) return Column.AddIn;
