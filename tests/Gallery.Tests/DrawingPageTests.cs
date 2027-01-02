@@ -411,7 +411,7 @@ namespace Gallery.Tests
                         var split = pages.Content.Page("drawing").Export;
                         var read = project.Work.GetType().GetProperty("Read", hidden).GetValue(project.Work);
                         var sheets = pages.GetType().GetProperty("Sheets", hidden).PropertyType.GetMethod("Of", BindingFlags.NonPublic | BindingFlags.Static)
-                            .Invoke(null, new[] { read, log, null });
+                            .Invoke(null, new[] { read, log, null, null });
                         foreach (var action in split.Alternatives.Where(a => a.Id == "rebarx.export-pdf" || a.Id == "rebarx.export-cad"))
                         {
                             bool cad = action.Id == "rebarx.export-cad";
