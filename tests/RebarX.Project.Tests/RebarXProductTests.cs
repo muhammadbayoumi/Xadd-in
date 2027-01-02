@@ -602,6 +602,44 @@ namespace RebarX.Project.Tests
             Assert.Equal(123, Pitch(project, "P9"));
         }
 
+        // As one renames in a sheet: the name in Pile types, and only the tables one thinks of.
+        private static void RenameOnly(OpenProject project, params string[] tables)
+        {
+            foreach (string table in tables)
+                Assert.Equal(EditStatus.Written, project.Edits.Submit(Set(project, table, PileTables.Type, CellValue.FromText("P9"))).Status);
+        }
+
+        [Theory]
+        [InlineData(PileTables.Piles)]
+        [InlineData(PileTables.Types)]
+        [InlineData(PileTables.Spiral)]
+        public void The_zones_that_the_other_program_left_under_P1_go_to_P9_with_the_answer(string changed)
+        {
+            OpenProject project = Open(Simple);
+            if (changed == PileTables.Piles) Type(project, 5);
+            else if (changed == PileTables.Types) Assert.Equal(EditStatus.Written, project.Edits.Submit(Set(project, PileTables.Types, PileTables.Diameter, CellValue.FromNumber(1300))).Status);
+            else ChangePitch(project);
+            SaveWith(project, there => RenameOnly(there, PileTables.Types));
+            Assert.Equal(EditStatus.Written, project.Rename(Assert.Single(project.Questions), out IReadOnlyList<JoinNote> notes).Status);
+            Assert.Empty(notes);
+            TypesAndZones(project, "P9");
+            Assert.Equal(changed == PileTables.Spiral ? 123 : 150, Pitch(project, "P9"));
+            Assert.All(Piles(project), pile => Assert.Equal("P9", pile[HeaderOf(PileTables.Piles, PileTables.Type)].Text));
+        }
+
+        [Fact]
+        public void Rings_the_other_program_left_under_P1_go_to_P9_and_the_user_is_asked_to_check_them()
+        {
+            OpenProject project = Open(Simple);
+            Type(project, 5);
+            SaveWith(project, there => RenameOnly(there, PileTables.Types, PileTables.Longitudinal, PileTables.Spiral));
+            Assert.Equal(EditStatus.Written, project.Rename(Assert.Single(project.Questions), out IReadOnlyList<JoinNote> notes).Status);
+            TypesAndZones(project, "P9");
+            JoinNote note = Assert.Single(notes);
+            Assert.Equal((JoinNoteKind.PartsTaken, PileTables.Rings, "P9", 0), (note.Kind, note.TableId, note.Key, note.Cells.Count));
+            Assert.Equal(150, Pitch(project, "P9"));
+        }
+
         [Fact]
         public void Renaming_P1_to_P9_here_moves_a_pile_added_there()
         {
