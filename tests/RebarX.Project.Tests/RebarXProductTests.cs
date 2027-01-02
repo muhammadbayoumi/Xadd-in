@@ -18,6 +18,7 @@ using mbi.rebarx.project;
 using mbi.rebarx.ui;
 using mbi.rebarx.ui.results;
 using Xunit;
+using static mbi.rebarx.ui.RebarXTables;
 
 namespace RebarX.Project.Tests
 {
@@ -40,8 +41,10 @@ namespace RebarX.Project.Tests
         public RebarXProductTests()
         {
             Directory.CreateDirectory(_folder);
-            _projects = new Projects(new IProduct[] { _product }, new ProjectFiles(), _hasher, new AtOnce(), new Log(_logged), () => Opened, TimeSpan.Zero);
+            _projects = NewProjects();
         }
+
+        private Projects NewProjects() => new Projects(new IProduct[] { _product }, new ProjectFiles(), _hasher, new AtOnce(), new Log(_logged), () => Opened, TimeSpan.Zero);
 
         public void Dispose()
         {
@@ -78,11 +81,12 @@ namespace RebarX.Project.Tests
             Assert.Equal(EditStatus.Written, project.Edits.Submit(new EditBatch("Type").Set(PileTables.Piles, new RowRef(first.Key, first.SheetRow), "Easting", CellValue.FromNumber(easting))).Status);
         }
 
-        // A pile with nothing but its name.
-        private static void AddPile(OpenProject project)
+        private static void AddPile(OpenProject project, string type = null)
         {
             TableSnapshot piles = project.Edits.Current.Tables[PileTables.Piles];
-            EditTicket ticket = project.Edits.Submit(new EditBatch("Add").InsertRow(PileTables.Piles, piles.BodyRowCount, new Dictionary<string, CellValue> { [piles.Headers[0]] = CellValue.FromText("P-99") }));
+            var pile = new Dictionary<string, CellValue> { [HeaderOf(PileTables.Piles, PileTables.Pile)] = CellValue.FromText("P-99") };
+            if (type != null) pile[HeaderOf(PileTables.Piles, PileTables.Type)] = CellValue.FromText(type);
+            EditTicket ticket = project.Edits.Submit(new EditBatch("Add").InsertRow(PileTables.Piles, piles.BodyRowCount, pile));
             Assert.Equal((EditStatus.Written, "P-99"), (ticket.Status, Piles(project).Last().Key));
         }
 
@@ -488,11 +492,171 @@ namespace RebarX.Project.Tests
         {
             Assert.Equal(("rebarx", "RebarX", "rebarx"), (_product.Id, _product.Name, _product.Glyph));
             Assert.Same(_product.Format, _product.Format);
-            Assert.Equal(("RebarX", 1, 0), (_product.Format.Product, _product.Format.Version, _product.Format.Links.Count));
+            Assert.Equal(("RebarX", 1), (_product.Format.Product, _product.Format.Version));
             Assert.Equal(RebarXTables.All, _product.Format.Tables);
             Assert.Equal(RebarXSections.SectionOf(PileTables.Piles), _product.SectionOf(PileTables.Piles));
             Assert.Throws<ArgumentNullException>(() => new RebarXProduct(null, SheetFontOfWindows.Read));
             Assert.Throws<ArgumentNullException>(() => new RebarXProduct(() => Opened, null));
+        }
+
+        [Fact]
+        public void Only_zones_and_piles_name_a_pile_type_and_only_piles_name_a_cap()
+        {
+            var links = Open(Simple).Product.Format.Links;
+            Assert.Equal(5, links.Count);
+            foreach (string table in new[] { PileTables.Longitudinal, PileTables.Spiral, PileTables.Rings, PileTables.Piles })
+                Assert.Contains(links, l => l.TableId == table && l.Header == HeaderOf(table, PileTables.Type) && l.TargetTableId == PileTables.Types);
+            Assert.Contains(links, l => l.TableId == PileTables.Piles && l.Header == HeaderOf(PileTables.Piles, PileTables.Cap) && l.TargetTableId == PileTables.Caps);
+            Assert.DoesNotContain(links, l => l.TableId == PileTables.References);
+        }
+
+        private static EditBatch Set(OpenProject project, string table, string column, CellValue value)
+        {
+            RowSnapshot row = Assert.Single(project.Edits.Current.Tables[table].Rows);
+            return new EditBatch("Change").Set(table, new RowRef(row.Key, row.SheetRow), HeaderOf(table, column), value);
+        }
+
+        private static void Rename(OpenProject project)
+        {
+            EditBatch batch = Set(project, PileTables.Types, PileTables.Type, CellValue.FromText("P9"));
+            Assert.Null(PileTypeRenames.AddTo(batch, id => project.Edits.Current.Tables[id]));
+            Assert.Equal(EditStatus.Written, project.Edits.Submit(batch).Status);
+        }
+
+        // Another program saves the same file first. The window takes in the joined rows after its own save.
+        private void SaveWith(OpenProject here, Action<OpenProject> changeThere)
+        {
+            using var other = NewProjects();
+            ProjectOpened there = other.OpenAsync(here.Path).Result;
+            Assert.Equal(FileProblem.None, there.Problem);
+            changeThere(there.Project);
+            Assert.Equal(FileProblem.None, other.SaveAsync(there.Project).Result.Problem);
+            Assert.Equal(FileProblem.None, _projects.SaveAsync(here).Result.Problem);
+            here.TakeIn();
+        }
+
+        private static void TypesAndZones(OpenProject project, params string[] types)
+        {
+            foreach (string table in new[] { PileTables.Types, PileTables.Longitudinal, PileTables.Spiral, PileTables.Rings })
+            {
+                string header = HeaderOf(table, PileTables.Type);
+                Assert.Equal(types, project.Edits.Current.Tables[table].Rows.Select(r => r[header].Text).OrderBy(t => t));
+            }
+        }
+
+        private static void AskedAboutP1(OpenProject project)
+        {
+            ProjectQuestion question = Assert.Single(project.Questions);
+            Assert.Equal((PileTables.Types, "P1", "P9", true), (question.TableId, question.Key, Assert.Single(question.News), question.CanRename));
+            TypesAndZones(project, "P1", "P9");
+        }
+
+        private static void ChangePitch(OpenProject project) =>
+            Assert.Equal(EditStatus.Written, project.Edits.Submit(Set(project, PileTables.Spiral, PileTables.Pitch, CellValue.FromNumber(123))).Status);
+
+        private static double Pitch(OpenProject project, string type) => project.Edits.Current.Tables[PileTables.Spiral].Rows
+            .Single(r => r[HeaderOf(PileTables.Spiral, PileTables.Type)].Text == type)[HeaderOf(PileTables.Spiral, PileTables.Pitch)].Number;
+
+        [Fact]
+        public void A_spiral_changed_here_keeps_P1_and_its_zones_beside_P9()
+        {
+            OpenProject project = Open(Simple);
+            ChangePitch(project);
+            SaveWith(project, Rename);
+            AskedAboutP1(project);
+            Assert.Equal((123d, 150d), (Pitch(project, "P1"), Pitch(project, "P9")));
+        }
+
+        [Fact]
+        public void A_pile_changed_here_keeps_its_Easting_under_P9_and_asks_about_P1()
+        {
+            OpenProject project = Open(Simple);
+            string mark = Piles(project)[0].Key;
+            Type(project, 1234.5);
+            SaveWith(project, Rename);
+            AskedAboutP1(project);
+            RowSnapshot pile = Piles(project).Single(r => r.Key == mark);
+            Assert.Equal(("P9", 1234.5), (pile[HeaderOf(PileTables.Piles, PileTables.Type)].Text, pile[HeaderOf(PileTables.Piles, PileTables.X)].Number));
+        }
+
+        [Fact]
+        public void A_diameter_changed_here_keeps_P1_with_all_its_zones_beside_P9()
+        {
+            OpenProject project = Open(Simple);
+            Assert.Equal(EditStatus.Written, project.Edits.Submit(Set(project, PileTables.Types, PileTables.Diameter, CellValue.FromNumber(1300))).Status);
+            SaveWith(project, Rename);
+            AskedAboutP1(project);
+            var type = project.Edits.Current.Tables[PileTables.Types].Rows.Single(r => r.Key == "P1");
+            Assert.Equal(1300, type[HeaderOf(PileTables.Types, PileTables.Diameter)].Number);
+        }
+
+        [Fact]
+        public void Answering_that_P1_is_P9_takes_the_new_pitch_to_P9()
+        {
+            OpenProject project = Open(Simple);
+            ChangePitch(project);
+            SaveWith(project, Rename);
+            Assert.Equal(EditStatus.Written, project.Rename(Assert.Single(project.Questions), out _).Status);
+            Assert.Empty(project.Questions);
+            TypesAndZones(project, "P9");
+            Assert.Equal(123, Pitch(project, "P9"));
+        }
+
+        // As one renames in a sheet: the name in Pile types, and only the tables one thinks of.
+        private static void RenameOnly(OpenProject project, params string[] tables)
+        {
+            foreach (string table in tables)
+                Assert.Equal(EditStatus.Written, project.Edits.Submit(Set(project, table, PileTables.Type, CellValue.FromText("P9"))).Status);
+        }
+
+        [Theory]
+        [InlineData(PileTables.Piles)]
+        [InlineData(PileTables.Types)]
+        [InlineData(PileTables.Spiral)]
+        public void The_zones_that_the_other_program_left_under_P1_go_to_P9_with_the_answer(string changed)
+        {
+            OpenProject project = Open(Simple);
+            if (changed == PileTables.Piles) Type(project, 5);
+            else if (changed == PileTables.Types) Assert.Equal(EditStatus.Written, project.Edits.Submit(Set(project, PileTables.Types, PileTables.Diameter, CellValue.FromNumber(1300))).Status);
+            else ChangePitch(project);
+            SaveWith(project, there => RenameOnly(there, PileTables.Types));
+            Assert.Equal(EditStatus.Written, project.Rename(Assert.Single(project.Questions), out IReadOnlyList<JoinNote> notes).Status);
+            Assert.Empty(notes);
+            TypesAndZones(project, "P9");
+            Assert.Equal(changed == PileTables.Spiral ? 123 : 150, Pitch(project, "P9"));
+            Assert.All(Piles(project), pile => Assert.Equal("P9", pile[HeaderOf(PileTables.Piles, PileTables.Type)].Text));
+        }
+
+        [Fact]
+        public void Rings_the_other_program_left_under_P1_go_to_P9_and_the_user_is_asked_to_check_them()
+        {
+            OpenProject project = Open(Simple);
+            Type(project, 5);
+            SaveWith(project, there => RenameOnly(there, PileTables.Types, PileTables.Longitudinal, PileTables.Spiral));
+            Assert.Equal(EditStatus.Written, project.Rename(Assert.Single(project.Questions), out IReadOnlyList<JoinNote> notes).Status);
+            TypesAndZones(project, "P9");
+            JoinNote note = Assert.Single(notes);
+            Assert.Equal((JoinNoteKind.PartsTaken, PileTables.Rings, "P9", 0), (note.Kind, note.TableId, note.Key, note.Cells.Count));
+            Assert.Equal(150, Pitch(project, "P9"));
+        }
+
+        [Fact]
+        public void Renaming_P1_to_P9_here_moves_a_pile_added_there()
+        {
+            OpenProject project = Open(Simple);
+            Rename(project);
+            SaveWith(project, there => AddPile(there, "P1"));
+            Assert.Equal("P9", Piles(project).Single(r => r.Key == "P-99")[HeaderOf(PileTables.Piles, PileTables.Type)].Text);
+        }
+
+        [Fact]
+        public void With_no_change_here_only_P9_remains_and_nothing_is_asked()
+        {
+            OpenProject project = Open(Simple);
+            SaveWith(project, Rename);
+            Assert.Empty(project.Questions);
+            TypesAndZones(project, "P9");
+            Assert.All(Piles(project), pile => Assert.Equal("P9", pile[HeaderOf(PileTables.Piles, PileTables.Type)].Text));
         }
 
         // A project that keeps what it is given, on the tables of another.
