@@ -11,7 +11,7 @@ namespace mbi.window.webview
     /// A project as one window sees it: all of it is the project's own, but its findings are told on the window's thread. Its checks
     /// end on another one, and the window's tables follow them.
     /// </summary>
-    public sealed class WindowProject : IProject, IDisposable
+    public sealed class WindowProject : IProject, IProjectData, IDisposable
     {
         private readonly IProject _project;
         private readonly WindowFindings _findings;
@@ -57,6 +57,21 @@ namespace mbi.window.webview
 
         /// <inheritdoc/>
         public ResultSheetsWrite WriteResults(ResultSheetSet results, string inputFingerprint) => _project.WriteResults(results, inputFingerprint);
+
+        /// <summary>The project's own document; null too for a project that keeps none.</summary>
+        public string ProjectData => (_project as IProjectData)?.ProjectData;
+
+        /// <inheritdoc/>
+        public event Action DataChanged
+        {
+            add { if (_project is IProjectData data) data.DataChanged += value; }
+            remove { if (_project is IProjectData data) data.DataChanged -= value; }
+        }
+
+        /// <inheritdoc/>
+        /// <exception cref="NotSupportedException">The project keeps no document.</exception>
+        public EditTicket ReplaceData(string description, string data) =>
+            (_project as IProjectData ?? throw new NotSupportedException("This project keeps no document.")).ReplaceData(description, data);
 
         /// <summary>The window's dispatcher catches nothing, and what a listener throws would reach Excel.</summary>
         private sealed class Guarded : IShellDispatcher
