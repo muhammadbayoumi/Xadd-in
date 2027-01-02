@@ -278,6 +278,16 @@ namespace mbiXaddin.Core.Entities
         }
         private ControlConfig _controlConfig;
 
+        /// <summary>
+        /// The views this row names for its split button (#973). Null only for an empty CONTROL_CONFIG cell:
+        /// every view. A filled cell no name can be read from (broken, a misspelt key) gives an empty list,
+        /// so a typing slip never opens another fuel's prices.
+        /// </summary>
+        public IReadOnlyList<string> SplitViewNames()
+            => string.IsNullOrWhiteSpace(CONTROL_CONFIG_RAW)
+                ? null
+                : CONTROL_CONFIG.Views ?? new List<string>();
+
         // ============================================================
         // SECTION 6: CONTROL
         // ============================================================

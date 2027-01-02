@@ -122,5 +122,117 @@ namespace UI.Tests
             var ex = Assert.Throws<ArgumentOutOfRangeException>(() => ViewSplitPlanner.Plan(new[] { V("Latest") }, -1));
             Assert.Equal("menuSize", ex.ParamName);
         }
+
+        // ── ViewSplitPlanner.Pick (#973) ──
+
+        [Fact]
+        public void Pick_without_names_keeps_every_view()
+        {
+            var a = V("A");
+            var b = V("B");
+            var c = V("C");
+            var views = new[] { a, b, c };
+
+            var picked = ViewSplitPlanner.Pick(views, null, out var missing);
+            Assert.Equal(new[] { a, b, c }, picked);
+            Assert.NotNull(missing);
+            Assert.Empty(missing);
+        }
+
+        [Fact]
+        public void Pick_of_a_list_without_a_usable_name_is_empty()
+        {
+            var views = new[] { V("A"), V("B") };
+
+            foreach (var names in new[] { new string[0], new[] { null, "", "  " } })
+            {
+                Assert.Empty(ViewSplitPlanner.Pick(views, names, out var missing));
+                Assert.Empty(missing);
+            }
+        }
+
+        [Fact]
+        public void Pick_follows_the_rows_order()
+        {
+            var a = V("A");
+            var b = V("B");
+            var c = V("C");
+
+            var picked = ViewSplitPlanner.Pick(new[] { a, b, c }, new[] { "C", "A" }, out var missing);
+            Assert.Equal(new[] { c, a }, picked);
+            Assert.Empty(missing);
+        }
+
+        [Fact]
+        public void Pick_trims_and_ignores_case()
+        {
+            var a = V("A");
+            var b = V("B");
+            var c = V("C");
+
+            var picked = ViewSplitPlanner.Pick(new[] { a, b, c }, new[] { " b " }, out var missing);
+            Assert.Same(b, Assert.Single(picked));
+            Assert.Empty(missing);
+        }
+
+        [Fact]
+        public void Pick_reports_a_name_no_view_has()
+        {
+            var a = V("A");
+            var b = V("B");
+            var c = V("C");
+
+            var picked = ViewSplitPlanner.Pick(new[] { a, b, c }, new[] { "A", "X", "C" }, out var missing);
+            Assert.Equal(new[] { a, c }, picked);
+            Assert.Equal("X", Assert.Single(missing));
+        }
+
+        [Fact]
+        public void Pick_never_falls_back_to_other_views()
+        {
+            var a = V("A");
+            var b = V("B");
+            var c = V("C");
+
+            var picked = ViewSplitPlanner.Pick(new[] { a, b, c }, new[] { "X" }, out var missing);
+            Assert.Empty(picked);
+            Assert.Equal("X", Assert.Single(missing));
+            Assert.False(ViewSplitPlanner.Plan(picked, 5).Visible);
+        }
+
+        [Fact]
+        public void Pick_takes_a_repeated_name_once()
+        {
+            var a = V("A");
+            var b = V("B");
+            var c = V("C");
+
+            var picked = ViewSplitPlanner.Pick(new[] { a, b, c }, new[] { "A", "a", "B" }, out var missing);
+            Assert.Equal(new[] { a, b }, picked);
+            Assert.Empty(missing);
+        }
+
+        [Fact]
+        public void Pick_of_null_views_is_empty()
+        {
+            var pickedNone = ViewSplitPlanner.Pick(null, null, out var missingNone);
+            Assert.Empty(pickedNone);
+            Assert.NotNull(missingNone);
+            Assert.Empty(missingNone);
+
+            var pickedOne = ViewSplitPlanner.Pick(null, new[] { "A" }, out var missingOne);
+            Assert.Empty(pickedOne);
+            Assert.Equal("A", Assert.Single(missingOne));
+        }
+
+        [Fact]
+        public void Pick_skips_null_views()
+        {
+            var a = V("A");
+
+            var picked = ViewSplitPlanner.Pick(new[] { null, a }, new[] { "A" }, out var missing);
+            Assert.Same(a, Assert.Single(picked));
+            Assert.Empty(missing);
+        }
     }
 }

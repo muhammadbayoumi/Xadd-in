@@ -175,5 +175,49 @@ namespace Core.Tests
             Assert.Equal(ConfigValidator.CodeInvalidJson, finding.ErrorCode);
             Assert.Equal(Cell, finding.FieldName);
         }
+
+        // ── A split button's views (#973) ──
+
+        [Fact]
+        public void Views_are_read_in_order()
+        {
+            var row = Row("{\"Views\":[\"V_B\",\"V_A\"]}");
+
+            Assert.Equal(new[] { "V_B", "V_A" }, row.CONTROL_CONFIG.Views);
+            Assert.Empty(CellFindings(row));
+        }
+
+        [Fact]
+        public void No_Views_key_reads_as_null()
+        {
+            var row = Row("{\"Source\":\"CEN\"}");
+
+            Assert.Null(row.CONTROL_CONFIG.Views);
+        }
+
+        [Theory]
+        [InlineData(null)]
+        [InlineData("")]
+        [InlineData("  ")]
+        public void An_empty_cell_names_no_views_and_means_every_view(string cell)
+            => Assert.Null(Row(cell).SplitViewNames());
+
+        [Theory]
+        [InlineData("{\"Views\":\"V_G95\"}")]
+        [InlineData("{\"View\":[\"V_G95\"]}")]
+        [InlineData("{\"Views\":[\"V_G95\"}")]
+        [InlineData("{\"Views\":[\" \"]}")]
+        [InlineData("{\"Views\":[]}")]
+        public void A_filled_cell_without_a_readable_name_never_means_every_view(string cell)
+        {
+            var names = Row(cell).SplitViewNames();
+
+            Assert.NotNull(names);
+            Assert.DoesNotContain(names, n => !string.IsNullOrWhiteSpace(n));
+        }
+
+        [Fact]
+        public void The_named_views_reach_the_split_button_in_order()
+            => Assert.Equal(new[] { "V_B", "V_A" }, Row("{\"Views\":[\"V_B\",\"V_A\"]}").SplitViewNames());
     }
 }

@@ -60,6 +60,37 @@ namespace Sync.Tests
         }
 
         [Fact]
+        public void A_split_button_shows_only_the_views_its_row_names()
+        {
+            string body = SourceTextGuard.Body(Service(), ApplySignature);
+            int pick = body.IndexOf("ViewSplitPlanner.Pick(all,pick.SplitViewNames(),outvarmissing)", StringComparison.Ordinal);
+            int plan = body.IndexOf("ViewSplitPlanner.Plan(views,slots.Count)", StringComparison.Ordinal);
+
+            Assert.True(pick >= 0, "ApplyRowToSplitButton does not call ViewSplitPlanner.Pick with the row's Views.");
+            Assert.True(plan > pick, "ViewSplitPlanner.Pick must run before ViewSplitPlanner.Plan.");
+            Assert.Contains("varviews=ViewSplitPlanner.Pick(", body, StringComparison.Ordinal);
+            Assert.Equal(1, Count(body, "views="));
+        }
+
+        [Fact]
+        public void The_press_and_the_menu_open_the_planned_views()
+        {
+            string body = SourceTextGuard.Body(Service(), ApplySignature);
+
+            Assert.EndsWith("plan.ClickView.ViewKey", TagOf(body, "split.Tag="), StringComparison.Ordinal);
+            Assert.EndsWith("+v.ViewKey", TagOf(body, "slot.Tag="), StringComparison.Ordinal);
+            Assert.Contains("varv=plan.MenuViews[i];", body, StringComparison.Ordinal);
+        }
+
+        /// <summary>What the one statement that starts with <paramref name="start"/> assigns.</summary>
+        private static string TagOf(string body, string start)
+        {
+            Assert.Equal(1, Count(body, start));
+            int at = body.IndexOf(start, StringComparison.Ordinal);
+            return body.Substring(at, body.IndexOf(';', at) - at);
+        }
+
+        [Fact]
         public void The_click_and_the_menu_route_through_the_shared_handler()
         {
             string body = SourceTextGuard.Body(Service(), ApplySignature);

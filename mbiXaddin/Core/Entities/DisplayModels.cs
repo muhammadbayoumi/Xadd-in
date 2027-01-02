@@ -127,6 +127,10 @@ namespace mbiXaddin.Core.Entities
         /// e.g. "MicrosoftExcel". Takes what ICON takes. Empty: those items show no image.</summary>
         [JsonProperty("AllIcon")] public string AllIcon { get; set; }
 
+        /// <summary>The views a split button shows (#973), by VIEW_KEY: the first is the click, the rest its
+        /// menu, in this order. RibbonControlEntity.SplitViewNames says what a cell without names means.</summary>
+        [JsonProperty("Views")] public List<string> Views { get; set; }
+
         /// <summary>The image for one export-tree item (#1480): AllIcon when the item exports a whole group or
         /// the whole table, ItemIcon when it is a value. Null when that key is empty: the item gets no image.</summary>
         public string ExportTreeImage(bool exportsAll)
