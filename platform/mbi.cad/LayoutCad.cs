@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
 using System.Linq;
+using System.Text;
 using ACadSharp;
 using ACadSharp.Entities;
 using ACadSharp.Header;
@@ -128,6 +129,35 @@ namespace mbi.cad
                 throw;
             }
         }
+
+        /// <summary>
+        /// Whether two DWGs hold the same items on their model, such as two writes of one frame, whose bytes differ. It reads
+        /// both, and throws where one is no DWG.
+        /// </summary>
+        public static bool SameModel(Stream one, Stream other)
+        {
+            if (one == null) throw new ArgumentNullException(nameof(one));
+            if (other == null) throw new ArgumentNullException(nameof(other));
+            return Items(one).SequenceEqual(Items(other));
+        }
+
+        // The entities as DXF states them: each group code and its value, without the handles, which each write numbers anew.
+        private static List<string> Items(Stream dwg)
+        {
+            string[] lines = Encoding.UTF8.GetString(Serialize(DwgReader.Read(dwg, null), false)).Split('\n');
+            var items = new List<string>();
+            bool entities = false;
+            for (int i = 0; i + 1 < lines.Length; i += 2)
+            {
+                string code = lines[i].Trim(), value = lines[i + 1].TrimEnd('\r');
+                if (code == "2" && value == "ENTITIES") entities = true;
+                else if (code == "0" && value == "ENDSEC") entities = false;
+                else if (entities && Array.IndexOf(HandleCodes, code) < 0) items.Add(code + " " + value);
+            }
+            return items;
+        }
+
+        private static readonly string[] HandleCodes = { "5", "102", "105", "330", "340", "350", "360", "390", "1005" };
 
         private static void CheckOutput(Stream output, HashSet<Stream> outputs)
         {

@@ -82,7 +82,7 @@ namespace mbi.rebarx.pages
             topics.Add(RebarXNotesTopic.Of(read));
             Add(sheet, "exported-files", "Exported files",
                 "M4 3h10l6 6v12H4zM14 3v6h6M12 11v7m-3-3 3 3 3-3",
-                Column(RebarXTables.PdfFiles));
+                Column(RebarXTables.PdfFiles), Column(RebarXTables.CadDrawings), Column(RebarXTables.CadFrame));
             return topics.AsReadOnly();
         }
     }

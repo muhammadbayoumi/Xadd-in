@@ -85,6 +85,7 @@ namespace RebarX.Pages.Tests
         private sealed class ExportProbe : mbi.rebarx.pages.ISheetExport
         {
             public TaskCompletionSource<FolderResult> Finish = new TaskCompletionSource<FolderResult>();
+            public TaskCompletionSource<string> Saving;
             public System.Threading.CancellationToken Token;
             public int Calls;
             public bool Apart;
@@ -102,7 +103,6 @@ namespace RebarX.Pages.Tests
             public Action Expire;
             /// <summary>What happens while the dialog is open, and what was saved; null for a cancel.</summary>
             public Func<string> Dialog = () => "Saved example.pdf.";
-            public Func<bool> Alive;
             /// <summary>Each export that was asked for: true for CAD.</summary>
             public readonly List<bool> Runs = new List<bool>();
             /// <summary>The time of each status line.</summary>
@@ -115,6 +115,10 @@ namespace RebarX.Pages.Tests
             public void Complete(FolderResult result)
             {
                 Finish.SetResult(result);
+                FinishOnWindow();
+            }
+            public void FinishOnWindow()
+            {
                 Assert.True(_posted.TryTake(out var action, 10000));
                 action();
             }
@@ -127,15 +131,16 @@ namespace RebarX.Pages.Tests
                 return reason;
             }
 
-            public string Run(bool cad, mbi.rebarx.ui.RebarXSheets sheets, string mark, string projectName, Func<bool> alive)
+            public Task<string> Run(bool cad, mbi.rebarx.ui.RebarXSheets sheets, string mark, string projectName,
+                Action<string> progress, System.Threading.CancellationToken stop)
             {
-                Assert.True(alive());
+                Assert.False(stop.IsCancellationRequested);
                 Assert.Equal("12-three-types", projectName);
                 Written = sheets;
                 Mark = mark;
-                Alive = alive;
+                Token = stop;
                 Runs.Add(cad);
-                return Dialog();
+                return Saving?.Task ?? Task.FromResult(Dialog());
             }
 
             public IDisposable After(int milliseconds, Action action)
@@ -312,13 +317,23 @@ namespace RebarX.Pages.Tests
             Assert.Equal("Nothing was exported. The files in Bridge are unchanged.", _pages.Content.Status("rebarx.saved")?.Text);
         }
 
+        private void PressAndWait(ButtonSlot slot)
+        {
+            int before = _export.Runs.Count;
+            Assert.True(slot.Press());
+            if (_export.Runs.Count != before) _export.FinishOnWindow();
+            WaitForExport(slot);
+        }
+
+        private static void WaitForExport(ButtonSlot slot) => Assert.True(slot.Running.Task.Wait(TimeSpan.FromSeconds(10)));
+
         private ButtonSlot Pdf()
         {
             var pdf = _pages.Content.Page("drawing").Export.Alternatives.Single(a => a.Label == "Export PDF");
             Assert.NotNull(pdf);
             Assert.Equal("Export PDF", pdf.Label);
             Assert.Equal("Export CAD (DWG + DXF)", _pages.Content.Page("drawing").Export.Alternatives.Last().Label);
-            Assert.False(pdf.Action.RunsInBackground);
+            Assert.True(pdf.Action.RunsInBackground);
             return new ButtonSlot(ButtonScope.PerProduct, pdf.Id, "file", pdf.Action);
         }
 
@@ -344,24 +359,59 @@ namespace RebarX.Pages.Tests
             return new ButtonSlot(ButtonScope.PerProduct, cad.Id, "file", cad.Action);
         }
 
+        [Theory]
+        [InlineData(false, false)]
+        [InlineData(true, false)]
+        [InlineData(true, true)]
+        public void Save_job_survives_edits_and_stops_with_the_project(bool cad, bool close)
+        {
+            Open("12-three-types");
+            _ = Sheets;
+            var menu = _pages.Content.Page("drawing").Export;
+            var press = cad ? Cad() : Pdf();
+            _export.Saving = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
+            Assert.True(press.Press());
+            var original = _export.Written;
+            Assert.Equal("Preparing files…", _pages.Content.Status("rebarx.progress")?.Text);
+            Edit();
+            _ = Sheets;
+            Assert.NotSame(original.Read, ((RebarXProductPages)_pages).Sheets.Read);
+            Assert.False(SlotOf(menu).Press());
+            Assert.All(menu.Alternatives, a => Assert.False(SlotOf(a).Press()));
+            Assert.Equal(new[] { cad }, _export.Runs);
+            Assert.Same(original, _export.Written);
+            if (close) _pages.Dispose();
+            else Assert.True(_pages.Content.Status("rebarx.stop").Place.Press());
+            Assert.True(_export.Token.IsCancellationRequested);
+            _export.Saving.SetResult("Saved example.");
+            _export.FinishOnWindow();
+            WaitForExport(press);
+            Assert.Equal(close ? null : "Saved example.", _pages.Content.Status("rebarx.saved")?.Text);
+            Assert.Equal(close ? ButtonState.Inactive : ButtonState.Active, press.State);
+            Assert.Equal(close ? 0 : 1, _export.Times.Count);
+        }
+
         [Fact]
         public void Export_takes_no_press_while_it_asks_and_takes_one_after_a_cancel()
         {
             Open("12-three-types");
             _ = Sheets;
-            int told = 0;
-            _pages.ContentChanged += () => told++;
+            var told = new List<WindowContent>();
+            _pages.ContentChanged += () => told.Add(_pages.Content);
             _export.Dialog = () =>
             {
                 Assert.False(Pdf().Press());
                 Assert.False(Cad().Press());
                 return null;
             };
-            Assert.True(Pdf().Press());
-            Assert.Equal(0, told);
+            PressAndWait(Pdf());
+            Assert.Equal(2, told.Count);
+            Assert.Equal("Preparing files…", told[0].Status("rebarx.progress").Text);
+            Assert.Null(told[1].Status("rebarx.progress"));
+            Assert.All(told, c => Assert.Null(c.Status("rebarx.saved")));
             Assert.Empty(_export.Times);
             _export.Dialog = () => "Saved example.dwg.";
-            Assert.True(Cad().Press());
+            PressAndWait(Cad());
             Assert.Equal(new[] { false, true }, _export.Runs);
         }
 
@@ -373,10 +423,10 @@ namespace RebarX.Pages.Tests
             _export.Dialog = () =>
             {
                 _pages.Dispose();
-                Assert.False(_export.Alive());
+                Assert.True(_export.Token.IsCancellationRequested);
                 return null;
             };
-            Assert.True(Pdf().Press());
+            PressAndWait(Pdf());
             Assert.False(Pdf().Press());
             Assert.Single(_export.Runs);
         }
@@ -388,7 +438,7 @@ namespace RebarX.Pages.Tests
             Sheets.Choice.Choose("P1");
             _ = Sheets;
             Change("PileTypes", "Diameter", CellValue.FromNumber(100));
-            Assert.True(Pdf().Press());
+            PressAndWait(Pdf());
             Assert.Empty(_export.Runs);
             Assert.Null(Sheets.Shown.Sheet);
             Assert.StartsWith("P1 isn't drawn: ", Sheets.Shown.WhyNone);
@@ -412,9 +462,9 @@ namespace RebarX.Pages.Tests
         {
             Open("12-three-types");
             _ = Sheets;
-            Assert.True(Pdf().Press());
+            PressAndWait(Pdf());
             Assert.False(Assert.Single(_export.Times).IsStopped);
-            Assert.True(Pdf().Press());
+            PressAndWait(Pdf());
             Assert.Equal(new[] { true, false }, _export.Times.Select(time => time.IsStopped));
         }
 
@@ -472,19 +522,21 @@ namespace RebarX.Pages.Tests
             var pdf = Pdf();
             Assert.Equal(ButtonState.Active, pdf.State);
             Edit();
-            Assert.True(pdf.Press());
+            PressAndWait(pdf);
             Assert.Equal("P3", _export.Mark);
             Assert.Same(((RebarXProject)_project.Work).Read, _export.Written.Read);
             Assert.Same(((RebarXProductPages)_pages).Sheets, _export.Written);
-            Assert.Equal(new[] { "rebarx.calculate", "rebarx.issues", "rebarx.saved" }, Assert.Single(changes).StatusItems.Select(i => i.Id));
-            Assert.Equal("Saved example.pdf.", changes[0].StatusItems.Last().Text);
+            Assert.Equal(2, changes.Count);
+            Assert.Equal(new[] { "rebarx.calculate", "rebarx.progress", "rebarx.stop", "rebarx.issues" }, changes[0].StatusItems.Select(i => i.Id));
+            Assert.Equal(new[] { "rebarx.calculate", "rebarx.issues", "rebarx.saved" }, changes[1].StatusItems.Select(i => i.Id));
+            Assert.Equal("Saved example.pdf.", changes[1].StatusItems.Last().Text);
             if (close)
             {
                 _pages.Dispose();
                 Assert.True(Assert.Single(_export.Times).IsStopped);
             }
             _export.Expire();
-            Assert.Equal(close ? 1 : 2, changes.Count);
+            Assert.Equal(close ? 2 : 3, changes.Count);
             if (!close) Assert.Equal(original.StatusItems, _pages.Content.StatusItems);
             Assert.All(changes, content => Assert.Same(original.Page("drawing"), content.Page("drawing")));
         }

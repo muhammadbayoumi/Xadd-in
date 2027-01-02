@@ -94,6 +94,9 @@ namespace mbi.rebarx.ui
                 return name.Length == 0 ? "_" : name;
             }
 
+            /// <summary>Keeps a path the user chose from being given to another file.</summary>
+            internal void Hold(string path) => _taken.Add(path);
+
             // Keep the view, collision number and extension intact even at the path limit.
             internal string Take(string stem, string ending, int first = 1) => Take(stem, ending, out _, first);
 
@@ -117,13 +120,20 @@ namespace mbi.rebarx.ui
             }
         }
 
-        internal enum Kind { Joined, JoinedSchedules, Drawing, Schedule, Workbook, Warnings }
+        internal enum Kind { Joined, JoinedSchedules, Drawing, Cad, Schedule, Workbook, Warnings }
 
         internal sealed class Item
         {
             internal readonly Kind Format;
             internal readonly PileTypeSchedule Type;
             internal readonly Func<Sheet> Draw;
+            internal readonly Action<Stream, CancellationToken> Write;
+
+            internal Item(Action<Stream, CancellationToken> write)
+            {
+                Format = Kind.Cad;
+                Write = write;
+            }
 
             internal Item(Kind format, PileTypeSchedule type = null, Func<Sheet> draw = null)
             {
@@ -165,37 +175,19 @@ namespace mbi.rebarx.ui
 
         internal IEnumerable<Target> Targets(IResultWorkbook writer, IContentHasher hasher, CancellationToken stop, Action<int, int> progress = null)
         {
-            // FileSet consumes each pair in order. Release the CAD document before the next sheet.
+            // FileSet consumes the files in order: a drawing's DXF follows its DWG, and the frame follows the drawings.
             int done = 0;
-            Action<Stream> dxf = null;
             foreach (var file in Files)
             {
                 var item = file.Value;
                 yield return new Target(file.Key, stream =>
                 {
                     stop.ThrowIfCancellationRequested();
-                    switch (Path.GetExtension(file.Key))
+                    if (item.Write != null) item.Write(stream, stop);
+                    else
                     {
-                        case ".dwg":
-                        case ".dxf":
-                            // The CAD writers can close their stream. Keep the staged file open for FileSet.
-                            using (var cad = new MemoryStream())
-                            {
-                                if (dxf == null)
-                                {
-                                    var sheet = item.Draw();
-                                    stop.ThrowIfCancellationRequested();
-                                    dxf = mbi.cad.SheetCad.WriteDwgWithDxf(cad, sheet);
-                                }
-                                else { dxf(cad); dxf = null; }
-                                cad.TryGetBuffer(out var data);
-                                stream.Write(data.Array, data.Offset, data.Count);
-                            }
-                            break;
-                        default:
-                            byte[] bytes = item.Format == Kind.Workbook ? Excel(item, writer, hasher, stop) : Pdf(item, stop);
-                            stream.Write(bytes, 0, bytes.Length);
-                            break;
+                        byte[] bytes = item.Format == Kind.Workbook ? Excel(item, writer, hasher, stop) : Pdf(item, stop);
+                        stream.Write(bytes, 0, bytes.Length);
                     }
                     progress?.Invoke(++done, Files.Count);
                 });
@@ -243,9 +235,20 @@ namespace mbi.rebarx.ui
 
         internal static string Reason(string mark, string why, bool retained = false)
         {
+            if (!retained && why.StartsWith(mark + " ", StringComparison.Ordinal)) return why;
+            why = Because(mark, why);
+            if (retained) return "RebarX left out the drawings for " + mark + " (" + why + ") but kept its bars in the PDF and Excel bar schedules.";
+            return "RebarX skipped " + mark + " (" + why + "). Check the pile type and export again.";
+        }
+
+        /// <summary>The words for a type that the project's drawing leaves out while another type is exported.</summary>
+        internal static string LeftOut(string mark, string why) => "The project's drawing leaves out " + mark + " (" + Because(mark, why) + ").";
+
+        // A refusal as a few words to stand in brackets.
+        private static string Because(string mark, string why)
+        {
             if (why.StartsWith(mark + " ", StringComparison.Ordinal))
             {
-                if (!retained) return why;
                 int colon = why.IndexOf(": ", mark.Length, StringComparison.Ordinal);
                 if (colon >= 0) why = why.Substring(colon + 2);
                 int end = why.IndexOf(". ", StringComparison.Ordinal);
@@ -253,9 +256,7 @@ namespace mbi.rebarx.ui
             }
             if (why == nameof(PileLeftOutReason.Error)) why = "an error in the cage prevents drawing";
             if (why == nameof(PileLeftOutReason.Proportion)) why = "the cage is too long or too short to draw";
-            if (retained) return "RebarX left out the drawings for " + mark + " (" + why.TrimEnd(' ', '.') +
-                ") but kept its bars in the PDF and Excel bar schedules.";
-            return "RebarX skipped " + mark + " (" + why.TrimEnd(' ', '.') + "). Check the pile type and export again.";
+            return why.TrimEnd(' ', '.');
         }
 
         private string _project;
@@ -286,17 +287,19 @@ namespace mbi.rebarx.ui
         private readonly List<Item> _pages = new List<Item>();
         private readonly List<string> _skipped = new List<string>();
         private readonly List<PileTypeSchedule> _types = new List<PileTypeSchedule>();
+        private readonly RebarXCad _cad;
 
         internal RebarXSheets Sheets { get; }
         internal ProjectWarnings Warnings { get; private set; }
         internal IReadOnlyList<KeyValuePair<string, Item>> Files => _files;
         internal IReadOnlyList<Item> Pages => _pages;
-        internal string Skipped => string.Join(Environment.NewLine, _skipped);
+        internal string Skipped => string.Join(Environment.NewLine, _skipped.Concat(_cad.FrameNote == null ? new string[0] : new[] { _cad.FrameNote }));
         private IEnumerable<Target> Destinations => _files.Select(f => new Target(f.Key, null));
 
-        private RebarXFolder(RebarXRead read, SheetSize size, string folder)
+        private RebarXFolder(RebarXRead read, SheetSize size, string folder, int layouts)
         {
             Sheets = RebarXSheets.Of(read, size: size);
+            _cad = new RebarXCad(Sheets, layouts);
             _folder = folder;
         }
 
@@ -305,25 +308,21 @@ namespace mbi.rebarx.ui
             Of(page.Read.ForExport(), page.Size, folder, projectName, mark, apart, stop, progress);
 
         internal static RebarXFolder Of(RebarXRead read, SheetSize size, string folder, string projectName, string mark,
-            bool apart, CancellationToken stop, Action<int, int> progress)
+            bool apart, CancellationToken stop, Action<int, int> progress, int layouts = RebarXCad.MostLayouts)
         {
             stop.ThrowIfCancellationRequested();
-            var plan = new RebarXFolder(read, size, folder);
+            var plan = new RebarXFolder(read, size, folder, layouts);
             var sheets = plan.Sheets;
             stop.ThrowIfCancellationRequested();
             // The first sheet can number the entire project. A cancelled calculation never enters the read's cache.
             read.NumberSheets(size, RebarXListsSheet.ForProject, stop);
-            var missing = new Dictionary<string, string>(PileMarks.Comparer);
             int done = 0;
-            // Warnings describe the entire project, including when just one type is selected.
-            foreach (var type in sheets.Schedule.Types)
+            // Warnings and the CAD frame describe the entire project, including when just one type is selected.
+            var missing = plan._cad.AddTypes(stop, (type, why) =>
             {
-                stop.ThrowIfCancellationRequested();
-                string why = RebarXExport.Refusal(sheets, type.Mark, stop);
-                if (why != null) missing[type.Mark] = why;
                 if (why == null && (mark == null || PileMarks.Comparer.Equals(type.Mark, mark))) plan._types.Add(type);
                 progress?.Invoke(++done, sheets.Schedule.Types.Count);
-            }
+            });
             stop.ThrowIfCancellationRequested();
             foreach (var type in sheets.Schedule.Types)
                 if ((mark == null || PileMarks.Comparer.Equals(type.Mark, mark)) && missing.TryGetValue(type.Mark, out string why))
@@ -334,6 +333,15 @@ namespace mbi.rebarx.ui
                 if (plan._skipped.Count == 0) plan._skipped.Add(RebarXExport.NothingDrawnText);
                 return plan;
             }
+            string tooMany = plan._types.Select(type => plan._cad.Refusal(type.Mark)).FirstOrDefault(why => why != null);
+            if (tooMany != null)
+            {
+                plan._skipped.Clear();
+                plan._skipped.Add(tooMany);
+                return plan;
+            }
+            // The project's drawing holds the other types too, so it says which of them it cannot.
+            if (mark != null && plan._cad.OneDrawing) plan._skipped.AddRange(missing.Select(m => LeftOut(m.Key, m.Value)));
             plan.Warnings = RebarXExport.Warnings(sheets, missing);
             string project = RebarXExport.ProjectName(sheets, projectName);
             plan._project = project;
@@ -355,6 +363,10 @@ namespace mbi.rebarx.ui
             string schedules = names.Take(project ?? "RebarX", " - Bar schedule.pdf");
             string workbook = names.Take(project ?? "RebarX", " - Bar schedule.xlsx");
             string warnings = project == null ? names.Take(WarningsPdf.Title, ".pdf") : names.Take(project, " - " + WarningsPdf.Title + ".pdf");
+            string frame = names.Take(RebarXCad.FrameStem(project), RebarXCad.FrameEnding(Sheets.Size.Name));
+            // No type's DXF takes the frame's name either, so a type's DWG and DXF always share theirs.
+            names.Take(Path.GetFileNameWithoutExtension(frame), ".dxf");
+            string drawing = names.Take(project ?? "RebarX", ".dwg"), drawingDxf = names.Take(project ?? "RebarX", ".dxf");
             // The project's own files hold an older copy of the one type exported.
             if (!all)
             {
@@ -401,7 +413,10 @@ namespace mbi.rebarx.ui
             }
             const RegexOptions options = RegexOptions.IgnoreCase | RegexOptions.CultureInvariant;
             var former = (all ? types : _types).Select(Former);
-            _former = new Regex("^(" + string.Join("|", former) + @")\.(dwg|dxf|pdf|xlsx)$", options);
+            // A frame that no drawing of this export reads. Another type's drawing can still read it, so one type's export leaves it out.
+            string frames = all || _cad.OneDrawing
+                ? "|" + Regex.Escape(RebarXExport.FileName(RebarXCad.FrameStem(project))) + @" - Frame A[0-9]\.dwg" : "";
+            _former = new Regex("^((" + string.Join("|", former) + @")\.(dwg|dxf|pdf|xlsx)" + frames + ")$", options);
             // An unknown prefix may belong to another project. Only a single mark before a numbered sheet is identifiable.
             if (all && project != null)
                 _missing = new Regex("^" + Regex.Escape(RebarXExport.FileName(project)) +
@@ -424,12 +439,8 @@ namespace mbi.rebarx.ui
                     var item = new Item(Kind.Drawing, type, draw);
                     string ending = " - " + view;
                     int rank = Rank(type, ending);
-                    string dwg = names.Take(prefix, ending + ".dwg", rank);
-                    string dxf = names.Take(prefix, ending + ".dxf", rank);
                     string pdf = names.Take(prefix, ending + ".pdf", rank);
                     if (!selected.Contains(type)) return;
-                    Add(dwg, item);
-                    Add(dxf, item);
                     Page(pdf, item);
                 }
                 Drawing(Sheets.ElevationView(mark), () => Sheets.SheetOf(mark, out _));
@@ -441,6 +452,31 @@ namespace mbi.rebarx.ui
                 Drawing(Sheets.ScheduleSheetView(mark), () => Sheets.ScheduleSheetOf(mark, out _));
                 if (Sheets.NeedsListsSheet(mark)) Drawing(Sheets.ListsSheetView(mark), () => Sheets.ListsSheetOf(mark, out _));
             }
+            // A drawing for each type, or the project's with all of its types whichever is exported. The other setting's files
+            // can be there from an earlier export.
+            void Cad(string dwg, string dxf, string mark)
+            {
+                Add(dwg, new Item((stream, token) => _cad.WriteDwg(stream, mark, frame, token)));
+                Add(dxf, new Item((stream, token) => _cad.WriteDxf(stream)));
+            }
+            string only = null;
+            if (_cad.OneDrawing) Cad(drawing, drawingDxf, null);
+            // After one type's export, the project's drawing may be the only one of the other types. RebarX writes it with its
+            // DXF, so one of them alone is the user's own file.
+            else if (all && File.Exists(drawing) && File.Exists(drawingDxf)) foreach (string whole in new[] { drawing, drawingDxf }) _earlier.Add(Path.GetFileName(whole));
+            foreach (var type in types)
+            {
+                stop.ThrowIfCancellationRequested();
+                int rank = Rank(type, "");
+                string dwg = names.Take(Prefix(type.Mark), ".dwg", rank), dxf = names.Take(Prefix(type.Mark), ".dxf", rank);
+                if (!_cad.OneDrawing && selected.Contains(type))
+                {
+                    Cad(dwg, dxf, type.Mark);
+                    if (!all) only = dwg;
+                }
+                else if (all || _cad.OneDrawing) foreach (string other in new[] { dwg, dxf }) _earlier.Add(Path.GetFileName(other));
+            }
+            if (!_cad.Complete) Add(frame, new Item((stream, token) => _cad.WriteFrame(stream, frame, only)));
             foreach (var form in names.Schedules(types, stop, project))
             {
                 if ((all || selected.Contains(form.Type)) && form.Type.Bars.Count > 0)

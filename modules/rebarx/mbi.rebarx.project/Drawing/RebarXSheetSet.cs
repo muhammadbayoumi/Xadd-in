@@ -13,42 +13,68 @@ namespace mbi.rebarx.ui.drawing
         {
             var missing = new Dictionary<int, string>();
             skipped = missing;
-            var pages = new List<Page>();
-            foreach (var type in sheets.Schedule.Types)
-            {
-                string mark = type.Mark;
-                var fit = sheets.Numbers[mark];
-                if (fit == null) continue;
-                void Add(int number, Sheet sheet, string reason)
-                {
-                    if (sheet == null) missing.Add(number, reason);
-                    else pages.Add(new Page(mark, number, sheet, sheets.Columns[number]));
-                }
+            return Build(sheets.Schedule.Types.SelectMany(type => Pages(sheets, type.Mark, missing)).ToArray());
+        }
 
-                Add(fit.First, sheets.SheetOf(mark, out string why), why);
-                for (int i = 0; i < sheets.SectionPages(mark); i++)
-                    Add(fit.Sections + i, sheets.SectionsSheetOf(mark, out why, i), why);
-                Add(fit.Schedule, sheets.ScheduleSheetOf(mark, out why), why);
-                if (sheets.NeedsListsSheet(mark)) Add(fit.Sheets, sheets.ListsSheetOf(mark, out why), why);
+        /// <summary>A type's printable sheets in number order. Add each refused one and its reason to <paramref name="missing"/>.</summary>
+        internal static IReadOnlyList<Page> Pages(RebarXSheets sheets, string mark, IDictionary<int, string> missing = null)
+        {
+            var pages = new List<Page>();
+            var fit = sheets.Numbers[mark];
+            if (fit == null) return pages;
+            void Add(int number, Sheet sheet, string reason)
+            {
+                if (sheet == null) missing?.Add(number, reason);
+                else pages.Add(new Page(mark, number, sheet, sheets.Columns[number]));
             }
-            return Build(pages);
+
+            Add(fit.First, sheets.SheetOf(mark, out string why), why);
+            for (int i = 0; i < sheets.SectionPages(mark); i++)
+                Add(fit.Sections + i, sheets.SectionsSheetOf(mark, out why, i), why);
+            Add(fit.Schedule, sheets.ScheduleSheetOf(mark, out why), why);
+            if (sheets.NeedsListsSheet(mark)) Add(fit.Sheets, sheets.ListsSheetOf(mark, out why), why);
+            return pages;
         }
 
         internal static SheetSet Build(IReadOnlyList<Page> pages)
         {
-            if (pages.Count == 0) throw new InvalidOperationException("The project has no printable sheets.");
-            var first = pages[0];
-            var common = new HashSet<string>(StringComparer.Ordinal)
+            var frame = new Frame();
+            foreach (var page in pages) frame.Add(page);
+            return frame.Set(pages);
+        }
+
+        /// <summary>
+        /// The items that are equal on every page added. It keeps the first page only, so a project's pages can be added one
+        /// type at a time. Add all of them before asking for a set: each drawing of the project then reads the same frame.
+        /// </summary>
+        internal sealed class Frame
+        {
+            private readonly HashSet<string> _common = new HashSet<string>(StringComparer.Ordinal)
             {
                 "project", "owner", "contractor", "contractor-designer", "owner-consultant", "owner-designer", "pmo"
             };
-            common.IntersectWith(first.BoxIds);
-            foreach (var page in pages.Skip(1))
-                common.RemoveWhere(id => !first.SameBox(page, id));
+            private Page _first;
             // The right centring mark can stop at the border to clear a line of text.
-            bool sharedMark = pages.All(page => SameLine(first.Mark, page.Mark));
-            var frames = new Dictionary<string, Scene> { [first.Sheet.Size.Name] = first.Part(common, sharedMark, true) };
-            return new SheetSet(pages.Select(p => p.Layout(common, sharedMark)).ToArray(), frames, first.Sheet.Print, ModelUnit.Millimetres);
+            private bool _sharedMark = true;
+
+            internal void Add(Page page)
+            {
+                if (_first == null)
+                {
+                    _first = page;
+                    _common.IntersectWith(page.BoxIds);
+                    return;
+                }
+                _common.RemoveWhere(id => !_first.SameBox(page, id));
+                _sharedMark &= SameLine(_first.Mark, page.Mark);
+            }
+
+            internal SheetSet Set(IReadOnlyList<Page> pages)
+            {
+                if (pages.Count == 0) throw new InvalidOperationException("The project has no printable sheets.");
+                var frames = new Dictionary<string, Scene> { [_first.Sheet.Size.Name] = _first.Part(_common, _sharedMark, true) };
+                return new SheetSet(pages.Select(p => p.Layout(_common, _sharedMark)).ToArray(), frames, _first.Sheet.Print, ModelUnit.Millimetres);
+            }
         }
 
         internal static string TabName(string mark, int number)
@@ -69,11 +95,41 @@ namespace mbi.rebarx.ui.drawing
             x.Alignment == y.Alignment && x.Angle == y.Angle && x.Role == y.Role && x.Bold == y.Bold && x.Halo == y.Halo &&
             x.OffsetAcross == y.OffsetAcross && x.OffsetUp == y.OffsetUp && x.Annotation == y.Annotation;
 
+        /// <summary>The room a CAD viewport keeps round what it shows, in millimetres of paper. This session's own choice.</summary>
+        internal const double ViewportRoomMm = 2;
+
+        /// <summary>
+        /// A view's box in a layout. The sheet's own can end at its last letter, and a CAD program, which cuts at the viewport,
+        /// may draw the font a hair wider. So the box grows to keep <see cref="ViewportRoomMm"/> round what it shows, no
+        /// further than the sheet's drawing area and half the way to the next view. The drawing does not move.
+        /// </summary>
+        internal static Bounds Roomy(Viewport view, IReadOnlyList<Viewport> all, SheetSize size)
+        {
+            Bounds own = view.Paper, room = RebarXSheet3.Room(size).Union(own);
+            Bounds box = own.Union(NarrowSections.Ink(view).Inflate(ViewportRoomMm, ViewportRoomMm));
+            double left = Math.Max(box.MinX, room.MinX), right = Math.Min(box.MaxX, room.MaxX);
+            double bottom = Math.Max(box.MinY, room.MinY), top = Math.Min(box.MaxY, room.MaxY);
+            foreach (var other in all.Where(v => v != view).Select(v => v.Paper))
+            {
+                // Both views of a pair take the wider gap between them, so they never meet.
+                double across = Math.Max(other.MinX - own.MaxX, own.MinX - other.MaxX);
+                double up = Math.Max(other.MinY - own.MaxY, own.MinY - other.MaxY);
+                if (across >= up)
+                {
+                    if (other.Centre.X > own.Centre.X) right = Math.Min(right, Math.Max(own.MaxX, (own.MaxX + other.MinX) / 2));
+                    else left = Math.Max(left, Math.Min(own.MinX, (own.MinX + other.MaxX) / 2));
+                }
+                else if (other.Centre.Y > own.Centre.Y) top = Math.Min(top, Math.Max(own.MaxY, (own.MaxY + other.MinY) / 2));
+                else bottom = Math.Max(bottom, Math.Min(own.MinY, (own.MinY + other.MaxY) / 2));
+            }
+            return new Bounds(left, bottom, right, top);
+        }
+
         internal sealed class Page
         {
             internal readonly Sheet Sheet;
             private readonly string _id;
-            private readonly string _tab;
+            internal readonly string Tab;
             private readonly Scene _paper;
             internal readonly Polyline Mark;
             private readonly Dictionary<string, (Polyline Line, Label Heading, Layer Content)> _boxes =
@@ -84,7 +140,7 @@ namespace mbi.rebarx.ui.drawing
             {
                 Sheet = sheet;
                 _id = number.ToString(CultureInfo.InvariantCulture);
-                _tab = TabName(mark, number);
+                Tab = TabName(mark, number);
                 _paper = sheet.Find(RebarXSheet2.PaperId).Scene;
                 var layers = _paper.Layers.ToDictionary(l => l.Id);
                 Mark = layers["sheet.grid"].Primitives.OfType<Polyline>().Single(p =>
@@ -136,10 +192,14 @@ namespace mbi.rebarx.ui.drawing
 
             internal SheetPage Layout(HashSet<string> common, bool sharedMark)
             {
-                var views = Sheet.Viewports.Where(v => v.Id != RebarXSheet2.PaperId).Select(v =>
-                    new SheetView(new ModelDrawing(_id + "/" + v.Id, v.Scene, v.Transform.Ratio, DrawingPlacement.Placed),
-                        v.Paper, v.Transform.WorldCentre)).ToArray();
-                return new SheetPage(_id, _tab, Sheet.Size, Part(common, sharedMark, false), views);
+                var drawn = Sheet.Viewports.Where(v => v.Id != RebarXSheet2.PaperId).ToArray();
+                var views = drawn.Select(v =>
+                {
+                    var box = Roomy(v, drawn, Sheet.Size);
+                    return new SheetView(new ModelDrawing(_id + "/" + v.Id, v.Scene, v.Transform.Ratio, DrawingPlacement.Placed),
+                        box, RebarXSheet2.Placed(box, v.Transform.Ratio, v.Transform.VerticalExaggeration, v.Transform.ToPaper(default)).WorldCentre);
+                }).ToArray();
+                return new SheetPage(_id, Tab, Sheet.Size, Part(common, sharedMark, false), views);
             }
         }
     }

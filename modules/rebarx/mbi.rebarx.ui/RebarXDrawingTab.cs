@@ -124,20 +124,7 @@ namespace mbi.rebarx.ui
 
         internal PageAction Export => Folder.Menu(ChosenMark(), Current(ReadsShown())?.Schedule.Types.Count > 1,
             () => !_disposed, HasSheet, () => HasSheet() || Folder.Any(Current(ReadsShown()), RebarXExport.CanExport),
-            WhyNoExport, Run, (all, token) =>
-            {
-                Exporting?.Invoke();
-                string mark = ChosenMark();
-                if (!all && mark == null) return System.Threading.Tasks.Task.CompletedTask;
-                _savedTimer?.Dispose();
-                return Folder.Write(Exporter, Current(ReadsShown()), all ? null : mark,
-                    System.IO.Path.GetFileNameWithoutExtension(_context?.Workbook?.DisplayName), token, text =>
-                    {
-                        if (_disposed) return;
-                        Saved = text == null ? null : new StatusItem(SavedItemId, text);
-                        _statusChanged?.Invoke();
-                    }, () => _context?.Redraw());
-            });
+            WhyNoExport, Run);
 
         /// <summary>
         /// Opens the issues that stop a pile type, by its mark (#1439): what a press on its "Not drawn" line does. Null, where
@@ -152,8 +139,7 @@ namespace mbi.rebarx.ui
         internal StatusItem Saved { get; private set; }
 
         /// <summary>
-        /// Stops the timer of <see cref="Saved"/>, and says the window is gone: an export still to write after its dialog
-        /// then writes nothing (<see cref="Run"/>, its <c>alive</c>).
+        /// Stops the timer and cancels any export still preparing files.
         /// </summary>
         public void Dispose()
         {
@@ -698,12 +684,21 @@ namespace mbi.rebarx.ui
         // writes the chosen type's sheets there, with the project's warnings page beside them (#1839), of the read the tab
         // shows. What was saved is said in the status line, which is the tab's; nothing is said in a dialog, save a write that
         // failed, and the export shows that itself.
-        private void Run(bool cad)
+        private System.Threading.Tasks.Task Run(SheetExport.Kind kind, System.Threading.CancellationToken token)
         {
             Exporting?.Invoke();
-            string saved = Exporter.Run(cad, Current(ReadsShown()), ChosenMark(),
-                System.IO.Path.GetFileNameWithoutExtension(_context?.Workbook?.DisplayName), () => !_disposed);
-            if (saved != null) ShowSaved(saved);
+            return Folder.Write(kind, Exporter, Current(ReadsShown()), ChosenMark(),
+                System.IO.Path.GetFileNameWithoutExtension(_context?.Workbook?.DisplayName), token, text =>
+                {
+                    if (_disposed) return;
+                    if (text != null && (kind == SheetExport.Kind.Pdf || kind == SheetExport.Kind.Cad)) ShowSaved(text);
+                    else
+                    {
+                        _savedTimer?.Dispose();
+                        Saved = text == null ? null : new StatusItem(SavedItemId, text);
+                        _statusChanged?.Invoke();
+                    }
+                }, () => _context?.Redraw());
         }
 
         // What was saved, in the status line for a few seconds (#1315 rule 5; its look waits on #1289's gaps 4–5).

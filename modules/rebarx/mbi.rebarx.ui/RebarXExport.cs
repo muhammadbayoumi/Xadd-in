@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Threading.Tasks;
+using CancellationToken = System.Threading.CancellationToken;
 using System.Windows.Forms;
 using mbi.cad;
 using mbi.platform;
@@ -21,8 +22,8 @@ using mbi.rebarx.ui.results;
 namespace mbi.rebarx.ui
 {
     /// <summary>
-    /// RebarX's export of a pile type's sheets (#1315, #1106 T6d): its elevation sheet as a PDF, or as a DWG with a DXF beside it, the
-    /// type's other sheets each in a file of its own beside it, with a PDF the type's A4 bar schedule too (#2635), and the
+    /// RebarX's export of a pile type's sheets (#1315, #1106 T6d): its sheets as PDFs, each in a file of its own, with the
+    /// type's A4 bar schedule (#2635), or as a CAD drawing with a layout for each sheet (<see cref="RebarXCad"/>), and the
     /// project's warnings page beside them where there is anything to warn of (#1839). The class has no window and no control: a window gives it the host's dialogs and the module's
     /// log, and asks it through <see cref="ISheetExport"/> for the type its page shows. Today's Drawing tab
     /// (<see cref="RebarXDrawingTab"/>) does, and the web window after it (#1969 phase 3), so both write the same files. It stays
@@ -61,7 +62,7 @@ namespace mbi.rebarx.ui
 
         /// <summary>
         /// Loads the CAD library before the first export needs it (#2583): one attempt in a process, on the host's background, since a module queues no work of
-        /// its own (guard G13). Where the host gives none, and where the attempt fails, the export loads the library itself, as it did before.
+        /// its own (guard G13). Where the attempt fails, the export still tries to load the library.
         /// Nobody waits for it: a press that comes while it runs uses the library beside it. What ACadSharp 3.8.67 shares between threads is made by .NET's own
         /// locks, or is a concurrent map; the one flag that is neither belongs to the writer of R2007 files, which is not used here.
         /// </summary>
@@ -140,25 +141,18 @@ namespace mbi.rebarx.ui
         /// <inheritdoc/>
         public void OnWindow(Action action)
         {
-            void Run() => ModuleGuard.Run(_log, "Finishing the folder export", action);
+            void Run() => ModuleGuard.Run(_log, "Finishing the export", action);
             if (_ui == null || _ui.IsUiThread) Run();
             else _ui.Post(Run);
         }
 
-        /// <summary>Exports one type or the project. The caller cancels on window or project close.</summary>
-        public async Task<FolderResult> Folder(RebarXSheets sheets, string mark, string projectName, bool apart,
-            Action<string> progress, System.Threading.CancellationToken stop)
+        // Both dialogs take a snapshot before asking. Only the copy, the paper size and the answer cross to the worker.
+        private async Task<T> Export<T>(string title, RebarXSheets sheets, Action<string> progress, CancellationToken stop,
+            Func<string> choose, Func<RebarXRead, SheetSize, string, Action<int, int>, Task<T>> write,
+            Func<string, T> unchanged = null, string location = null) where T : class
         {
-            const string title = "Export folder";
             if (_dialogs == null || stop.IsCancellationRequested) return null;
-            if (_workbook == null || _hasher == null)
-            {
-                _dialogs.Error(title, "RebarX cannot make the Excel file because the workbook service is unavailable. Reopen the project and export again.");
-                return null;
-            }
-            string folder = null;
-            FolderResult Unchanged() => string.IsNullOrEmpty(folder) ? null :
-                new FolderResult(0, RebarXFolder.NameOf(folder), "", "");
+            string path = null;
             try
             {
                 var scheduler = _background?.Invoke();
@@ -169,54 +163,76 @@ namespace mbi.rebarx.ui
                 }
                 var read = sheets.Read.ForExport();
                 var size = sheets.Size;
-                folder = _dialogs.ChooseFolder(title);
-                if (string.IsNullOrEmpty(folder)) return null;
+                path = choose();
+                if (string.IsNullOrEmpty(path)) return null;
                 stop.ThrowIfCancellationRequested();
 
-                async Task<IReadOnlyList<string>> Ask(RebarXFolder plan)
+                void Report(int done, int total)
                 {
-                    var paths = plan.Replaced();
-                    if (paths.Count == 0) return paths;
-                    var answer = new TaskCompletionSource<IReadOnlyList<string>>(TaskCreationOptions.RunContinuationsAsynchronously);
-                    using (stop.Register(() => answer.TrySetCanceled()))
+                    if (progress == null || stop.IsCancellationRequested) return;
+                    OnWindow(() =>
                     {
-                        _ui.Post(() => ModuleGuard.Run(_log, "Asking whether to replace files", () =>
-                        {
-                            if (stop.IsCancellationRequested) return;
-                            try { answer.TrySetResult(plan.Approved(_dialogs.Confirm, paths)); }
-                            catch (Exception ex) { answer.TrySetException(ex); }
-                        }));
-                        return await answer.Task.ConfigureAwait(false);
-                    }
+                        if (!stop.IsCancellationRequested) progress(done + " of " + total + " files");
+                    });
                 }
-                return await scheduler.Background<FolderResult>(async () =>
-                {
-                    void Report(int done, int total)
-                    {
-                        // A throw out of a posted callback ends the host, so a line that cannot be drawn is logged instead.
-                        if (progress != null) _ui.Post(() => ModuleGuard.Run(_log, "Showing the export's progress", () =>
-                        {
-                            if (!stop.IsCancellationRequested) progress(done + " of " + total + " files");
-                        }));
-                    }
-                    var plan = RebarXFolder.Of(read, size, folder, projectName, mark, apart, stop, null);
-                    if (plan.Files.Count == 0) return new FolderResult(0, null, plan.Skipped, "");
-                    Report(0, plan.Files.Count);
-                    string earlier = plan.EarlierFiles();
-                    var targets = plan.Targets(_workbook, _hasher, stop, Report);
-                    if (!await RebarXFolder.Write(targets, () => Ask(plan), stop).ConfigureAwait(false)) return Unchanged();
-                    return new FolderResult(plan.Files.Count, RebarXFolder.NameOf(folder), plan.Skipped, earlier);
-                }).ConfigureAwait(false);
+                return await scheduler.Background(() => write(read, size, path, Report)).ConfigureAwait(false);
             }
-            catch (OperationCanceledException) when (stop.IsCancellationRequested) { return Unchanged(); }
+            catch (OperationCanceledException) when (stop.IsCancellationRequested) { return unchanged?.Invoke(path); }
             catch (Exception ex)
             {
-                // This line leaves the machine, so it names no folder. A closing window may drop the card: the path of the
-                // user's earlier copy is then in the exception, which the log on this machine keeps.
-                _log?.Error("RebarX could not export the folder (" + ex.GetType().Name + ").", ex);
-                OnWindow(() => _dialogs.Error(title, RebarXFolder.Failure(folder, ex)));
+                // Only the local exception may contain a path. The log line can leave the machine. After Stop or a close the
+                // card may be dropped, so the log keeps the exception: it can hold the only path to the user's earlier copy.
+                bool fileError = location != null && (ex is IOException || ex is UnauthorizedAccessException);
+                if (fileError && !stop.IsCancellationRequested) _log?.Warning("RebarX could not write the sheets for " + location + " (" + ex.GetType().Name + ").");
+                else _log?.Error("RebarX could not export the files (" + ex.GetType().Name + ").", ex);
+                OnWindow(() => _dialogs.Error(title, fileError ? ex.Message : RebarXFolder.Failure(location == null ? path : null, ex)));
                 return null;
             }
+        }
+
+        /// <summary>Exports one type or the project. The caller cancels on window or project close.</summary>
+        public Task<FolderResult> Folder(RebarXSheets sheets, string mark, string projectName, bool apart,
+            Action<string> progress, CancellationToken stop)
+        {
+            const string title = "Export folder";
+            if (_dialogs == null || stop.IsCancellationRequested) return Task.FromResult<FolderResult>(null);
+            if (_workbook == null || _hasher == null)
+            {
+                _dialogs.Error(title, "RebarX cannot make the Excel file because the workbook service is unavailable. Reopen the project and export again.");
+                return Task.FromResult<FolderResult>(null);
+            }
+            FolderResult Unchanged(string folder) => string.IsNullOrEmpty(folder) ? null :
+                new FolderResult(0, RebarXFolder.NameOf(folder), "", "");
+
+            async Task<IReadOnlyList<string>> Ask(RebarXFolder plan)
+            {
+                var paths = plan.Replaced();
+                if (paths.Count == 0) return paths;
+                var answer = new TaskCompletionSource<IReadOnlyList<string>>(TaskCreationOptions.RunContinuationsAsynchronously);
+                using (stop.Register(() => answer.TrySetCanceled()))
+                {
+                    OnWindow(() =>
+                    {
+                        if (stop.IsCancellationRequested) return;
+                        try { answer.TrySetResult(plan.Approved(_dialogs.Confirm, paths)); }
+                        catch (Exception ex) { answer.TrySetException(ex); }
+                    });
+                    return await answer.Task.ConfigureAwait(false);
+                }
+            }
+
+            async Task<FolderResult> Write(RebarXRead read, SheetSize size, string folder, Action<int, int> report)
+            {
+                var plan = RebarXFolder.Of(read, size, folder, projectName, mark, apart, stop, null);
+                if (plan.Files.Count == 0) return new FolderResult(0, null, plan.Skipped, "");
+                report(0, plan.Files.Count);
+                string earlier = plan.EarlierFiles();
+                var targets = plan.Targets(_workbook, _hasher, stop, report);
+                if (!await RebarXFolder.Write(targets, () => Ask(plan), stop).ConfigureAwait(false)) return Unchanged(folder);
+                return new FolderResult(plan.Files.Count, RebarXFolder.NameOf(folder), plan.Skipped, earlier);
+            }
+
+            return Export<FolderResult>(title, sheets, progress, stop, () => _dialogs.ChooseFolder(title), Write, Unchanged);
         }
 
         internal static bool CanExport(RebarXSheets sheets, string mark)
@@ -233,7 +249,7 @@ namespace mbi.rebarx.ui
         /// </summary>
         public string WhyNot(RebarXSheets sheets, string mark) => Refusal(sheets, mark);
 
-        internal static string Refusal(RebarXSheets sheets, string mark, System.Threading.CancellationToken stop = default)
+        internal static string Refusal(RebarXSheets sheets, string mark, CancellationToken stop = default)
         {
             if (sheets == null) return null;
             if (mark == null) return NothingDrawnText;
@@ -251,47 +267,66 @@ namespace mbi.rebarx.ui
             return sheets.NeedsListsSheet(mark) && sheets.ListsSheetOf(mark, out noSheet) == null ? noSheet : null;
         }
 
+        // All exports need the project's warnings. Check Stop between sheets, including for a single type's PDFs.
+        internal static Dictionary<string, string> ComposeTypes(RebarXSheets sheets, CancellationToken stop,
+            Action<PileTypeSchedule, string> added = null)
+        {
+            var missing = new Dictionary<string, string>(PileMarks.Comparer);
+            foreach (var type in sheets.Schedule.Types)
+            {
+                stop.ThrowIfCancellationRequested();
+                string why = Refusal(sheets, type.Mark, stop);
+                if (why != null) missing[type.Mark] = why;
+                added?.Invoke(type, why);
+            }
+            return missing;
+        }
+
         internal static ProjectWarnings Warnings(RebarXSheets sheets, IReadOnlyDictionary<string, string> missing) =>
             ProjectWarnings.Of(sheets.Size, sheets.Read, sheets.Drawings.LeftOut, missing,
                                sheets.ScaleWarnings, sheets.DetailsWarnings, sheets.ListWarnings, sheets.ColumnWarnings, sheets.ZoneWarnings);
 
-        /// <summary>
-        /// An export: asks where to save, then writes the chosen type's sheet there, and beside it the project's warnings page
-        /// while there is anything to warn of (#1839). The sheets, the types its drawings leave out and the warnings are all of the
-        /// read given, taken before the dialog opens. Gives the words of what was saved, or null where nothing was.
-        /// </summary>
-        public string Run(bool cad, RebarXSheets sheets, string mark, string projectName, Func<bool> alive)
+        /// <inheritdoc/>
+        public Task<string> Run(bool cad, RebarXSheets sheets, string mark, string projectName,
+            Action<string> progress, CancellationToken stop)
         {
+            if (stop.IsCancellationRequested || !CanExport(sheets, mark)) return Task.FromResult<string>(null);
             string title = cad ? ExportCadTitle : ExportPdfTitle;
-            Sheet sheet = sheets?.SheetOf(mark, out _);
-            if (sheet == null) return null;
-            // A type with a sections sheet writes it too, its own file beside the chosen one (#1521, the coordinator's ruling on
-            // its Q5), as the DXF beside the DWG.
-            var sections = Enumerable.Range(0, sheets.SectionPages(mark)).Select(index => sheets.SectionsSheetOf(mark, out _, index)).ToArray();
-            if (sections.Any(s => s == null)) return null;
-            Sheet schedule = sheets.ScheduleSheetOf(mark, out _);
-            if (schedule == null) return null;
-            string listsView = sheets.ListsSheetView(mark);
-            Sheet lists = listsView == null ? null : sheets.ListsSheetOf(mark, out _);
-            if (listsView != null && lists == null) return null;
-            ProjectWarnings warnings = Warnings(sheets, sheets.NoSheets());
-            // Without the host's dialogs there is no one to ask where, so nothing is written.
-            IDialogs dialogs = _dialogs;
-            if (dialogs == null) return null;
-            string path = dialogs.SaveFile(title, FileBaseName(sheets, mark, projectName) + (cad ? ".dwg" : ".pdf"), cad ? CadFilter : PdfFilter);
-            // Cancel writes nothing.
-            if (string.IsNullOrEmpty(path)) return null;
+            string Choose()
+            {
+                string name = cad
+                    ? CadName(ProjectName(sheets, projectName), RebarXTables.OneDrawing(sheets.Read.Input) ? null : mark) + ".dwg"
+                    : FileBaseName(sheets, mark, projectName) + ".pdf";
+                return _dialogs.SaveFile(title, name, cad ? CadFilter : PdfFilter);
+            }
+
+            return Export<string>(title, sheets, progress, stop, Choose, (read, size, path, report) =>
+                Task.FromResult(WriteSheets(read, size, path, cad, mark, projectName, report, stop)), location: sheets.LocationOf(mark));
+        }
+
+        private string WriteSheets(RebarXRead read, SheetSize size, string path, bool cad, string mark, string projectName,
+            Action<int, int> report, CancellationToken stop)
+        {
+            stop.ThrowIfCancellationRequested();
+            var sheets = RebarXSheets.Of(read, size: size);
+            read.NumberSheets(size, RebarXListsSheet.ForProject, stop);
+            var drawing = cad ? new RebarXCad(sheets) : null;
+            var missing = cad ? drawing.AddTypes(stop) : ComposeTypes(sheets, stop);
+            stop.ThrowIfCancellationRequested();
+            void Refuse(string message) => OnWindow(() =>
+            {
+                if (!stop.IsCancellationRequested) _dialogs.Error(cad ? ExportCadTitle : ExportPdfTitle, message);
+            });
+            if (cad && drawing.Refusal(mark) is string tooMany)
+            {
+                Refuse(tooMany);
+                return null;
+            }
+            ProjectWarnings warnings = Warnings(sheets, missing);
+            stop.ThrowIfCancellationRequested();
             if (cad && string.Equals(Path.GetExtension(path), ".dxf", StringComparison.OrdinalIgnoreCase))
                 path = Path.ChangeExtension(path, ".dwg");
-            // The window that asked may be gone by the time the dialog closes: where it says so, nothing is written.
-            if (alive != null && !alive()) return null;
 
-            var files = new List<KeyValuePair<string, Sheet>> { new KeyValuePair<string, Sheet>(path, sheet) };
-            string SheetPath(string file, string view) => Sibling(file, sheets.ElevationView(mark), view);
-            for (int index = 0; index < sections.Length; index++)
-                files.Add(new KeyValuePair<string, Sheet>(SheetPath(path, sheets.SectionsView(mark, index)), sections[index]));
-            files.Add(new KeyValuePair<string, Sheet>(SheetPath(path, sheets.ScheduleSheetView(mark)), schedule));
-            if (lists != null) files.Add(new KeyValuePair<string, Sheet>(SheetPath(path, listsView), lists));
             var targets = new List<KeyValuePair<string, Action<Stream>>>();
             // Segoe UI, which the host gives as it makes RebarX (#2486): read for the PDFs, and for the CAD's warnings page.
             TrueTypeFont font = null;
@@ -301,42 +336,45 @@ namespace mbi.rebarx.ui
                 if (font == null)
                 {
                     _log?.Warning("RebarX could not read the font " + FontName + " (" + ex.GetType().Name + ").");
-                    dialogs.Error(title, "RebarX could not read the font " + FontName + " (" + SheetFontFile.Path + "). Nothing was written.");
+                    Refuse("RebarX could not read the font " + FontName + " (" + SheetFontFile.Path + "). Nothing was written.");
                     return null;
                 }
             }
+            string frame = null;
             if (cad)
             {
-                foreach (KeyValuePair<string, Sheet> one in files)
-                {
-                    Sheet drawn = one.Value;
-                    // FileSet opens these in order. Release each document before starting the next sheet.
-                    Action<Stream> dxf = null;
-                    targets.Add(new KeyValuePair<string, Action<Stream>>(one.Key, stream => dxf = SheetCad.WriteDwgWithDxf(stream, drawn)));
-                    targets.Add(new KeyValuePair<string, Action<Stream>>(Path.ChangeExtension(one.Key, ".dxf"), stream =>
-                    {
-                        dxf(stream);
-                        dxf = null;
-                    }));
-                }
+                var names = new RebarXFolder.Names(Path.GetDirectoryName(Path.GetFullPath(path)));
+                names.Hold(Path.GetFullPath(path));
+                frame = names.Take(RebarXCad.FrameStem(ProjectName(sheets, projectName)), RebarXCad.FrameEnding(sheets.Size.Name));
+                targets.Add(new KeyValuePair<string, Action<Stream>>(path,
+                    stream => drawing.WriteDwg(stream, mark, frame, stop)));
+                targets.Add(new KeyValuePair<string, Action<Stream>>(Path.ChangeExtension(path, ".dxf"), drawing.WriteDxf));
+                if (!drawing.Complete) targets.Add(new KeyValuePair<string, Action<Stream>>(frame, stream => drawing.WriteFrame(stream, frame, path)));
             }
             else
             {
-                foreach (KeyValuePair<string, Sheet> one in files)
+                string SheetPath(string view) => Sibling(path, sheets.ElevationView(mark), view);
+                void Pdf(string file, Sheet drawn)
                 {
-                    Sheet drawn = one.Value;
-                    targets.Add(new KeyValuePair<string, Action<Stream>>(one.Key, stream =>
+                    targets.Add(new KeyValuePair<string, Action<Stream>>(file, stream =>
                     {
                         byte[] bytes = SheetPdf.Write(drawn, font);
                         stream.Write(bytes, 0, bytes.Length);
                     }));
                 }
 
+                Pdf(path, sheets.SheetOf(mark, out _));
+                for (int index = 0; index < sheets.SectionPages(mark); index++)
+                    Pdf(SheetPath(sheets.SectionsView(mark, index)), sheets.SectionsSheetOf(mark, out _, index));
+                Pdf(SheetPath(sheets.ScheduleSheetView(mark)), sheets.ScheduleSheetOf(mark, out _));
+                string lists = sheets.ListsSheetView(mark);
+                if (lists != null) Pdf(SheetPath(lists), sheets.ListsSheetOf(mark, out _));
+
                 PileTypeSchedule type = sheets.Schedule.Types.First(t => PileMarks.Comparer.Equals(t.Mark, mark));
                 if (type.Bars.Count > 0)
                 {
-                    string bars = SheetPath(path, "Bar schedule");
-                    if (bars.Length > MaxPdfPath) bars = SheetPath(path, "BBS");
+                    string bars = SheetPath("Bar schedule");
+                    if (bars.Length > MaxPdfPath) bars = SheetPath("BBS");
                     targets.Add(new KeyValuePair<string, Action<Stream>>(bars, stream =>
                     {
                         byte[] bytes = BarSchedulePdf.Write(sheets.Size, type, sheets.Schedule.Preferences, sheets.Title, sheets.Revisions, font, sheets.Read.Input.Issues, sheets.Numbers[mark].Schedule);
@@ -354,28 +392,22 @@ namespace mbi.rebarx.ui
                 }));
             }
 
-            // Runs on the window's thread, by the owner's word on #1327 (architecture SHOULD-2, 2026-12-21: «Name the bound,
-            // merge»). Its bound: four sheets at most, the elevation sheet, schedule and any sections and lists sheets; for each a PDF,
-            // or a DWG and a DXF, of a few MB, written to the folder the user has just picked in the save dialog; one A4 bar
-            // schedule PDF for a PDF export with bars; the warnings page, a few pages of text (#1839); and for the PDFs
-            // the font read above once (Segoe UI, about 1 MB). The slowest measured, the CAD of a
-            // type with 18 zones and all four sheets, took 2.9 to 4.2 s the first time in a process and 0.6 to 1.0 s after it, of
-            // which the schedule's sheet is 0.1 to 0.2 s (#2577's review); the first is about halved once Drawing has been shown for a second (#2583). The platform has no background runner
-            // yet (design-shell §12); this write moves onto it with Calculate's when it comes.
-            try
+            // The set is complete. FileSet stages every file before replacing the first, then finishes or rolls back.
+            report(0, targets.Count);
+            var files = targets.Select((target, index) => new KeyValuePair<string, Action<Stream>>(target.Key, stream =>
             {
-                FileSet.Write("RebarX", targets, System.Threading.CancellationToken.None);
-            }
-            catch (Exception ex)
-            {
-                _log?.Warning("RebarX could not write the sheets for " + sheets.LocationOf(mark) + " (" + ex.GetType().Name + ").");
-                dialogs.Error(title, ex.Message);
-                return null;
-            }
+                target.Value(stream);
+                report(index + 1, targets.Count);
+            })).ToArray();
+            FileSet.Write("RebarX", files, stop);
+
             string saved = "Saved " + Path.GetFileName(path);
-            if (!warnings.IsEmpty) return saved + " and " + Path.GetFileName(page) + " (" + warnings.Count + ").";
+            if (cad && !drawing.Complete) saved += (warnings.IsEmpty ? " and " : ", ") + Path.GetFileName(frame);
+            string without = cad && drawing.OneDrawing ? string.Concat(missing.Select(m => " " + RebarXFolder.LeftOut(m.Key, m.Value))) : "";
+            if (cad && drawing.FrameNote != null) without += " " + drawing.FrameNote;
+            if (!warnings.IsEmpty) return saved + " and " + Path.GetFileName(page) + " (" + warnings.Count + ")." + without;
             // The page of an earlier export is the user's file, so it is never deleted: the line says it is out of date.
-            return File.Exists(page) ? saved + ". No warnings now: " + Path.GetFileName(page) + " is from an earlier export." : saved + ".";
+            return File.Exists(page) ? saved + ". No warnings now: " + Path.GetFileName(page) + " is from an earlier export." + without : saved + "." + without;
         }
 
         /// <summary>
@@ -427,6 +459,10 @@ namespace mbi.rebarx.ui
             string name = ProjectName(sheets, projectName);
             return FileName((name == null ? "" : name + " - ") + mark + " - " + sheets.ElevationView(mark));
         }
+
+        // A drawing's name without its extension: the project's, then the type's mark where the drawing holds one type.
+        private static string CadName(string project, string mark) =>
+            FileName(mark == null ? project ?? "RebarX" : (project == null ? "" : project + " - ") + mark);
 
         // The project's name typed in Settings, or else the one the window gives for what it opened; null for neither.
         internal static string ProjectName(RebarXSheets sheets, string projectName)

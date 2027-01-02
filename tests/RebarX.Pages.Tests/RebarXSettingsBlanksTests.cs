@@ -84,6 +84,10 @@ namespace RebarX.Pages.Tests
                     Assert.Equal(input.LegalOwner, RebarXTables.LegalOwnerChoice(pair.Value));
                 else if (column == RebarXTables.PdfFiles)
                     Assert.False(RebarXTables.SeparatePdfs(input));
+                else if (column == RebarXTables.CadDrawings)
+                    Assert.False(RebarXTables.OneDrawing(input));
+                else if (column == RebarXTables.CadFrame)
+                    Assert.False(RebarXTables.CompleteDrawings(input));
                 else if (pair.Value.Kind == CellKind.Boolean)
                     Assert.Equal(Options.Of(prefs, column), Convert.ToInt32(pair.Value.Boolean));
                 else
@@ -101,6 +105,23 @@ namespace RebarX.Pages.Tests
             var input = Read((RebarXTables.PdfFiles, text));
             Assert.Equal(apart, RebarXTables.SeparatePdfs(input));
             Assert.True(RebarXTables.Settings.FindColumn("PDF files").WarnOnInvalidChoice);
+        }
+
+        [Theory]
+        [InlineData(null, null, false, false)]
+        [InlineData("Separate pile types", "Xref file", false, false)]
+        [InlineData("Whole project", "Inside each drawing", true, true)]
+        [InlineData("many", "somewhere", false, false)]
+        public void Cad_choices(string drawings, string frame, bool one, bool complete)
+        {
+            var input = Read((RebarXTables.CadDrawings, drawings), (RebarXTables.CadFrame, frame));
+            Assert.Equal(one, RebarXTables.OneDrawing(input));
+            Assert.Equal(complete, RebarXTables.CompleteDrawings(input));
+            foreach (string header in new[] { "CAD files", "CAD frame" })
+            {
+                Assert.True(RebarXTables.Settings.FindColumn(header).WarnOnInvalidChoice);
+                Assert.True(RebarXTables.Settings.FindColumn(header).QuietWhenMissing);
+            }
         }
 
         [Fact]
