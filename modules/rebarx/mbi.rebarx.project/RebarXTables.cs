@@ -449,8 +449,7 @@ namespace mbi.rebarx.ui
                 Number(PileTables.Thickness),
             }, PileTables.Cap);
 
-            // The sheet's blocks' tables (#1106 -7891703007, #1264), which creation leaves empty. The parties' logos are no
-            // column: the sheet reads them from a Logos folder beside the workbook, one image per role (#1106, 2026-12-21).
+            // The sheet's blocks' tables (#1106 -7891703007, #1264), which creation leaves empty.
             Parties = Add(PileTables.Parties, "One row for each party the drawing sheet prints a block for, by its " + Words(PileTables.Role)
                                               + ". Its block prints its " + Header(PileTables.Name) + ", its " + Header(PileTables.ArabicName)
                                               + " and its " + Header(PileTables.Address) + "; a blank " + Header(PileTables.ArabicName)
@@ -793,7 +792,7 @@ namespace mbi.rebarx.ui
             title == TestPileTitle.TestPileType ? "TEST PILE TYPE <type>" : "PILE TYPE <type> (TEST PILE)";
 
         /// <summary>A party's role as its Role cell offers it: the owner's words for his six blocks (#1106 -7891703007, #1264).</summary>
-        private static string PartyRoleName(PartyRole role)
+        internal static string PartyRoleName(PartyRole role)
         {
             switch (role)
             {

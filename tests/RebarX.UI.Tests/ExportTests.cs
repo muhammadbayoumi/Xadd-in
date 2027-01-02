@@ -65,6 +65,31 @@ namespace RebarX.UI.Tests
         }
 
         [Fact]
+        public void PartyLogosExportBesideBothCadFiles()
+        {
+            var book = Example.Workbook(Sheet.Read(RebarXTables.Parties, Sheet.Row("Owner", "Sample")));
+            var read = RebarXRead.Of(RebarXTables.All.ToDictionary(s => s, s => ReadResult.Of(book.Tables[s.TableId])), TextHasher.Instance);
+            using var bitmap = new Bitmap(20, 20);
+            using var stream = new MemoryStream();
+            bitmap.Save(stream, System.Drawing.Imaging.ImageFormat.Png);
+            var data = PartyLogos.Write(new Dictionary<PartyRole, IReadOnlyList<ImageData>> { [PartyRole.Owner] = new[] { new ImageData(stream.ToArray()) } });
+            var sheets = RebarXSheets.Of(read, data: data);
+            var context = new Context { Answer = name => Path.Combine(_folder, name) };
+            var export = new RebarXExport(context, context);
+            Assert.NotNull(export.Run(false, sheets, "P1", "Sample", () => true));
+            Assert.Empty(Directory.GetFiles(_folder, "*.png"));
+            Assert.NotNull(export.Run(true, sheets, "P1", "Sample", () => true));
+            var drawings = Directory.GetFiles(_folder, "*.dwg");
+            Assert.NotEmpty(drawings);
+            Assert.Equal(drawings.Length, Directory.GetFiles(_folder, "*.png").Length);
+            foreach (var path in drawings)
+            {
+                var image = Assert.Single(DxfReader.Read(Path.ChangeExtension(path, ".dxf"), null).Entities.OfType<RasterImage>());
+                Assert.Equal(stream.ToArray(), File.ReadAllBytes(Path.Combine(_folder, image.Definition.FileName)));
+            }
+        }
+
+        [Fact]
         public void DrawingPage_HasTheExportSplit_PdfThenCad()
         {
             using (RebarXContent content = Content(new Context()))

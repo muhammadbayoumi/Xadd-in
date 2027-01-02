@@ -55,7 +55,13 @@ namespace mbi.rebarx.ui
         public IProduct Product => _host == null ? null : Paged.Product;
 
         // Made when a window asks for it, and not in Initialize: nothing of that window can then stop RebarX's own button.
-        private RebarXPaged Paged => _paged ?? (_paged = new RebarXPaged(_host.Log, SheetFontFile.Read, new RebarXExport(_host.Dialogs, _host.Log, Background)));
+        private RebarXPaged Paged => _paged ?? (_paged = new RebarXPaged(_host.Log, SheetFontFile.Read, new RebarXExport(_host.Dialogs, _host.Log, Background), Decoder()));
+
+        private mbi.platform.drawing.IPictureDecoder Decoder()
+        {
+            _host.TryGetService(out mbi.platform.drawing.IPictureDecoder decoder);
+            return decoder;
+        }
 
         // The host's background, or null where it gives none.
         private IValidationScheduler Background()

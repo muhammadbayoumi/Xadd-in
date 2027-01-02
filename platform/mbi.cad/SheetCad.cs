@@ -61,10 +61,10 @@ namespace mbi.cad
     public static class SheetCad
     {
         /// <summary>Files to save beside this DWG or DXF, keyed by relative filename.</summary>
-        public static IReadOnlyDictionary<string, byte[]> ImageFiles(Sheet sheet)
+        public static IReadOnlyDictionary<string, byte[]> ImageFiles(Sheet sheet, string drawing = null, IDictionary<string, byte[]> shared = null)
         {
             if (sheet == null) throw new ArgumentNullException(nameof(sheet));
-            return ImageFiles(sheet.Viewports.SelectMany(VisibleImages));
+            return ImageFiles(sheet.Viewports.SelectMany(VisibleImages), drawing, shared);
         }
 
         internal static IEnumerable<SceneImage> Images(Scene scene)
@@ -73,10 +73,31 @@ namespace mbi.cad
         internal static IEnumerable<SceneImage> VisibleImages(Viewport viewport)
             => Images(viewport.Scene).Where(i => i.OnPaper(viewport.Transform) != null);
 
-        internal static IReadOnlyDictionary<string, byte[]> ImageFiles(IEnumerable<SceneImage> images)
-            => images.GroupBy(i => FileName(i.Data)).ToDictionary(g => g.Key, g => g.First().Data.Bytes);
+        internal static IReadOnlyDictionary<string, byte[]> ImageFiles(IEnumerable<SceneImage> images, string drawing = null, IDictionary<string, byte[]> shared = null)
+        {
+            var files = new Dictionary<string, byte[]>();
+            foreach (ImageData data in images.GroupBy(i => i.Data.Key).Select(g => g.First().Data))
+            {
+                if (shared == null || !shared.TryGetValue(data.Key, out byte[] bytes))
+                {
+                    bytes = data.Bytes;
+                    shared?.Add(data.Key, bytes);
+                }
+                files.Add(FileName(data, drawing), bytes);
+            }
+            return files;
+        }
 
-        private static string FileName(ImageData data) => "image-" + data.Key + (data.IsJpeg ? ".jpg" : ".png");
+        private static string FileName(ImageData data, string drawing)
+        {
+            string suffix = data.IsJpeg ? ".jpg" : ".png";
+            if (drawing == null) return "image-" + data.Key + suffix;
+            using (var hash = System.Security.Cryptography.SHA256.Create())
+            {
+                byte[] id = hash.ComputeHash(System.Text.Encoding.UTF8.GetBytes(drawing + ":" + data.Key));
+                return "image-" + BitConverter.ToString(id, 0, 16).Replace("-", "") + suffix;
+            }
+        }
 
         /// <summary>The text style name before adding the sheet's prefix.</summary>
         public const string TextStyleName = "Segoe UI";
@@ -138,10 +159,11 @@ namespace mbi.cad
         /// Writes the DWG and returns a writer for its companion ASCII DXF. Both use the same document.
         /// Invoke the writer once, on the same thread. Each writer may close its own stream.
         /// </summary>
-        public static Action<Stream> WriteDwgWithDxf(Stream stream, Sheet sheet)
+        public static Action<Stream> WriteDwgWithDxf(Stream stream, Sheet sheet, string drawing = null)
         {
             if (stream == null) throw new ArgumentNullException(nameof(stream));
-            CadDocument document = Build(sheet);
+            if (sheet == null) throw new ArgumentNullException(nameof(sheet));
+            CadDocument document = new Writer(null, sheet.Print, drawing).Draw(sheet);
             DwgWriter.Write(stream, document, null, null);
             return dxf => DxfWriter.Write(dxf, document, false, null, null);
         }
@@ -216,8 +238,11 @@ namespace mbi.cad
             internal CadDocument Document => document;
             private readonly PrintPalette print;
 
-            public Writer(string coordinateSystem, PrintPalette print)
+            private readonly string drawing;
+
+            public Writer(string coordinateSystem, PrintPalette print, string drawing = null)
             {
+                this.drawing = drawing;
                 this.print = print;
                 textStyle = new TextStyle(print.LayerPrefix + TextStyleName) { Filename = FontFile };
                 document.TextStyles.Add(textStyle);
@@ -289,7 +314,7 @@ namespace mbi.cad
                 {
                     definition = new ImageDefinition("image-" + data.Key)
                     {
-                        FileName = @".\" + FileName(data),
+                        FileName = @".\" + FileName(data, drawing),
                         Size = new XY(data.Width, data.Height),
                         DefaultSize = new XY(1, 1),
                         IsLoaded = true,

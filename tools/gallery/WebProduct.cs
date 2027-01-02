@@ -28,7 +28,7 @@ namespace mbi.gallery
     /// <summary>The web window with the samples or a saved RebarX workbook.</summary>
     internal static class WebProduct
     {
-        internal static IPagedProduct RebarX(IModuleLog log) => new RebarXPaged(log, SheetFontFile.Read, new RebarXExport(new ExportDialogs(), log, () => Scheduler(log)));
+        internal static IPagedProduct RebarX(IModuleLog log) => new RebarXPaged(log, SheetFontFile.Read, new RebarXExport(new ExportDialogs(), log, () => Scheduler(log)), new PictureDecoder());
 
         internal static IResultWorkbook CreateResultWorkbook() => new ResultWorkbook();
 

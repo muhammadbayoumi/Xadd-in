@@ -83,7 +83,13 @@ namespace mbi.platform.projects
             IReadOnlyList<ProjectQuestion> questions = OpenQuestions.After(now, joined.Notes, was, theirs, QuestionText.Read(before.Questions, was, out _),
                 QuestionText.Read(here.Questions, Of(here.Tables), out _), QuestionText.Read(there.Questions, theirs, out _), names);
             // One indivisible value, with the same precedence as a cell changed on both sides.
-            string data = ProjectDocument.Same(there.Data, before.Data) ? here.Data : there.Data;
+            bool changed = !ProjectDocument.Same(there.Data, before.Data);
+            string data = changed ? there.Data : here.Data;
+            if (changed && !ProjectDocument.Same(here.Data, before.Data) && !ProjectDocument.Same(here.Data, there.Data))
+                joined = new Joined(joined.Tables, joined.Rows, joined.Notes.Concat(new[]
+                {
+                    new JoinNote(JoinNoteKind.DataTaken, null, null),
+                }).ToList(), joined.Arrivals);
             return new SaveJoin(joined, new SaveSide(joined.Tables, QuestionText.Of(questions, now), data));
         }
 

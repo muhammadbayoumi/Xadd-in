@@ -34,6 +34,13 @@ namespace mbi.platform.projects
         /// <summary>Namespace reserved for a project's product document.</summary>
         public const string Namespace = "urn:mbi:project";
 
+        /// <summary>Replace duplicate workbook documents, deleting from the last one-based index first.</summary>
+        public static void ReplaceDuplicates(int count, Action<int> remove, Action<string> add, string replacement)
+        {
+            for (int i = count; i > 0; i--) remove(i);
+            if (replacement != null) add(replacement);
+        }
+
         // Excel can reserialize a document on opening it. Keep the original text if only its spelling changed.
         internal static bool Same(string left, string right)
         {

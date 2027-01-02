@@ -951,7 +951,9 @@ namespace mbi.rebarx.ui.drawing
                 default:
                     // Print the first party of this role.
                     if (PartyRoles.TryGetValue(id, out PartyRole role) && parties.FirstOrDefault(p => p.Role == role) is Party party)
-                        return SheetBlockContent.Party(box, party.Name, party.ArabicName, party.Address, 0, projectWidth);
+                        return parties is PartyLogos logos
+                            ? SheetBlockContent.Party(box, party.Name, party.ArabicName, party.Address, logos.For(role, box.Width), projectWidth)
+                            : SheetBlockContent.Party(box, party.Name, party.ArabicName, party.Address, 0, projectWidth);
                     return Array.Empty<Primitive>();
             }
         }

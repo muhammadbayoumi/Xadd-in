@@ -103,12 +103,13 @@ namespace mbi.rebarx.ui.results
         /// <param name="scaleWarnings">Any smaller details on sheets that actually printed, by pile type.</param>
         /// <param name="detailsWarnings">What the printed sheets leave out of the spiral and ring details, and why, by pile type.</param>
         /// <param name="listWarnings">The extra sheet number and the lists that needed it, by type.</param>
+        /// <param name="logoWarnings">Warnings for pictures in party blocks.</param>
         /// <param name="columnWarnings">Boxes omitted for lack of room, by sheet number.</param>
         /// <param name="size">The project drawing paper.</param>
         internal static ProjectWarnings Of(SheetSize size, RebarXRead read, IReadOnlyList<PileLeftOut> leftOut, IReadOnlyDictionary<string, string> noSheets = null,
                                            IReadOnlyDictionary<string, string> scaleWarnings = null, IReadOnlyDictionary<string, string> detailsWarnings = null,
                                            IReadOnlyDictionary<string, (int Number, string Detail)> listWarnings = null,
-                                           IReadOnlyDictionary<int, string> columnWarnings = null)
+                                           IReadOnlyDictionary<int, string> columnWarnings = null, IReadOnlyList<string> logoWarnings = null)
         {
             if (read == null) throw new ArgumentNullException(nameof(read));
             if (leftOut == null) throw new ArgumentNullException(nameof(leftOut));
@@ -117,6 +118,9 @@ namespace mbi.rebarx.ui.results
             foreach (string mark in leftOut.Select(l => l.Mark).Concat(read.Schedule.Types.Select(t => t.Mark)))
                 if (!ofType.ContainsKey(mark)) ofType.Add(mark, new List<Finding>());
             var ofProject = new List<Finding>();
+            if (logoWarnings != null)
+                foreach (string warning in logoWarnings)
+                    ofProject.Add(new Finding("Title block", Severity.Warning, warning, null, null, null, null, null));
             foreach ((Finding finding, IReadOnlyList<Issue> issues) in FindingsOf(read, size))
             {
                 // A type with no zones yet only informs, and has no bars: an export says why (#1886), as it does of one with no

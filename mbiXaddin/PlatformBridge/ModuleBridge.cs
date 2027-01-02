@@ -381,6 +381,7 @@ namespace mbiXaddin.PlatformBridge
                     { typeof(IWorkbookTableStore), () => tableStore },
                     { typeof(IContentHasher), () => hasher },
                     { typeof(IResultWorkbook), CreateResultWorkbook },
+                    { typeof(mbi.platform.drawing.IPictureDecoder), () => new PictureDecoder() },
                     // The windows' own, once there are windows: a module's work off Excel's thread goes through it (guard G13, #2583).
                     { typeof(IValidationScheduler), () => _shellServices?.Scheduler },
                 });

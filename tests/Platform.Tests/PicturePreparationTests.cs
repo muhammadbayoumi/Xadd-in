@@ -1,0 +1,110 @@
+using System;
+using System.Linq;
+using System.Drawing;
+using System.Drawing.Imaging;
+using System.IO;
+using mbi.platform;
+using mbi.platform.drawing;
+using Xunit;
+
+namespace Platform.Tests
+{
+    public class PicturePreparationTests
+    {
+        [Fact]
+        public void MissingDecoderExplainsWhy()
+        {
+            Assert.Null(PicturePreparation.Prepare(null, new byte[10], 804, 213, out var why));
+            Assert.Contains("unavailable", why);
+        }
+
+        [Theory]
+        [InlineData(1, 1, 1, 1)]
+        [InlineData(4000, 100, 804, 20)]
+        [InlineData(100, 4000, 5, 213)]
+        [InlineData(6000, 4000, 320, 213)]
+        public void Fits(int width, int height, int w, int h)
+        {
+            using var bitmap = new Bitmap(width, height);
+            using var stream = new MemoryStream();
+            bitmap.Save(stream, width == 6000 ? ImageFormat.Jpeg : ImageFormat.Png);
+            var bytes = PicturePreparation.Prepare(new mbiXaddin.PlatformBridge.PictureDecoder(), stream.ToArray(), 804, 213, out string reason);
+            Assert.Null(reason);
+            var image = new ImageData(bytes);
+            Assert.Equal((w, h), (image.Width, image.Height));
+            using var result = new Bitmap(new MemoryStream(bytes));
+            Assert.Equal(width == 6000 ? 255 : 0, result.GetPixel(0, 0).A);
+        }
+
+        private static ImageData Converted(byte[] input)
+        {
+            byte[] bytes = PicturePreparation.Prepare(new mbiXaddin.PlatformBridge.PictureDecoder(), input, 804, 213, out string reason);
+            Assert.Null(reason);
+            return new ImageData(bytes);
+        }
+
+        [Fact]
+        public void CameraOrientationAndEmbeddedProfile()
+        {
+            using var bitmap = new Bitmap(40, 10);
+            using var stream = new MemoryStream();
+            bitmap.Save(stream, ImageFormat.Jpeg);
+            byte[] exif = { 255,225,0,34,69,120,105,102,0,0,73,73,42,0,8,0,0,0,1,0,18,1,3,0,1,0,0,0,6,0,0,0,0,0,0,0 };
+            byte[] profile = File.ReadAllBytes(Path.Combine(Environment.SystemDirectory, "spool", "drivers", "color", "sRGB Color Space Profile.icm"));
+            int length = profile.Length + 16;
+            byte[] icc = { 255,226,(byte)(length >> 8),(byte)length,73,67,67,95,80,82,79,70,73,76,69,0,1,1 };
+            var result = Converted(new byte[] { 255,216 }.Concat(exif).Concat(icc).Concat(profile).Concat(stream.ToArray().Skip(2)).ToArray());
+            Assert.Equal((10,40), (result.Width, result.Height));
+        }
+
+        [Fact]
+        public void InterlacedPng()
+        {
+            // One sample has the same scanline in Adam7 and ordinary PNG.
+            using var bitmap = new Bitmap(1, 1);
+            using var stream = new MemoryStream();
+            bitmap.Save(stream, ImageFormat.Png);
+            var data = stream.ToArray();
+            data[28] = 1;
+            uint crc = uint.MaxValue;
+            foreach (byte b in data.Skip(12).Take(17))
+            {
+                crc ^= b;
+                for (int i = 0; i < 8; i++) crc = (crc & 1) == 0 ? crc >> 1 : (crc >> 1) ^ 0xedb88320;
+            }
+            for (int i = 0; i < 4; ++i) data[29 + i] = (byte)(~crc >> (24 - i * 8));
+            Assert.Equal(1, Converted(data).Width);
+        }
+
+        [Fact]
+        public void FourComponentJpeg()
+        {
+            // A single 8 by 8 CMYK block, constant samples, one code each for DC zero and end-of-block.
+            var bytes = new System.Collections.Generic.List<byte> { 255,216,255,219,0,67,0 };
+            bytes.AddRange(Enumerable.Repeat((byte)1, 64));
+            bytes.AddRange(new byte[] { 255,192,0,20,8,0,8,0,8,4,67,17,0,77,17,0,89,17,0,75,17,0 });
+            foreach (byte table in new byte[] { 0,16 })
+            {
+                bytes.AddRange(new byte[] { 255,196,0,20,table,1 });
+                bytes.AddRange(new byte[16]);
+            }
+            bytes.AddRange(new byte[] { 255,218,0,14,4,67,0,77,0,89,0,75,0,0,63,0,0,255,217 });
+            Assert.Equal(8, Converted(bytes.ToArray()).Width);
+        }
+
+        [Fact]
+        public void RefusesBeforeDecoding()
+        {
+            string Why(byte[] bytes)
+            {
+                Assert.Null(PicturePreparation.Prepare(new mbiXaddin.PlatformBridge.PictureDecoder(), bytes, 804, 213, out string reason));
+                return reason;
+            }
+            Assert.Contains("50 MB", Why(new byte[50 * 1024 * 1024 + 1]));
+            Assert.Contains("100 megapixels", Why(new byte[] { 137,80,78,71,13,10,26,10,0,0,0,13,73,72,68,82,0,1,0,0,0,1,0,0 }));
+            // A second start-of-frame marker must not conceal the original pixel count.
+            Assert.Contains("100 megapixels", Why(new byte[] { 255,216,255,192,0,8,8,255,255,255,255,1,255,192,0,8,8,0,1,0,1,1 }));
+            foreach (string text in new[] { "<svg/>", "%PDF", "EMF" }) Assert.Contains("PNG", Why(System.Text.Encoding.ASCII.GetBytes(text)));
+        }
+    }
+}

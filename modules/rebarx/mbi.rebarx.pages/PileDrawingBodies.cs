@@ -190,8 +190,10 @@ namespace mbi.rebarx.pages
 
         private static void AddWarnings(RebarXSheets sheets, string mark, List<BodyNote> notes, bool canExport)
         {
+            if (sheets.LogoWarnings != null)
+                foreach (string warning in sheets.LogoWarnings) notes.Add(new BodyNote(warning));
             var project = ProjectWarnings.Of(sheets.Size, sheets.Read, sheets.Drawings.LeftOut, null,
-                sheets.ScaleWarnings, sheets.DetailsWarnings, sheets.ListWarnings, sheets.ColumnWarnings);
+                sheets.ScaleWarnings, sheets.DetailsWarnings, sheets.ListWarnings, sheets.ColumnWarnings, sheets.LogoWarnings);
             var group = project.Types.FirstOrDefault(t => PileMarks.Comparer.Equals(t.Mark, mark));
             int errors = group?.Findings.Count(f => f.Severity == Severity.Error) ?? 0;
             int warnings = group?.Findings.Count(f => f.Severity == Severity.Warning) ?? 0;

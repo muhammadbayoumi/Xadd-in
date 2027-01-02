@@ -153,7 +153,7 @@ namespace mbi.rebarx.ui
 
         internal static ProjectWarnings Warnings(RebarXSheets sheets, IReadOnlyDictionary<string, string> missing) =>
             ProjectWarnings.Of(sheets.Size, sheets.Read, sheets.Drawings.LeftOut, missing,
-                               sheets.ScaleWarnings, sheets.DetailsWarnings, sheets.ListWarnings, sheets.ColumnWarnings);
+                               sheets.ScaleWarnings, sheets.DetailsWarnings, sheets.ListWarnings, sheets.ColumnWarnings, sheets.LogoWarnings);
 
         /// <summary>
         /// An export: asks where to save, then writes the chosen type's sheet there, and beside it the project's warnings page
@@ -210,9 +210,13 @@ namespace mbi.rebarx.ui
                 foreach (KeyValuePair<string, Sheet> one in files)
                 {
                     Sheet drawn = one.Value;
+                    string stem = Path.GetFileNameWithoutExtension(one.Key);
+                    foreach (var image in SheetCad.ImageFiles(drawn, stem))
+                        targets.Add(new KeyValuePair<string, Action<Stream>>(Path.Combine(Path.GetDirectoryName(one.Key), image.Key),
+                            stream => stream.Write(image.Value, 0, image.Value.Length)));
                     // FileSet opens these in order. Release each document before starting the next sheet.
                     Action<Stream> dxf = null;
-                    targets.Add(new KeyValuePair<string, Action<Stream>>(one.Key, stream => dxf = SheetCad.WriteDwgWithDxf(stream, drawn)));
+                    targets.Add(new KeyValuePair<string, Action<Stream>>(one.Key, stream => dxf = SheetCad.WriteDwgWithDxf(stream, drawn, stem)));
                     targets.Add(new KeyValuePair<string, Action<Stream>>(Path.ChangeExtension(one.Key, ".dxf"), stream =>
                     {
                         dxf(stream);

@@ -138,9 +138,10 @@ namespace mbiXaddin.PlatformBridge
         public WriteResult ReadData(out string data)
         {
             string read = null;
-            WriteResult result = OnData((all, part) =>
+            WriteResult result = OnData((all, part, duplicate) =>
             {
-                if (part != null) read = (string)Ask(part, "XML", BindingFlags.GetProperty);
+                if (duplicate) read = string.Empty;
+                else if (part != null) read = (string)Ask(part, "XML", BindingFlags.GetProperty);
                 return WriteResult.Written;
             });
             data = read;
@@ -148,7 +149,7 @@ namespace mbiXaddin.PlatformBridge
         }
 
         /// <inheritdoc/>
-        public WriteResult WriteData(string data) => OnData((all, part) =>
+        public WriteResult WriteData(string data) => OnData((all, part, duplicate) =>
         {
             if (data == null)
             {
@@ -159,9 +160,9 @@ namespace mbiXaddin.PlatformBridge
             else if (!(bool)Ask(part, "LoadXML", BindingFlags.InvokeMethod, data))
                 return WriteResult.Fail(WriteOutcome.Failed, "Excel could not update the project data.");
             return WriteResult.Written;
-        });
+        }, true, data);
 
-        private WriteResult OnData(Func<object, object, WriteResult> action)
+        private WriteResult OnData(Func<object, object, bool, WriteResult> action, bool writing = false, string data = null)
         {
             object all = null, matches = null, part = null;
             try
@@ -169,9 +170,20 @@ namespace mbiXaddin.PlatformBridge
                 all = Workbook.CustomXMLParts;
                 matches = Ask(all, "SelectByNamespace", BindingFlags.InvokeMethod, ProjectDocument.Namespace);
                 int count = (int)Ask(matches, "Count", BindingFlags.GetProperty);
-                if (count > 1) return WriteResult.Fail(WriteOutcome.Failed, ProjectDocument.Damaged);
+                if (count > 1)
+                {
+                    if (!writing) return action(all, null, true);
+                    ProjectDocument.ReplaceDuplicates(count, index =>
+                    {
+                        part = Ask(matches, "Item", BindingFlags.GetProperty, index);
+                        Ask(part, "Delete", BindingFlags.InvokeMethod);
+                        ComInterop.Release(part);
+                        part = null;
+                    }, value => ComInterop.Release(Ask(all, "Add", BindingFlags.InvokeMethod | BindingFlags.OptionalParamBinding, value, Type.Missing)), data);
+                    return WriteResult.Written;
+                }
                 if (count == 1) part = Ask(matches, "Item", BindingFlags.GetProperty, 1);
-                return action(all, part);
+                return action(all, part, false);
             }
             catch (InvalidComObjectException)
             {

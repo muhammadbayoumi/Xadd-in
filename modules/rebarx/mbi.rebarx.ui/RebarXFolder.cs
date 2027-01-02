@@ -6,6 +6,7 @@ using System.Linq;
 using System.Text.RegularExpressions;
 using System.Threading;
 using mbi.platform.drawing;
+using mbi.cad;
 using mbi.platform.files;
 using mbi.rebarx.core;
 using mbi.rebarx.ui.drawing;
@@ -63,19 +64,21 @@ namespace mbi.rebarx.ui
             }
         }
 
-        internal enum Kind { Joined, Drawing, Schedule, Workbook, Warnings }
+        internal enum Kind { Joined, Drawing, Schedule, Workbook, Warnings, Image }
 
         internal sealed class Item
         {
             internal readonly Kind Format;
             internal readonly PileTypeSchedule Type;
             internal readonly Func<Sheet> Draw;
+            internal readonly byte[] Image;
 
-            internal Item(Kind format, PileTypeSchedule type = null, Func<Sheet> draw = null)
+            internal Item(Kind format, PileTypeSchedule type = null, Func<Sheet> draw = null, byte[] image = null)
             {
                 Format = format;
                 Type = type;
                 Draw = draw;
+                Image = image;
             }
         }
 
@@ -95,7 +98,7 @@ namespace mbi.rebarx.ui
 
         private RebarXFolder(RebarXSheets page, string folder)
         {
-            Sheets = RebarXSheets.Of(page.Read, size: page.Size);
+            Sheets = RebarXSheets.Of(page.Read, size: page.Size, data: page.Data);
             _folder = folder;
         }
 
@@ -137,6 +140,7 @@ namespace mbi.rebarx.ui
         private void List(string project, bool all, bool apart, CancellationToken stop)
         {
             var names = new Names(_folder);
+            var shared = new Dictionary<string, byte[]>(StringComparer.Ordinal);
             string Prefix(string mark) => project == null ? mark : project + " - " + mark;
             var selected = new HashSet<PileTypeSchedule>(_types);
             var types = Sheets.Schedule.Types;
@@ -178,6 +182,11 @@ namespace mbi.rebarx.ui
                     if (!selected.Contains(type)) return;
                     Add(dwg, item);
                     Add(dxf, item);
+                    if (Sheets.Data != null)
+                    {
+                        foreach (var file in SheetCad.ImageFiles(draw(), Path.GetFileNameWithoutExtension(dwg), shared))
+                            Add(Path.Combine(_folder, file.Key), new Item(Kind.Image, image: file.Value));
+                    }
                     Page(pdf, item);
                 }
                 Drawing(Sheets.ElevationView(mark), () => Sheets.SheetOf(mark, out _));

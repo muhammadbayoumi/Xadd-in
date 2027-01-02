@@ -37,10 +37,10 @@ namespace mbi.rebarx.ui
         /// and <see cref="PileDrawings.Draw"/> define it as (#1196's correction from #1248's gate).
         /// <paramref name="log"/> takes the warnings of the sheets the class makes; where none is given they are not written.
         /// </summary>
-        internal static RebarXSheets Of(RebarXRead read, IModuleLog log = null, SheetSize size = null)
+        internal static RebarXSheets Of(RebarXRead read, IModuleLog log = null, SheetSize size = null, string data = null)
         {
             if (read == null || !read.Complete) return null;
-            return new RebarXSheets(read, PileDrawings.Draw(read.Schedule, read.Snapshot.Fingerprint), log, size ?? DefaultSize);
+            return new RebarXSheets(read, PileDrawings.Draw(read.Schedule, read.Snapshot.Fingerprint), log, size ?? DefaultSize, data);
         }
 
         // Where the warnings of the sheets' making go; null leaves them unwritten.
@@ -79,7 +79,7 @@ namespace mbi.rebarx.ui
         // Why each drawn type with no sheet has none, once an export asked (NoSheets); null until then.
         private IReadOnlyDictionary<string, string> _noSheets;
 
-        private RebarXSheets(RebarXRead read, PileDrawings drawings, IModuleLog log, SheetSize size)
+        private RebarXSheets(RebarXRead read, PileDrawings drawings, IModuleLog log, SheetSize size, string data)
         {
             PileInput input = read.Input;
             Size = size;
@@ -88,7 +88,8 @@ namespace mbi.rebarx.ui
             Drawings = drawings;
             _log = log;
             Notes = input.ProjectNotes;
-            Parties = input.Parties;
+            Data = data;
+            Parties = data == null ? input.Parties : new PartyLogos(input.Parties, data, RebarXSheet2.BlocksColumn(size).Width);
             Revisions = input.Revisions;
             References = input.References;
             Version = read.Snapshot.Fingerprint;
@@ -114,6 +115,8 @@ namespace mbi.rebarx.ui
         internal PileSchedule Schedule { get; }
         internal PileDrawings Drawings { get; }
         internal IReadOnlyList<string> Notes { get; }
+        internal string Data { get; }
+        internal IReadOnlyList<string> LogoWarnings => (Parties as PartyLogos)?.Warnings;
         internal IReadOnlyList<Party> Parties { get; }
         internal IReadOnlyList<Revision> Revisions { get; }
         internal IReadOnlyList<Reference> References { get; }

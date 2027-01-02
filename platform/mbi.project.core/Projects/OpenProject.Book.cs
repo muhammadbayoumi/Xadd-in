@@ -117,6 +117,17 @@ namespace mbi.platform.projects
             return tables.Count == 0 ? new BookAnswer(WriteOutcome.Missing, null, "The workbook has none of the project's tables.") : new BookAnswer(TakeIn(tables, lacks, formulas, questions, isWritten, data));
         }
 
+        private string _bookText, _equalText;
+
+        private bool SameDocument(string text, string known)
+        {
+            if (text == known || (text == _bookText && known == _equalText)) return true;
+            if (!ProjectDocument.Same(text, known)) return false;
+            _bookText = text;
+            _equalText = known;
+            return true;
+        }
+
         private void NoSave()
         {
             lock (_gate) if (_saves.Count > 0) throw new InvalidOperationException("A save is on its way.");
@@ -135,8 +146,8 @@ namespace mbi.platform.projects
                 lacked = _book != null ? _bookLacks : (IEnumerable<string>)_kept.Version?.Content.Missing ?? new string[0];
                 here = new SaveSide(_now.Values.ToList(), _questions, ProjectData);
             }
-            if (ProjectDocument.Same(data, known.Data)) data = known.Data;
-            else if (ProjectDocument.Same(data, here.Data)) data = here.Data;
+            if (SameDocument(data, known.Data)) data = known.Data;
+            else if (SameDocument(data, here.Data)) data = here.Data;
             var lackedThen = new HashSet<string>(lacked, StringComparer.Ordinal);
 
             // What it held is known only now, where the last writing left that open.
@@ -224,7 +235,7 @@ namespace mbi.platform.projects
             Func<string, string, bool> isIn = IsIn(file.Content.Tables);
             Dictionary<string, IReadOnlyDictionary<string, string>> names = NamesOf(_book).ToDictionary(t => t.Key, t => (IReadOnlyDictionary<string, string>)t.Value.Where(n => isIn(t.Key, n.Key)).ToDictionary(n => n.Key, n => n.Value, TableReading.KeyComparer), StringComparer.Ordinal);
             _kept = new Kept(file.Content.Tables.ToDictionary(t => t.TableId, StringComparer.Ordinal), file.Content.OpenQuestions,
-                ProjectDocument.Same(file.Content.ProjectData, _book.Data) ? _book.Data : file.Content.ProjectData, new WindowNames(Edits.Current, names, _book.Names, isIn)) { Version = file };
+                SameDocument(file.Content.ProjectData, _book.Data) ? _book.Data : file.Content.ProjectData, new WindowNames(Edits.Current, names, _book.Names, isIn)) { Version = file };
             _savedAt = _clock();
         }
 
@@ -434,7 +445,7 @@ namespace mbi.platform.projects
         /// workbook. Asked before <see cref="BookSaved"/>.
         /// </summary>
         /// <param name="file">What the file holds, read after the save.</param>
-        internal bool IsNotSaved(FileVersion file) => IsSaveUnseen && _book != null && (!ProjectDocument.Same(file.Content.ProjectData, _book.Data) || file.Content.OpenQuestions != _book.Questions
+        internal bool IsNotSaved(FileVersion file) => IsSaveUnseen && _book != null && (!SameDocument(file.Content.ProjectData, _book.Data) || file.Content.OpenQuestions != _book.Questions
             || Product.Format.Tables.Any(t => !_bookLacks.Contains(t.TableId) && !HoldsTheSame(_book.Tables[t.TableId], file.Content.Tables.First(f => f.TableId == t.TableId))));
 
         /// <summary>What changed in an open workbook comes in (<see cref="Meet"/>).</summary>
@@ -444,6 +455,7 @@ namespace mbi.platform.projects
             WriteResult asked = book.ReadQuestions(out questions);
             string data = _book == null ? _kept.Data : _book.Data;
             if (asked.Outcome == WriteOutcome.Written && book is IBookData source) asked = source.ReadData(out data);
+            if ((_book ?? _kept).Data == string.Empty && data == null) data = string.Empty;
             return Heard(asked.Outcome == WriteOutcome.Written ? Meet(book.Cells, questions, data) : new BookAnswer(asked.Outcome, null, asked.Detail));
         }
 
@@ -534,6 +546,7 @@ namespace mbi.platform.projects
             lock (_gate)
             {
                 _book = null;
+                _bookText = _equalText = null;
                 _wrote = null;
             }
             _bookLacks.Clear();

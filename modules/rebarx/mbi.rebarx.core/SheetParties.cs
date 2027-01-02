@@ -29,8 +29,7 @@ namespace mbi.rebarx.core
     }
 
     /// <summary>
-    /// One row of the parties table (<see cref="PileTables.Parties"/>), for its block on the drawing sheet (#1106 T5a). Its
-    /// logo is no cell: the sheet reads it from a Logos folder beside the workbook, one image per role (#1106, 2026-12-21).
+    /// One row of the parties table (<see cref="PileTables.Parties"/>), for its block on the drawing sheet (#1106 T5a).
     /// </summary>
     public sealed class Party
     {
