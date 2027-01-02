@@ -296,13 +296,27 @@ namespace Gallery.Tests
             }
 
             public string Folder;
+            private string _warnings;
             public string ChooseFolder(string title) => Directory.CreateDirectory(Folder).FullName;
-            public string SaveFile(string title, string name, string filter) => Path.Combine(Directory.CreateDirectory(Folder).FullName, name);
+            /// <summary>Only the warnings page left by Export PDF may be replaced by Export CAD.</summary>
+            public string SaveFile(string title, string name, string filter)
+            {
+                string folder = Directory.CreateDirectory(Folder).FullName;
+                _warnings = title == "Export CAD" ? Directory.GetFiles(folder, "*Warnings.pdf").SingleOrDefault() : null;
+                return Path.Combine(folder, name);
+            }
             public void Error(string title, string message) => Assert.Fail(message);
             public void Inform(string title, string message) => Assert.Fail(message);
             public void Success(string title, string message) => Assert.Fail(message);
             public void Warn(string title, string message) => Assert.Fail(message);
-            public bool Confirm(string title, string message, string label) => throw new NotSupportedException();
+            /// <summary>Approve that one file once for this export.</summary>
+            public bool Confirm(string title, string message, string label)
+            {
+                Assert.NotNull(_warnings);
+                Assert.Equal(("Export CAD", "Replace " + Path.GetFileName(_warnings) + "?", "Replace"), (title, message, label));
+                _warnings = null;
+                return true;
+            }
             public bool Confirm(string title, string message, string label, ButtonEmphasis emphasis) => throw new NotSupportedException();
         }
 

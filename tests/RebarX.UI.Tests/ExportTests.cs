@@ -278,8 +278,8 @@ namespace RebarX.UI.Tests
             var context = new Context { Answer = name => Path.Combine(_folder, name) };
             using (RebarXContent content = Content(context))
             {
-                Assert.True(Slot(Export(content)).Press());
-                Assert.True(Slot(Split(content).Alternatives.Last()).Press());
+                context.PressAndReplace(Export(content), "Export PDF", Path.GetFileName(bars));
+                context.PressAndReplace(Split(content).Alternatives.Last(), "Export CAD", Path.GetFileName(dxf));
 
                 Assert.Empty(context.Errors);
                 Assert.Contains(Squeezed("DRAWING NO: 02 01"), PdfText(bars));
@@ -307,7 +307,7 @@ namespace RebarX.UI.Tests
             using (RebarXContent content = Content(context))
             using (new FileStream(dxf, FileMode.Open, FileAccess.Read, FileShare.None))
             {
-                Slot(Split(content).Alternatives.Last()).Press();
+                context.PressAndReplace(Split(content).Alternatives.Last(), "Export CAD", Path.GetFileName(dxf));
 
                 (string title, string message) = Assert.Single(context.Errors);
                 Assert.Equal("Export CAD", title);
@@ -335,7 +335,7 @@ namespace RebarX.UI.Tests
                 PageAction recognize = content.Content.Page(RebarXContent.PilesPage).OtherActions
                                               .Single(a => a.Id == RebarXContent.RecognizeAgainAction);
                 Assert.True(Slot(recognize).Press());
-                Assert.True(Slot(Export(content)).Press());
+                context.PressAndReplace(Export(content), "Export PDF", "Tower A - P1 - Sheet 2.pdf", "Tower A - P1 - Bar schedule.pdf");
 
                 string text = PdfText(path);
                 Assert.Contains(Squeezed("Sami Second"), text);
@@ -808,7 +808,7 @@ namespace RebarX.UI.Tests
             using (var content = Content(context, Lists(38, 8)))
             using (new FileStream(locked, FileMode.Open, FileAccess.Read, FileShare.None))
             {
-                Slot(Export(content)).Press();
+                context.PressAndReplace(Export(content), "Export PDF", Path.GetFileName(locked));
                 Assert.Single(context.Errors);
                 // The log gives the type's row, never its name (#2252).
                 string line = Assert.Single(context.Warnings, w => w.StartsWith("RebarX could not write the sheets", StringComparison.Ordinal));
@@ -1053,7 +1053,8 @@ namespace RebarX.UI.Tests
                                               .Single(a => a.Id == RebarXContent.RecognizeAgainAction);
                 Assert.True(Slot(recognize).Press());
                 Assert.Equal("P5", body.Controls.OfType<ComboBox>().Single().SelectedItem);
-                Assert.True(Slot(Export(content)).Press());
+                context.PressAndReplace(Export(content), "Export PDF", Path.GetFileName(third),
+                    "Bridge - P5 - Sheet 5.pdf", "Bridge - P5 - Bar schedule.pdf");
                 Assert.Contains(Squeezed("Sami Second"), PdfText(third));
             }
         }
@@ -1469,14 +1470,14 @@ namespace RebarX.UI.Tests
             {
                 using (new FileStream(page, FileMode.Open, FileAccess.Read, FileShare.None))
                 {
-                    Slot(Export(content)).Press();
+                    context.PressAndReplace(Export(content), "Export PDF", Path.GetFileName(page));
 
                     Assert.Contains("Bridge - Warnings.pdf", Assert.Single(context.Errors).Message);
                     Assert.Equal(new[] { page }, Directory.GetFiles(_folder));
                 }
                 Assert.Equal("earlier", File.ReadAllText(page));
                 // Closed, the next export replaces it.
-                Slot(Export(content)).Press();
+                context.PressAndReplace(Export(content), "Export PDF", Path.GetFileName(page));
                 Assert.Contains(Squeezed("Pile type P4"), PdfText(page));
             }
         }
@@ -1575,7 +1576,7 @@ namespace RebarX.UI.Tests
             using var content = Content(context);
             using (new FileStream(bars, FileMode.Open, FileAccess.Read, FileShare.None))
             {
-                Slot(Export(content)).Press();
+                context.PressAndReplace(Export(content), "Export PDF", Path.GetFileName(bars));
                 Assert.Contains(Path.GetFileName(bars), Assert.Single(context.Errors).Message);
                 Assert.Equal(new[] { bars }, Directory.GetFiles(_folder));
             }
@@ -1820,6 +1821,9 @@ namespace RebarX.UI.Tests
         /// </summary>
         private sealed class Context : IShellContext, IModuleLog, IDialogs, IWorkbookInfo
         {
+            private readonly List<(string Title, string Message, string Label)> _expected = new();
+            private readonly List<(string Title, string Message, string Label)> _questions = new();
+
             public Func<string, string> Answer { get; set; } = name => null;
             public List<(string Title, string FileName, string Filter)> Asked { get; } = new List<(string, string, string)>();
             public List<(string Title, string Message)> Errors { get; } = new List<(string, string)>();
@@ -1847,8 +1851,30 @@ namespace RebarX.UI.Tests
 
             public void Inform(string title, string message) => Informed.Add(message);
             public void Warn(string title, string message) { }
-            void IDialogs.Error(string title, string message) => Errors.Add((title, message));
-            public bool Confirm(string title, string message, string confirmLabel) => false;
+
+            internal void PressAndReplace(PageAction action, string title, params string[] names)
+            {
+                string message = names.Length == 1 ? "Replace " + names[0] + "?" :
+                    "Replace " + names.Length + " files?" + Environment.NewLine + string.Join(Environment.NewLine, names);
+                _expected.Add((title, message, "Replace"));
+                Assert.True(Slot(action).Press());
+                Assert.Equal(_expected, _questions);
+            }
+
+            /// <summary>Approve only the single question expected for this press.</summary>
+            public bool Confirm(string title, string message, string confirmLabel)
+            {
+                _questions.Add((title, message, confirmLabel));
+                Assert.Equal(_expected, _questions);
+                return true;
+            }
+
+            void IDialogs.Error(string title, string message)
+            {
+                // Run catches an assertion from Confirm and reports it here as a write error.
+                Assert.Equal(_expected, _questions);
+                Errors.Add((title, message));
+            }
             public void Success(string title, string message) { }
             public bool Confirm(string title, string message, string confirmLabel, ButtonEmphasis emphasis) => false;
 

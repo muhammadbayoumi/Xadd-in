@@ -258,7 +258,7 @@ namespace mbi.rebarx.ui
         /// <summary>
         /// An export: asks where to save, then writes the chosen type's sheet there, and beside it the project's warnings page
         /// while there is anything to warn of (#1839). The sheets, the types its drawings leave out and the warnings are all of the
-        /// read given, taken before the dialog opens. Gives the words of what was saved, or null where nothing was.
+        /// read given, taken before the dialog opens. Returns a status after saving or declining replacement, otherwise null.
         /// </summary>
         public string Run(bool cad, RebarXSheets sheets, string mark, string projectName, Func<bool> alive)
         {
@@ -281,6 +281,8 @@ namespace mbi.rebarx.ui
             string path = dialogs.SaveFile(title, FileBaseName(sheets, mark, projectName) + (cad ? ".dwg" : ".pdf"), cad ? CadFilter : PdfFilter);
             // Cancel writes nothing.
             if (string.IsNullOrEmpty(path)) return null;
+            // Windows asked about this path only, even when a typed DXF also needs a DWG.
+            string chosen = path;
             if (cad && string.Equals(Path.GetExtension(path), ".dxf", StringComparison.OrdinalIgnoreCase))
                 path = Path.ChangeExtension(path, ".dwg");
             // The window that asked may be gone by the time the dialog closes: where it says so, nothing is written.
@@ -362,14 +364,25 @@ namespace mbi.rebarx.ui
             // type with 18 zones and all four sheets, took 2.9 to 4.2 s the first time in a process and 0.6 to 1.0 s after it, of
             // which the schedule's sheet is 0.1 to 0.2 s (#2577's review); the first is about halved once Drawing has been shown for a second (#2583). The platform has no background runner
             // yet (design-shell §12); this write moves onto it with Calculate's when it comes.
+            string folder = null;
             try
             {
-                FileSet.Write("RebarX", targets, System.Threading.CancellationToken.None);
+                string fullPath = Path.GetFullPath(chosen);
+                folder = Path.GetDirectoryName(fullPath);
+                var existing = FileSet.Replaced(targets);
+                var others = existing.Where(p => !string.Equals(p, fullPath, StringComparison.OrdinalIgnoreCase)).ToArray();
+                if (others.Length > 0)
+                {
+                    bool replace = dialogs.Confirm(title, RebarXFolder.ReplacementQuestion(others), RebarXFolder.ReplaceLabel);
+                    if (alive != null && !alive()) return null;
+                    if (!replace) return SheetExport.Unchanged(RebarXFolder.NameOf(folder));
+                }
+                FileSet.Write("RebarX", targets, existing, System.Threading.CancellationToken.None);
             }
             catch (Exception ex)
             {
                 _log?.Warning("RebarX could not write the sheets for " + sheets.LocationOf(mark) + " (" + ex.GetType().Name + ").");
-                dialogs.Error(title, ex.Message);
+                dialogs.Error(title, RebarXFolder.Failure(folder, ex));
                 return null;
             }
             string saved = "Saved " + Path.GetFileName(path);
