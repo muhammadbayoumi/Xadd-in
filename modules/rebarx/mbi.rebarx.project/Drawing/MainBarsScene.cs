@@ -41,10 +41,6 @@ namespace mbi.rebarx.ui.drawing
         // for (RebarXSheet2.WidestMainBarsMm(size)). This session's own.
         private const double WordsReachMm = 6, LapReachMm = 9.3, AfterLapMm = 1.5, BesideWordsMm = 6, AfterBarMm = 3.5;
 
-        // How far past WidestMainBarsMm the columns can go with the head's and the toe's details still side by side, mm: tried on 2,469 piles, the widest drawn was
-        // 5.9 past it and the least refused 6.1 (#2177).
-        private const double PastWidestMm = 6;
-
         // How far right of its line a column reaches in the main bars' box, whose edge is 3 mm further: s2:460 and s2:459.
         private const double BarEdgeMm = 1.2, LapEdgeMm = 7.2;
 
@@ -298,14 +294,10 @@ namespace mbi.rebarx.ui.drawing
                     Space(columns, down, mark, BesideWordsMm);
                 }
             }
-            // Closer together; and over the frame's mark where that alone keeps the head's and the toe's details side by side. Where even that
-            // does not, the toe's detail stands under the head's (#2483), and the words stay off the mark.
-            if (columns.Count > 0 && columns[columns.Count - 1].X + LapEdgeMm > RebarXSheet2.WidestMainBarsMm(size)) Space(columns, down, mark, AfterLapMm);
-            if (columns.Count > 0 && columns[columns.Count - 1].X + LapEdgeMm > RebarXSheet2.WidestMainBarsMm(size) + PastWidestMm)
-            {
-                Space(columns, down, double.NaN, AfterLapMm);
-                if (Right(columns) >= RebarXSheet2.WidestMainBarsMm(size) + PastWidestMm) Space(columns, down, mark, AfterLapMm);
-            }
+            // Keep the first run clear of the centring mark even when a wider title column
+            // means the toe detail must move below the head.
+            if (columns.Count > 0 && columns[columns.Count - 1].X + LapEdgeMm > RebarXSheet2.WidestMainBarsMm(size))
+                Space(columns, down, mark, AfterLapMm);
             return columns;
         }
 

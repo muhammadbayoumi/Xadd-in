@@ -3,6 +3,8 @@ using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.Globalization;
 using System.Linq;
+using System.Runtime.CompilerServices;
+using mbi.platform.drawing;
 using mbi.platform.editing;
 using mbi.platform.validation;
 using mbi.rebarx.core;
@@ -203,6 +205,8 @@ namespace mbi.rebarx.ui
                     Optional(cell(PileTables.Cover)), Number(cell(PileTables.CageLength)), Optional(cell(PileTables.PileCount)),
                     Optional(cell(PileTables.BottomCover)), Optional(cell(PileTables.CslTubes)),
                     Option<TestPile>(PileTables.Types, PileTables.TestPile, cell))).ToArray();
+            double columnWidth = TryTitleWidth(Text(setting(RebarXTables.TitleColumnWidth)), out double typedWidth)
+                ? typedWidth : RebarXSheets.DefaultSize.DefaultTitleColumnWidth;
             var title = RebarXSheets.TitleOf(parties.FirstOrDefault(p => p.Role == legalOwner)?.Name, column => Text(setting(column)));
             var project = new PileProject(
                 new PilePreferences(
@@ -270,8 +274,8 @@ namespace mbi.rebarx.ui
                     Option<OnKeyPlan>(PileTables.Piles, PileTables.OnKeyPlan, cell), Mark(cell(PileTables.Cap)),
                     Optional(cell(PileTables.Platform)))),
                 Map(tables, PileTables.Caps, (i, cell) => new PileCapRow(i, Mark(cell(PileTables.Cap)), Number(cell(PileTables.Thickness)))),
-                projectNameFits: drawing.SheetFont.ProjectNameFits(title.Project),
-                titleOverflows: drawing.SheetFont.TitleOverflows(title, types, parties, legalOwner));
+                projectNameFits: drawing.SheetFont.ProjectNameFits(title.Project, columnWidth),
+                titleOverflows: drawing.SheetFont.TitleOverflows(title, types, parties, legalOwner, columnWidth));
 
             // Without a Settings row the cell is blank, which gives no notes.
             IReadOnlyList<string> notes = mbi.rebarx.core.ProjectNotes.Lines(Mark(setting(RebarXTables.Notes)));
@@ -322,6 +326,17 @@ namespace mbi.rebarx.ui
         /// </summary>
         internal static PartyRole? LegalOwnerOf(CellValue cell)
             => cell.IsBlank ? PartyRole.Contractor : RebarXTables.LegalOwnerChoice(cell);
+
+        internal static bool TryTitleWidth(string text, out double width)
+            => double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out width)
+                && width >= 100 && width <= 170;
+
+        // Pagination and section plans use paper identity as their cache key.
+        private readonly ConditionalWeakTable<SheetSize, SheetSize> _paper = new ConditionalWeakTable<SheetSize, SheetSize>();
+
+        internal SheetSize Paper(SheetSize size)
+            => _paper.GetValue(size, paper => TryTitleWidth(SettingText(RebarXTables.TitleColumnWidth), out double width)
+                ? paper.WithTitleColumnWidth(width) : paper);
 
         /// <summary>
         /// A text cell of the sheet's blocks' tables, as Settings' text columns are read (<see cref="Mark"/>): a number as its

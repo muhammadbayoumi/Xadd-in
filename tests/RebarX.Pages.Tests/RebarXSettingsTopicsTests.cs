@@ -126,7 +126,7 @@ namespace RebarX.Pages.Tests
             Check(2, "ties", SpiralEndTurns, RingDistribution, SpacerFewest, SpacerSpacing);
             Check(2, "joints", SpiralAtCageJoint, MaxLiftedCageLength);
             Check(2, "stock", StockLength, FullStockBars);
-            Check(3, "title", RebarXTables.ProjectName, RebarXTables.LegalOwner, RebarXTables.DrawnBy,
+            Check(3, "title", RebarXTables.TitleColumnWidth, RebarXTables.ProjectName, RebarXTables.LegalOwner, RebarXTables.DrawnBy,
                 RebarXTables.CheckedBy, RebarXTables.ApprovedBy);
             Check(3, "notes", KeyPlanPiles, CageSections, LapSections, ZoneLengths, VaryingLevels, TestPileTitle,
                 SettingOutPiles, CoordinateGrid, RebarXTables.Notes);

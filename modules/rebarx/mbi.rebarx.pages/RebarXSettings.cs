@@ -208,6 +208,7 @@ namespace mbi.rebarx.ui
                 Row(PileTables.TestPileTitle),
                 Row(PileTables.SettingOutPiles),
                 Row(PileTables.CoordinateGrid),
+                Row(RebarXTables.TitleColumnWidth, "ISO 9431:1990, 5.1"),
                 Row(RebarXTables.ProjectName),
                 Row(RebarXTables.DrawnBy),
                 Row(RebarXTables.CheckedBy),

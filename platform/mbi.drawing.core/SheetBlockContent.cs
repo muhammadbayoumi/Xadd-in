@@ -126,13 +126,13 @@ namespace mbi.platform.drawing
 
         private const double ProjectPitch = 1.33;
 
-        private static (double Em, string[] Lines, bool Fits) FitProjectName(string name, Func<string, double> widthAtOne)
+        private static (double Em, string[] Lines, bool Fits) FitProjectName(string name, Func<string, double> widthAtOne, double width)
             => widthAtOne == null ? (ProjectCapMm / Label.CapHeightPerEm, new[] { name }, true)
-                : NameFit.Of(name, 144, 15, ProjectCapMm / Label.CapHeightPerEm, NameCapMm / Label.CapHeightPerEm, 3, ProjectPitch, widthAtOne);
+                : NameFit.Of(name, width - 6, 15, ProjectCapMm / Label.CapHeightPerEm, NameCapMm / Label.CapHeightPerEm, 3, ProjectPitch, widthAtOne);
 
         /// <summary>Whether a name alone fits the project block. Without font measurements assume it fits.</summary>
-        public static bool ProjectNameFits(string name, Func<string, double> widthAtOne)
-            => widthAtOne == null || FitProjectName(name, widthAtOne).Fits;
+        public static bool ProjectNameFits(string name, Func<string, double> widthAtOne, double? width = null)
+            => widthAtOne == null || FitProjectName(name, widthAtOne, width ?? SheetSize.A1.TitleColumnWidth).Fits;
 
         /// <summary>The project's block: three centred fields, or up to three fitted lines for the project name alone.</summary>
         /// <exception cref="ArgumentException">The box is empty or lower than <see cref="ProjectHeightMm"/>.</exception>
@@ -144,7 +144,7 @@ namespace mbi.platform.drawing
             var primitives = new List<Primitive>();
             if (string.IsNullOrWhiteSpace(arabicName) && string.IsNullOrWhiteSpace(line))
             {
-                var fit = FitProjectName(englishName, widthAtOne);
+                var fit = FitProjectName(englishName, widthAtOne, box.Width);
                 int count = fit.Lines.Length;
                 double first = top - 8 + (count - 2) * ProjectPitch * fit.Em / 2;
                 for (int i = 0; i < count; i++)
@@ -334,11 +334,17 @@ namespace mbi.platform.drawing
             return NotesHeightMm(entries);
         }
 
+        private const double MeaningInsetMm = 26;
+
+        /// <summary>Lines of a legend explanation at the same printed height as the notes.</summary>
+        public static IReadOnlyList<string> LegendLines(string meaning, double width, Func<string, double> widthAtOne)
+            => widthAtOne == null ? new[] { meaning } : NoteLines(meaning, width - MeaningInsetMm + NoteTextInsetMm, widthAtOne);
+
         /// <summary>Draws the symbols and their meanings below the legend band.</summary>
-        public static IReadOnlyList<Primitive> Legend(Bounds box, IReadOnlyList<SheetLegendEntry> entries)
+        public static IReadOnlyList<Primitive> Legend(Bounds box, IReadOnlyList<SheetLegendEntry> entries, Func<string, double> widthAtOne = null)
         {
             if (entries == null) throw new ArgumentNullException(nameof(entries));
-            Fits(box, LegendHeightMm(entries.Count));
+            Fits(box, LegendHeightMm(entries.Sum(e => LegendLines(e.Meaning, box.Width, widthAtOne).Count)));
             var primitives = new List<Primitive>();
             double x = box.MinX, y = FirstNoteBaseline(box);
             foreach (var entry in entries)
@@ -352,8 +358,11 @@ namespace mbi.platform.drawing
                 }
                 AddText(primitives, x + (entry.Level ? 7 : NoteNumberInsetMm), y, entry.Symbol,
                         NoteTextMm, LabelAlignment.BottomLeft, SheetRoles.Text);
-                AddText(primitives, x + 26, y, entry.Meaning, NoteTextMm, LabelAlignment.BottomLeft, SheetRoles.Text);
-                y -= NotePitchMm;
+                foreach (string line in LegendLines(entry.Meaning, box.Width, widthAtOne))
+                {
+                    AddText(primitives, x + MeaningInsetMm, y, line, NoteTextMm, LabelAlignment.BottomLeft, SheetRoles.Text);
+                    y -= NotePitchMm;
+                }
             }
             return primitives.AsReadOnly();
         }
@@ -418,7 +427,10 @@ namespace mbi.platform.drawing
             var primitives = new List<Primitive>();
             double titles = box.MaxY - 10, people = titles - 16, technical = people - 10, identity = technical - 10;
 
-            IsoRow(primitives, box, widthAtOne, box.MaxY, 10, 2, ("LEGAL OWNER", legalOwner, 1.0 / 2, ValueCapMm), ("DOCUMENT TYPE", documentType, 1.0 / 2, ValueCapMm));
+            if (string.IsNullOrWhiteSpace(legalOwner))
+                IsoRow(primitives, box, widthAtOne, box.MaxY, 10, 2, ("DOCUMENT TYPE", documentType, 1, ValueCapMm));
+            else
+                IsoRow(primitives, box, widthAtOne, box.MaxY, 10, 2, ("LEGAL OWNER", legalOwner, 1.0 / 2, ValueCapMm), ("DOCUMENT TYPE", documentType, 1.0 / 2, ValueCapMm));
 
             primitives.Add(Segment(box.MinX, titles, box.MaxX, titles));
             IsoName(primitives, box.MinX, titles, "DRAWING TITLE");

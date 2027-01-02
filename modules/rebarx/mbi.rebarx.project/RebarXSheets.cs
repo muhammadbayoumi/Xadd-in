@@ -82,7 +82,7 @@ namespace mbi.rebarx.ui
         private RebarXSheets(RebarXRead read, PileDrawings drawings, IModuleLog log, SheetSize size)
         {
             PileInput input = read.Input;
-            Size = size;
+            Size = input.Paper(size);
             Read = read;
             Schedule = read.Schedule;
             Drawings = drawings;

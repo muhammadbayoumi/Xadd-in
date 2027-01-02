@@ -412,7 +412,14 @@ namespace mbi.rebarx.ui.drawing
             double low = Math.Min(toe, Y(length + PileBottom.SteelBelowCage(type))) - 2.2;
             // The name stands right of every text under the toe: the elevation's own name and, on a narrow pile, its diameter. The
             // leader runs along the box's foot, over them, and then down to it. Half an em a character is over what those texts take.
-            double Under(Point2 at, string text, double height, double share) => at.Y / up < toe - 0.1 && at.X >= 0 ? at.X / mm + share * 0.5 * height / Label.CapHeightPerEm * text.Length : 0;
+            double Under(Point2 at, string text, double height, double share)
+            {
+                if (at.Y / up >= toe - 0.1) return 0;
+                // The elevation title may have shifted left to clear the centring mark.
+                if (link.Length > 0 && text.StartsWith("ELEVATION ", StringComparison.Ordinal))
+                    return at.X / mm + SheetFont.PrintedMm(text) * height / RebarXSheet2.TextMm / 2;
+                return at.X >= 0 ? at.X / mm + share * 0.5 * height / Label.CapHeightPerEm * text.Length : 0;
+            }
             double texts = elevation.Layers.SelectMany(l => l.Primitives).Select(p => p is Label l ? Under(l.Anchor, l.Text, l.Size, l.Anchor.X > 0 ? 1 : 0.5)
                                                                                        : p is Dimension d && d.TextAt.HasValue ? Under(d.TextAt.Value, d.Text, d.Size, 0.5) : 0).Max();
             string caption = link.Length == 0 ? Name : Name + "\n" + link.TrimStart();

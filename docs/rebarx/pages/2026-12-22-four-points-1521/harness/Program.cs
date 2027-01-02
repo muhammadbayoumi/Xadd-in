@@ -427,7 +427,7 @@ internal static class Program
     }
 
     private static Bounds TitleBox(Bounds inside)
-        => new Bounds(inside.MaxX - RebarXSheet2.ColumnWidthMm, inside.MinY, inside.MaxX, inside.MinY + SheetBlockContent.TitleBlockHeightMm());
+        => new Bounds(inside.MaxX - SheetSize.A1.TitleColumnWidth, inside.MinY, inside.MaxX, inside.MinY + SheetBlockContent.TitleBlockHeightMm());
 
     // ---- the sheets ---------------------------------------------------------------------------------------------------
 

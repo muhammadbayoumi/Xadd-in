@@ -130,17 +130,114 @@ namespace RebarX.UI.Tests.Drawing
             }
         }
 
-        private static RebarXSheets FullProject(SheetSize size, int parties = 6, object[] settings = null, bool references = true)
+        private static RebarXSheets FullProject(SheetSize size, int parties = 6, object[] settings = null, bool references = true, string owner = "Example Owner")
         {
             var roles = new[] { "Owner", "PMO", "Contractor", "Owner's designer", "Contractor's designer", "Owner's consultant" };
             var book = Example.Workbook(
                 Sheet.Read(RebarXTables.Settings, settings ?? Example.ExampleDrawingSettings()),
-                Sheet.Read(RebarXTables.Parties, roles.Take(parties).Select(r => Sheet.Row(r, "Example " + r)).ToArray()),
+                Sheet.Read(RebarXTables.Parties, roles.Take(parties).Select(r => Sheet.Row(r, r == "Owner" ? owner : "Example " + r)).ToArray()),
                 Sheet.Read(RebarXTables.Revisions, Sheet.Row("A", "2026-01-01", "FOR REVIEW", "AB", "CD", "EF"),
                     Sheet.Row("B", "2026-01-02", "FOR ISSUE", "GH", "IJ", "KL")),
                 Sheet.Read(RebarXTables.References, references ? new[] { Sheet.Row("GENERAL ARRANGEMENT", "GA-1") } : Array.Empty<object[]>()));
             var read = RebarXRead.Of(RebarXTables.All.ToDictionary(t => t, t => ReadResult.Of(book.Tables[t.TableId])), TextHasher.Instance);
             return RebarXSheets.Of(read, size: size);
+        }
+
+
+        [Theory]
+        [InlineData(null, 130, false)]
+        [InlineData("99.9", 130, true)]
+        [InlineData("100", 100, false)]
+        [InlineData("135.5", 135.5, false)]
+        [InlineData("170", 170, false)]
+        [InlineData("170.1", 130, true)]
+        [InlineData("-1", 130, true)]
+        [InlineData("wide", 130, true)]
+        public void ProjectTitleWidth(string value, double expected, bool warns)
+        {
+            var settings = Example.ExampleDrawingSettings();
+            var keys = RebarXTables.CoreColumns(PileTables.Settings).ToList();
+            Array.Resize(ref settings, keys.Count);
+            settings[keys.IndexOf(RebarXTables.TitleColumnWidth)] = value;
+            settings[keys.IndexOf(RebarXTables.Notes)] = string.Join("\n", Enumerable.Repeat("CHECK LEVELS", 100));
+            var project = FullProject(SheetSize.A2, settings: settings);
+            void Verify(PlatformSheet sheet)
+            {
+                Assert.NotNull(sheet);
+                Assert.Equal(expected, Frames(sheet.Viewports[0].Scene, sheet.Size).First().Width, 6);
+            }
+            Assert.Same(project.Numbers, project.Read.Numbers(SheetSize.A2));
+            Verify(project.SheetOf("P1", out _));
+            Verify(project.ScheduleSheetOf("P1", out _));
+            Verify(project.ListsSheetOf("P1", out _));
+            for (int page = 0; page < project.SectionPages("P1"); page++)
+                Verify(project.SectionsSheetOf("P1", out _, page));
+            if (value == "135.5")
+            {
+                var small = RebarXSheets.Of(project.Read, size: SheetSize.A3);
+                Assert.True(small.SectionPages("P1") >= 2);
+                var details = small.SectionsSheetOf("P1", out _);
+                Assert.NotNull(details.Find(RebarXSheet2.HeadDetailSlot));
+                Verify(details);
+                Verify(small.SectionsSheetOf("P1", out _, 1));
+            }
+            foreach (var column in project.Columns)
+                foreach (string missing in column.Value.LeftOut)
+                    Assert.Contains(missing, project.ColumnWarnings[column.Key]);
+            var findings = ProjectWarnings.FindingsOf(project.Read, SheetSize.A2).Select(f => f.Finding)
+                .Where(f => f.Title.Contains("Title column width")).ToList();
+            if (!warns) Assert.Empty(findings);
+            else
+            {
+                var warning = Assert.Single(findings);
+                Assert.Equal(Severity.Warning, warning.Severity);
+                foreach (var word in new[] { "100", "170", "130", value })
+                    Assert.Contains(word, warning.Title + warning.Detail);
+            }
+        }
+
+        [Fact]
+        public void OldProjectTitleWidth()
+        {
+            foreach (var (paper, width) in new[] { (SheetSize.A1, 170), (SheetSize.A2, 130), (SheetSize.A3, 100) })
+            {
+                var sheet = FullProject(paper).ScheduleSheetOf("P1", out _);
+                Assert.Equal(width, Frames(sheet.Viewports[0].Scene, paper).First().Width);
+            }
+        }
+
+        [Theory]
+        [InlineData(null, "Other", false)]
+        [InlineData("Contractor", "Other", false)]
+        [InlineData("Owner", "  EXAMPLE contractor ", false)]
+        [InlineData("Owner", "Other", true)]
+        [InlineData("Owner", " ", false)]
+        [InlineData("Unknown", "Other", false)]
+        public void PrintedOwner(string choice, string name, bool shown)
+        {
+            var settings = Example.ExampleDrawingSettings();
+            var keys = RebarXTables.CoreColumns(PileTables.Settings).ToList();
+            Array.Resize(ref settings, keys.Count);
+            settings[keys.IndexOf(RebarXTables.LegalOwner)] = choice;
+            var project = FullProject(SheetSize.A1, settings: settings, owner: name);
+            var labels = project.ScheduleSheetOf("P1", out _).Viewports[0].Scene.Layers.Single(l => l.Id == "block.title").Primitives.OfType<Label>();
+            Assert.Equal(shown, labels.Any(l => l.Text == "LEGAL OWNER"));
+            Assert.Contains(labels, l => l.Text == "DOCUMENT TYPE");
+        }
+
+        [Fact]
+        public void PrintedOwnerSurvivesOmittedContractor()
+        {
+            var size = new SheetSize("Short", 841, 100);
+            var dropped = new List<string>();
+            var title = new TitleBlock("Builder", "", "", "", "", "", TitleBlock.DefaultStatus, "", null);
+            foreach (var parties in new[] { Array.Empty<Party>(), new[] { new Party(0, PartyRole.Contractor, "Builder", "", "") } })
+            {
+                var scene = RebarXSheet2.Paper(ZoneChainsTests.Types(1).Single(), new RebarXSheet2.SheetTitle("TEST", 1),
+                    title, [], parties, [], [], null, 1, "v", size, null, [], dropped.AddRange, null);
+                Assert.Contains(scene.Layers.Single(l => l.Id == "block.title").Primitives.OfType<Label>(), l => l.Text == "Builder");
+                Assert.Equal(parties.Length > 0, dropped.Contains("CONTRACTOR"));
+            }
         }
 
         [Fact]
@@ -197,7 +294,7 @@ namespace RebarX.UI.Tests.Drawing
         {
             var schedule = RebarXSheet2Tests.Schedule();
             var type = schedule.Types.Single();
-            var sheet = RebarXScheduleSheet.Of(SheetSize.A1, type, Blank, new[] { "NOTE" },
+            var sheet = RebarXScheduleSheet.Of(SheetSize.A1.WithTitleColumnWidth(123.5), type, Blank, new[] { "NOTE" },
                 new[] { new Party(0, PartyRole.Owner, "Example", "", "") }, Array.Empty<Revision>(),
                 Array.Empty<Reference>(), schedule.KeyPlan(type), 3, "v", new List<string>().AddRange);
             var parts = SheetScene.Of(sheet).Layers.SelectMany(l => l.Primitives).ToArray();
@@ -206,10 +303,15 @@ namespace RebarX.UI.Tests.Drawing
             Assert.Equal(tip, north.Anchor);
             Assert.Equal(LabelAlignment.BottomCentre, north.Alignment);
             var preview = parts.OfType<Label>().Select(l => l.Text);
+            double labelX = SheetSize.A1.Width - SheetFrame.DefaultMarginMm - 123.5 + SheetBlocks.LabelInsetMm;
+            Assert.Equal(labelX, parts.OfType<Label>().Single(l => l.Text == "DOCUMENT TYPE").Anchor.X, 8);
             var bytes = SheetPdf.Write(sheet, SheetFont.Read(out _));
             using (var document = UglyToad.PdfPig.PdfDocument.Open(bytes))
             {
                 const double points = 72 / 25.4;
+                Assert.Contains(document.GetPage(1).Letters, l => l.Value == "D"
+                    && Math.Abs(l.GlyphRectangle.Left / points - labelX) < 1
+                    && Math.Abs(l.GlyphRectangle.Bottom / points - 67) < 1);
                 var letter = Assert.Single(document.GetPage(1).Letters, l => l.Value == "N"
                     && l.GlyphRectangle.Left <= tip.X * points && l.GlyphRectangle.Right >= tip.X * points);
                 Assert.True(letter.GlyphRectangle.Bottom > tip.Y * points);
@@ -231,6 +333,7 @@ namespace RebarX.UI.Tests.Drawing
                 using var input = new MemoryStream(stream.ToArray());
                 var cad = dwg ? DwgReader.Read(input, null) : DxfReader.Read(input, null);
                 Assert.Equal(pdf, CadSheetText.FromCad(cad));
+                Assert.Equal(labelX, cad.Entities.OfType<ACadSharp.Entities.MText>().Single(t => t.Value == "DOCUMENT TYPE").InsertPoint.X, 8);
                 var letter = Assert.Single(cad.Entities.OfType<ACadSharp.Entities.MText>(), t => t.Value == "N");
                 Assert.Equal(tip.X, letter.InsertPoint.X, 9);
                 Assert.True(letter.InsertPoint.Y > tip.Y);

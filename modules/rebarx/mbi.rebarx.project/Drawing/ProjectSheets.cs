@@ -24,6 +24,7 @@ namespace mbi.rebarx.ui.drawing
 
         internal ProjectSheets(SheetSize size, PileSchedule schedule, PileInput input, FitType fitType)
         {
+            size = input.Paper(size);
             var font = SheetFont.Read(out _);
             var width = font == null ? null : SheetFont.Width(font);
             int digits = schedule.Types.Sum(t => t.Zones.Count == 0 || PileScenes.Refusal(t) != null ? 0 : 3 + Math.Max(1, RebarXSheet3.Count(size, t))).ToString(CultureInfo.InvariantCulture).Length;

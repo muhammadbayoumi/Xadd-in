@@ -114,6 +114,7 @@ namespace mbi.rebarx.ui.results
             if (read == null) throw new ArgumentNullException(nameof(read));
             if (leftOut == null) throw new ArgumentNullException(nameof(leftOut));
 
+            size = read.Input.Paper(size);
             var ofType = new Dictionary<string, List<Finding>>(PileMarks.Comparer);
             foreach (string mark in leftOut.Select(l => l.Mark).Concat(read.Schedule.Types.Select(t => t.Mark)))
                 if (!ofType.ContainsKey(mark)) ofType.Add(mark, new List<Finding>());
@@ -246,7 +247,7 @@ namespace mbi.rebarx.ui.results
                 TableFindings.Of(read.Snapshot, null).Select(f => (f, (IReadOnlyList<Issue>)new Issue[0])).ToList();
             var at = new Dictionary<string, int>(StringComparer.Ordinal);
             for (int i = 0; i < findings.Count; i++) at[findings[i].Finding.Key] = i;
-            foreach ((Finding Finding, IReadOnlyList<Issue> Issues) one in RebarXFindings.Of(read.Input, read.Schedule, () => read.Letters(size ?? RebarXSheets.DefaultSize)))
+            foreach ((Finding Finding, IReadOnlyList<Issue> Issues) one in RebarXFindings.Of(read.Input, read.Schedule, () => read.Letters(size ?? RebarXSheets.DefaultSize), size: size))
             {
                 int i;
                 if (at.TryGetValue(one.Finding.Key, out i)) findings[i] = one;

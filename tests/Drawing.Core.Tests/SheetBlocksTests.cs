@@ -17,6 +17,23 @@ namespace Platform.Tests.Drawing
     /// </summary>
     public class SheetBlocksTests
     {
+        [Theory]
+        [InlineData(100, 1)]
+        [InlineData(130, 2)]
+        [InlineData(150, 2)]
+        [InlineData(170, 2)]
+        public void PartySlotsRemainInsideTitleColumn(double width, int count)
+        {
+            var box = new Bounds(0, 0, width, SheetBlockContent.PartyHeightMm());
+            var slots = SheetBlockContent.PartyLogoSlots(box, count);
+            Assert.Equal(count, slots.Count);
+            Assert.All(slots, slot =>
+            {
+                Assert.True(box.Contains(slot));
+                Assert.Equal((34d, 9d), (slot.Width, slot.Height));
+            });
+        }
+
         private static double HalfEm(string text) => text.Length * 0.5;
         private static IReadOnlyList<string> Wrap(string text, int characters) =>
             SheetBlockContent.NoteLines(text, 9 + 1.5 + characters * 1.25 / Label.CapHeightPerEm + 1e-9, HalfEm);
@@ -1072,9 +1089,14 @@ namespace Platform.Tests.Drawing
             Label asked = Text(Iso(IsoBox), "[CONTRACTOR]"), drawn = Text(Iso(IsoBox, wide), wide);
             Assert.Equal((asked.Anchor, asked.Size), (drawn.Anchor, drawn.Size));
 
-            // A blank value leaves its cell's name alone.
-            Assert.Equal(IsoTexts.Length - 1, Labels(Iso(IsoBox, " ")).Count);
-            Assert.Equal(IsoTexts.Length - 1, Labels(Iso(IsoBox, null)).Count);
+            // Without an owner the document type spans the entire first row.
+            foreach (string empty in new[] { " ", null })
+            {
+                var block = Iso(IsoBox, empty);
+                Assert.Equal(IsoTexts.Length - 2, Labels(block).Count);
+                Assert.DoesNotContain(Labels(block), l => l.Text == "LEGAL OWNER");
+                Assert.Equal(IsoBox.Centre.X, Text(block, "REINFORCEMENT SHOP DRAWING").Anchor.X);
+            }
 
             // A taller box keeps the block at its top; a lower one is refused.
             IReadOnlyList<Primitive> taller = Iso(new Bounds(600, 100, 750, 165));

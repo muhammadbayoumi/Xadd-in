@@ -48,6 +48,7 @@ namespace RebarX.UI.Tests.Drawing
                 var title = Title(size == SheetSize.A3 ? "" : "Test site");
                 var plan = size == SheetSize.A3 ? singleRow : piles;
                 var key = plan.KeyPlan(plan.Types.Single());
+                var width = SheetFont.Width(ZoneChainsTests.Font);
                 int count = 1 + RebarXSheet3.Count(size, type);
                 var cuts = new List<string>();
                 int pairs = 0;
@@ -63,8 +64,8 @@ namespace RebarX.UI.Tests.Drawing
                     try
                     {
                         sheet = page == 1
-                            ? RebarXSheet2.Of(size, type, title, Array.Empty<string>(), parties, revisions, refs, key, count + 1, "v", _ => { })
-                            : RebarXSheet3.Of(size, type, title, Array.Empty<string>(), parties, revisions, refs, key, count + 1, "v", _ => { }, page: page - 2);
+                            ? RebarXSheet2.Of(size, type, title, Array.Empty<string>(), parties, revisions, refs, key, count + 1, "v", _ => { }, width)
+                            : RebarXSheet3.Of(size, type, title, Array.Empty<string>(), parties, revisions, refs, key, count + 1, "v", _ => { }, width, page: page - 2);
                     }
                     catch (InvalidOperationException ex)
                     {
@@ -242,10 +243,9 @@ namespace RebarX.UI.Tests.Drawing
                     Assert.Equal(PileSections.CutsOf(type).Select(RebarXSheet2.SectionId), cuts);
                 }
             }
-            // Ordered A1 SVG hashes. Only the clip rectangles of 10 and 12-P3
-            // differ from main, to include the full dimension tick (#1429).
+            // Ordered A1 SVG hashes with the default 170 mm title column (#3179).
             Assert.Equal(28, originals.Count);
-            Assert.Equal("4F2DE46476D9D150CF60574EE58D4225039B4EFDC736473123E5F2F48C560F07",
+            Assert.Equal("F24C33C7B51A790DABB6C1192318BF05433B9665C3EE03E78452D9AC81BE306C",
                 Digest(Encoding.ASCII.GetBytes(string.Concat(originals.Values))));
             File.WriteAllLines(Path.Combine(folder, "errors.txt"), failures);
             Assert.True(failures.Count == 0, string.Join(Environment.NewLine, failures));

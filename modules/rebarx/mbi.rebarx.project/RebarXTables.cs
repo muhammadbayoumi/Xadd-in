@@ -104,6 +104,9 @@ namespace mbi.rebarx.ui
         /// <summary>The scale printed in the title block.</summary>
         public const string Scale = "Scale";
 
+        /// <summary>The optional project title column width in millimetres.</summary>
+        public const string TitleColumnWidth = "TitleColumnWidth";
+
         /// <summary>
         /// The Settings column the project's bar sizes are typed in, a list separated by commas (#1301, part a): each entry
         /// checked by <see cref="CheckBarSizes"/> against the core's range (<see cref="PileTables.MinBar"/> to
@@ -382,6 +385,8 @@ namespace mbi.rebarx.ui
                 OptionalText(DrawingTitle, keepsTyped: true),
                 OptionalText(Scale, keepsTyped: true),
                 OptionalText(NoteChoices),
+                new Column(TitleColumnWidth, new ColumnSpec(Words(TitleColumnWidth), ColumnType.Text, required: false,
+                    unit: Millimetres, keepsTyped: true, quietWhenMissing: true)),
             });
 
             PileTypes = Add(PileTables.Types, "One row for each pile type. Its " + Header(PileTables.Type) + " starts every bar mark, such as P1-04. A blank "

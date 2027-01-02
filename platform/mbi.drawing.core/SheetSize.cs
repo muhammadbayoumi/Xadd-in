@@ -20,6 +20,17 @@ namespace mbi.platform.drawing
                 throw new ArgumentException("A sheet is landscape: its height is at most its width.", nameof(height));
         }
 
+        /// <summary>Default title column width in millimetres for this paper.</summary>
+        public double DefaultTitleColumnWidth => Width >= A1.Width ? 170 : Width >= A2.Width ? 130 : 100;
+
+        /// <summary>The title column width in millimetres, including any project override.</summary>
+        public double TitleColumnWidth => _titleColumnWidth ?? DefaultTitleColumnWidth;
+        private double? _titleColumnWidth;
+
+        /// <summary>Returns paper with the same dimensions and the requested title column width in millimetres.</summary>
+        public SheetSize WithTitleColumnWidth(double width)
+            => width == TitleColumnWidth ? this : new SheetSize(Name, Width, Height) { _titleColumnWidth = Require.Size(width, nameof(width)) };
+
         /// <summary>ISO 216 A0: 1189 × 841 mm.</summary>
         public static SheetSize A0 { get; } = new SheetSize("A0", 1189, 841);
 

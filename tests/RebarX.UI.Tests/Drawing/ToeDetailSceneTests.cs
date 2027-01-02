@@ -31,7 +31,8 @@ namespace RebarX.UI.Tests.Drawing
                     new[] { new LongitudinalZoneRow(0, "P1", 0, cage, 12, bar) }, Array.Empty<SpiralZoneRow>(),
                     pitch == 0 ? Array.Empty<RingZoneRow>() : new[] { new RingZoneRow(0, "P1", 0, cage, 20, pitch) },
                     below.Select((b, i) => new PileRow(i, "P-" + i, "P1", 4 * i, 0, -2 - i, -2 - i - (cage + b) / 1000)).ToArray(), null);
-                Viewport view = Toe(PileSchedule.Build(project).Types.Single().WithLevels(way));
+                var type = PileSchedule.Build(project).Types.Single().WithLevels(way);
+                Viewport view = Toe(type);
                 var labels = All(view).OfType<Label>().Concat(All(view).OfType<Dimension>().Select(d =>
                     new Label(d.Entity, d.TextAt.Value, d.Text, d.Size, d.Unit, LabelAlignment.BottomCentre, 0, d.Role))).ToArray();
                 foreach (Label label in labels)
@@ -42,8 +43,12 @@ namespace RebarX.UI.Tests.Drawing
                     Assert.True(label.Size >= RebarXSheet2.TextMm);
                 }
                 if (diameter == 3000 && cage == 12000 && bar == 32 && pitch == 0 && below[1] == 300)
+                {
+                    // The original 150 mm column leaves room for the optional bar stops in this slot.
+                    var original = PileBottomTests.Sheet(type, SheetSize.A1.WithTitleColumnWidth(150)).Find(RebarXSheet2.ToeDetailSlot);
                     Assert.Contains(way == VaryingLevels.HighestToLowest ? "BOTTOM \u221212.720 TO \u221213.720" : way == VaryingLevels.CutOffAndToe ? "BOTTOM 10.720 BELOW CUT-OFF" : "BOTTOM \u221210.720",
-                                    string.Join(" ", Labels(view)));
+                                    string.Join(" ", Labels(original)));
+                }
                 if (cage == 9000 && pitch == 1000 && below[1] == 300)
                     Assert.Contains("10 H20 @1000", string.Join(" ", Labels(view)));
             }
@@ -248,13 +253,14 @@ namespace RebarX.UI.Tests.Drawing
         public void A_crowded_toe_keeps_its_scale_and_omits_stops()
         {
             var type = Crowded();
-            var view = Toe(type);
+            var size = SheetSize.A1.WithTitleColumnWidth(150);
+            var view = PileBottomTests.Sheet(type, size).Find(RebarXSheet2.ToeDetailSlot);
             Assert.Equal(25, view.Transform.Ratio, 6);
             Assert.Contains(view.Scene.Layers, l => l.Id == "toe.lap");
             Assert.Equal(new[] { "BOTTOM −3.800", "BOTTOM −4.400" }, Labels(view).Where(t => t.StartsWith("BOTTOM ")));
 
             // The original slot still has no room for stop levels. Its full stretch of cage must survive enlargement.
-            var original = RebarXSheet2.Layout.BeforeEnlargement(SheetSize.A1, type, SheetFont.Read(out _));
+            var original = RebarXSheet2.Layout.BeforeEnlargement(size, type, SheetFont.Read(out _));
             var crowded = original.DetailViews(type, "v1").Single(v => v.Id == RebarXSheet2.ToeDetailSlot);
             Assert.Equal(25, crowded.Transform.Ratio, 6);
             Assert.Contains(crowded.Scene.Layers, l => l.Id == "toe.lap");
@@ -711,7 +717,7 @@ namespace RebarX.UI.Tests.Drawing
                 new LongitudinalZoneRow(3, "P1", 3500, 6000, 16, 25), new LongitudinalZoneRow(4, "P1", 6000, 9000, 12, 25),
             }));
             Viewport view = sheet.Find(RebarXSheet2.ToeDetailSlot);
-            Assert.Equal(163.411632, view.Paper.Width, 6);
+            Assert.Equal(156.911632, view.Paper.Width, 6);
             Assert.Equal(20, view.Transform.Ratio);
             Assert.Equal(sheet.Find(RebarXSheet2.HeadDetailSlot).Transform.Ratio, view.Transform.Ratio);
             Assert.Contains("CAGE BOTTOM\n\u221211.000", Labels(view));

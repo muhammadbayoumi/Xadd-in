@@ -78,7 +78,7 @@ namespace RebarX.UI.Tests.Drawing
         {
             var sheet = SheetOf(Regular(3000, 12000, 8, 1, false, false));
             Near(3000.0 / 88, sheet.Find("elevation").Transform.Ratio);
-            CheckPair(sheet, 30);
+            CheckPair(sheet, 20);
         }
 
         /// <summary>Three sections leave room for a shorter stretch of cage with all the same notes.</summary>
@@ -109,16 +109,16 @@ namespace RebarX.UI.Tests.Drawing
             }
         }
 
-        /// <summary>Shorter labels let pile 75 grow one step. Pile 79 still fits only at the elevation scale.</summary>
+        /// <summary>At 170 mm the two hard piles need different detail scales.</summary>
         [Theory]
-        [InlineData(75, true)]
-        [InlineData(79, false)]
-        public void Sheet2_2575_EnlargeWhereTheLabelsFit(int number, bool enlarged)
+        [InlineData(75, 20)]
+        [InlineData(79, 50)]
+        public void Sheet2_2575_EnlargeWhereTheLabelsFit(int number, double ratio)
         {
             var type = HardPile(number);
             double elevation = RebarXSheet2.ElevationRatioOf(SheetSize.A1, type);
             Assert.True(RebarXSheet2.Layout.BeforeEnlargement(SheetSize.A1, type, SheetFont.Read(out _)).HeadPlan.Ratio > elevation);
-            CheckPair(SheetOf(type), enlarged ? 15 : elevation);
+            CheckPair(SheetOf(type), ratio);
         }
 
         /// <summary>Check both sheets with and without caps and lap sections.</summary>
@@ -407,15 +407,14 @@ namespace RebarX.UI.Tests.Drawing
         }
 
         [Fact]
-        public void Sheet2_BlocksColumn_Is150mm_AtTheRight()
+        public void Sheet2_BlocksColumn_Is170mm_AtTheRight()
         {
-            // blk:28, RW = 150; blk:29, XR = W - M - RW = 681; s2:63 asserts it. The column runs the frame's height (blk:119-124).
-            Box(681, 10, 831, 584, RebarXSheet2.BlocksColumn(SheetSize.A1));
+            Box(661, 10, 831, 584, RebarXSheet2.BlocksColumn(SheetSize.A1));
 
             Layer frames = Sheet2().Viewports[0].Scene.Layers.Single(l => l.Id == "sheet.blocks");
             var boxes = JoinedColumnTests.Frames(Sheet2().Viewports[0].Scene, SheetSize.A1);
             Assert.Equal(4, boxes.Length);
-            Assert.All(boxes, b => { Near(681, b.MinX); Near(831, b.MaxX); });
+            Assert.All(boxes, b => { Near(661, b.MinX); Near(831, b.MaxX); });
             Near(10, boxes.First().MinY);
             Assert.True(boxes.Last().MaxY < 584);
             Near(10 + SheetBlockContent.IsoTitleBlockHeightMm(), boxes.First().MaxY);
@@ -689,10 +688,11 @@ namespace RebarX.UI.Tests.Drawing
         {
             // Each detail starts 6 mm after its section. Include the second column
             // where the ring stands alongside its spiral.
+            var paper = SheetSize.A1.WithTitleColumnWidth(150);
             PileTypeSchedule type = P1();
-            PlatformSheet sheet = RebarXSheet2.Of(SheetSize.A1, type, Title, Notes, [], [], [], null, 3, "v1", new List<string>().AddRange);
+            PlatformSheet sheet = RebarXSheet2.Of(paper, type, Title, Notes, [], [], [], null, 3, "v1", new List<string>().AddRange);
             IReadOnlyList<SectionCut> cuts = PileSections.CutsOf(type);
-            var layout = RebarXSheet2.Layout.Of(SheetSize.A1, type).Sections;
+            var layout = RebarXSheet2.Layout.Of(paper, type).Sections;
             double[] tops = { 127.75, 280.0, 432.25 };
             for (int i = 0; i < 2; i++)
             {
@@ -711,8 +711,8 @@ namespace RebarX.UI.Tests.Drawing
 
             // Only the first cut needs the common details.
             PileTypeSchedule three = ThreeRuns();
-            PlatformSheet threeSheet = RebarXSheet2.Of(SheetSize.A1, three, Title, Notes, [], [], [], null, 3, "v1", new List<string>().AddRange);
-            Assert.Equal(2, RebarXSheet2.Slots(SheetSize.A1, three).Count);
+            PlatformSheet threeSheet = RebarXSheet2.Of(paper, three, Title, Notes, [], [], [], null, 3, "v1", new List<string>().AddRange);
+            Assert.Equal(2, RebarXSheet2.Slots(paper, three).Count);
             Assert.Null(threeSheet.Find("details-C"));
             Assert.NotNull(threeSheet.Find("details-A"));
             Assert.Null(threeSheet.Find("details-B"));
@@ -767,7 +767,7 @@ namespace RebarX.UI.Tests.Drawing
             var sheet = CheckUneven(ends, counts, sizes);
             var head = sheet.Find(RebarXSheet2.HeadDetailSlot);
             var toe = sheet.Find(RebarXSheet2.ToeDetailSlot);
-            Near(154.52, RebarXSheet2.BlocksColumn(SheetSize.A1).MinX - head.Paper.MinX);
+            Near(164.13, RebarXSheet2.BlocksColumn(SheetSize.A1).MinX - head.Paper.MinX);
             Near(2, RebarXSheet2.BlocksColumn(SheetSize.A1).MinX - head.Paper.MaxX);
             Assert.True(toe.Paper.MaxY < head.Paper.MinY);
             var reference = Assert.Single(sheet.Viewports[0].Scene.Layers.Single(l => l.Id == RebarXSheet2.SeeSectionsId).Primitives.OfType<Label>());
@@ -956,14 +956,15 @@ namespace RebarX.UI.Tests.Drawing
         public void Sheet2_2875_StackedDetails(int number)
         {
             var type = HardPile(number);
-            var sheet = RebarXSheet2.Of(SheetSize.A1, type, Title, Notes, [], [], [], null, 4, "v1", new List<string>().AddRange);
+            var paper = SheetSize.A1.WithTitleColumnWidth(150);
+            var sheet = RebarXSheet2.Of(paper, type, Title, Notes, [], [], [], null, 4, "v1", new List<string>().AddRange);
             AssertClear(type, sheet);
             CheckColumn(sheet);
             var head = Assert.IsType<Viewport>(sheet.Find(RebarXSheet2.HeadDetailSlot));
             var toe = Assert.IsType<Viewport>(sheet.Find(RebarXSheet2.ToeDetailSlot));
             Assert.True(head.Paper.Height > 114.25 && toe.Paper.Height > 91);
-            Near(2, RebarXSheet2.BlocksColumn(SheetSize.A1).MinX - head.Paper.MaxX);          // clear of the blocks' frame
-            Near(2, RebarXSheet2.BlocksColumn(SheetSize.A1).MinX - toe.Paper.MaxX);
+            Near(2, RebarXSheet2.BlocksColumn(paper).MinX - head.Paper.MaxX);          // clear of the blocks' frame
+            Near(2, RebarXSheet2.BlocksColumn(paper).MinX - toe.Paper.MaxX);
             Assert.True(head.Transform.Ratio <= 50);
             Assert.Equal(head.Transform.Ratio, toe.Transform.Ratio);
             foreach (var view in new[] { head, toe })
@@ -2266,10 +2267,10 @@ namespace RebarX.UI.Tests.Drawing
             => paper.Layers.Single(l => l.Id == "block." + id).Primitives.OfType<Label>().Select(l => l.Text).ToArray();
 
         // A block's frame box, found by its label as Sheet2_Blocks_HoldTheirContent finds one.
-        internal static Bounds Frame(Scene paper, string label)
+        internal static Bounds Frame(Scene paper, string label, SheetSize size = null)
         {
             Layer frames = paper.Layers.Single(l => l.Id == "sheet.blocks");
-            var boxes = JoinedColumnTests.Frames(paper, SheetSize.A1);
+            var boxes = JoinedColumnTests.Frames(paper, size ?? SheetSize.A1);
             return boxes.Single(b => b.Contains(frames.Primitives.OfType<Label>().Single(l => l.Text == label).Anchor));
         }
 

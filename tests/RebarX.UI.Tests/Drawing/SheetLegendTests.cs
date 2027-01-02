@@ -108,7 +108,7 @@ namespace RebarX.UI.Tests.Drawing
             Assert.Equal(SheetLegend.Most, entries.Count);
             Assert.All(entries.Take(2), e => Assert.Contains("(NOTE 12)", e.Meaning));
             Assert.Equal("A, B, C, D, E", entries[5].Symbol);
-            var box = new Bounds(0, 0, RebarXSheet2.ColumnWidthMm, SheetBlockContent.LegendHeightMm(entries.Count));
+            var box = new Bounds(0, 0, SheetSize.A1.TitleColumnWidth, SheetBlockContent.LegendHeightMm(entries.Count));
             var labels = SheetBlockContent.Legend(box, entries).OfType<Label>().ToArray();
             var width = SheetFont.Width(SheetFont.Read(out _));
             for (int i = 0; i < labels.Length; i++)

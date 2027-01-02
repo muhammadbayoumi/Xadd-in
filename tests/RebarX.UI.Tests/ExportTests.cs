@@ -709,12 +709,12 @@ namespace RebarX.UI.Tests
 
         /// <summary>Each numbered view has its own export, with a single warnings page.</summary>
         [Theory]
-        [InlineData(true, true, false, "1234")]
-        [InlineData(true, true, true, "1234")]
+        [InlineData(true, true, false, "12345")]
+        [InlineData(true, true, true, "12345")]
         [InlineData(false, true, false, "123")]
         [InlineData(false, true, true, "123")]
-        [InlineData(true, false, false, "123")]
-        [InlineData(true, false, true, "123")]
+        [InlineData(true, false, false, "1234")]
+        [InlineData(true, false, true, "1234")]
         [InlineData(false, false, true, "12")]
         [InlineData(false, false, false, "12")]
         public void CaseViewsAndFiles(bool paired, bool lists, bool cad, string numbers)
@@ -1289,6 +1289,11 @@ namespace RebarX.UI.Tests
         {
             Reader reader = Reader.Example();
             reader.Add(RebarXSheetsTests.SmallerDetails());
+            var settings = Example.ExampleDrawingSettings("Bridge");
+            var columns = RebarXTables.CoreColumns(PileTables.Settings).ToList();
+            Array.Resize(ref settings, columns.Count);
+            settings[columns.IndexOf(RebarXTables.TitleColumnWidth)] = "150";
+            reader.Add(new[] { Example.Settings(settings) });
             var context = new Context { Answer = name => Path.Combine(_folder, name) };
             using (RebarXContent content = Content(context, reader))
             {
