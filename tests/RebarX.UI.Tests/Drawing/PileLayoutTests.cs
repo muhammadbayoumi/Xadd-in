@@ -83,7 +83,7 @@ namespace RebarX.UI.Tests.Drawing
             Assert.Contains("R299", words);
         }
 
-        /// <summary>A moved name gets a leader and an unplaceable name is counted.</summary>
+        /// <summary>A moved name gets a leader, and the names with no place are counted and named.</summary>
         [Fact]
         public void Crowded()
         {
@@ -91,7 +91,11 @@ namespace RebarX.UI.Tests.Drawing
                 Sheet.Row("Long-" + i, "P1", 10, 10)).ToArray());
             var plan = sheets.LayoutSheet(1).Find("layout").Scene;
             Assert.Contains(plan.Layers, l => l.Id == "layout.leaders");
-            Assert.Contains(sheets.Numbers.Layout.Warnings, w => w.RuleId == "Layout names");
+            var shown = plan.Layers.SelectMany(l => l.Primitives).OfType<Label>().Select(l => l.Text).ToList();
+            var lost = Enumerable.Range(1, 40).Select(i => "Long-" + i).Except(shown).ToList();
+            var warning = Assert.Single(sheets.Numbers.Layout.Warnings, w => w.RuleId == "Layout names");
+            Assert.Equal($"{lost.Count} pile names have no clear space on the plan: {string.Join(", ", lost.Take(3))} and {lost.Count - 3} more.", warning.Title);
+            Assert.Equal(3, warning.Subjects.Count);
         }
 
         /// <summary>One circle and one table row, even on the smallest sheet.</summary>
@@ -189,6 +193,17 @@ namespace RebarX.UI.Tests.Drawing
             Assert.Contains(layout.Warnings, w => w.RuleId == "Layout names" && w.Title.StartsWith((30 - names.Count) + " "));
         }
 
+        /// <summary>A long name at the plan's edge goes to the side where the view has room for it.</summary>
+        [Fact]
+        public void LongNameAtTheEdge()
+        {
+            const string name = "PIER 1 LEFT CARRIAGEWAY NORTH SIDE PILE 01";
+            var view = Project(SheetSize.A3, Sheet.Row(name, "P1", 1, 1), Sheet.Row("2", "P1", 26, 11)).LayoutSheet(1).Find("layout");
+            var label = Assert.Single(view.Scene.Layers.SelectMany(l => l.Primitives).OfType<Label>(), l => l.Text == name);
+            Assert.True(view.Paper.Contains(FontMeasure.OnPaper(label, view.Transform, SheetFont.Read(out _))));
+            Assert.Contains(view.Scene.Layers, l => l.Id == "layout.leaders");
+        }
+
         /// <summary>Shared patterns print both types beside the pile name.</summary>
         [Fact]
         public void SevenTypes()
@@ -207,12 +222,36 @@ namespace RebarX.UI.Tests.Drawing
             var layout = Sample(500, 25, 2, SheetSize.A1);
             var view = Proof(layout, "layout-500-1");
             Assert.Equal(200, view.Transform.Ratio);
+            CheckTitle(layout.Draw(1, layout.Count), "PILE COORDINATES: SEE SHEETS 2\u2013" + layout.Count);
             Assert.Equal(500, view.Scene.Layers.SelectMany(l => l.Primitives).OfType<Label>().Count(l => l.Text.StartsWith("P")));
             Assert.DoesNotContain(layout.Draw(1, layout.Count).Find("paper").Scene.Layers, l => l.Id.StartsWith("layout.table."));
             var rows = Enumerable.Range(2, layout.Count - 1).SelectMany(i => layout.Draw(i, layout.Count).Find("paper").Scene.Layers)
                 .Where(l => l.Id.StartsWith("layout.table.")).SelectMany(l => l.Primitives).OfType<Label>()
                 .Select(l => l.Text).Where(t => t.StartsWith("P") && t != "PILE");
             Assert.Equal(Enumerable.Range(1, 500).Select(i => "P" + i), rows);
+        }
+
+        /// <summary>A plan that takes all the height it may have leaves the words under it their room, with the table on its sheet or on the next ones.</summary>
+        [Theory]
+        [InlineData(4, 1, 5, 20)]
+        [InlineData(500, 25, 3.7, 8)]
+        public void Tallest(int count, int across, double low, double high)
+        {
+            RebarXSheets Site(double gap) => Project(SheetSize.A1, Enumerable.Range(0, count).Select(i =>
+                Sheet.Row("P" + (i + 1), "P1", 100 + 4 * (i % across), 200 + gap * (i / across))).ToArray());
+            double Scale(double gap) => Site(gap).LayoutSheet(1).Find("layout").Transform.Ratio;
+            // Halve to the widest spacing that keeps the scale: one step more and the plan no longer fits.
+            double scale = Scale(low);
+            Assert.True(Scale(high) > scale);
+            while (high - low > 0.01)
+            {
+                double middle = (low + high) / 2;
+                if (Scale(middle) == scale) low = middle;
+                else high = middle;
+            }
+            var site = Site(low);
+            int last = site.LayoutPages.Count();
+            CheckTitle(site.LayoutSheet(1), count == 4 ? null : "PILE COORDINATES: SEE SHEET" + (last == 2 ? " 2" : "S 2\u2013" + last));
         }
 
         /// <summary>Text in numeric fields cannot have been rounded.</summary>
@@ -319,6 +358,29 @@ namespace RebarX.UI.Tests.Drawing
             }).ToArray();
         }
 
+        // The plan's title stands under it, as every other drawing's does, and strikes neither the plan nor the table.
+        private static void CheckTitle(mbi.platform.drawing.Sheet page, string table = null)
+        {
+            var view = page.Find("layout");
+            var paper = page.Find(RebarXSheet2.PaperId);
+            var font = SheetFont.Read(out _);
+            var words = paper.Scene.Layers.Single(l => l.Id == "layout.title").Primitives.OfType<Label>().ToList();
+            Assert.Equal("PILE LAYOUT PLAN   SCALE 1:" + view.Transform.Ratio, Assert.Single(words, l => l.Size == RebarXSheet2.TitleMm).Text);
+            Assert.Equal(table == null, paper.Scene.Layers.Any(l => l.Id.StartsWith("layout.table.")));
+            if (table != null) Assert.Contains(words, l => l.Text == table);
+            double floor = view.Scene.Layers.SelectMany(l => l.Primitives).Min(p => p is Label l ? FontMeasure.OnPaper(l, view.Transform, font).MinY
+                : view.Transform.ToPaper(new Point2(p.Bounds.MinX, p.Bounds.MinY)).Y);
+            foreach (var word in words.OrderByDescending(l => l.Anchor.Y))
+            {
+                var box = FontMeasure.OnPaper(word, paper.Transform, font);
+                Assert.InRange(box.MaxY, 0, floor - 0.5);
+                // The frame is 10 mm in, and the sheet's contents keep 16 mm from it.
+                Assert.InRange(box.MinY, 26, SheetSize.A1.Height);
+                floor = box.MinY;
+            }
+            Assert.All(paper.Scene.Layers.Where(l => l.Id.StartsWith("layout.table.")), t => Assert.InRange(t.Bounds.MaxY, 0, floor - 1));
+        }
+
         private static void CheckPage(mbi.platform.drawing.Sheet page)
         {
             var paper = page.Find(RebarXSheet2.PaperId);
@@ -335,6 +397,7 @@ namespace RebarX.UI.Tests.Drawing
             }
             foreach (var v in page.Viewports.Where(v => v.Id == "layout"))
                 Assert.DoesNotContain(marks, m => m.Intersects(v.Paper));
+            if (page.Find("layout") != null && layers.Any(l => l.Id.StartsWith("layout.table."))) CheckTitle(page);
             var key = layers.Single(l => l.Id == "block.keyplan").Primitives;
             Assert.Single(layers.SelectMany(l => l.Primitives).OfType<Symbol>(), s => s.Kind == SymbolKind.NorthArrow);
             Assert.Contains(key.OfType<Label>(), l => l.Text == "TOTAL");

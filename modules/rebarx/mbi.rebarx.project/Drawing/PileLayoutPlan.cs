@@ -80,7 +80,7 @@ namespace mbi.rebarx.ui.drawing
 
         internal static Viewport Draw(List<(PileRow Row, EntityRef Entity)> piles, List<Point2> places, Point2 origin,
             Func<string, double?> diameter, Func<string, int> pattern, int types, Func<string, double> width,
-            Bounds room, string version, bool spacing, double cap, out int hidden)
+            Bounds room, string version, bool spacing, double cap, out List<PileRow> hidden)
         {
             var radii = piles.Select(p => (diameter(p.Row.Type) ?? 0) / 2000).ToArray();
             double r = radii.Max();
@@ -131,7 +131,7 @@ namespace mbi.rebarx.ui.drawing
             var dimensions = new List<Primitive>();
             Axis(true);
             Axis(false);
-            hidden = 0;
+            hidden = new List<PileRow>();
             for (int i = 0; i < places.Count; i++)
             {
                 double radius = radii[i];
@@ -155,7 +155,7 @@ namespace mbi.rebarx.ui.drawing
                 var p = places[i];
                 double factor = cap / RebarXSheet2.TextMm;
                 double half = (width(name) * factor / 2 + 0.7) * mm, h = 3.25 * factor * mm;
-                hidden++;
+                bool named = false;
                 var directions = radii[i] < 8 * mm
                     ? new[] { (0, 1), (0, -1), (1, 0), (-1, 0) }
                     : new[] { (1, 0), (0, 1), (-1, 0), (0, -1) };
@@ -174,12 +174,13 @@ namespace mbi.rebarx.ui.drawing
                         taken.Add(leader.Bounds);
                         leaders.Add(leader);
                     }
-                    hidden--;
+                    named = true;
                     taken.Add(box);
                     parts.Add(new Label(piles[i].Entity, at, name, cap, SizeUnit.Paper,
                         LabelAlignment.Centre, 0, SheetRoles.Text));
                     break;
                 }
+                if (!named) hidden.Add(piles[i].Row);
             }
 
             // Coordinate ticks below and left, overall centre distances above and right.

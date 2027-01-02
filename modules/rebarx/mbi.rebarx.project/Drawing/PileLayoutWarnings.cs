@@ -11,7 +11,7 @@ namespace mbi.rebarx.ui.drawing
     {
         internal List<Finding> Warnings { get; } = new List<Finding>();
 
-        private void Check(List<PlanLeftOut> omitted, int hidden, PileSchedule schedule)
+        private void Check(List<PlanLeftOut> omitted, List<PileRow> hidden, PileSchedule schedule)
         {
             string Name(PileRow p) => string.IsNullOrWhiteSpace(p.Mark)
                 ? "row " + N(input.Find(new SourceRef(PileTables.Piles, p.Row, null)).SheetRow) : p.Mark;
@@ -83,9 +83,9 @@ namespace mbi.rebarx.ui.drawing
             var clashes = overlap.OrderBy(i => i).Select(i => piles[i].Row).ToList();
             if (clashes.Count > 0)
                 Warn("overlap", "Pile centres coincide or piles overlap: " + Names(clashes) + ".", check, clashes);
-            if (hidden > 0)
-                Warn("names", N(hidden) + " pile names have no clear space on the plan.",
-                    "Use the coordinate table for the full list.", Array.Empty<PileRow>());
+            if (hidden.Count > 0)
+                Warn("names", Counts.Of(hidden.Count, "pile name") + (hidden.Count == 1 ? " has" : " have") +
+                    " no clear space on the plan: " + Names(hidden) + ".", "Use the coordinate table for the full list.", hidden, PileTables.Pile);
             // A diameter under one paper millimetre leaves at most two outline strokes.
             if (places.Count > 1 && radii.Any(r => r > 0 && 2 * r * plan.Transform.Scale < 1))
             {

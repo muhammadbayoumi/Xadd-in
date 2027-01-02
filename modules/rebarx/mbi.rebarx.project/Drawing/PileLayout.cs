@@ -13,6 +13,8 @@ namespace mbi.rebarx.ui.drawing
     {
         internal const string PlanId = "layout";
         private const double Row = 6.5, Gap = 8, Figure = RebarXSheet2.TextMm;
+        // The plan's title and the line which sends the reader to its table take this much under the plan.
+        private const double TitleStripMm = 18;
         private readonly PileInput input;
         private readonly SheetSize size;
         private readonly string version;
@@ -57,24 +59,24 @@ namespace mbi.rebarx.ui.drawing
             int lines = (rows.Length + bands - 1) / bands;
             nextRows = (int)((room.Height - 26) / Row) - 1;
             firstRows = Math.Min(lines, Math.Max(1, (int)((room.Height * 0.30 - 12) / Row) - 1));
-            Viewport FitPlan(int rowsOnFirst, double cap, out int lost)
+            Viewport FitPlan(int rowsOnFirst, double cap, out List<PileRow> lost)
             {
-                double bottom = rowsOnFirst == 0 ? 0 : (rowsOnFirst + 1) * Row + 24;
+                double bottom = TitleStripMm + (rowsOnFirst == 0 ? 0 : (rowsOnFirst + 1) * Row + 24);
                 return PileLayoutPlan.Draw(piles, places, origin, Diameter, Pattern, types.Length, Mm,
-                    new Bounds(room.MinX, room.MinY + bottom, room.MaxX, room.MaxY - 18), version, spacing, cap, out lost);
+                    new Bounds(room.MinX, room.MinY + bottom, room.MaxX, room.MaxY), version, spacing, cap, out lost);
             }
-            plan = FitPlan(firstRows, Figure, out int hidden);
+            plan = FitPlan(firstRows, Figure, out var hidden);
             // A larger scale alone cannot win if the shared page already labels every pile.
-            if (hidden > 0)
+            if (hidden.Count > 0)
             {
-                var full = FitPlan(0, Figure, out int lost);
-                if (lost < hidden || (lost == hidden && full.Transform.Scale > plan.Transform.Scale))
+                var full = FitPlan(0, Figure, out var lost);
+                if (lost.Count < hidden.Count || (lost.Count == hidden.Count && full.Transform.Scale > plan.Transform.Scale))
                 {
                     firstRows = 0;
                     plan = full;
                     hidden = lost;
                 }
-                if (hidden > 0) plan = FitPlan(firstRows, 2.5, out hidden);
+                if (hidden.Count > 0) plan = FitPlan(firstRows, 2.5, out hidden);
             }
             Count = 1 + (lines - firstRows + nextRows - 1) / nextRows;
             Check(omitted, hidden, schedule);
@@ -117,8 +119,14 @@ namespace mbi.rebarx.ui.drawing
             var words = new List<Primitive>();
             if (length > 0) words.Add(Text(room.Centre.X, top + 9, "PILE COORDINATES   /   " + range +
                 (number < Count ? "   /   CONTINUED ON SHEET " + N(number + 1) : "")));
-            if (first) words.Add(Text(room.Centre.X, room.MaxY - 7, title.Shows + "    " + Scale +
-                (length == 0 ? "    /    COORDINATES ON SHEET 2" : ""), 5));
+            if (first)
+            {
+                // Under the drawing, as on every other sheet: below its lowest figure, wherever the scale leaves that.
+                double under = plan.Transform.ToPaper(new Point2(plan.Scene.Extents.MinX, plan.Scene.Extents.MinY)).Y - 12;
+                words.Add(Text(room.Centre.X, under, title.Shows + "   SCALE " + Scale, RebarXSheet2.TitleMm));
+                if (length == 0) words.Add(Text(room.Centre.X, under - 9, "PILE COORDINATES: SEE SHEET" +
+                    (Count == 2 ? " 2" : "S 2\u2013" + N(Count))));
+            }
             layers.Add(new Layer("layout.title", SheetRoles.Text, words, 0));
             double stride = widths.Sum() + Gap;
             double left = room.Centre.X - (bands * stride - Gap) / 2;
