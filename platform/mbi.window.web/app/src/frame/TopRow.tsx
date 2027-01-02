@@ -88,10 +88,14 @@ function Row({ frame, widths, drags }: Shown) {
   // The page's menu: what the row has no room for, the rest of the project's first group, the page's own, then the project's others.
   function groupsOf(out: number[]) {
     const gone = ({ press }: FrameButton) => out.includes(press);
+    const split = page?.export;
+    // A split can repeat its main command first, with the full words when the button is short.
+    const caption = split?.label, firstOption = split?.others[0]?.label;
+    const repeated = firstOption === caption || (caption?.endsWith('…') && firstOption?.startsWith(caption.slice(0, -1)));
     const [first, ...rest] = (project?.menu ?? []).map(({ buttons }) => ({ buttons: buttons.filter((button) => button.from === 0 || gone(button)) }));
     return [{ buttons: [
       ...(page?.main && gone(page.main) ? [page.main] : []),
-      ...(page?.export && gone(page.export) ? [page.export, ...page.export.others] : []),
+      ...(split && gone(split) ? (repeated ? split.others : [split, ...split.others]) : []),
       ...(first?.buttons ?? []), ...(page?.more ?? []),
     ] }, ...rest].filter(({ buttons }) => buttons.length > 0);
   }
@@ -157,7 +161,9 @@ function Row({ frame, widths, drags }: Shown) {
         {page?.export && <span key={page.export.press} data-gives={page.export.press} hidden={away(page.export)}>{page.export.others.length === 0 ? <RowButton button={page.export} />
           : <span className="button-split">
             <RowButton button={page.export} kind="plain" />
-            <WithMenu key={String(away(page.export))} name="Export options" label="Export options" groups={[{ buttons: page.export.others }]} className="button" kind="plain"
+            <WithMenu key={String(away(page.export))} name="Export options" label="Export options"
+              off={!page.export.on && !page.export.others.some(button => button.on) ? page.export : undefined}
+              groups={[{ buttons: page.export.others }]} className="button" kind="plain"
               placing={() => ({ line: 'end' })}><Icon name="chevron-down" /></WithMenu>
           </span>}</span>}
         {frame.sidePane && <RowButton button={frame.sidePane} kind="icon"

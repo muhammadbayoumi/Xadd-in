@@ -84,9 +84,21 @@ namespace RebarX.Pages.Tests
 
         private sealed class ExportProbe : mbi.rebarx.pages.ISheetExport
         {
-            /// <summary>The page has no folder action yet.</summary>
-            public Task<string> Folder(mbi.rebarx.ui.RebarXSheets sheets, string mark, string projectName, bool apart,
-                Action<string> progress, System.Threading.CancellationToken stop) => throw new NotSupportedException();
+            public TaskCompletionSource<FolderResult> Finish = new TaskCompletionSource<FolderResult>();
+            public System.Threading.CancellationToken Token;
+            public int Calls;
+            public bool Apart;
+            public Task<FolderResult> Folder(mbi.rebarx.ui.RebarXSheets sheets, string mark, string projectName, bool apart,
+                Action<string> progress, System.Threading.CancellationToken stop)
+            {
+                Token = stop;
+                Calls++;
+                Apart = apart;
+                Mark = mark;
+                Written = sheets;
+                progress("12 of 123 files");
+                return Finish.Task;
+            }
             public Action Expire;
             /// <summary>What happens while the dialog is open, and what was saved; null for a cancel.</summary>
             public Func<string> Dialog = () => "Saved example.pdf.";
@@ -97,8 +109,17 @@ namespace RebarX.Pages.Tests
             public readonly List<Time> Times = new List<Time>();
             public mbi.rebarx.ui.RebarXSheets Written;
             public string Mark;
-            public bool Disabled;
-            public bool Can(mbi.rebarx.ui.RebarXSheets sheets, string mark) => !Disabled && sheets?.SheetOf(mark, out _) != null;
+            private readonly System.Collections.Concurrent.BlockingCollection<Action> _posted =
+                new System.Collections.Concurrent.BlockingCollection<Action>();
+            public void OnWindow(Action action) => _posted.Add(action);
+            public void Complete(FolderResult result)
+            {
+                Finish.SetResult(result);
+                Assert.True(_posted.TryTake(out var action, 10000));
+                action();
+            }
+            public bool Disabled, RefuseSecond;
+            public bool Can(mbi.rebarx.ui.RebarXSheets sheets, string mark) => !Disabled && sheets?.SheetOf(mark, out _) != null && !(RefuseSecond && mark == "P2");
             public string WhyNot(mbi.rebarx.ui.RebarXSheets sheets, string mark)
             {
                 if (sheets == null) return null;
@@ -133,12 +154,170 @@ namespace RebarX.Pages.Tests
             }
         }
 
+        private static ButtonSlot SlotOf(PageAction a) => new ButtonSlot(ButtonScope.PerProduct, a.Id, null, a.Action);
+
+        [Fact]
+        public void One_type_has_no_all_types_and_an_old_project_joins()
+        {
+            Open();
+            _ = Sheets;
+            var export = _pages.Content.Page("drawing").Export;
+            Assert.Equal("Export P1", export.Label);
+            Assert.Equal(new[] { "Export P1", "Export PDF", "Export CAD (DWG + DXF)" }, export.Alternatives.Select(a => a.Label));
+            Assert.True(SlotOf(export).Press());
+            Assert.Equal("P1", _export.Mark);
+            Assert.False(_export.Apart);
+            _export.Complete(new FolderResult(9, "Out", "", ""));
+            Assert.Equal("Saved 9 files to Out.", _pages.Content.StatusItems.Last().Text);
+        }
+
+        [Theory]
+        [InlineData(true)]
+        [InlineData(false)]
+        public void Folder_blocks_repeat_presses_and_cancels_on_stop_or_disposal(bool close)
+        {
+            Open("12-three-types");
+            Sheets.Choice.Choose("P2");
+            _ = Sheets;
+            var export = _pages.Content.Page("drawing").Export;
+            Assert.Equal(new[] { "Export P2", "Export all pile types", "Export PDF", "Export CAD (DWG + DXF)" },
+                export.Alternatives.Select(a => a.Label));
+            Assert.True(SlotOf(export.Alternatives[1]).Press());
+            Assert.Null(_export.Mark);
+            Assert.Equal("An export is running. Wait until it finishes, or select Stop.", Pdf().ReasonText);
+            Assert.False(SlotOf(export).Press());
+            Assert.All(export.Alternatives, a => Assert.False(SlotOf(a).Press()));
+            Assert.Equal(1, _export.Calls);
+            Assert.Contains(_pages.Content.StatusItems, i => i.Text == "12 of 123 files");
+            if (close) _pages.Dispose();
+            else Assert.True(_pages.Content.StatusItems.Single(i => i.Text == "Stop").Place.Press());
+            if (!close) Assert.Equal("The export is stopping.", _pages.Content.Status("rebarx.stop").Place.ReasonText);
+            Assert.True(_export.Token.IsCancellationRequested);
+            _export.Complete(new FolderResult(123, "Out", "", ""));
+            // Files that took their places before the Stop are told; a closed window is told nothing.
+            Assert.Equal(!close, _pages.Content.StatusItems.Any(i => i.Text == "Saved 123 files to Out."));
+        }
+
+        [Fact]
+        public void Calculate_and_switching_projects_keep_the_export_with_its_original_read()
+        {
+            Open("12-three-types");
+            Change("Settings", "PDF files", CellValue.FromText("One file for each sheet"));
+            using var talk = SettingsWindow(out var sent, out var say);
+            say(OpenPage("drawing"));
+            Assert.Contains("Export all pile types", sent.Last(m => m.StartsWith("{\"t\":\"frame\"")));
+            Assert.True(SlotOf(_pages.Content.Page("drawing").Export).Press());
+            Assert.True(_export.Apart);
+            var original = _export.Written;
+            Edit();
+            Assert.True(Calculate.Place.Press());
+            var other = _projects.New(_owner.Product);
+            using var pages = _owner.CreatePages(other, other.Work);
+            talk.Add(new mbi.window.web.FrameProject(other, pages, Array.Empty<string>()));
+            Assert.True(talk.Show(other.Key));
+            Assert.False(_export.Token.IsCancellationRequested);
+            Assert.Same(original, _export.Written);
+            _export.Complete(new FolderResult(9, "Out", "", ""));
+            Assert.Null(pages.Content.Status("rebarx.saved"));
+            Assert.Equal("Saved 9 files to Out.", _pages.Content.Status("rebarx.saved").Text);
+        }
+
+        [Fact]
+        public void A_long_mark_is_short_only_on_the_button()
+        {
+            Open();
+            const string mark = "North foundation pile 123456789";
+            Change("PileTypes", "Type", CellValue.FromText(mark));
+            _ = Sheets;
+            var export = _pages.Content.Page("drawing").Export;
+            Assert.EndsWith("…", export.Label);
+            Assert.Equal("Export " + mark, export.Alternatives[0].Label);
+        }
+
+        [Fact]
+        public void Folder_details_are_readable_above_the_drawing()
+        {
+            Open();
+            _ = Sheets;
+            var page = _pages.Content.Page("drawing");
+            Assert.True(SlotOf(page.Export).Press());
+            const string details = "1 file is still in the folder.";
+            _export.Complete(new FolderResult(9, "Out", "", details));
+            Assert.Equal("Saved 9 files to Out.", _pages.Content.Status("rebarx.saved").Text);
+            Assert.Contains(page.Banners, b => b.Text == details);
+            Assert.Equal(ButtonState.Active, SlotOf(page.Export).State);
+        }
+
+        [Theory]
+        [InlineData(9, false)]
+        [InlineData(9, true)]
+        [InlineData(0, true)]
+        public void Folder_notice_has_the_right_tone_and_stays_closed(int count, bool skip)
+        {
+            string skipped = skip ? "RebarX skipped P2." : "";
+            string kept = count > 0 ? "1 file is still in the folder." : "";
+            string details = string.Join(Environment.NewLine, new[] { skipped, kept }.Where(s => s.Length > 0));
+            var result = new FolderResult(count, "Out", skipped, kept);
+            Open("12-three-types");
+            _ = Sheets;
+            WindowPage Page() => _pages.Content.Page("drawing");
+            Assert.True(SlotOf(Page().Export.Alternatives[1]).Press());
+            _export.Complete(result);
+            Assert.Equal(count > 0 ? "Saved 9 files to Out." : null, _pages.Content.Status("rebarx.saved")?.Text);
+            var notice = Assert.Single(Page().Banners, b => b.Text == details);
+            Assert.Equal(skip ? BannerKind.Warning : BannerKind.Info, notice.Kind);
+            void Cancelled()
+            {
+                _export.Finish = new TaskCompletionSource<FolderResult>();
+                Assert.True(SlotOf(Page().Export).Press());
+                _export.Complete(new FolderResult(0, "Out", "", ""));
+            }
+            // A cancelled export keeps the notice of the one before, until the user closes it.
+            Cancelled();
+            Assert.Contains(Page().Banners, b => b.Text == details);
+            Assert.True(Page().Close(notice.Id));
+            Cancelled();
+            _pages.Opened("piles");
+            _pages.Opened("drawing");
+            _ = Sheets;
+            Assert.DoesNotContain(Page().Banners, b => b.Id == notice.Id);
+        }
+
+        [Theory]
+        [InlineData(true)]
+        [InlineData(false)]
+        public void Redrawing(bool refuse)
+        {
+            Open("12-three-types");
+            using var session = Session();
+            session.Delete(1, new[] { session.Rows.Last() });
+            _export.RefuseSecond = refuse;
+            Sheets.Choice.Choose("P2");
+            Assert.Equal("P2", Sheets.Choice.Chosen);
+            var sheets = ((RebarXProductPages)_pages).Sheets;
+            Assert.Equal(2, sheets.Schedule.Types.Count);
+            Assert.Equal(!refuse, Pdf().State == ButtonState.Active);
+            int made = sheets.Made;
+            for (int i = 0; i < 10; i++) _ = Sheets;
+            Assert.Equal(made, sheets.Made);
+        }
+
+        [Fact]
+        public void CancelAfterFolder()
+        {
+            Open();
+            _ = Sheets;
+            Assert.True(SlotOf(_pages.Content.Page("drawing").Export).Press());
+            _export.Complete(new FolderResult(0, "Bridge", "", ""));
+            Assert.Equal("Nothing was exported. The files in Bridge are unchanged.", _pages.Content.Status("rebarx.saved")?.Text);
+        }
+
         private ButtonSlot Pdf()
         {
-            var pdf = _pages.Content.Page("drawing").Export;
+            var pdf = _pages.Content.Page("drawing").Export.Alternatives.Single(a => a.Label == "Export PDF");
             Assert.NotNull(pdf);
             Assert.Equal("Export PDF", pdf.Label);
-            Assert.Equal("Export CAD (DWG + DXF)", Assert.Single(pdf.Alternatives).Label);
+            Assert.Equal("Export CAD (DWG + DXF)", _pages.Content.Page("drawing").Export.Alternatives.Last().Label);
             Assert.False(pdf.Action.RunsInBackground);
             return new ButtonSlot(ButtonScope.PerProduct, pdf.Id, "file", pdf.Action);
         }
@@ -161,7 +340,7 @@ namespace RebarX.Pages.Tests
 
         private ButtonSlot Cad()
         {
-            var cad = Assert.Single(_pages.Content.Page("drawing").Export.Alternatives);
+            var cad = _pages.Content.Page("drawing").Export.Alternatives.Last();
             return new ButtonSlot(ButtonScope.PerProduct, cad.Id, "file", cad.Action);
         }
 
@@ -254,6 +433,19 @@ namespace RebarX.Pages.Tests
             Assert.Equal(reason, Pdf().ReasonText);
             Assert.False(Pdf().Press());
             Assert.Null(_export.Written);
+            var export = _pages.Content.Page("drawing").Export;
+            Assert.Equal(reason, SlotOf(export).ReasonText);
+            Assert.True(SlotOf(export.Alternatives.Single(a => a.Label == "Export all pile types")).Press());
+            Assert.Null(_export.Mark);
+            _export.Complete(null);
+            // With no type left to draw, the project's export is off too, for the same reason.
+            foreach (var other in _project.Edits.Current.Tables[mbi.rebarx.core.PileTables.Types].Rows.Where(r => r.Key != mark).ToArray())
+                Assert.Equal(EditStatus.Written, _project.Edits.Submit(new EditBatch("Type").Set(mbi.rebarx.core.PileTables.Types,
+                    new RowRef(other.Key, other.SheetRow), "Diameter", CellValue.FromNumber(0))).Status);
+            reason = Sheets.Shown.WhyNone;
+            var all = SlotOf(_pages.Content.Page("drawing").Export.Alternatives.Single(a => a.Label == "Export all pile types"));
+            Assert.Equal(reason, all.ReasonText);
+            Assert.False(all.Press());
         }
 
         [Fact]

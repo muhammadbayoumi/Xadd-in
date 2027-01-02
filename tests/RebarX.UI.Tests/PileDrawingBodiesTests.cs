@@ -138,7 +138,7 @@ namespace RebarX.UI.Tests
                 pages.Body("drawing");
                 var pdf = pages.Content.Page("drawing").Export;
                 Assert.NotNull(pdf);
-                var action = choice == "cad" ? Assert.Single(pdf.Alternatives) : pdf;
+                var action = pdf.Alternatives.Single(a => a.Id == (choice == "cad" ? "rebarx.export-cad" : "rebarx.export-pdf"));
                 var slot = new ButtonSlot(ButtonScope.PerProduct, action.Id, "file", action.Action);
                 var actual = Directory.CreateDirectory(Path.Combine(root, "actual")).FullName;
                 dialogs.Answer = name =>

@@ -33,7 +33,8 @@ namespace mbi.rebarx.ui.drawing
         public static byte[] Write(SheetSize size, PileTypeSchedule type, PilePreferences preferences, TitleBlock title,
                                    IReadOnlyList<Revision> revisions, TrueTypeFont font, ScheduleIssues issues = null, int? number = null)
         {
-            var pages = PagesOf(size, type, preferences, title, revisions, font, issues, number);
+            var pages = PagesOf(size, type, preferences, title, revisions, font, issues,
+                number ?? (type == null || type.Bars.Count == 0 ? (int?)null : ProjectSheets.ScheduleOf(size, type)));
             return pages.Count == 0 ? null : PdfPages.Write(pages, font);
         }
 
@@ -48,7 +49,7 @@ namespace mbi.rebarx.ui.drawing
             if (font == null) throw new ArgumentNullException(nameof(font));
             if (type.Bars.Count == 0) return Array.Empty<PdfPage>();
             IReadOnlyList<BarScheduleForm> forms =
-                BarScheduleForm.Of(type, preferences, title, revisions, number ?? ProjectSheets.ScheduleOf(size, type), issues);
+                BarScheduleForm.Of(type, preferences, title, revisions, number, issues);
             return forms.Select(form => new Pages(font).Page(form, stop)).ToArray();
         }
 

@@ -544,7 +544,12 @@ namespace RebarX.UI.Tests
                 return Answer(fileName);
             }
 
-            public void Error(string title, string message) => Errors.Add((title, message));
+            internal Action ErrorShown;
+            public void Error(string title, string message)
+            {
+                ErrorShown?.Invoke();
+                Errors.Add((title, message));
+            }
             public void Inform(string title, string message) => throw new InvalidOperationException(message);
             public void Warn(string title, string message) => throw new InvalidOperationException(message);
             public void Success(string title, string message) => throw new InvalidOperationException(message);

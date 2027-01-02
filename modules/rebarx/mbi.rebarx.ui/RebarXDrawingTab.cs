@@ -57,7 +57,7 @@ namespace mbi.rebarx.ui
         private readonly IContentHasher _hasher;
         // The host can supply its dialogs after the tab is built. Take them when the button is used.
         private ISheetExport Exporter => new RebarXExport(_context?.Dialogs, _context?.Log,
-            () => _context.ValidationScheduler(), workbook: _results, hasher: _hasher);
+            () => _context.ValidationScheduler(), workbook: _results, hasher: _hasher, ui: _context?.Dispatcher);
         private bool _disposed;
         // What the core makes of the reads, the content's one read of them, which the result columns share (#1378 part 2).
         private readonly Func<IReadOnlyDictionary<TableSchema, ReadResult>, RebarXRead> _core;
@@ -119,18 +119,25 @@ namespace mbi.rebarx.ui
             _core = core ?? throw new ArgumentNullException(nameof(core));
             _reads = reads;
             _statusChanged = statusChanged;
-            // No confirm: the save dialog is the question. Each acts only while the chosen type has a sheet.
-            Export = new PageAction(SheetExport.PdfAction, SheetExport.PdfText, null, new ButtonAction(() => Run(false), HasSheet, WhyNoExport), new[]
-            {
-                new PageAction(SheetExport.CadAction, SheetExport.CadText, null, new ButtonAction(() => Run(true), HasSheet, WhyNoExport)),
-            });
         }
 
-        /// <summary>
-        /// The export split, «Export PDF ▾ Export CAD (DWG + DXF)», built once: the pages that open with the tab give it as
-        /// their export (A2.3).
-        /// </summary>
-        internal PageAction Export { get; }
+        internal SheetExport Folder { get; } = new SheetExport();
+
+        internal PageAction Export => Folder.Menu(ChosenMark(), Current(ReadsShown())?.Schedule.Types.Count > 1,
+            () => !_disposed, HasSheet, () => HasSheet() || Folder.Any(Current(ReadsShown()), RebarXExport.CanExport),
+            WhyNoExport, Run, (all, token) =>
+            {
+                Exporting?.Invoke();
+                string mark = ChosenMark();
+                _savedTimer?.Dispose();
+                return Folder.Write(Exporter, Current(ReadsShown()), all ? null : mark,
+                    System.IO.Path.GetFileNameWithoutExtension(_context?.Workbook?.DisplayName), token, text =>
+                    {
+                        if (_disposed) return;
+                        Saved = text == null ? null : new StatusItem(SavedItemId, text);
+                        _statusChanged?.Invoke();
+                    }, () => _context?.Redraw());
+            });
 
         /// <summary>
         /// Opens the issues that stop a pile type, by its mark (#1439): what a press on its "Not drawn" line does. Null, where
@@ -151,6 +158,7 @@ namespace mbi.rebarx.ui
         public void Dispose()
         {
             _disposed = true;
+            Folder.Cancel();
             _savedTimer?.Dispose();
             _savedTimer = null;
         }
@@ -394,7 +402,7 @@ namespace mbi.rebarx.ui
             _heldReads = null;
             if (reads == null) return;
             Redo(reads, drawing);
-            _context?.Redraw();
+            _statusChanged?.Invoke();
         }
 
         // Each type left out, with its reason, one to a line (the owner's answer, #310 -7736065657). Its line is a link to
@@ -487,11 +495,8 @@ namespace mbi.rebarx.ui
         private void Choose()
         {
             if (_drawings == null || _picker == null || _picker.SelectedIndex < 0) return;
-            RebarXSheets shown = Current(ReadsShown());
-            bool hadSheet = RebarXExport.CanExport(shown, _shownMark);
-            string was = Exporter.WhyNot(shown, _shownMark);
             Show(_drawings.Types[_picker.SelectedIndex]);
-            if (HasSheet() != hadSheet || WhyNoExport() != was) _context?.Redraw();
+            _statusChanged?.Invoke();
         }
 
         // The view chosen: the elevation and the sections, or in their place the chosen type's elevation sheet, or its sections sheet,
