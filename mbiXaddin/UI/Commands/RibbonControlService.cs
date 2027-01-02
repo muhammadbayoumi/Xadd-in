@@ -1477,7 +1477,15 @@ namespace mbiXaddin.UI.Commands
                     .Where(v => v != null && v.IS_ACTIVE)
                     .Select(ViewListMenuBuilder.Map)
                     .ToList();
-                var views = ViewSplitPlanner.Pick(all, pick.CONTROL_CONFIG.Views, out var missing);
+                var views = ViewSplitPlanner.Pick(all, pick.SplitViewNames(), out var missing);
+                if (all.Count > 0 && views.Count == 0 && missing.Count == 0)
+                {
+                    HideSplit(split, slots);
+                    _log?.LogWarning(
+                        $"Split button '{split.Name}': CONTROL_CONFIG of row '{pick.ITEM_KEY}' names no view. Hidden.",
+                        SourceName);
+                    return;
+                }
                 if (missing.Count > 0)
                     _log?.LogWarning(
                         $"Split button '{split.Name}': table '{entityKey}' has no active view named {string.Join(", ", missing)}.",

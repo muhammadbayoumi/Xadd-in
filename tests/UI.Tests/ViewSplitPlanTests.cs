@@ -133,11 +133,20 @@ namespace UI.Tests
             var c = V("C");
             var views = new[] { a, b, c };
 
-            foreach (var names in new string[][] { null, new string[0], new[] { null, "", "  " } })
+            var picked = ViewSplitPlanner.Pick(views, null, out var missing);
+            Assert.Equal(new[] { a, b, c }, picked);
+            Assert.NotNull(missing);
+            Assert.Empty(missing);
+        }
+
+        [Fact]
+        public void Pick_of_a_list_without_a_usable_name_is_empty()
+        {
+            var views = new[] { V("A"), V("B") };
+
+            foreach (var names in new[] { new string[0], new[] { null, "", "  " } })
             {
-                var picked = ViewSplitPlanner.Pick(views, names, out var missing);
-                Assert.Equal(new[] { a, b, c }, picked);
-                Assert.NotNull(missing);
+                Assert.Empty(ViewSplitPlanner.Pick(views, names, out var missing));
                 Assert.Empty(missing);
             }
         }

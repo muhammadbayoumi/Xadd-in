@@ -128,7 +128,7 @@ namespace mbiXaddin.Core.Entities
         [JsonProperty("AllIcon")] public string AllIcon { get; set; }
 
         /// <summary>The views a split button shows (#973), by VIEW_KEY: the first is the click, the rest its
-        /// menu, in this order. Empty: every view of the table, in the table's order.</summary>
+        /// menu, in this order. RibbonControlEntity.SplitViewNames says what a cell without names means.</summary>
         [JsonProperty("Views")] public List<string> Views { get; set; }
 
         /// <summary>The image for one export-tree item (#1480): AllIcon when the item exports a whole group or

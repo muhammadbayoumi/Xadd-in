@@ -175,7 +175,8 @@ namespace mbiXaddin.Core.UI
     public static class ViewSplitPlanner
     {
         /// <summary>
-        /// The views a ribbon row names, in the row's order (#973). No names: every view, in the order given.
+        /// The views a ribbon row names, in the row's order (#973). Null names: every view, in the order given.
+        /// A list with no usable name: no view.
         /// A name that no view has goes to <paramref name="missing"/>; it never brings in another view.
         /// </summary>
         public static IReadOnlyList<ViewMenuItem> Pick(IEnumerable<ViewMenuItem> views,
@@ -184,21 +185,18 @@ namespace mbiXaddin.Core.UI
             var all = (views ?? Enumerable.Empty<ViewMenuItem>()).Where(v => v != null).ToList();
             var wanted = new List<string>();
             var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-            if (names != null)
-            {
-                foreach (var raw in names)
-                {
-                    if (raw == null) continue;
-                    var name = raw.Trim();
-                    if (name.Length == 0) continue;
-                    if (seen.Add(name)) wanted.Add(name);
-                }
-            }
-
-            if (wanted.Count == 0)
+            if (names == null)
             {
                 missing = Array.Empty<string>();
                 return all;
+            }
+
+            foreach (var raw in names)
+            {
+                if (raw == null) continue;
+                var name = raw.Trim();
+                if (name.Length == 0) continue;
+                if (seen.Add(name)) wanted.Add(name);
             }
 
             var picked = new List<ViewMenuItem>();
