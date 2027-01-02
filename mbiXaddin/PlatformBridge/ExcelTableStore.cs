@@ -127,10 +127,11 @@ namespace mbiXaddin.PlatformBridge
         }
 
         // Why a plan cannot go in while rows of the table are hidden, or null (#2697). Under a filter Excel takes a row only at the end, and refuses any other with the
-        // code of a busy Excel, so that the edit would wait for good; and it gives an array over a hidden row to other rows.
+        // code of a busy Excel, so that the edit would wait for good; and it gives an array over a hidden row to other rows. Under a filter of a table beside ours it
+        // deletes that table's rows with ours (#3209).
         private static WriteResult Hidden(Excel.Worksheet worksheet, Excel.ListObject listObject, TableWritePlan plan)
         {
-            if (!TableWriteMap.TakesRows(plan) && ExcelTableBody.IsFiltered(listObject)) return TableWriteMap.RowsHidden(worksheet.Name);
+            if (!TableWriteMap.TakesRows(plan, () => ExcelTableBody.IsFiltered(listObject), () => ExcelTableBody.HasFilterOn(worksheet))) return TableWriteMap.RowsHidden(worksheet.Name);
             // Without a new column the cells are the first change, and what writes them looks at the rows itself (BlocksInPlace.Put): asked once, not twice.
             if (plan.Cells.Count == 0 || plan.NewColumns.Count == 0) return null;
             Excel.Range within = null;

@@ -548,9 +548,22 @@ namespace Modules.Tests
             var row = new Dictionary<string, CellValue> { [Cap] = CellValue.FromText("C9") };
             TableWritePlan plan = TableWriteMap.Insert(read, Caps, Math.Min(position, read.Snapshot.BodyRowCount), new[] { row, new Dictionary<string, CellValue> { [Cap] = CellValue.FromText("C10") } });
             Assert.Null(plan.Refusal);
-            Assert.Equal(takes, TableWriteMap.TakesRows(plan));
+            Assert.Equal(takes, TableWriteMap.TakesRows(plan, () => true, () => true));
+            Assert.True(TableWriteMap.TakesRows(plan, () => false, () => true));
+        }
+
+        /// <summary>Excel takes the rows at the same height out of a filtered table beside ours too (#3209), so one filter anywhere on the sheet refuses the delete.</summary>
+        [Theory]
+        [InlineData(false, false, true)]
+        [InlineData(false, true, false)]
+        [InlineData(true, true, false)]
+        public void Rows_are_deleted_only_while_no_filter_on_the_sheet_hides_any(bool isTableFiltered, bool isSheetFiltered, bool takes)
+        {
+            ReadResult read = TwoCaps();
             RowSnapshot first = read.Snapshot.Rows[0];
-            Assert.False(TableWriteMap.TakesRows(TableWriteMap.Delete(read, Caps, new[] { new RowRef(first.Key, first.SheetRow) })));
+            TableWritePlan plan = TableWriteMap.Delete(read, Caps, new[] { new RowRef(first.Key, first.SheetRow) });
+            Assert.Null(plan.Refusal);
+            Assert.Equal(takes, TableWriteMap.TakesRows(plan, () => isTableFiltered, () => isSheetFiltered));
         }
 
         /// <summary>Hidden rows are told with the sheet, what hides them and what to do, and never as a busy Excel, for which the edit would wait (#2697).</summary>
