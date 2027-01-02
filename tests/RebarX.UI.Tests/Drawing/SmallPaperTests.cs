@@ -6,6 +6,7 @@ using System.Security.Cryptography;
 using System.Text;
 using mbi.platform;
 using mbi.platform.drawing;
+using mbi.platform.drawing.pdf;
 using mbi.platform.drawing.svg;
 using mbi.rebarx.core;
 using mbi.rebarx.ui;
@@ -86,6 +87,14 @@ namespace RebarX.UI.Tests.Drawing
                     if (page > 1 && sheet.Find(RebarXSheet2.HeadDetailSlot) != null) id = id.Replace("sections", "details");
                     log.WriteLine(row + "drawn,," + string.Join(" ", views.Select(v => FormattableString.Invariant($"{v.Id}={v.Transform.Ratio:R}"))));
                     if (page == 1) CheckZoneLeaders(id, sheet.Find(RebarXSheet2.ElevationId), failures);
+                    // The line that sends to the sections stands on the paper itself, so no view's own check sees it.
+                    // It keeps 2 mm from every word, as a title does from the line under it.
+                    var see = sheet.Viewports[0].Scene.Layers.SingleOrDefault(l => l.Id == RebarXSheet2.SeeSectionsId)?.Primitives.Cast<Label>().Single();
+                    if (see != null)
+                    {
+                        var line = FontMeasure.OnPaper(see, sheet.Viewports[0].Transform, ZoneChainsTests.Font, fromCapitals: true).Inflate(0, 2);
+                        failures.AddRange(views.SelectMany(CentringMarks.Words).Where(line.Intersects).Select(word => id + " sections' line too near " + word));
+                    }
                     bool picture = size != SheetSize.A1 && (n == 1 || n == 2 || n == 11 || n == 12 || n == 16);
                     if (size == SheetSize.A1 || picture)
                     {

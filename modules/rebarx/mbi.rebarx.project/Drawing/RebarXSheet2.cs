@@ -1101,7 +1101,7 @@ namespace mbi.rebarx.ui.drawing
                 double right = type.Row.Diameter / (2 * ratio) + ElevationScene.CalloutReachMm;
                 // Allow the toe leader to start past the centred NTS title.
                 double left = Math.Max(ElevationScene.LeftMm(size, type, ratio, right) + MiddleGap / 2,
-                    SheetFont.PrintedMm(ToeDetailScene.Name) + SheetFont.PrintedMm("ELEVATION " + type.Mark + " \u00B7 NTS") * TitleMm / TextMm / 2 + 8);
+                    SheetFont.PrintedMm(ToeDetailScene.Name) + SheetFont.PrintedMm(ElevationScene.NameOnSheet(type)) * TitleMm / TextMm / 2 + 8);
                 double axis = bars + left;
                 double edge = axis + Math.Max(left, right);
                 var layout = new Layout(size)
@@ -1199,7 +1199,7 @@ namespace mbi.rebarx.ui.drawing
                     + (last == start ? "" : "\u2013" + last.ToString(CultureInfo.InvariantCulture));
                 // On wider drawing areas the section reference can reach the top centring mark.
                 double x = Math.Min(CutOff.X, _size.Width / 2 - CentringMarks.ClearMm - 0.1 - SheetFont.PrintedMm(text) / 2);
-                copy.SeeSections = new Label(default, new Point2(x, Elevation.MaxY - 10), text, TextMm, SizeUnit.Paper,
+                copy.SeeSections = new Label(default, new Point2(x, Elevation.MaxY - 6), text, TextMm, SizeUnit.Paper,
                     LabelAlignment.Centre, 0, SheetRoles.Text);
                 return copy;
             }

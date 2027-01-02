@@ -327,8 +327,10 @@ namespace mbi.rebarx.ui
         internal static PartyRole? LegalOwnerOf(CellValue cell)
             => cell.IsBlank ? PartyRole.Contractor : RebarXTables.LegalOwnerChoice(cell);
 
+        // The cell is text, so a wrong entry keeps this row's own warning and no window reads it as a number first.
+        // Between 100 and 170 a comma can only be the decimal sign.
         internal static bool TryTitleWidth(string text, out double width)
-            => double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out width)
+            => double.TryParse(text.Replace(',', '.'), NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out width)
                 && width >= 100 && width <= 170;
 
         // Pagination and section plans use paper identity as their cache key.

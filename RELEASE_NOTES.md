@@ -16,7 +16,8 @@ asks for a release. A release fails when its top heading is not its version. The
 
 ## Unreleased
 
-- RebarX title columns now default to 170 mm on A1, 130 mm on A2 and 100 mm on A3. Set any width from 100 to 170 mm in Settings. The title block omits the legal owner when the contractor box already names the same company.
+- The title column of RebarX's drawing sheets is now 170 mm wide. You can set another width, from 100 to 170 mm, in **Settings**.
+- The title block no longer repeats the contractor's name as the legal owner.
 - RebarX has a Title block page for the parties, revisions and references that the sheets print.
 
 ## 1.0.1.91

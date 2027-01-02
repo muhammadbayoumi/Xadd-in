@@ -149,6 +149,8 @@ namespace RebarX.UI.Tests.Drawing
         [InlineData("99.9", 130, true)]
         [InlineData("100", 100, false)]
         [InlineData("135.5", 135.5, false)]
+        [InlineData("135,5", 135.5, false)]
+        [InlineData("1e2", 130, true)]
         [InlineData("170", 170, false)]
         [InlineData("170.1", 130, true)]
         [InlineData("-1", 130, true)]

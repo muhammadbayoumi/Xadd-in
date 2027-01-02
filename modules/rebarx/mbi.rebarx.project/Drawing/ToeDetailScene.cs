@@ -416,7 +416,7 @@ namespace mbi.rebarx.ui.drawing
             {
                 if (at.Y / up >= toe - 0.1) return 0;
                 // The elevation title may have shifted left to clear the centring mark.
-                if (link.Length > 0 && text.StartsWith("ELEVATION ", StringComparison.Ordinal))
+                if (link.Length > 0 && text == ElevationScene.NameOnSheet(type))
                     return at.X / mm + SheetFont.PrintedMm(text) * height / RebarXSheet2.TextMm / 2;
                 return at.X >= 0 ? at.X / mm + share * 0.5 * height / Label.CapHeightPerEm * text.Length : 0;
             }

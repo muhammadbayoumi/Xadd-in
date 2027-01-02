@@ -469,9 +469,9 @@ namespace RebarX.UI.Tests.Drawing
             Assert.All(brackets, b => Near(brackets[0].Points[0].X / across, b.Points[0].X / across));
         }
 
-        /// <summary>Columns that fit only over the frame's centring mark still have their sheet 2 (#2177's review).</summary>
+        /// <summary>Many columns stand closer together, clear of the frame's centring mark, and the two end details stay side by side.</summary>
         [Fact]
-        public void ManyColumns_StandOverTheFramesMark_BeforeTheSheetIsLost()
+        public void ManyColumns_StandCloser_BesideTheTwoDetails()
         {
             (double End, int Count, double Bar)[] runs = { (3500, 20, 20), (7500, 20, 20), (12000, 16, 20), (13500, 12, 25), (19500, 16, 12), (22000, 20, 40), (24000, 20, 12) };
             var type = RebarXSheet2Tests.Type(2200, 24000,
@@ -485,7 +485,7 @@ namespace RebarX.UI.Tests.Drawing
             Assert.True(layout.ToeDetail.MinX - layout.HeadDetail.MaxX >= 0.5);
         }
 
-        /// <summary>Where not even that keeps the head's and the toe's details side by side, the words stay off the mark (#2483).</summary>
+        /// <summary>Where closer columns are still too wide, the toe's detail stands under the head's and the words keep off the mark (#2483).</summary>
         [Fact]
         public void ColumnsTooWideForTheTwoDetails_StayOffTheFramesMark()
         {
@@ -493,7 +493,6 @@ namespace RebarX.UI.Tests.Drawing
             var type = RebarXSheet2Tests.Type(2200, 42000,
                 runs.Select((r, i) => new LongitudinalZoneRow(i, "P1", i == 0 ? 0 : runs[i - 1].End, r.End, r.Count, r.Bar)).ToArray(),
                 new[] { new SpiralZoneRow(0, "P1", 0, 42000, 12, 150) }, cap: 1000);
-            // 4 mm less over the mark, and still too wide.
             Near(96.4, MainBarsScene.ReachMm(SheetSize.A1, type, false));
             Assert.True(RebarXSheet2.Layout.Of(SheetSize.A1, type).Under);
         }
