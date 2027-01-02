@@ -16,7 +16,7 @@ asks for a release. A release fails when its top heading is not its version. The
 
 ## Unreleased
 
-- RebarX starts the drawings with a pile layout plan and coordinate table when at least one pile has an easting and a northing. Long tables continue on the following sheets.
+- RebarX starts the drawings with a pile layout plan and coordinate table when at least one pile has an easting and a northing. Long tables continue on the following sheets. Its notes print the Coordinate grid you choose in Settings.
 - RebarX has a Title block page for the parties, revisions and references that the sheets print.
 
 ## 1.0.1.91
