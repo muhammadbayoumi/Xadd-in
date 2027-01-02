@@ -477,8 +477,8 @@ namespace mbi.rebarx.ui
                                                   + Header(PileTables.Date) + " is an Excel date, printed as 2025-12-09, or text, printed as typed.", new[]
             {
                 Mark(PileTables.Rev),
-                // A text column, so the cell takes an Excel date (a number) or text; the reading prints either (PileInput).
-                Text(PileTables.Date),
+                new Column(PileTables.Date, new ColumnSpec(Header(PileTables.Date), ColumnType.Text, required: false,
+                                                          side: ColumnSide.Left, holdsDates: true)),
                 Mark(PileTables.Description),
                 Text(PileTables.By),
                 Text(PileTables.Checked),

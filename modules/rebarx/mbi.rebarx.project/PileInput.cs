@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
-using System.Globalization;
 using System.Linq;
 using mbi.platform.editing;
 using mbi.platform.validation;
@@ -329,27 +328,9 @@ namespace mbi.rebarx.ui
         /// </summary>
         internal static string Text(CellValue cell) => Mark(cell).Trim();
 
-        /// <summary>
-        /// A revision's Date as the sheet prints it: a number is an OLE Automation date, as Excel keeps a date, printed
-        /// yyyy-MM-dd, its time of day dropped; text is kept as typed, trimmed. A number that is no OLE date (NaN, or outside
-        /// the range DateTime.FromOADate takes) reads as its text, as any other number in a text cell does, and raises no
-        /// issue: the cell is the engineer's to fix, and the sheet prints what was typed.
-        /// </summary>
-        internal static string DateOf(CellValue cell)
-        {
-            if (cell.Kind != CellKind.Number) return Text(cell);
-            // FromOADate refuses NaN and a number outside -657435 to 2958466, and also one just under 2958466, from
-            // 2958465.9999999942 on, that rounds to the millisecond past 9999-12-31: each throws ArgumentException, so any
-            // number it refuses reads as its text.
-            try
-            {
-                return DateTime.FromOADate(cell.Number).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
-            }
-            catch (ArgumentException)
-            {
-                return Text(cell);
-            }
-        }
+        /// <summary>A revision's date as the sheet prints it, or the trimmed text as typed.</summary>
+        internal static string DateOf(CellValue cell) =>
+            cell.Kind == CellKind.Number ? ColumnSpec.NumberAsText(cell.Number, asDate: true) : Text(cell);
 
         /// <summary>
         /// The cell an issue cites (<see cref="Issue.Cells"/>), or <c>null</c> for <see cref="SourceRef.None"/>. A table
@@ -527,10 +508,7 @@ namespace mbi.rebarx.ui
         internal static string Mark(CellValue cell)
         {
             if (cell.Kind == CellKind.Error) return string.Empty;
-            if (cell.Kind != CellKind.Number) return cell.ToString();
-            string shown = cell.Number.ToString("G15", CultureInfo.InvariantCulture);
-            double read;
-            return double.TryParse(shown, NumberStyles.Float, CultureInfo.InvariantCulture, out read) && read == cell.Number ? shown : cell.ToString();
+            return cell.Kind == CellKind.Number ? ColumnSpec.NumberAsText(cell.Number) : cell.ToString();
         }
 
         /// <summary>

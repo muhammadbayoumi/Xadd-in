@@ -17,6 +17,7 @@ namespace mbi.project.file
         internal readonly SortedDictionary<int, SortedDictionary<int, CellToWrite>> Rows = new SortedDictionary<int, SortedDictionary<int, CellToWrite>>();
         internal readonly List<TableToWrite> Tables = new List<TableToWrite>();
         internal readonly SortedDictionary<int, double> Widths = new SortedDictionary<int, double>();
+        internal readonly List<CellToWrite> Dates = new List<CellToWrite>();
 
         // Lists to choose from in a cell, with the range each stands on.
         internal readonly List<(SheetRange Range, string Choices)> Lists = new List<(SheetRange, string)>();
@@ -141,6 +142,9 @@ namespace mbi.project.file
         private const string Main = "http://schemas.openxmlformats.org/spreadsheetml/2006/main", Office = "http://schemas.openxmlformats.org/officeDocument/2006/",
             Package = "http://schemas.openxmlformats.org/package/2006/", Links = Office + "relationships";
 
+        // The same order as the window, independent of the user's short date format.
+        internal const string DateFormat = "yyyy-mm-dd";
+
         // The formats Excel numbers itself; a file's own start at 164.
         private const int TextFormat = 49, FirstOwnFormat = 164;
 
@@ -162,6 +166,13 @@ namespace mbi.project.file
                     ids.Add(cell.Style, cell.StyleId);
                     styles.Add(cell.Style);
                 }
+            }
+
+            // Append the date style so even a date in the first column leaves every existing style and format id alone.
+            if (sheets.Any(s => s.Dates.Count > 0))
+            {
+                foreach (CellToWrite date in sheets.SelectMany(s => s.Dates)) date.StyleId = styles.Count;
+                styles.Add(new CellStyle { Format = DateFormat });
             }
 
             List<string> ofColumns = sheets.SelectMany(s => s.Tables).SelectMany(t => t.Formats).Where(f => f != null).Distinct(StringComparer.Ordinal).ToList();

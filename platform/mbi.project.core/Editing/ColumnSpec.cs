@@ -88,11 +88,12 @@ namespace mbi.platform.editing
         /// <param name="nonNumericWarning">For an optional number with a defined fallback, explain what a non-number does.</param>
         /// <param name="warnOnInvalidChoice">Whether the module can replace an invalid optional choice and explain the fallback.</param>
         /// <param name="quietWhenMissing">Whether an absent optional non-key column reads as blank without a warning.</param>
+        /// <param name="holdsDates">Whether numbers in the column represent dates. Typed text stays text.</param>
         public ColumnSpec(string header, ColumnType type, bool required, string unit = null, IReadOnlyList<string> choices = null,
                           string numberFormat = null, Func<CellValue, ValueProblem> check = null, double? width = null,
                           ColumnSide side = ColumnSide.ByKind, bool keepsTyped = false,
                           bool longText = false, bool lines = false, string nonNumericWarning = null, bool warnOnInvalidChoice = false,
-                          bool quietWhenMissing = false)
+                          bool quietWhenMissing = false, bool holdsDates = false)
         {
             if (string.IsNullOrWhiteSpace(header)) throw new ArgumentException("A header is required.", nameof(header));
             if (!Enum.IsDefined(typeof(ColumnType), type)) throw new ArgumentOutOfRangeException(nameof(type));
@@ -141,6 +142,7 @@ namespace mbi.platform.editing
             Choices = Array.AsReadOnly(list);
             _choiceNumbers = numbers;
             NumberFormat = numberFormat;
+            HoldsDates = holdsDates;
             Width = width;
             KeepsTyped = keepsTyped;
             LongText = longText;
@@ -177,6 +179,32 @@ namespace mbi.platform.editing
 
         /// <summary>The number format set when the table is created (SR-b), or <c>null</c>.</summary>
         public string NumberFormat { get; }
+
+        /// <summary>Whether a number in the column represents a date, with its time kept but not shown.</summary>
+        public bool HoldsDates { get; }
+
+        /// <summary>
+        /// A number in a text column. A date uses the OLE Automation calendar and omits the time of day.
+        /// Other numbers, including those outside that calendar, keep enough digits to identify the value.
+        /// </summary>
+        public static string NumberAsText(double number, bool asDate = false)
+        {
+            if (asDate)
+            {
+                try
+                {
+                    return DateTime.FromOADate(number).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+                }
+                catch (ArgumentException)
+                {
+                    // Even a value just below 2958466 can round to the millisecond past 9999-12-31.
+                }
+            }
+            string shown = number.ToString("G15", CultureInfo.InvariantCulture);
+            double read;
+            return double.TryParse(shown, NumberStyles.Float, CultureInfo.InvariantCulture, out read) && read == number
+                ? shown : number.ToString("G17", CultureInfo.InvariantCulture);
+        }
 
         /// <summary>
         /// Whether creation formats the column as Excel's Text, so a name typed in the sheet, such as 1-01 or 007, is not

@@ -162,10 +162,14 @@ namespace mbi.platform.window
 
         /// <summary>
         /// A value as a column's cell shows it. Only a column of numbers has a separator between the thousands (#1395): in any
-        /// other a number is a name, such as a pile marked 12000 in an Excel sheet.
+        /// other a number can be a date or a name, such as a pile marked 12000 in an Excel sheet.
         /// </summary>
         public string Shown(string header, CellValue value) =>
-            Shown(value, Counts(header) ? FormatOf(header) : TableNumbers.Plain(FormatOf(header)));
+            DateText(header, value) ?? Shown(value, Counts(header) ? FormatOf(header) : TableNumbers.Plain(FormatOf(header)));
+
+        private string DateText(string header, CellValue value) =>
+            value.Kind == CellKind.Number && _schema.FindColumn(header)?.HoldsDates == true
+                ? ColumnSpec.NumberAsText(value.Number, asDate: true) : null;
 
         private bool Counts(string header) => DerivedOf(header) is DerivedColumn derived ? derived.Numeric : HoldsNumbers(header);
 
@@ -188,7 +192,7 @@ namespace mbi.platform.window
 
         /// <summary>A value as <see cref="Shown(string, CellValue)"/> writes it, with no separator between the thousands: what a copy gives.</summary>
         public string Plain(string header, CellValue value) =>
-            Shown(value, TableNumbers.Plain(FormatOf(header)));
+            DateText(header, value) ?? Shown(value, TableNumbers.Plain(FormatOf(header)));
 
         /// <summary>A column's header as the window shows it: its words, and its unit in brackets, "Length (mm)" (#1377 task 3).</summary>
         public string HeaderText(string header)
@@ -243,11 +247,12 @@ namespace mbi.platform.window
         // ---- Typing ----
 
         /// <summary>
-        /// The text a cell opens with: a number in full, to the fifteen digits Excel keeps of a typed one, whatever its column
-        /// shows of it; empty for a blank one, a text of spaces alone too; any other value as it is shown.
+        /// The text a cell opens with. A date opens as shown, another number to the fifteen digits Excel keeps of a typed
+        /// one. A blank opens empty, a text of spaces alone too. Any other value opens as shown.
         /// </summary>
         public string OpeningText(string header, CellValue value) =>
-            value.Kind == CellKind.Number ? value.Number.ToString("G15", _numbers) : value.IsBlank ? string.Empty : Shown(header, value);
+            value.Kind == CellKind.Number ? DateText(header, value) ?? value.Number.ToString("G15", _numbers)
+                : value.IsBlank ? string.Empty : Shown(header, value);
 
         /// <summary>
         /// The value a typed text stands for. In a text column it stays text, as typed (#147 item 28: a mark such as "12"
