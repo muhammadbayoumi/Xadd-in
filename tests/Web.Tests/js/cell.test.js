@@ -334,6 +334,20 @@ test('Line breaks, paste and literal markup', async () => {
     [['a\r\nbx', 'P1', '<img src=x onerror=bad()>'], null, '<img src=x onerror=bad()>']);
 });
 
+test('Lines pasted in an open box give its first line', async () => {
+  const { page, box, sent } = await start();
+  for (const [text, shown] of [['1\r\n234\r\n', '1'], ['1\t234\r\n', '1\t234'], ['"a ""b""\nc"\r\n', 'a "b"'], ['\r\n5', '']]) {
+    await keys('F2', 'Ctrl+a');
+    await setClipboard({ 'text/plain': text });
+    await press('Ctrl+v');
+    equal(box().value, shown);
+    await press('Ctrl+z');
+    equal(box().value, '4200');
+    await press('Escape');
+  }
+  equal([page.sent.some(({ t }) => t === 'paste'), sent().length], [false, 0]);
+});
+
 test('Dragging or returning focus is no second click', async () => {
   const { cell, box, button } = await start();
   button.focus();

@@ -32,3 +32,14 @@ export function copy(data: DataTransfer, table: string, whole: boolean, rows: nu
 export function copiedColumns(table: string, text: string) {
   return last?.table === table && last.text === text ? last.columns : undefined;
 }
+
+/**
+ * A box of one line takes the first line of what is pasted. Edge would put a space for each break: 1 over 234 would be 1 234, which
+ * is another number. Excel's quotes around a cell that holds lines go with its other lines. The rest is left to Edge.
+ */
+export function pasteLine(event: ClipboardEvent) {
+  const [first, ...rest] = (event.clipboardData?.getData('text/plain') ?? '').split(/\r\n|\r|\n/);
+  if (!rest.some(line => line)) return;
+  event.preventDefault();
+  document.execCommand('insertText', false, /^"([^"]|"")*$/.test(first) ? first.slice(1).replaceAll('""', '"') : first);
+}

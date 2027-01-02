@@ -1,4 +1,5 @@
 import { Choice } from './choice';
+import { pasteLine } from './clipboard';
 import type { PutList } from './choice';
 import type { Cell } from './selection';
 
@@ -45,6 +46,7 @@ export class Editor {
         if (this.spot === spot && document.hasFocus() && document.activeElement !== input) leave();
       });
     });
+    input.addEventListener('paste', pasteLine);
     input.addEventListener('compositionstart', () => { this.composing = true; });
     input.addEventListener('compositionend', () => {
       this.composing = false;
