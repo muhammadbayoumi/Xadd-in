@@ -452,8 +452,9 @@ namespace mbi.rebarx.ui
             }
             string only = null;
             if (_cad.OneDrawing) Cad(drawing, drawingDxf, null);
-            // After one type's export, the project's drawing may be the only one of the other types.
-            else if (all) foreach (string whole in new[] { drawing, drawingDxf }) _earlier.Add(Path.GetFileName(whole));
+            // After one type's export, the project's drawing may be the only one of the other types. RebarX writes it with its
+            // DXF, so one of them alone is the user's own file.
+            else if (all && File.Exists(drawing) && File.Exists(drawingDxf)) foreach (string whole in new[] { drawing, drawingDxf }) _earlier.Add(Path.GetFileName(whole));
             foreach (var type in types)
             {
                 stop.ThrowIfCancellationRequested();

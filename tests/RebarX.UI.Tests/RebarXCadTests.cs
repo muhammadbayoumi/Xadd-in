@@ -280,6 +280,13 @@ namespace RebarX.UI.Tests
             var project = Plan(Copies(2, Project));
             Assert.Equal(old.Concat(new[] { "Bridge - P1.dwg", "Bridge - P1.dxf", "Bridge - P2.dwg", "Bridge - P2.dxf" })
                 .OrderBy(n => n, StringComparer.OrdinalIgnoreCase), project.Left());
+            // The project's drawing is named with its DXF. One of them alone is the user's own.
+            foreach (string name in new[] { "Bridge.dwg", "Bridge.dxf" })
+            {
+                File.WriteAllText(Path.Combine(folder, name), "old");
+                Assert.DoesNotContain(name, Plan(Copies(2)).Left());
+                File.Delete(Path.Combine(folder, name));
+            }
             foreach (string name in new[] { "Bridge.dwg", "Bridge.dxf" }) File.WriteAllText(Path.Combine(folder, name), "old");
             Assert.Equal(old.Concat(new[] { "Bridge.dwg", "Bridge.dxf" }).OrderBy(n => n, StringComparer.OrdinalIgnoreCase), Plan(Copies(2)).Left());
             // One type's export does not say to delete what the other types can need: their drawings, the project's and the frames.
@@ -348,8 +355,8 @@ namespace RebarX.UI.Tests
             Assert.Equal(drawings == null ? 2 : 6, Tabs(drawing).Length);
         }
 
-        // P2's drawing is in the folder, and then P1 alone is exported with another project's name, or the same one.
-        private async Task<(string Said, bool Changed)> FrameAfter(bool dialog, string name, bool others = true, string drawings = null, string frame = null)
+        // P2's drawing is in the folder, and then P1 alone, or every type, is exported with another owner, or the same one.
+        private async Task<(string Said, bool Changed)> FrameAfter(bool dialog, string name, bool others = true, string drawings = null, string frame = null, string mark = "P1")
         {
             string file = Path.Combine(folder, "Bridge - Frame A1.dwg");
             RebarXSheets Page(string owner)
@@ -358,16 +365,16 @@ namespace RebarX.UI.Tests
                 tables[RebarXTables.Parties.TableId] = Sheet.Read(RebarXTables.Parties, Sheet.Row("Owner", owner));
                 return Sheets(tables, drawings, frame, null);
             }
-            async Task<string> Export(RebarXSheets page, string mark)
+            async Task<string> Export(RebarXSheets page, string type)
             {
-                if (dialog && mark != null) return new RebarXExport(Choose("Bridge - " + mark + ".dwg"), null).Run(true, page, mark, "Bridge", null);
-                var plan = Plan(page, mark);
+                if (dialog && type != null) return new RebarXExport(Choose("Bridge - " + type + ".dwg"), null).Run(true, page, type, "Bridge", null);
+                var plan = Plan(page, type);
                 Assert.True(await RebarXFolder.Write(plan.Targets(null, null, default).Where(t => t.Key.EndsWith(".dwg") || t.Key.EndsWith(".dxf")), () => Task.FromResult(plan.Replaced()), default));
                 return plan.Skipped;
             }
             await Export(Page("First"), others ? null : "P1");
             byte[] before = File.Exists(file) ? File.ReadAllBytes(file) : null;
-            string said = await Export(Page(name), "P1");
+            string said = await Export(Page(name), mark);
             return (said, before != null && !before.SequenceEqual(File.ReadAllBytes(file)));
         }
 
@@ -383,6 +390,8 @@ namespace RebarX.UI.Tests
             const string note = "Bridge - Frame A1.dwg has changed, and earlier drawings that read it now show the new one. Export all pile types to update them.";
             Assert.EndsWith(note, (await FrameAfter(dialog, "Second")).Said);
             Assert.DoesNotContain("has changed", (await FrameAfter(dialog, "First")).Said);
+            // An export of every type writes their drawings anew.
+            Assert.DoesNotContain("has changed", (await FrameAfter(dialog, "Second", mark: null)).Said);
             Assert.DoesNotContain("has changed", (await FrameAfter(dialog, "Second", drawings: Project)).Said);
             foreach (string file in Directory.GetFiles(folder)) File.Delete(file);
             Assert.DoesNotContain("has changed", (await FrameAfter(dialog, "Second", others: false)).Said);
