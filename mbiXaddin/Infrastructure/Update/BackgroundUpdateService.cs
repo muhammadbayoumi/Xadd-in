@@ -1,6 +1,7 @@
 using mbiXaddin.Core;
 using mbiXaddin.Core.Updates;
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.IO.Compression;
 using System.Linq;
@@ -35,7 +36,7 @@ namespace mbiXaddin.Infrastructure.Update
 
     // Both update routes share this verifier and publisher. VSTO owns activation at
     // the next Excel start. Never edit signed XML, the ClickOnce cache or trust records.
-    internal sealed class BackgroundUpdateService
+    internal sealed partial class BackgroundUpdateService
     {
         // SHA-256 of the DER signing certificate in the shipped .vsto (1.0.1.90).
         // A signer rotation requires an interactive release. Never take a pin from JSON.
@@ -71,6 +72,7 @@ namespace mbiXaddin.Infrastructure.Update
 
         // The Windows adapter can still see VSTOInstaller after its Excel host has exited.
         internal Func<bool> InstallerRunning { get; set; } = () => false;
+        internal Func<string, Task<int>> InstallSilently { get; set; }
         internal DateTime HostStartedUtc { get; set; }
 
         internal sealed class InstallerNotStartedException : IOException
@@ -221,8 +223,14 @@ namespace mbiXaddin.Infrastructure.Update
                 try { previous = ReadPublication(path, out priorManual); }
                 catch (InvalidDataException) { } // A fresh server response repairs a corrupt cache.
                 if (previous != null && previous.Version != version)
+                {
                     WriteAtomic(path + "." + previous.Version, new[] { previous.Version, previous.Sha256,
                         previous.IsRequired.ToString(), priorManual.ToString() });
+                    // A rollback can cross several releases. This includes a staged build
+                    // hidden by a later mandate, even if another host holds .update.lock.
+                    if (valid && new Version(previous.Version) > new Version(version))
+                        WithdrawNewerPublications(path, version);
+                }
                 WriteAtomic(path, fields);
             }
         }
@@ -287,7 +295,8 @@ namespace mbiXaddin.Infrastructure.Update
                     last = latest?.Version == pending.Version ? latest : ReadPublication(feed + "." + pending.Version, out _);
                 }
                 bool same = published?.Version == pending.Version;
-                bool conflict = (last != null && !HashVerification.Matches(last.Sha256, pending.Sha256))
+                bool conflict = (latest != null && new Version(latest.Version) < new Version(pending.Version))
+                    || (last != null && !HashVerification.Matches(last.Sha256, pending.Sha256))
                     || (pending.Conflict && (!same || !HashVerification.Matches(published.Sha256, pending.Sha256)));
                 // A mandate for a newer release can be withdrawn while the old receipt
                 // remains in place. Do not permanently latch it onto the older version.
@@ -465,6 +474,10 @@ namespace mbiXaddin.Infrastructure.Update
 
                     bool changed = !HashVerification.Matches(_publisher, publisher) ||
                         (installed != null && !HashVerification.Matches(installed, publisher));
+                    if (installed != null && !changed && install == null && !required && InstallSilently != null)
+                        return await CacheExistingAsync(localRoot, registration, existing, runningVersion, release,
+                            name, next, version, sha256, manifestHash, token).ConfigureAwait(false);
+
                     using (LockPublication(updates))
                     {
                         RequireCurrentPublication(updates, version, sha256, required, install == null);
@@ -483,7 +496,7 @@ namespace mbiXaddin.Infrastructure.Update
                 }
                 finally
                 {
-                    // This is the only directory the updater may delete.
+                    // Abandon only our own transfer. Retention runs after confirmed activation.
                     try { Directory.Delete(work, true); }
                     catch (IOException) { }
                     catch (UnauthorizedAccessException) { }
@@ -491,8 +504,77 @@ namespace mbiXaddin.Infrastructure.Update
             }
         }
 
+        // The same URL is essential: pre-populate the subscription Excel will use on next load.
+        // StageAsync holds the deployment lock throughout. Release the policy lock while VSTO runs.
+        private async Task<BackgroundStageResult> CacheExistingAsync(string localRoot, Func<string> registration,
+            string existing, string runningVersion, string release, string name, string next, string version,
+            string sha256, string manifestHash, CancellationToken token)
+        {
+            string updates = Path.Combine(localRoot, "Updates");
+            string active = Path.Combine(updates, ".installing");
+            string pid = Path.Combine(updates, ".installer.pid");
+            string previousHash = FileHash(existing);
+            Task<int> installing;
+            using (LockPublication(updates))
+            {
+                RequireCurrentPublication(updates, version, sha256, false, true);
+                if (Busy(updates, existing) || existing != ResolveManifest(localRoot, registration()))
+                    throw new IOException("The registered installation is busy or has changed.");
+
+                // Do not expose a pending restart before the installer has completed.
+                WriteAtomic(active, ReceiptFields(existing, version, sha256, false, manifestHash, false, false));
+                try
+                {
+                    RecordInstaller(localRoot, 0);
+                    PublishExisting(existing, release, name, next, version, sha256, false,
+                        manifestHash, false, token, deferReceipt: true);
+                }
+                catch
+                {
+                    File.Delete(active);
+                    File.Delete(pid);
+                    throw;
+                }
+                try { installing = InstallSilently(existing); }
+                catch (InstallerNotStartedException) { installing = Task.FromResult(-1); }
+            }
+
+            // An unknown outcome retains the marker. A known exit must be reconciled
+            // even when the user closed Excel while the installer was running.
+            int code = await installing.ConfigureAwait(false);
+            using (LockPublication(updates))
+            {
+                if (existing != ResolveManifest(localRoot, registration()) ||
+                    !HashVerification.Matches(manifestHash, FileHash(existing)))
+                    throw new IOException("The deployment changed during the silent update.");
+
+                if (code == 0)
+                {
+                    if (!HashVerification.Matches(_publisher, VerifyDeployment(existing, version, CancellationToken.None)))
+                        throw new CryptographicException("The cached deployment changed publisher.");
+                    // Caching is irreversible by a manifest swap, but is not proof of activation.
+                    WriteAtomic(existing + ".cached", new[] { manifestHash });
+                    WriteReceipt(existing, version, sha256, false, manifestHash, false);
+                }
+                else
+                {
+                    // Keep the payload for inspection. An unattended failure must not turn
+                    // into an interactive ClickOnce update when the next Excel host opens.
+                    string backup = existing + ".previous";
+                    if (!RegularFile(backup) || !HashVerification.Matches(previousHash, FileHash(backup)) ||
+                        !HashVerification.Matches(_publisher, ReadLocalPublisher(backup, runningVersion, CancellationToken.None)))
+                        throw new IOException("Cannot verify the previous deployment after a silent update failure.");
+                    File.Replace(backup, existing, null);
+                }
+                File.Delete(active);
+                File.Delete(pid);
+                RequireCurrentPublication(updates, version, sha256, false, true);
+            }
+            return code == 0 ? BackgroundStageResult.Ready : BackgroundStageResult.Manual(_publisher, false);
+        }
+
         private static void PublishExisting(string existing, string release, string name, string next, string version,
-            string sha256, bool manual, string manifestHash, bool required, CancellationToken token)
+            string sha256, bool manual, string manifestHash, bool required, CancellationToken token, bool deferReceipt = false)
         {
             string destination = Path.Combine(Path.GetDirectoryName(existing), Files, name);
             string payload = Path.Combine(release, Files, name);
@@ -501,8 +583,11 @@ namespace mbiXaddin.Infrastructure.Update
             bool receiptWritten = false;
             try
             {
-                WriteReceipt(existing, version, sha256, manual, manifestHash, required);
-                receiptWritten = true;
+                if (!deferReceipt)
+                {
+                    WriteReceipt(existing, version, sha256, manual, manifestHash, required);
+                    receiptWritten = true;
+                }
                 File.Replace(next, existing, existing + ".previous");
             }
             catch
@@ -668,10 +753,22 @@ namespace mbiXaddin.Infrastructure.Update
             XElement application = VerifyManifest(appPath, Identity.StorageKey + ".dll", version, out string appPublisher, installedCopy);
             if (!HashVerification.Matches(publisher, appPublisher))
                 throw new CryptographicException("ClickOnce manifests have different signers.");
+            VerifyPayload(payload, application, manifest, installedCopy, token);
+            return publisher;
+        }
+
+        private static HashSet<string> VerifyPayload(string payload, XElement application, string manifest,
+            bool installedCopy, CancellationToken token, bool resumingRetirement = false)
+        {
             var assemblies = application.Elements(V2 + "dependency").Elements(V2 + "dependentAssembly")
                 .Where(a => a.Attribute("codebase") != null);
-            var files = assemblies.Concat(application.Elements(V2 + "file")).ToList();
-            int expectedFiles = files.Count + 1;
+            var files = assemblies.Concat(application.Elements(V2 + "file"))
+                .Select(file => new
+                {
+                    Element = file,
+                    Path = Inside(payload, (string)(file.Attribute("codebase") ?? file.Attribute("name")) + ".deploy")
+                }).ToList();
+            var expected = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { Path.Combine(payload, AppManifest) };
             // The pre-background installer unpacked the entire release ZIP, including
             // a second copy of the signed root manifest in Application Files. Accept
             // exactly that copy on the installed side only. Never follow it as a source.
@@ -681,17 +778,21 @@ namespace mbiXaddin.Infrastructure.Update
                 if ((File.GetAttributes(legacyCopy) & FileAttributes.ReparsePoint) != 0 ||
                     !HashVerification.Matches(FileHash(manifest), FileHash(legacyCopy)))
                     throw new InvalidDataException("Unexpected copy of the installed deployment manifest.");
-                expectedFiles++;
+                expected.Add(legacyCopy);
             }
-            if (expectedFiles != Directory.GetFiles(payload, "*", SearchOption.AllDirectories).Length)
+            foreach (var file in files)
+                if (!expected.Add(file.Path)) throw new InvalidDataException("Duplicate ClickOnce file.");
+            // Only a marked, retired build can be incomplete. Its signed inventory
+            // still has to account for every remaining file and digest.
+            var present = new HashSet<string>(LocalFiles(payload), StringComparer.OrdinalIgnoreCase);
+            if (resumingRetirement ? !present.IsSubsetOf(expected) : !expected.SetEquals(present))
                 throw new InvalidDataException("Unexpected files in the ClickOnce payload.");
             foreach (var file in files)
             {
                 token.ThrowIfCancellationRequested();
-                string relative = (string)(file.Attribute("codebase") ?? file.Attribute("name"));
-                VerifyDigest(file, Inside(payload, relative + ".deploy"));
+                if (present.Contains(file.Path)) VerifyDigest(file.Element, file.Path);
             }
-            return publisher;
+            return expected;
         }
 
         private static string Inside(string root, string relative)
