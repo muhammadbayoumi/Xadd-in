@@ -161,6 +161,85 @@ namespace RebarX.Pages.Tests
             Assert.Null(Details.None);
         }
 
+        [Theory]
+        [InlineData(0, "1899-12-30")]
+        [InlineData(60, "1900-02-28")]
+        [InlineData(-1, "1899-12-29")]
+        [InlineData(45658, "2025-01-01")]
+        [InlineData(45658.75, "2025-01-01")]
+        [InlineData(1e9, "1000000000")]
+        [InlineData(2958465, "9999-12-31")]
+        [InlineData(2958465.9999999991, "2958465.9999999991")]
+        public void Title_block_revision_date_shows_opens_and_copies_as_printed(double number, string expected)
+        {
+            var cells = new TableCells(RebarXTables.Revisions, NumberFormatInfo.InvariantInfo);
+            var value = CellValue.FromNumber(number);
+            Assert.Equal(expected, cells.Shown("Date", value));
+            Assert.Equal(expected, cells.OpeningText("Date", value));
+            Assert.Equal(expected, cells.Plain("Date", value));
+            Assert.Equal(TextSide.Left, cells.SideOf("Date", value.Kind));
+            Assert.Equal(value, cells.Typed(expected, "Date", value));
+        }
+
+        [Fact]
+        public void Title_block_revision_date_alone_takes_a_number_as_a_date()
+        {
+            Assert.Same(RebarXTables.Revisions.FindColumn("Date"), Assert.Single(RebarXTables.All.SelectMany(t => t.Columns), c => c.HoldsDates));
+            var cells = new TableCells(RebarXTables.Revisions, NumberFormatInfo.InvariantInfo);
+            Assert.Equal("45658", cells.Shown("Rev", CellValue.FromNumber(45658)));
+            Assert.Equal("", cells.Shown("Date", CellValue.Empty));
+            foreach (var text in new[] { "2025-01-01", "01/02/2025", "=TODAY()" })
+            {
+                var value = CellValue.FromText(text);
+                Assert.Equal(text, cells.Shown("Date", value));
+                Assert.Equal(value, cells.Typed(text, "Date", CellValue.Empty));
+            }
+        }
+
+        [Theory]
+        [InlineData(45658)]
+        [InlineData(45658.75)]
+        public void Title_block_revision_date_left_unchanged_or_pasted_back_writes_nothing(double number)
+        {
+            Open();
+            var value = CellValue.FromNumber(number);
+            var first = _project.Edits.Current.Tables["Revisions"].Rows.First();
+            Assert.Equal(EditStatus.Written, _project.Edits.Submit(new EditBatch("Date").Set("Revisions", Ref(first), "Date", value)).Status);
+            using var session = TitleSession("Revisions");
+            var before = _project.Edits.Current;
+            var cell = Cell(session, "Date");
+            Assert.Equal(("2025-01-01", "2025-01-01", "2025-01-01", TextSide.Left), (cell.Text, cell.Opens, cell.Copies, cell.Side));
+            session.Type(1, cell.Row, "Date", cell.Opens);
+            Assert.Same(before, _project.Edits.Current);
+            session.Paste(2, new[] { cell.Row }, new[] { "Date" }, new CopiedText(cell.Copies, null, false, false));
+            Assert.Same(before, _project.Edits.Current);
+            Assert.Equal(value, _project.Edits.Current.Tables["Revisions"].Rows.First()["Date"]);
+
+            session.Type(3, cell.Row, "Date", "2025-01-02");
+            Assert.Equal(CellValue.FromText("2025-01-02"), _project.Edits.Current.Tables["Revisions"].Rows.First()["Date"]);
+            _project.Edits.Undo();
+            Assert.Equal(value, _project.Edits.Current.Tables["Revisions"].Rows.First()["Date"]);
+        }
+
+        [Fact]
+        public void Title_block_revision_date_changes_the_saved_file_only_when_numeric()
+        {
+            var revisions = RebarXTables.Revisions;
+            var before = new TableSchema(revisions.TableId, revisions.DefaultName, revisions.KeyHeaders,
+                revisions.Columns.Select(c => c.Header == "Date" ? new ColumnSpec("Date", ColumnType.Text, false) : c).ToArray(), revisions.Layout);
+            var format = new ProjectFormat("RebarX", 1, new[] { revisions });
+            var old = new ProjectFormat("RebarX", 1, new[] { before });
+            foreach (var date in new[] { CellValue.Empty, CellValue.FromText("01/02/2025"), CellValue.FromText("2025-01-01"), CellValue.FromNumber(45658) })
+            {
+                var table = new TableContent(revisions.TableId, revisions.DefaultName, 4, new[] { "Rev", "Date", "Description" },
+                    new[] { new[] { CellValue.FromNumber(1), date, CellValue.FromText("Change") } });
+                var content = new ProjectFileContent(new[] { table });
+                var file = ProjectFileWriter.Write(format, content);
+                Assert.Equal(date, ProjectFileReader.Read(new MemoryStream(file), format).Tables.Single().Rows.Single()[1]);
+                Assert.Equal(date.Kind != CellKind.Number, file.SequenceEqual(ProjectFileWriter.Write(old, content)));
+            }
+        }
+
         [Fact]
         public void Title_block_sends_an_Excel_date_and_a_typed_date_to_Drawing()
         {

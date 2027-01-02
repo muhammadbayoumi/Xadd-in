@@ -41,7 +41,7 @@ namespace mbi.rebarx.ui
                 if (page == RebarXPages.TitleBlockPage && RebarXPages.SectionOf(table) == page)
                     return Values(RebarXPages.CaptionOf(table), RebarXTables.Find(table).Columns
                         .Where(c => !row[c.Header].IsBlank)
-                        .Select(c => new Fact(c.Header, table == PileTables.Revisions && c.Header == "Date"
+                        .Select(c => new Fact(c.Header, c.HoldsDates
                             ? PileInput.DateOf(row[c.Header]) : Typed(row[c.Header]))).ToList());
             }
             return new FactsBody(RebarXTabs.DetailsTitle, new FactSection[0], NoRow(page));

@@ -149,6 +149,49 @@ namespace Project.File.Tests
         // ---- the sheet
 
         [Fact]
+        public void Only_numbers_in_a_date_column_get_a_date_style_and_other_styles_keep_their_ids()
+        {
+            var ducts = Format.Tables[0];
+            var dated = new TableSchema(ducts.TableId, ducts.DefaultName, ducts.KeyHeaders,
+                ducts.Columns.Concat(new[] { new ColumnSpec("Due", ColumnType.Text, false, holdsDates: true) }).ToArray(), ducts.Layout);
+            var format = new ProjectFormat(Format.Product, Format.Version, new[] { dated, Format.Tables[1] });
+            // Put the date first so allocating its style in cell order would renumber both later styles.
+            var formula = new Book().Length("<c r=\"B5\"><f>DATE(2025,1,1)</f><v>45658</v></c>").Read();
+            Assert.Single(formula.Formulas);
+            var cached = formula.Tables[0].Rows[0][1];
+            Assert.Equal(N(45658), cached);
+            var dates = new[] { cached, N(45658.75), T("2025-01-01"), T("01/02/2025"), CellValue.Empty, T("=TODAY()") };
+            var table = Ducts(new[] { "Due", "Mark", "Length", "Other" },
+                dates.Select((date, i) => new[] { date, T("D" + i), N(10), N(45658) }).ToArray());
+            byte[] before = Write(table);
+            byte[] file = ProjectFileWriter.Write(format, new ProjectFileContent(new[] { Settings, table }));
+            var sheet = Part(file, Book.Sheet);
+            Assert.Equal("yyyy-mm-dd", FormatOf(file, sheet, "A5"));
+            Assert.Equal("yyyy-mm-dd", FormatOf(file, sheet, "A6"));
+            Assert.True((double)sheet.Descendants(Main + "col").First().Attribute("width") >= "yyyy-mm-dd".Length);
+            Assert.Null(FormatOf(file, sheet, "A7"));
+            Assert.Null(FormatOf(file, sheet, "A8"));
+            Assert.Null(Cell(sheet, "A9"));
+            Assert.Null(FormatOf(file, sheet, "A10"));
+            Assert.Equal(dates, ProjectFileReader.Read(new MemoryStream(file), format).Tables[0].Rows.Select(r => r[0]));
+
+            Assert.Equal(NewRowFormats(before, 1), NewRowFormats(file, 1));
+            var original = Part(before, "xl/styles.xml");
+            var styles = Part(file, "xl/styles.xml");
+            foreach (var name in new[] { "cellXfs", "numFmts" })
+            {
+                var old = original.Element(Main + name).Elements().Select(x => x.ToString()).ToArray();
+                Assert.Equal(old, styles.Element(Main + name).Elements().Take(old.Length).Select(x => x.ToString()));
+            }
+            Assert.Equal(original.Element(Main + "dxfs").ToString(), styles.Element(Main + "dxfs").ToString());
+            foreach (var address in new[] { "A5", "A6" }) Cell(sheet, address).Attribute("s").Remove();
+            var oldSheet = Part(before, Book.Sheet);
+            Assert.Equal(oldSheet.Element(Main + "sheetData").ToString(), sheet.Element(Main + "sheetData").ToString());
+            Assert.Equal(oldSheet.Descendants(Main + "col").Skip(1).Select(c => c.ToString()),
+                         sheet.Descendants(Main + "col").Skip(1).Select(c => c.ToString()));
+        }
+
+        [Fact]
         public void A_table_stands_on_its_sheet_as_a_new_one_does_in_a_workbook()
         {
             byte[] file = Write(Ducts(new[] { "Mark", "Length", "Shape", "Two\nlines" }, new[] { T("D1"), N(2.5), T("Round"), N(4) }, new[] { T("D2"), CellValue.Empty, CellValue.Empty, CellValue.Empty }));
