@@ -375,10 +375,11 @@ namespace mbi.platform.window
                 AddRow(row, star == null ? -1 : GridRowOf(star).Index);
                 insertedRows.Add(row);
             }
-            if (plan.UsedShownNumbers)
+            string warning = plan.Warning(_words);
+            if (warning != null)
             {
                 var first = apart ? selection.Where(c => c.RowIndex == top).OrderBy(c => c.OwningColumn.DisplayIndex).First() : start;
-                SetPasteWarning(new TableMarks.PasteWarning(TableRowAt(top), first.OwningColumn.Name, _words));
+                SetPasteWarning(new TableMarks.PasteWarning(TableRowAt(top), first.OwningColumn.Name, warning, _words));
             }
             if (edits.Count == 0 && insertedValues.Count == 0) return true;
             Recompute();

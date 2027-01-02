@@ -1819,7 +1819,7 @@
       "MNE",
       "GRC",
       "MKD",
-      "UNK"
+      "XKX"
     ],
     "area": 28748,
     "demonyms": [
@@ -40450,7 +40450,7 @@
     "tld": [],
     "cca2": "XK",
     "ccn3": "",
-    "cca3": "UNK",
+    "cca3": "XKX",
     "cioc": "KOS",
     "fifa": "KVX",
     "independent": true,
@@ -47783,7 +47783,7 @@
       "ALB",
       "BGR",
       "GRC",
-      "UNK",
+      "XKX",
       "SRB"
     ],
     "area": 25713,
@@ -49174,7 +49174,7 @@
       "ALB",
       "BIH",
       "HRV",
-      "UNK",
+      "XKX",
       "SRB"
     ],
     "area": 13812,
@@ -66962,7 +66962,7 @@
       "BGR",
       "HRV",
       "HUN",
-      "UNK",
+      "XKX",
       "MKD",
       "MNE",
       "ROU"
