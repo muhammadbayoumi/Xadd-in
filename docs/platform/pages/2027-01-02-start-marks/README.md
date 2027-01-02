@@ -6,7 +6,7 @@ Four questions for the owner, 2 January 2027, for the shared start page (https:/
 
 | Question | The owner's answer, 2 January 2027 | What is built |
 |---|---|---|
-| RateX's mark | «الآلة الحاسبة» | The calculator, with a simpler form for the small sizes |
+| RateX's mark | «الآلة الحاسبة» | The calculator, one form at every size |
 | RateX's line | «تحليل وتسعير (موصى به)» | "Rates and prices for bills of quantities" |
 | StationX's mark | «محور طريق عليه محطات» | The road's axis with its stations |
 | StationX's line | Neither of the two: «هو هيكون للطريق كامل الطريق دا هيكون فيه اجزاء كبارىى اجزاء انافق اجزء بيعدى من تحت culvert لذلك لا يجب ربطه ب bridges فقط». Asked again with three lines made for that: «الطريق ومنشآته (موصى به)» | "Geometry of roads and their structures" |
@@ -14,7 +14,7 @@ Four questions for the owner, 2 January 2027, for the shared start page (https:/
 The other two lines of the second question were "Road geometry with bridges, tunnels and culverts" and "Road geometry from start to end". The coordinator asked, and passed the answers on.
 
 - **StationX is for the whole road,** with its bridges, tunnels and culverts, and not for bridges alone. The new line takes the place of `ModuleCatalog.cs`'s phrase "for bridge geometry along a road" when StationX's definition is built. The line keeps one source.
-- **The small calculator** is `small` in `draw/marks.mjs`: the same body, the display as one line, four keys in place of ten. In `small-calculator.png` the full form is on the left and the small one on the right, enlarged twice. The coordinator asked for it, and has still to say whether it reads well enough.
+- **A simpler form for the small sizes was tried and dropped.** It kept the body, made the display one line, and had four keys in place of ten (`small` in `draw/marks.mjs`). In `small-calculator.png` the full form is on the left and the small one on the right, enlarged twice. The coordinator ruled on 2 January 2027: the full form still reads as a calculator when small, in light and dark, and the simpler one reads as a calendar. The full form is also what the owner chose, and a product's definition needs no second form.
 
 What follows is the study as it was when the owner answered.
 
