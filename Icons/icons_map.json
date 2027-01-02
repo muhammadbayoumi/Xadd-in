@@ -138,6 +138,10 @@
       "FileName": "btnDiesel/diesel.png"
     },
     {
+      "ControlName": "splitFuel",
+      "FileName": "_library/gas-station.png"
+    },
+    {
       "ControlName": "mnuFuel",
       "FileName": "_library/gas-station.png",
       "ForceRefresh": false

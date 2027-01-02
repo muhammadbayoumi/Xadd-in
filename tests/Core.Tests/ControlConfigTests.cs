@@ -175,5 +175,24 @@ namespace Core.Tests
             Assert.Equal(ConfigValidator.CodeInvalidJson, finding.ErrorCode);
             Assert.Equal(Cell, finding.FieldName);
         }
+
+        // ── A split button's views (#973) ──
+
+        [Fact]
+        public void Views_are_read_in_order()
+        {
+            var row = Row("{\"Views\":[\"V_B\",\"V_A\"]}");
+
+            Assert.Equal(new[] { "V_B", "V_A" }, row.CONTROL_CONFIG.Views);
+            Assert.Empty(CellFindings(row));
+        }
+
+        [Fact]
+        public void No_Views_key_reads_as_null()
+        {
+            var row = Row("{\"Source\":\"CEN\"}");
+
+            Assert.Null(row.CONTROL_CONFIG.Views);
+        }
     }
 }

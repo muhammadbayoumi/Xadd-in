@@ -60,6 +60,17 @@ namespace Sync.Tests
         }
 
         [Fact]
+        public void A_split_button_shows_only_the_views_its_row_names()
+        {
+            string body = SourceTextGuard.Body(Service(), ApplySignature);
+            int pick = body.IndexOf("ViewSplitPlanner.Pick(all,pick.CONTROL_CONFIG.Views,outvarmissing)", StringComparison.Ordinal);
+            int plan = body.IndexOf("ViewSplitPlanner.Plan(views,slots.Count)", StringComparison.Ordinal);
+
+            Assert.True(pick >= 0, "ApplyRowToSplitButton does not call ViewSplitPlanner.Pick with the row's Views.");
+            Assert.True(plan > pick, "ViewSplitPlanner.Pick must run before ViewSplitPlanner.Plan.");
+        }
+
+        [Fact]
         public void The_click_and_the_menu_route_through_the_shared_handler()
         {
             string body = SourceTextGuard.Body(Service(), ApplySignature);

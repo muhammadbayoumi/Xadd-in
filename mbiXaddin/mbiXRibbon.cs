@@ -284,6 +284,8 @@ namespace mbiXaddin
             // and RefreshDynamicRibbon). Add a BindButton line for any further data-driven single button.
             _ribbon.BindSplitButton(this.splitDiesel, new[] { this.splitDieselView1, this.splitDieselView2,
                 this.splitDieselView3, this.splitDieselView4, this.splitDieselView5 });
+            _ribbon.BindSplitButton(this.splitFuel, new[] { this.splitFuelView1, this.splitFuelView2,
+                this.splitFuelView3, this.splitFuelView4, this.splitFuelView5 });
             _ribbon.BindButton(this.btnLiquidBitumen);
 
             // ── Bind the library menus' own tooltips the same way (#705) ──
@@ -764,6 +766,7 @@ namespace mbiXaddin
             || item == this.btnSyncAssets        // AssetCommand         (AssetButtonView)
             || item == this.mnuNotifications     // NotificationPresenter
             || item == this.splitDiesel          // RibbonControlService.RebindAllButtons
+            || item == this.splitFuel            // RibbonControlService.RebindAllButtons
             || item == this.btnLiquidBitumen     //   ""  (re-asserted by RefreshDynamicRibbon)
             || ModuleCatalog.OwnsControl(item.Name);   // ModuleCommand, by its descriptor (design 2.5.5, G4)
 

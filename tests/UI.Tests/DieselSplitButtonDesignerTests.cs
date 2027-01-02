@@ -47,7 +47,7 @@ namespace UI.Tests
         public void Diesel_sits_where_the_plain_button_was()
         {
             Assert.Contains(
-                "this.group5.Items.Add(this.btnLiquidBitumen);\n            this.group5.Items.Add(this.splitDiesel);\n            this.group5.Items.Add(this.mnuFuel);",
+                "this.group5.Items.Add(this.btnLiquidBitumen);\n            this.group5.Items.Add(this.splitDiesel);\n            this.group5.Items.Add(this.splitFuel);",
                 Designer(), StringComparison.Ordinal);
         }
 

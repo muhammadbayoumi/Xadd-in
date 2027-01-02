@@ -64,7 +64,14 @@ namespace mbiXaddin
             this.splitDieselView3 = this.Factory.CreateRibbonButton();
             this.splitDieselView4 = this.Factory.CreateRibbonButton();
             this.splitDieselView5 = this.Factory.CreateRibbonButton();
-            this.mnuFuel = this.Factory.CreateRibbonMenu();
+            this.splitFuel = this.Factory.CreateRibbonSplitButton();
+            this.splitFuelView1 = this.Factory.CreateRibbonButton();
+            this.splitFuelSeparator1 = this.Factory.CreateRibbonSeparator();
+            this.splitFuelView2 = this.Factory.CreateRibbonButton();
+            this.splitFuelView3 = this.Factory.CreateRibbonButton();
+            this.splitFuelSeparator2 = this.Factory.CreateRibbonSeparator();
+            this.splitFuelView4 = this.Factory.CreateRibbonButton();
+            this.splitFuelView5 = this.Factory.CreateRibbonButton();
             this.group2 = this.Factory.CreateRibbonGroup();
             this.btnCheckUpdates = this.Factory.CreateRibbonButton();
             this.btnSyncIcons = this.Factory.CreateRibbonButton();
@@ -328,7 +335,7 @@ namespace mbiXaddin
             // 
             this.group5.Items.Add(this.btnLiquidBitumen);
             this.group5.Items.Add(this.splitDiesel);
-            this.group5.Items.Add(this.mnuFuel);
+            this.group5.Items.Add(this.splitFuel);
             this.group5.Label = "Hydrocarbon and Energy Hub";
             this.group5.Name = "group5";
             // 
@@ -386,14 +393,62 @@ namespace mbiXaddin
             this.splitDieselView5.ShowImage = true;
             this.splitDieselView5.Visible = false;
             // 
-            // mnuFuel
+            // splitFuel
             // 
-            this.mnuFuel.ControlSize = Microsoft.Office.Core.RibbonControlSize.RibbonControlSizeLarge;
-            this.mnuFuel.Dynamic = true;
-            this.mnuFuel.Label = "Fuel";
-            this.mnuFuel.Name = "mnuFuel";
-            this.mnuFuel.ShowImage = true;
-            this.mnuFuel.ItemsLoading += new Microsoft.Office.Tools.Ribbon.RibbonControlEventHandler(this.mnuDynamic_ItemsLoading);
+            this.splitFuel.ControlSize = Microsoft.Office.Core.RibbonControlSize.RibbonControlSizeLarge;
+            this.splitFuel.Items.Add(this.splitFuelView1);
+            this.splitFuel.Items.Add(this.splitFuelSeparator1);
+            this.splitFuel.Items.Add(this.splitFuelView2);
+            this.splitFuel.Items.Add(this.splitFuelView3);
+            this.splitFuel.Items.Add(this.splitFuelSeparator2);
+            this.splitFuel.Items.Add(this.splitFuelView4);
+            this.splitFuel.Items.Add(this.splitFuelView5);
+            this.splitFuel.Label = "Fuel";
+            this.splitFuel.Name = "splitFuel";
+            this.splitFuel.Visible = false;
+            // 
+            // splitFuelView1
+            // 
+            this.splitFuelView1.Label = "View 1";
+            this.splitFuelView1.Name = "splitFuelView1";
+            this.splitFuelView1.ShowImage = true;
+            this.splitFuelView1.Visible = false;
+            // 
+            // splitFuelSeparator1
+            // 
+            this.splitFuelSeparator1.Name = "splitFuelSeparator1";
+            // 
+            // splitFuelView2
+            // 
+            this.splitFuelView2.Label = "View 2";
+            this.splitFuelView2.Name = "splitFuelView2";
+            this.splitFuelView2.ShowImage = true;
+            this.splitFuelView2.Visible = false;
+            // 
+            // splitFuelView3
+            // 
+            this.splitFuelView3.Label = "View 3";
+            this.splitFuelView3.Name = "splitFuelView3";
+            this.splitFuelView3.ShowImage = true;
+            this.splitFuelView3.Visible = false;
+            // 
+            // splitFuelSeparator2
+            // 
+            this.splitFuelSeparator2.Name = "splitFuelSeparator2";
+            // 
+            // splitFuelView4
+            // 
+            this.splitFuelView4.Label = "View 4";
+            this.splitFuelView4.Name = "splitFuelView4";
+            this.splitFuelView4.ShowImage = true;
+            this.splitFuelView4.Visible = false;
+            // 
+            // splitFuelView5
+            // 
+            this.splitFuelView5.Label = "View 5";
+            this.splitFuelView5.Name = "splitFuelView5";
+            this.splitFuelView5.ShowImage = true;
+            this.splitFuelView5.Visible = false;
             // 
             // group2
             // 
@@ -958,6 +1013,14 @@ namespace mbiXaddin
         internal Microsoft.Office.Tools.Ribbon.RibbonButton splitDieselView3;
         internal Microsoft.Office.Tools.Ribbon.RibbonButton splitDieselView4;
         internal Microsoft.Office.Tools.Ribbon.RibbonButton splitDieselView5;
+        internal Microsoft.Office.Tools.Ribbon.RibbonSplitButton splitFuel;
+        internal Microsoft.Office.Tools.Ribbon.RibbonButton splitFuelView1;
+        internal Microsoft.Office.Tools.Ribbon.RibbonButton splitFuelView2;
+        internal Microsoft.Office.Tools.Ribbon.RibbonButton splitFuelView3;
+        internal Microsoft.Office.Tools.Ribbon.RibbonButton splitFuelView4;
+        internal Microsoft.Office.Tools.Ribbon.RibbonButton splitFuelView5;
+        internal Microsoft.Office.Tools.Ribbon.RibbonSeparator splitFuelSeparator1;
+        internal Microsoft.Office.Tools.Ribbon.RibbonSeparator splitFuelSeparator2;
         internal Microsoft.Office.Tools.Ribbon.RibbonButton btnLiquidBitumen;
         internal Microsoft.Office.Tools.Ribbon.RibbonButton btnDataExplorer;
         internal Microsoft.Office.Tools.Ribbon.RibbonGroup group6;
@@ -985,7 +1048,6 @@ namespace mbiXaddin
         internal Microsoft.Office.Tools.Ribbon.RibbonMenu mnuSupplier;
         internal Microsoft.Office.Tools.Ribbon.RibbonMenu mnuSubContractor;
         internal Microsoft.Office.Tools.Ribbon.RibbonMenu mnuBOQ;
-        internal Microsoft.Office.Tools.Ribbon.RibbonMenu mnuFuel;
         internal Microsoft.Office.Tools.Ribbon.RibbonMenu mnuRepository;
         internal Microsoft.Office.Tools.Ribbon.RibbonGroup group4;
         internal Microsoft.Office.Tools.Ribbon.RibbonGroup group9;
