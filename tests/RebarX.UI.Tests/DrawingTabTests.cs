@@ -30,6 +30,7 @@ namespace RebarX.UI.Tests
     {
         private sealed class FolderProbe : ISheetExport
         {
+            public void OnWindow(Action action) => action();
             public FolderResult Result;
             public bool Can(RebarXSheets sheets, string mark) => true;
             public string WhyNot(RebarXSheets sheets, string mark) => null;

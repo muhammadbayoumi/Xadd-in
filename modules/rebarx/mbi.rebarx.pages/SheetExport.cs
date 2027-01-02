@@ -66,6 +66,9 @@ namespace mbi.rebarx.pages
         /// <param name="action">What runs once.</param>
         IDisposable After(int milliseconds, Action action);
 
+        /// <summary>Runs completion on the owning window without waiting for a closed window.</summary>
+        void OnWindow(Action action);
+
         /// <summary>Exports the read, all types for a null mark. Cancel when the project or window closes.</summary>
         Task<FolderResult> Folder(RebarXSheets sheets, string mark, string projectName, bool apart,
             Action<string> progress, System.Threading.CancellationToken stop);
@@ -106,6 +109,8 @@ namespace mbi.rebarx.pages
         private string Report(FolderResult result)
         {
             if (result == null) return null;
+            if (result.Saved == 0 && result.Folder != null && string.IsNullOrEmpty(result.Skipped))
+                return "Nothing was exported. The files in " + result.Folder + " are unchanged.";
             string details = string.Join(Environment.NewLine, new[] { result.Skipped, result.Kept }.Where(s => !string.IsNullOrEmpty(s)));
             Details = null;
             if (details.Length > 0)
@@ -130,7 +135,8 @@ namespace mbi.rebarx.pages
             bool Idle() => _job == null && ready();
             bool One() => Idle() && can();
             bool All() => Idle() && any();
-            string Why() => Idle() ? why() : null;
+            string Why() => _job != null ? "An export is running. Wait until it finishes, or select Stop." :
+                ready() ? why() : null;
             string label = string.IsNullOrEmpty(mark) ? "Export" : "Export " + mark;
             string shortLabel = label;
             var letters = System.Globalization.StringInfo.ParseCombiningCharacters(label);
@@ -145,36 +151,51 @@ namespace mbi.rebarx.pages
             return new PageAction("rebarx.export-folder", shortLabel, null, current, items);
         }
 
-        internal static bool Any(RebarXSheets sheets, Func<RebarXSheets, string, bool> can) =>
-            sheets != null && sheets.Drawings.Types.Any(type => can(sheets, type.Mark));
+        // RebarXSheets holds only one type at a time. Don't evict it on each button query.
+        private RebarXSheets _checked;
+        private bool _any;
+
+        internal bool Any(RebarXSheets sheets, Func<RebarXSheets, string, bool> can)
+        {
+            if (sheets == null) return false;
+            if (sheets != _checked)
+            {
+                _any = sheets.Drawings.Types.Any(type => can(sheets, type.Mark));
+                _checked = sheets;
+            }
+            return _any;
+        }
 
         internal async Task Write(ISheetExport writer, RebarXSheets sheets, string mark, string name,
             CancellationToken token, Action<string> status, Action refresh)
         {
             if (_job != null || sheets == null || (mark == null ? !Any(sheets, writer.Can) : !writer.Can(sheets, mark))) return;
-            using (var job = CancellationTokenSource.CreateLinkedTokenSource(token))
+            var job = CancellationTokenSource.CreateLinkedTokenSource(token);
+            _job = job;
+            Progress = new StatusItem("rebarx.progress", "Preparing files…");
+            Stop = new StatusItem("rebarx.stop", "Stop", action: new ButtonAction(Cancel,
+                () => _job == job && !job.IsCancellationRequested, () => "The export is stopping."));
+            FolderResult result = null;
+            try
             {
-                _job = job;
-                Progress = new StatusItem("rebarx.progress", "Preparing files…");
-                Stop = new StatusItem("rebarx.stop", "Stop", action: new ButtonAction(job.Cancel, () => !job.IsCancellationRequested));
-                FolderResult result = null;
-                try
+                status(null);
+                result = await writer.Folder(sheets, mark, name, RebarXTables.SeparatePdfs(sheets.Read.Input), text =>
                 {
-                    status(null);
-                    result = await writer.Folder(sheets, mark, name, RebarXTables.SeparatePdfs(sheets.Read.Input), text =>
-                    {
-                        if (_job != job || job.IsCancellationRequested) return;
-                        Progress.Text = text;
-                        refresh();
-                    }, job.Token);
-                }
-                finally
+                    if (_job != job || job.IsCancellationRequested) return;
+                    Progress.Text = text;
+                    refresh();
+                }, job.Token).ConfigureAwait(false);
+            }
+            finally
+            {
+                writer.OnWindow(() =>
                 {
                     _job = null;
                     Progress = Stop = null;
-                    // A Stop that came while the files were taking their places leaves the whole set written: say so.
+                    job.Dispose();
+                    // A Stop during replacement may still leave the whole set written.
                     status(Report(result));
-                }
+                });
             }
         }
     }
