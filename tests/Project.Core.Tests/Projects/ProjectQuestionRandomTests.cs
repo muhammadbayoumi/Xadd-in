@@ -19,6 +19,9 @@ namespace Platform.Tests.ProjectList
         private static readonly ProjectFormat Format = new ProjectFormat("PileX", 1, new[] { Schema("types", new[] { "Type" }, "Type"), Schema("zones", new[] { "Type", "No." }, "Type", "No."), Schema("piles", new[] { "Mark" }, "Mark", "Type") },
             links: new[] { new KeyLink("zones", "Type", "types"), new KeyLink("piles", "Type", "types") });
 
+        private static readonly ProjectFormat WithBands = new ProjectFormat("PileX", 1, Format.Tables.Append(Schema("bands", new[] { "Type", "No." }, "Type", "No.")).ToList(),
+            links: Format.Links.Append(new KeyLink("bands", "Type", "types")).ToList());
+
         private static TableSchema Schema(string id, string[] keys, params string[] headers) => new TableSchema(id, "PileX_" + id, keys, headers.Concat(new[] { "Row", "A", "B" }).Select(h =>
             new ColumnSpec(h, h == "Type" || h == "Mark" ? ColumnType.Text : ColumnType.Number, required: keys.Contains(h))).ToArray(), new TableSheetLayout(id));
 
@@ -169,7 +172,26 @@ namespace Platform.Tests.ProjectList
             bool isMine = Zones(now, name) == Zones(were, old), changed = id == "types" && Of(were).PartsOf(id, old)["zones"] != question.Parts["zones"];
             Assert.True(isMine || Zones(now, name) == Zones(were, name), "Zones of both. " + story);
             Assert.True(!changed || isMine || notes.Any(n => n.Kind == JoinNoteKind.PartsTaken), "Zones changed here went untold. " + story);
-            Assert.True(changed || Zones(now, name) == Zones(were, name), "Zones nobody changed here were taken. " + story);
+            if (id == "types")
+            {
+                IEnumerable<double> Numbers(IReadOnlyList<TableContent> of, string key) => of[1].Rows.Where(r => r[0].ToString() == key).Select(r => r[1].Number);
+                bool empty = !Numbers(were, name).Any();
+                bool takeMine = empty || (changed && Of(were).PartsOf(id, name)["zones"] == question.Parts["zones"]);
+                Assert.True(takeMine ? isMine : Zones(now, name) == Zones(were, name), "Wrong side's zones. " + story);
+                bool missing = Numbers(were, old).Except(Numbers(now, name)).Any();
+                Assert.True(!missing || notes.Any(n => n.Kind == JoinNoteKind.PartsTaken && n.TableId == "zones" && n.Key == name), "A zone went untold. " + story);
+
+                // Answer the same question with one part of the new type in another table.
+                if (empty)
+                {
+                    Assert.DoesNotContain(notes, n => n.Kind == JoinNoteKind.PartsTaken);
+                    TableContent bands = ProjectJoinTests.Table("bands", name + " 1 1 2 3", "Type", "No.", "Row", "A", "B");
+                    var again = new List<JoinNote>();
+                    OpenQuestions.Renamed(new QuestionTables(WithBands, Sha256Hasher.Instance, were.Append(bands)), question, again);
+                    string expected = Numbers(were, old).Any() ? "PartsTaken zones " + name + "\n" : "";
+                    Assert.Equal(expected, Joins.Text(again.Where(n => n.Kind == JoinNoteKind.PartsTaken)));
+                }
+            }
 
             // Every other row is as it was, and what named the kept one names the new one.
             foreach (TableContent of in were)
