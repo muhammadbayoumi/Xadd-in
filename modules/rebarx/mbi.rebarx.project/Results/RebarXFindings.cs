@@ -40,12 +40,13 @@ namespace mbi.rebarx.ui.results
             PileSchedule schedule = PileSchedule.Build(input.Project);
             cancellation.ThrowIfCancellationRequested();
             // The core counts no passed checks, and the validator puts the snapshot's fingerprint on the set it shows.
-            return new FindingSet(TypedRow.Quiet(Of(input, schedule, cancellation: cancellation), snapshot, typed).Select(f => f.Finding).ToList(), 0, "");
+            return new FindingSet(TypedRow.Quiet(Of(input, schedule, cancellation: cancellation, typed: typed), snapshot, typed).Select(f => f.Finding).ToList(), 0, "");
         }
 
         /// <summary>The same findings from an input already read and its schedule, each with every issue it was made of.</summary>
         internal static IReadOnlyList<(Finding Finding, IReadOnlyList<Issue> Issues)> Of(PileInput input, PileSchedule schedule,
-            Func<IReadOnlyList<Finding>> letters = null, CancellationToken cancellation = default, PileLayout layout = null, mbi.platform.drawing.SheetSize size = null)
+            Func<IReadOnlyList<Finding>> letters = null, CancellationToken cancellation = default, PileLayout layout = null, mbi.platform.drawing.SheetSize size = null,
+            TypedRow typed = null)
         {
             var findings = new List<(Finding Finding, Issue Issue)>();
             // Each finding's issues, by its place.
@@ -102,7 +103,7 @@ namespace mbi.rebarx.ui.results
             if (input.Project.Piles.Any(PileLayout.Typed))
             {
                 if (layout == null) layout = PileLayout.Fit(input, size, "validation", schedule: schedule);
-                extra = extra.Concat(layout.Warnings);
+                extra = extra.Concat(layout.WarningsWhile(typed));
             }
             if (input.Warnings.IsOn(WarningChoices.MissingLetters))
                 extra = extra.Concat(letters == null ? SheetFontWarnings.Of(input, schedule, size, cancellation, () => layout) : letters());

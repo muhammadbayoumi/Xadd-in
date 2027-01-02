@@ -4,6 +4,7 @@ using System.Linq;
 using mbi.platform;
 using mbi.platform.validation;
 using mbi.rebarx.core;
+using mbi.rebarx.ui.results;
 
 namespace mbi.rebarx.ui.drawing
 {
@@ -11,11 +12,29 @@ namespace mbi.rebarx.ui.drawing
     {
         internal List<Finding> Warnings { get; } = new List<Finding>();
 
+        // The warning of the piles with no place, without one row; null where no other is left.
+        private Func<PileRow, Finding> positionWithout;
+
+        /// <summary>
+        /// The warnings while a new row is typed: a place that is not typed yet is not missed until the row is left
+        /// (<see cref="TypedRow"/>), and one typed wrong is told as in any row.
+        /// </summary>
+        internal IEnumerable<Finding> WarningsWhile(TypedRow typed)
+        {
+            if (positionWithout == null || typed?.TableId != PileTables.Piles) return Warnings;
+            bool Fine(double? value) => value == null || Math.Abs(value.Value) <= SitePlan.MostPlace;
+            var row = input.Project.Piles.FirstOrDefault(p => (p.X == null || p.Y == null) && Fine(p.X) && Fine(p.Y) &&
+                input.Find(new SourceRef(PileTables.Piles, p.Row, null)).SheetRow == typed.SheetRow);
+            return row == null ? Warnings : Warnings.Select(w => w.RuleId == "Layout position" ? positionWithout(row) : w).Where(w => w != null);
+        }
+
         private void Check(List<PlanLeftOut> omitted, List<PileRow> hidden, PileSchedule schedule)
         {
             string Name(PileRow p) => string.IsNullOrWhiteSpace(p.Mark)
                 ? "row " + N(input.Find(new SourceRef(PileTables.Piles, p.Row, null)).SheetRow) : p.Mark;
-            void Warn(string rule, string text, string advice, IEnumerable<PileRow> rows, params string[] fields)
+            void Warn(string rule, string text, string advice, IEnumerable<PileRow> rows, params string[] fields) =>
+                Warnings.Add(Warning(rule, text, advice, rows, fields));
+            Finding Warning(string rule, string text, string advice, IEnumerable<PileRow> rows, params string[] fields)
             {
                 if (fields.Length == 0) fields = new[] { PileTables.X, PileTables.Y };
                 bool Applies(PileRow row, string field) =>
@@ -25,7 +44,7 @@ namespace mbi.rebarx.ui.drawing
                     .Select(field => input.Find(new SourceRef(PileTables.Piles, row.Row, field))))
                     .Where(c => c != null && !string.IsNullOrEmpty(c.Key))
                     .Select(c => TableEntities.Cell(c.TableId, c.Key, c.Header)).Distinct().ToArray();
-                Warnings.Add(new Finding("Layout " + rule, Severity.Warning, text, advice, null, cells, null, null));
+                return new Finding("Layout " + rule, Severity.Warning, text, advice, null, cells, null, null);
             }
             string Names(List<PileRow> rows) => string.Join(", ", rows.Take(3).Select(Name)) +
                 (rows.Count > 3 ? " and " + N(rows.Count - 3) + " more" : "");
@@ -40,9 +59,11 @@ namespace mbi.rebarx.ui.drawing
             if (piles.Count == 0)
             {
                 var refused = omitted.Where(p => Typed(p.Pile)).ToList();
-                Warn("position", "No pile layout plan: " + Names(refused.Select(p => p.Pile).ToList()) + ".",
-                    string.Join(". ", refused.Select(p => SitePlan.ReasonText(p.Reason)).Distinct()) + ". " + check,
-                    refused.Select(p => p.Pile));
+                Finding NoPlan(List<PlanLeftOut> left) => left.Count == 0 ? null : Warning("position",
+                    "No pile layout plan: " + Names(left.Select(p => p.Pile).ToList()) + ".",
+                    string.Join(". ", left.Select(p => SitePlan.ReasonText(p.Reason)).Distinct()) + ". " + check, left.Select(p => p.Pile));
+                positionWithout = row => NoPlan(refused.Where(p => p.Pile != row).ToList());
+                Warnings.Add(NoPlan(refused));
                 return;
             }
             if (plan == null)
@@ -69,10 +90,13 @@ namespace mbi.rebarx.ui.drawing
             var counted = new HashSet<string>(shown.Where(i => i.RuleId == PileRules.PileCountDiffers)
                 .Select(i => i.Data["type"]), PileMarks.Comparer);
             var uncovered = missing.Where(p => p.HasCoordinates || !counted.Contains(PileMarks.Normalize(p.Type ?? ""))).ToList();
-            if (uncovered.Count > 0)
-                Warn("position", "Not on the pile layout plan: " + Names(uncovered) + ".",
-                    "Fill in or correct Easting and Northing in Piles. Both must be numbers within 100 000 000 m of zero.", uncovered);
-            bool Rounded(double? value) => value.HasValue && !double.IsNaN(value.Value) && !double.IsInfinity(value.Value) && Math.Round(value.Value, 3) != value.Value;
+            Finding NotOnPlan(List<PileRow> left) => left.Count == 0 ? null : Warning("position", "Not on the pile layout plan: " + Names(left) + ".",
+                "Fill in or correct Easting and Northing in Piles. Both must be numbers within 100 000 000 m of zero.", left);
+            positionWithout = row => NotOnPlan(uncovered.Where(p => p != row).ToList());
+            if (uncovered.Count > 0) Warnings.Add(NotOnPlan(uncovered));
+            // A formula's result misses its decimals by far less than a typed digit does: 674127.55 as 674127.54999999993.
+            bool Rounded(double? value) => value.HasValue && !double.IsNaN(value.Value) && !double.IsInfinity(value.Value) &&
+                Math.Abs(Math.Round(value.Value, 3) - value.Value) > 1e-6;
             var rounded = piles.Select(p => p.Row).Concat(missing).Where(p => Rounded(p.X) || Rounded(p.Y)).ToList();
             if (rounded.Count > 0)
                 Warn("precision", "Coordinates rounded on the sheet for " + Names(rounded) + ".",

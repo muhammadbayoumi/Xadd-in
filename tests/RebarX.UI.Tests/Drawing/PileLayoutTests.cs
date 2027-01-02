@@ -51,6 +51,21 @@ namespace RebarX.UI.Tests.Drawing
             Assert.Contains(project.Numbers.Layout.Warnings, w => w.RuleId == "Layout levels");
         }
 
+        /// <summary>A formula's result that Excel shows as 674127.55 is not called rounded; the smallest typed digits are.</summary>
+        [Fact]
+        public void FormulaIsNotRounded()
+        {
+            double east = 674120.35 + 2 * 3.6, cutOff = 12.3 - 20.1;
+            Assert.NotEqual(674127.55, east);
+            Assert.NotEqual(-7.8, cutOff);
+            bool Told(string rule, object x, object level) => Project(SheetSize.A1, Sheet.Row("A", "P1", 674120.35, 0), Sheet.Row("B", "P1", x, 0, level, -40))
+                .Numbers.Layout.Warnings.Any(w => w.RuleId == rule);
+            Assert.False(Told("Layout precision", east, cutOff));
+            Assert.False(Told("Layout levels", east, cutOff));
+            Assert.True(Told("Layout precision", 674127.55001, cutOff));
+            Assert.True(Told("Layout levels", east, -7.80001));
+        }
+
         /// <summary>Without a position the elevation still starts at one.</summary>
         [Fact]
         public void NoPosition()
