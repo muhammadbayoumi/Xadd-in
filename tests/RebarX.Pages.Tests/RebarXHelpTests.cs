@@ -400,8 +400,8 @@ namespace RebarX.Pages.Tests
         }
 
         [Theory]
-        [InlineData("CAD drawings", "one type", "One for each pile type", "One for the project")]
-        [InlineData("CAD frame", "xref", "In its own file", "Inside each drawing")]
+        [InlineData("CAD files", "one type", "Separate pile types", "Whole project")]
+        [InlineData("CAD frame", "An xref is a separate DWG file", "Xref file", "Inside each drawing")]
         public void Cad_help_gives_both_choices_and_the_blank(string header, string says, string blank, string other)
         {
             var help = mbi.rebarx.pages.RebarXSettingsHelp.Of(header, _ => CellValue.Empty, null);

@@ -109,15 +109,15 @@ namespace RebarX.Pages.Tests
 
         [Theory]
         [InlineData(null, null, false, false)]
-        [InlineData("One for each pile type", "In its own file", false, false)]
-        [InlineData("One for the project", "Inside each drawing", true, true)]
+        [InlineData("Separate pile types", "Xref file", false, false)]
+        [InlineData("Whole project", "Inside each drawing", true, true)]
         [InlineData("many", "somewhere", false, false)]
         public void Cad_choices(string drawings, string frame, bool one, bool complete)
         {
             var input = Read((RebarXTables.CadDrawings, drawings), (RebarXTables.CadFrame, frame));
             Assert.Equal(one, RebarXTables.OneDrawing(input));
             Assert.Equal(complete, RebarXTables.CompleteDrawings(input));
-            foreach (string header in new[] { "CAD drawings", "CAD frame" })
+            foreach (string header in new[] { "CAD files", "CAD frame" })
             {
                 Assert.True(RebarXTables.Settings.FindColumn(header).WarnOnInvalidChoice);
                 Assert.True(RebarXTables.Settings.FindColumn(header).QuietWhenMissing);

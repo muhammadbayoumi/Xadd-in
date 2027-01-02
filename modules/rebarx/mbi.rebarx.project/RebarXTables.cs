@@ -404,9 +404,9 @@ namespace mbi.rebarx.ui
                 OptionalText(NoteChoices),
                 Option<PdfLayout>(PdfFiles, value => value == PdfLayout.Joined ? "One file" : "One file for each sheet",
                     header: "PDF files", warnOnInvalidChoice: true, quietWhenMissing: true),
-                Option<CadLayout>(CadDrawings, value => value == CadLayout.Type ? "One for each pile type" : "One for the project",
-                    header: "CAD drawings", warnOnInvalidChoice: true, quietWhenMissing: true),
-                Option<FramePlace>(CadFrame, value => value == FramePlace.Apart ? "In its own file" : "Inside each drawing",
+                Option<CadLayout>(CadDrawings, value => value == CadLayout.Type ? "Separate pile types" : "Whole project",
+                    header: "CAD files", warnOnInvalidChoice: true, quietWhenMissing: true),
+                Option<FramePlace>(CadFrame, value => value == FramePlace.Apart ? "Xref file" : "Inside each drawing",
                     header: "CAD frame", warnOnInvalidChoice: true, quietWhenMissing: true),
             });
 

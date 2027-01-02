@@ -1240,7 +1240,7 @@ namespace RebarX.UI.Tests
                                         "Spiral into the pile cap", "Spiral height in the pile cap", "Spiral and rings 75 mm from head", "Legal owner",
                                         "Zone lengths",
                                         "Levels where cut-offs differ", "Cage sections", "Warning choices",
-                                        "Drawing number prefix", "Document type", "Drawing title", "Scale", "Note choices", "PDF files", "CAD drawings", "CAD frame" },
+                                        "Drawing number prefix", "Document type", "Drawing title", "Scale", "Note choices", "PDF files", "CAD files", "CAD frame" },
                          headers.Skip(embedment + 1));
             Assert.Equal(39, settings.Problems.Count);
             Assert.False(RebarXTables.SeparatePdfs(input));

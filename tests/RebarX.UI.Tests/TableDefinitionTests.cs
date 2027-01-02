@@ -122,8 +122,8 @@ namespace RebarX.UI.Tests
                     "Scale | Text | optional | ",
                     "Note choices | Text | optional | ",
                     "PDF files | Choice | optional |  | One file; One file for each sheet",
-                    "CAD drawings | Choice | optional |  | One for each pile type; One for the project",
-                    "CAD frame | Choice | optional |  | In its own file; Inside each drawing",
+                    "CAD files | Choice | optional |  | Separate pile types; Whole project",
+                    "CAD frame | Choice | optional |  | Xref file; Inside each drawing",
                 },
                 [PileTables.Types] = new[]
                 {
@@ -401,8 +401,8 @@ namespace RebarX.UI.Tests
                 CellValue.Empty, CellValue.Empty, CellValue.Empty, CellValue.Empty, // Title block
                 CellValue.Empty,   // Note choices
                 CellValue.FromText("One file"),
-                CellValue.FromText("One for each pile type"),
-                CellValue.FromText("In its own file"),
+                CellValue.FromText("Separate pile types"),
+                CellValue.FromText("Xref file"),
             }, RebarXTables.Settings.Columns.Select(c => row[c.Header]));
             Assert.Equal(12000, PilePreferences.DefaultStockLength);
             Assert.Equal(100, PilePreferences.DefaultMinClearSpacing);

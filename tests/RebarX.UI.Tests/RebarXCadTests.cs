@@ -21,7 +21,7 @@ namespace RebarX.UI.Tests
     /// <summary>The folder's CAD files: a drawing for each type or for the project, and the frame they share (#2894).</summary>
     public class RebarXCadTests : IDisposable
     {
-        private const string Project = "One for the project", Inside = "Inside each drawing";
+        private const string Project = "Whole project", Inside = "Inside each drawing";
         private readonly string folder = Directory.CreateDirectory(Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"))).FullName;
 
         public RebarXCadTests() => SheetFont.From(SheetFontFile.Read);
@@ -55,7 +55,7 @@ namespace RebarX.UI.Tests
             var settings = tables[PileTables.Settings];
             var headers = RebarXTables.Settings.Columns.Select(c => c.Header).ToArray();
             object[] row = headers.Select((h, i) =>
-                h == "CAD drawings" ? drawings : h == "CAD frame" ? frame : h == "Project notes" && notes != null ? notes :
+                h == "CAD files" ? drawings : h == "CAD frame" ? frame : h == "Project notes" && notes != null ? notes :
                 settings.Rows.Count == 0 || !settings.Headers.Contains(h) ? null : Value(settings.Rows[0][h])).ToArray();
             return RebarXSheets.Of(RebarXRead.Of(RebarXTables.All.ToDictionary(s => s, s =>
                 s == RebarXTables.Settings ? ReadResult.Of(Sheet.Read(s, row)) :
@@ -313,7 +313,7 @@ namespace RebarX.UI.Tests
                 return RebarXFolder.Of(page.Read, page.Size, folder, "Bridge", mark, false, default, null, most);
             }
             const string six = "RebarX cannot put 6 sheets in one drawing. A CAD drawing holds 5 layouts at most. " +
-                "In Settings, under Exported files, set CAD drawings to One for each pile type, and export again.";
+                "In Settings, under Exported files, set CAD files to Separate pile types, and export again.";
             foreach (string mark in new[] { null, "P1" })
             {
                 var plan = Of(Project, mark, 5);

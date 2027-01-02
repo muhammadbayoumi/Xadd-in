@@ -75,7 +75,7 @@ namespace mbi.rebarx.ui
             if (layouts <= _most) return null;
             return "RebarX cannot put " + layouts.ToString(CultureInfo.InvariantCulture) + " sheets in one drawing. A CAD drawing holds " +
                 _most.ToString(CultureInfo.InvariantCulture) + " layouts at most. " + (OneDrawing
-                    ? "In Settings, under Exported files, set CAD drawings to One for each pile type, and export again."
+                    ? "In Settings, under Exported files, set CAD files to Separate pile types, and export again."
                     : "Nothing was written.");
         }
 
