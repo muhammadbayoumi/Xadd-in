@@ -94,6 +94,7 @@ namespace Gallery.Tests
                     }
                 Assert.Equal("P1 isn't drawn: its bars run into each other. Issues says what to change.",
                     p.Read<string>("document.querySelector('.page .pane-none').innerText"));
+                Assert.True(p.Is("document.querySelector('.button-split button').getAttribute('aria-disabled') === 'true'"));
                 Assert.Equal("P1 has 1 error.", p.Read<string>("document.querySelector('.page .pane-notes').lastElementChild.innerText"));
             }, look);
         }
@@ -219,7 +220,9 @@ namespace Gallery.Tests
                 Until(() => Core(window) != null && p.Is("!!document.querySelector('.tables table')"));
                 p.Size(1100, 640);
                 Walk(p);
-                Until(() => Directory.GetFiles(root, "* - P2 - Sheet 3.pdf").Length == 1);
+                // The main button exports the chosen type to a folder, its sheets in one PDF.
+                Until(() => p.Is("document.body.innerText.includes('Saved ')"));
+                Assert.Single(Directory.GetFiles(root, "* - P2 - Drawings.pdf"));
                 window.Close();
                 Assert.Empty(log.Lines);
             }
@@ -293,7 +296,7 @@ namespace Gallery.Tests
             }
 
             public string Folder;
-            public string ChooseFolder(string title) => null;
+            public string ChooseFolder(string title) => Directory.CreateDirectory(Folder).FullName;
             public string SaveFile(string title, string name, string filter) => Path.Combine(Directory.CreateDirectory(Folder).FullName, name);
             public void Error(string title, string message) => Assert.Fail(message);
             public void Inform(string title, string message) => Assert.Fail(message);
@@ -343,7 +346,7 @@ namespace Gallery.Tests
                     Assert.Null(((DrawingBody)pages.Body("drawing")).Range);
                     picker.Folder = Path.Combine(root.FullName, folder);
                     var split = pages.Content.Page("drawing").Export;
-                    foreach (var action in new[] { split, split.Alternatives.Single() })
+                    foreach (var action in split.Alternatives.Where(a => a.Id == "rebarx.export-pdf" || a.Id == "rebarx.export-cad"))
                         Assert.True(new ButtonSlot(ButtonScope.Fixed, action.Id, null, action.Action).Press());
                     return Directory.GetFiles(picker.Folder);
                 }
@@ -411,9 +414,9 @@ namespace Gallery.Tests
                         var read = project.Work.GetType().GetProperty("Read", hidden).GetValue(project.Work);
                         var sheets = pages.GetType().GetProperty("Sheets", hidden).PropertyType.GetMethod("Of", BindingFlags.NonPublic | BindingFlags.Static)
                             .Invoke(null, new[] { read, log, null });
-                        foreach (var action in new[] { split, split.Alternatives.Single() })
+                        foreach (var action in split.Alternatives.Where(a => a.Id == "rebarx.export-pdf" || a.Id == "rebarx.export-cad"))
                         {
-                            bool cad = action != split;
+                            bool cad = action.Id == "rebarx.export-cad";
                             picker.Folder = Path.Combine(dir, "web");
                             Assert.True(new ButtonSlot(ButtonScope.Fixed, action.Id, null, action.Action).Press());
                             picker.Folder = Path.Combine(dir, "tab");

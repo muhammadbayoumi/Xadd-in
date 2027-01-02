@@ -107,6 +107,7 @@ namespace mbi.rebarx.pages
                 case "Length past zone change": return "Used when Bars past zone change is set to Typed length.";
                 case "Spiral height in the pile cap": return "Used when Spiral into the pile cap is on.";
                 case "Coordinate grid": return "Grid for setting-out coordinates.";
+                case "PDF files": return "Choose One file to save the drawings in one PDF and the bar schedules in another. Choose One file for each sheet to save them separately.";
                 case "Note choices": return RebarXNotesTopic.Introduction;
                 case "Warning choices": return "Which warnings to show for this project. Checks still run. Errors always show.";
                 default: return null;

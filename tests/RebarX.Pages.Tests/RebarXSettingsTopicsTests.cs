@@ -134,6 +134,11 @@ namespace RebarX.Pages.Tests
             Assert.Equal("sheet-notes", notes.Id);
             Assert.Equal("Note choices", notes.Choices.Header);
             Assert.Equal(groups[3], notes.Group);
+            var export = topics[index++];
+            Assert.Equal(("Drawing sheet", "Exported files"), (export.Group, export.Title));
+            var pdf = Assert.Single(export.Settings);
+            Assert.Equal("PDF files", pdf.Row.Header);
+            Assert.Equal(CellValue.FromText("One file"), pdf.BlankOf(_ => CellValue.Empty).Value);
             Assert.Equal(topics.Count, index);
         }
 
@@ -141,7 +146,7 @@ namespace RebarX.Pages.Tests
         public void Each_icon_is_one_path()
         {
             var topics = Of();
-            Assert.Equal(14, topics.Count);
+            Assert.Equal(15, topics.Count);
             Assert.All(topics, t => Assert.StartsWith("path M", Assert.Single(t.Icon)));
         }
 

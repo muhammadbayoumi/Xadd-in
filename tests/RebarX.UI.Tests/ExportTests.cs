@@ -65,7 +65,7 @@ namespace RebarX.UI.Tests
         }
 
         [Fact]
-        public void DrawingPage_HasTheExportSplit_PdfThenCad()
+        public void DrawingPage_HasTheExportSplit_FolderThenPdfThenCad()
         {
             using (RebarXContent content = Content(new Context()))
             {
@@ -74,8 +74,9 @@ namespace RebarX.UI.Tests
                 {
                     PageAction export = page.Export;
                     Assert.NotNull(export);
-                    Assert.Equal(("rebarx.export-pdf", "Export PDF"), (export.Id, export.Label));
-                    PageAction cad = Assert.Single(export.Alternatives);
+                    Assert.Equal("Export P1", export.Label);
+                    Assert.Equal(("rebarx.export-pdf", "Export PDF"), (export.Alternatives[1].Id, export.Alternatives[1].Label));
+                    PageAction cad = export.Alternatives.Last();
                     Assert.Equal(("rebarx.export-cad", "Export CAD (DWG + DXF)"), (cad.Id, cad.Label));
                     Assert.Null(export.Action.Confirm);
                     Assert.Null(cad.Action.Confirm);
@@ -96,7 +97,7 @@ namespace RebarX.UI.Tests
             {
                 PageAction export = content.Content.Page(RebarXContent.PilesPage).Export;
                 Assert.Equal(ButtonState.Inactive, Slot(export).State);
-                Assert.Equal(ButtonState.Inactive, Slot(export.Alternatives.Single()).State);
+                Assert.Equal(ButtonState.Inactive, Slot(export.Alternatives.Last()).State);
                 Assert.False(Slot(export).Press());
                 Assert.Empty(context.Asked);
             }
@@ -109,7 +110,7 @@ namespace RebarX.UI.Tests
             {
                 PageAction export = content.Content.Page(RebarXContent.PilesPage).Export;
                 Assert.Equal(ButtonState.Inactive, Slot(export).State);
-                Assert.Equal(ButtonState.Inactive, Slot(export.Alternatives.Single()).State);
+                Assert.Equal(ButtonState.Inactive, Slot(export.Alternatives.Last()).State);
             }
         }
 
@@ -278,7 +279,7 @@ namespace RebarX.UI.Tests
             using (RebarXContent content = Content(context))
             {
                 Assert.True(Slot(Export(content)).Press());
-                Assert.True(Slot(Export(content).Alternatives.Single()).Press());
+                Assert.True(Slot(Split(content).Alternatives.Last()).Press());
 
                 Assert.Empty(context.Errors);
                 Assert.Contains(Squeezed("DRAWING NO: 02 01"), PdfText(bars));
@@ -306,7 +307,7 @@ namespace RebarX.UI.Tests
             using (RebarXContent content = Content(context))
             using (new FileStream(dxf, FileMode.Open, FileAccess.Read, FileShare.None))
             {
-                Slot(Export(content).Alternatives.Single()).Press();
+                Slot(Split(content).Alternatives.Last()).Press();
 
                 (string title, string message) = Assert.Single(context.Errors);
                 Assert.Equal("Export CAD", title);
@@ -379,7 +380,7 @@ namespace RebarX.UI.Tests
                 Assert.Contains(Squeezed("4 OF 5"), PdfText(three));
 
                 // Its CAD: a DWG and a DXF of each sheet.
-                Assert.True(Slot(Export(content).Alternatives.Single()).Press());
+                Assert.True(Slot(Split(content).Alternatives.Last()).Press());
                 Assert.Empty(context.Errors);
                 Assert.Equal(10, Directory.GetFiles(_folder).Length);
                 Assert.True(File.Exists(Path.Combine(_folder, "Bridge - P5 - Sheet 4.dwg")));
@@ -437,9 +438,9 @@ namespace RebarX.UI.Tests
             using (var body = Assert.IsAssignableFrom<Panel>(content.CreateTabBody(RebarXDrawingTab.TabId)))
             {
                 body.Controls.OfType<ComboBox>().Single().SelectedItem = "P5";
-                PageAction export = Export(content);
+                PageAction export = Split(content);
                 Assert.Equal(ButtonState.Inactive, Slot(export).State);
-                Assert.Equal(ButtonState.Inactive, Slot(export.Alternatives.Single()).State);
+                Assert.Equal(ButtonState.Inactive, Slot(export.Alternatives.Last()).State);
                 Assert.False(Slot(export).Press());
                 Assert.Empty(context.Asked);
                 Assert.Empty(Directory.GetFiles(_folder));
@@ -500,9 +501,9 @@ namespace RebarX.UI.Tests
                 Assert.Equal(why, sheet.NoSceneText);
                 // The words stand under the views, on screen in the smallest window: a sheet's height put them below its foot.
                 Assert.Equal(RebarXDrawingTab.NoSheetHeightDip * sheet.Dpi / 96, sheet.Height);
-                PageAction export = Export(content);
+                PageAction export = Split(content);
                 Assert.Equal((ButtonState.Inactive, why), (Slot(export).State, Slot(export).ReasonText));
-                Assert.Equal(why, Slot(export.Alternatives.Single()).ReasonText);
+                Assert.Equal(why, Slot(export.Alternatives.Last()).ReasonText);
             }
         }
 
@@ -647,7 +648,7 @@ namespace RebarX.UI.Tests
             using var content = Content(context, reader);
             using var body = Assert.IsAssignableFrom<Panel>(content.CreateTabBody(RebarXDrawingTab.TabId));
             Assert.Equal(new[] { "Elevation and sections" }.Concat(numbers.Select(n => "Sheet " + n)), Choices(body).Select(c => c.Text));
-            Assert.True(Slot(cad ? Export(content).Alternatives.Single() : Export(content)).Press());
+            Assert.True(Slot(cad ? Split(content).Alternatives.Last() : Export(content)).Press());
             Assert.Empty(context.Errors);
             string first = Assert.Single(context.Asked).FileName;
             string bars = Path.Combine(_folder, Path.ChangeExtension(first.Replace("Sheet 1", "Bar schedule"), ".pdf"));
@@ -726,7 +727,7 @@ namespace RebarX.UI.Tests
             using (var body = Assert.IsAssignableFrom<Panel>(content.CreateTabBody(RebarXDrawingTab.TabId)))
             {
                 Assert.Equal(new[] { "Elevation and sections" }.Concat(numbers.Select(n => "Sheet " + n)), Choices(body).Select(c => c.Text));
-                Assert.True(Slot(cad ? Export(content).Alternatives.Single() : Export(content)).Press());
+                Assert.True(Slot(cad ? Split(content).Alternatives.Last() : Export(content)).Press());
                 Assert.Empty(context.Errors);
             }
             if (cad && !paired && !lists)
@@ -1134,7 +1135,7 @@ namespace RebarX.UI.Tests
             using (var body = Assert.IsAssignableFrom<Panel>(content.CreateTabBody(RebarXDrawingTab.TabId)))
             {
                 body.Controls.OfType<ComboBox>().Single().SelectedIndex = 1;
-                Assert.True(Slot(cad ? Export(content).Alternatives.Single() : Export(content)).Press());
+                Assert.True(Slot(cad ? Split(content).Alternatives.Last() : Export(content)).Press());
                 Assert.Empty(context.Errors);
             }
             foreach (int sheet in new[] { 3, 4, 5 })
@@ -1227,7 +1228,7 @@ namespace RebarX.UI.Tests
             // A project's name, typed in Settings, names the files before the workbook's does.
             using (RebarXContent content = Content(context, Named()))
             {
-                Assert.True(Slot(Export(content).Alternatives.Single()).Press());
+                Assert.True(Slot(Split(content).Alternatives.Last()).Press());
 
                 (string title, string fileName, string filter) = Assert.Single(context.Asked);
                 Assert.Equal("Export CAD", title);
@@ -1297,7 +1298,7 @@ namespace RebarX.UI.Tests
             var context = new Context { Answer = name => Path.Combine(_folder, name) };
             using (RebarXContent content = Content(context, reader))
             {
-                Assert.True(Slot(cad ? Export(content).Alternatives.Single() : Export(content)).Press(),
+                Assert.True(Slot(cad ? Split(content).Alternatives.Last() : Export(content)).Press(),
                     string.Join(", ", context.Errors.Select(e => e.Message)));
                 Assert.Empty(context.Errors);
             }
@@ -1318,7 +1319,7 @@ namespace RebarX.UI.Tests
             var context = new Context { Answer = name => Path.Combine(_folder, name) };
             using (RebarXContent content = Content(context, Warned()))
             {
-                Assert.True(Slot(cad ? Export(content).Alternatives.Single() : Export(content)).Press());
+                Assert.True(Slot(cad ? Split(content).Alternatives.Last() : Export(content)).Press());
 
                 Assert.Empty(context.Errors);
                 Assert.Single(context.Asked);
@@ -1593,7 +1594,7 @@ namespace RebarX.UI.Tests
             using (RebarXContent content = Content(context))
             {
                 Slot(Export(content)).Press();
-                Slot(Export(content).Alternatives.Single()).Press();
+                Slot(Split(content).Alternatives.Last()).Press();
 
                 Assert.Equal(2, context.Asked.Count);
                 Assert.Empty(Directory.GetFileSystemEntries(_folder));
@@ -1611,7 +1612,7 @@ namespace RebarX.UI.Tests
             using (RebarXContent content = Content(context))
             {
                 Slot(Export(content)).Press();
-                Slot(Export(content).Alternatives.Single()).Press();
+                Slot(Split(content).Alternatives.Last()).Press();
 
                 Assert.Equal(new[] { "Export PDF", "Export CAD" }, context.Errors.Select(e => e.Title));
                 Assert.All(context.Errors, e => Assert.Contains("gone", e.Message));
@@ -1812,7 +1813,9 @@ namespace RebarX.UI.Tests
             => (path.EndsWith(".dwg", StringComparison.Ordinal) ? DwgReader.Read(path, null) : DxfReader.Read(path, null))
                .Entities.OfType<MText>().Select(t => t.Value).ToArray();
 
-        private static PageAction Export(RebarXContent content) => content.Content.Page(RebarXContent.PilesPage).Export;
+        private static PageAction Export(RebarXContent content) => Split(content).Alternatives.Single(a => a.Id == "rebarx.export-pdf");
+
+        private static PageAction Split(RebarXContent content) => content.Content.Page(RebarXContent.PilesPage).Export;
 
         private static ButtonSlot Slot(PageAction action) => new ButtonSlot(ButtonScope.Fixed, action.Id, null, action.Action);
 
