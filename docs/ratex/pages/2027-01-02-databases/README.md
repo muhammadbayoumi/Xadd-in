@@ -1,0 +1,9 @@
+# RateX's databases: what exists, what is missing, and the order (2027-01-02)
+
+Put to the owner for Xadd-in #679, after «ععاوزين قبل البدء فى الحسابات تحضير قواعد البيانات» and, the same day, «نقدر نكون قواعد بيانات المعدات هنبدا بشركة ثم نزيد عليها لاحقا» with a link to Caterpillar's backhoe loaders.
+
+- Live page: https://claude.ai/artifact/6m7Svsw2bYhgDEb33JuXMy (private to the owner)
+- `build.py` reads the published lists the add-in reads, as they stood on 2 January 2027, asserts what the page says about them, and writes `index.html` from `template.html`.
+- Rebuild: `python -I -X utf8 build.py <folder>`, with each source saved as `<SOURCE_KEY>.tsv` from the settings' `3.DataSource`. The lists are not kept here.
+- Example prices are made up and the page says so. The figures of the 426 were read on cat.com on 2 January 2027 and are not checked yet.
+- The tables are December's approved ones (`../2026-12-18-rate-analysis-model`). `T_EQUIPMENT_MODELS` is the one proposed here.
