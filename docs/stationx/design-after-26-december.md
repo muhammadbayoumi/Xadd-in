@@ -29,13 +29,15 @@ choices "On switching" and "At every edit", they answered "On switching". So the
 | 3.6.9, 4.4.4 `ResultGrids`, and 4.6's stamp and rewriting (task **1c-2**) | `ResultSheet`, `PrintedSheet` and `ResultStamp` in `platform/mbi.project.core` |
 | Section 3: the WinForms shell, one window for each workbook (D-S1), its DPI, theming and drawing host | The web window: `platform/mbi.window.core`, `mbi.window.web` and `mbi.window.pages` |
 | 4.1: `mbi.stationx.ui` holds the pages and the Excel work | Two assemblies: `mbi.stationx.project` (the tables and `IProduct`) and `mbi.stationx.pages` (pages as data). Each gets its row in `DependencyRuleTests.cs` in the PR that adds it. |
+| 4.2.2, 4.2.6: T1 is `StationX_Project`, one row for each setting, with a `Table layout version` row | T1 is `StationX_Settings`, one row with a typed column for each setting, as RebarX's. The file's own mark holds the version. Settled by the sessions on 2 January 2027 ([#1961](https://github.com/muhammadbayoumi/Xadd-in/issues/1961)); no StationX file existed. |
+| 4.4.5: every output needs `Calculation` | An Error blocks the output it names, and nothing else. `Calculation` and `Editing` were for the version row; the shared part's read-only state does their work. |
 
 So **1b-4 and 1c-2 are not built.** 1c-1, the calculation itself, needs neither.
 
 ## Stays
 
 - R3 to R15. For R3, what the Report and Points sheets contain stays; only the code that writes them is shared.
-- 4.1's two frames, the content of the eight tables (4.2.2), types and choices (4.2.3), and everything visible (4.2.5).
+- 4.1's two frames, the content of the eight tables (4.2.2; T1's shape is above), types and choices (4.2.3), and everything visible (4.2.5).
 - The calculation and what an Error blocks (4.4, 4.4.5), the checks and their fixes (4.5), the vectors and golden
   projects (4.8).
 - LandXML (4.7): the core reads text that it is given. Opening the file belongs to the host.
@@ -50,8 +52,14 @@ StationX's finder does better move into the shared part then:
 - it names a copied table;
 - it offers the number for a text such as "12,5".
 
+The core's warning that a formula's value may be out of date (C-05) has no match in the shared part. That step moves it
+or drops it on purpose.
+
 ## The order that follows
 
-1. The calculation: 1c-1, then the golden projects (1c-3).
-2. The first screen: the window's start page, which the owner chose on 2 January 2027 (#3228).
-3. `mbi.stationx.project`, then the pages, one screen finished and merged at a time.
+1. What an Error blocks ([#3230](https://github.com/muhammadbayoumi/Xadd-in/issues/3230)).
+2. `mbi.stationx.project`: its tables ([#3255](https://github.com/muhammadbayoumi/Xadd-in/issues/3255)), then the product ([#3256](https://github.com/muhammadbayoumi/Xadd-in/issues/3256)).
+3. The road axis, from typed input ([#3231](https://github.com/muhammadbayoumi/Xadd-in/issues/3231)).
+4. The start screen, one for every product ([#3248](https://github.com/muhammadbayoumi/Xadd-in/issues/3248)). The owner chose a start page for StationX on 2 January 2027 (#3228).
+5. The alignment's screen. In that step the core's readers and its layout leave the core.
+6. The other screens, one finished and merged at a time.
