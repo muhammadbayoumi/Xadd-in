@@ -3,9 +3,9 @@
 The list is on [#1956](https://github.com/muhammadbayoumi/Xadd-in/issues/1956#issuecomment-8158753702). This tool runs its steps 1 to 7 and 23, those of a hidden Excel. It is no part of the product: nothing of the product or of a release references it. The steps that need a window on the screen (8 to 22) are not here.
 
 ## Who may start it
-- **The steps that start an Excel (`run.ps1` with any step but `check`): only the coordinating session, and only on the owner's word.** Each run needs a new one. It comes after the refresh, with every Excel closed.
-- **`prepare` and `check` start no Excel,** so any session may use them, to see whether the tool still fits a build.
-- **CI builds it and tries what needs no Excel** (`tests/ExcelRun.Tests`), and no CI job starts an Excel. A pull request that is red there changed something that this tool uses: mend the tool in the same pull request.
+- **Only the coordinating session starts it, and only on the owner's word:** a new one for each run in Excel. That run comes after the refresh, with every Excel closed.
+- `prepare` and `check` start no Excel. Another session that needs them, to see whether the tool still fits a build, asks the coordinating session first.
+- **CI builds it and tries what needs no Excel** (`tests/ExcelRun.Tests`). It starts neither this program nor an Excel. A pull request that is red there changed something that this tool uses, or how its source is written: see which, and mend the tool or the test in the same pull request.
 - **No result file, picture or folder of copies goes into the repository, an issue or a pull request.** They may hold the user's account. Write what was seen in your own words.
 
 ## The commands
