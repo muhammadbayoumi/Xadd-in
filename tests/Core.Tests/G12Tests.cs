@@ -14,7 +14,8 @@ namespace Core.Tests
 {
     /// <summary>
     /// Guard G12 (design 2.3.2 and 2.9): a release fails when the module system's DLLs are not in the package within
-    /// their budgets (D-M9), except that the platform's size only warns (#2012). No release runs on a pull request, so these tests run G12's script, tools/release-g12.ps1,
+    /// their budgets (D-M9), except that the platform's size only warns (#2012), and when a file of the web window is not in it at any
+    /// size (#2674). No release runs on a pull request, so these tests run G12's script, tools/release-g12.ps1,
     /// with Windows PowerShell on publish outputs built here. They hold the step of release.yml that calls it, and the
     /// steps around it, so G12 runs before anything is published and its failure stops a release. They read what G12
     /// reports, never its text, so a row left out of its table or a total it does not add up fails them.
@@ -43,6 +44,14 @@ namespace Core.Tests
 
         // 1.0.1.89's own package: no growth over the baseline.
         private const long HealthyPackage = 6447911;
+
+        // What the web window needs beside its own assemblies: WebView2's two, and its loader for 64-bit and 32-bit Excel, which
+        // the manifest lists as files, by their path in the package.
+        private static readonly string[] WebView2Files =
+        {
+            "Microsoft.Web.WebView2.Core", "Microsoft.Web.WebView2.WinForms",
+            @"runtimes\win-x64\native\WebView2Loader.dll", @"runtimes\win-x86\native\WebView2Loader.dll",
+        };
 
         private static readonly CultureInfo Invariant = CultureInfo.InvariantCulture;
 
@@ -79,13 +88,51 @@ namespace Core.Tests
                 Assert.Equal("G12 passed.", run.Lines.Last());
                 Assert.Equal(Sorted(ExpectedRows().Select(row => RowLine(row, TotalOf(row, entries)))),
                              Sorted(run.Lines.Where(line => RowLineShape.IsMatch(line))));
-                Assert.All(ExpectedRows().SelectMany(row => row.Assemblies), assembly =>
+                Assert.All(ExpectedRows().SelectMany(row => row.Assemblies).Concat(WebWindow()), name =>
                 {
-                    Entry entry = entries.Single(e => e.Name == assembly);
-                    Assert.Contains(string.Format(Invariant, "{0}: {1:N0} bytes, digest {2}", assembly, entry.Size, entry.Digest), run.Lines);
+                    Entry entry = entries.Single(e => e.Name == name);
+                    Assert.Contains(string.Format(Invariant, "{0}: {1:N0} bytes, digest {2}", name, entry.Size, entry.Digest), run.Lines);
                 });
+                Assert.Contains(WebWindowLine(entries), run.Lines);
                 Assert.Contains(PackageLine(HealthyPackage), run.Lines);
                 Assert.DoesNotContain(run.Lines, line => line.StartsWith("::", StringComparison.Ordinal));
+            }
+        }
+
+        // Every other file is missing and the rest have no digest, then the other way round, so each is named for its own fault.
+        [Theory]
+        [InlineData(0)]
+        [InlineData(1)]
+        public void It_names_each_file_of_the_web_window_that_is_missing_and_each_one_without_a_digest(int missing)
+        {
+            string[] files = WebWindow();
+            bool IsMissing(string name) => Array.IndexOf(files, name) % 2 == missing;
+            List<Entry> entries = HealthyEntries();
+            entries.RemoveAll(e => files.Contains(e.Name) && IsMissing(e.Name));
+            entries.Where(e => files.Contains(e.Name)).ToList().ForEach(e => e.Digest = null);
+
+            using (Publish publish = new Publish().WithManifest(entries).WithPackage(HealthyPackage))
+            {
+                G12Run run = RunG12(publish);
+
+                Assert.True(run.ExitCode != 0, run.Report);
+                Assert.Equal(
+                    files.Select(name => "::error::G12 " + name + (IsMissing(name) ? " is not installed by" : " has no digest in") + " the application manifest."),
+                    run.Lines.Where(line => line.StartsWith("::error::", StringComparison.Ordinal)));
+            }
+        }
+
+        // The package's cap is the one limit that stops a release for its size (the owner, #2012).
+        [Fact]
+        public void The_web_window_s_files_pass_at_any_size()
+        {
+            List<Entry> entries = HealthyEntries();
+            foreach (Entry entry in entries.Where(e => WebWindow().Contains(e.Name)))
+                entry.Size *= 10;
+
+            using (Publish publish = new Publish().WithManifest(entries).WithPackage(HealthyPackage))
+            {
+                AssertOutcome(RunG12(publish), WebWindowLine(entries), Outcome.Plain);
             }
         }
 
@@ -450,6 +497,12 @@ namespace Core.Tests
         public static IEnumerable<object[]> ShippedAssemblies()
             => ExpectedRows().SelectMany(row => row.Assemblies).Select(assembly => new object[] { assembly });
 
+        private static string[] WebWindow() => ModuleCatalog.WebWindowAssemblies.Concat(WebView2Files).ToArray();
+
+        private static string WebWindowLine(List<Entry> entries)
+            => string.Format(Invariant, "the web window's files: {0:N0} bytes, with no budget of their own",
+                WebWindow().Sum(name => entries.Single(e => e.Name == name).Size));
+
         // For each row: a byte under 80 % of its budget, 80 %, the whole budget, and a byte over it. The platform's row is
         // also taken past the size that raised the question, 953,856 bytes (#1966).
         public static IEnumerable<object[]> RowTotals()
@@ -552,10 +605,11 @@ namespace Core.Tests
             public long Size;
             public string Digest;          // null: no hash element at all
             public bool Installed = true;  // false: listed as a prerequisite, which the installer does not copy
+            public bool IsFile;            // a file that is no assembly, by its path in the package
         }
 
-        // Each catalogue assembly and the platform at a quarter of its row's budget, each at its own size, beside an
-        // installed assembly that no row covers and a prerequisite, as the real manifest lists them.
+        // Each catalogue assembly and the platform at a quarter of its row's budget, each at its own size, beside the web
+        // window's files, an installed assembly that no row covers and a prerequisite, as the real manifest lists them.
         private static List<Entry> HealthyEntries()
         {
             var entries = new List<Entry>();
@@ -565,6 +619,8 @@ namespace Core.Tests
                 foreach (string assembly in row.Assemblies)
                     entries.Add(new Entry { Name = assembly, Size = row.Budget / (4 * row.Assemblies.Length) + ++n, Digest = "sha256-of-" + assembly });
             }
+            foreach (string name in WebWindow())
+                entries.Add(new Entry { Name = name, Size = 200000 + ++n, Digest = "sha256-of-" + name, IsFile = name.Contains('\\') });
             entries.Add(new Entry { Name = "Newtonsoft.Json", Size = 721320, Digest = "sha256-of-Newtonsoft.Json" });
             entries.Add(new Entry { Name = "Microsoft.Office.Tools.Common", Installed = false });
             return entries;
@@ -607,8 +663,25 @@ namespace Core.Tests
                 .Append("<asmv1:assembly xsi:schemaLocation=\"urn:schemas-microsoft-com:asm.v1 assembly.adaptive.xsd\" manifestVersion=\"1.0\"")
                 .Append(" xmlns:asmv1=\"urn:schemas-microsoft-com:asm.v1\" xmlns=\"urn:schemas-microsoft-com:asm.v2\"")
                 .Append(" xmlns:xsi=\"http://www.w3.org/2001/XMLSchema-instance\" xmlns:dsig=\"http://www.w3.org/2000/09/xmldsig#\">\n");
+            void Hash(Entry entry)
+            {
+                if (entry.Digest == null)
+                    return;
+                xml.Append("      <hash>\n")
+                   .Append("        <dsig:Transforms><dsig:Transform Algorithm=\"urn:schemas-microsoft-com:HashTransforms.Identity\" /></dsig:Transforms>\n")
+                   .Append("        <dsig:DigestMethod Algorithm=\"http://www.w3.org/2000/09/xmldsig#sha256\" />\n")
+                   .Append("        <dsig:DigestValue>" + entry.Digest + "</dsig:DigestValue>\n")
+                   .Append("      </hash>\n");
+            }
             foreach (Entry entry in entries)
             {
+                if (entry.IsFile)
+                {
+                    xml.Append("  <file name=\"" + entry.Name + "\" size=\"" + entry.Size.ToString(Invariant) + "\">\n");
+                    Hash(entry);
+                    xml.Append("  </file>\n");
+                    continue;
+                }
                 string identity = "<assemblyIdentity name=\"" + entry.Name + "\" version=\"1.0.1.79\" language=\"neutral\" processorArchitecture=\"msil\" />";
                 xml.Append("  <dependency>\n");
                 if (!entry.Installed)
@@ -620,14 +693,7 @@ namespace Core.Tests
                     xml.Append("    <dependentAssembly dependencyType=\"install\" allowDelayedBinding=\"true\" codebase=\"" + entry.Name + ".dll\" size=\"")
                        .Append(entry.Size.ToString(Invariant)).Append("\">\n")
                        .Append("      " + identity + "\n");
-                    if (entry.Digest != null)
-                    {
-                        xml.Append("      <hash>\n")
-                           .Append("        <dsig:Transforms><dsig:Transform Algorithm=\"urn:schemas-microsoft-com:HashTransforms.Identity\" /></dsig:Transforms>\n")
-                           .Append("        <dsig:DigestMethod Algorithm=\"http://www.w3.org/2000/09/xmldsig#sha256\" />\n")
-                           .Append("        <dsig:DigestValue>" + entry.Digest + "</dsig:DigestValue>\n")
-                           .Append("      </hash>\n");
-                    }
+                    Hash(entry);
                     xml.Append("    </dependentAssembly>\n");
                 }
                 xml.Append("  </dependency>\n");

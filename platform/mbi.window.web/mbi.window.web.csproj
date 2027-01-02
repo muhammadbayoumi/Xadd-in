@@ -9,7 +9,7 @@
     - net48 for the add-in, net8.0 so the net8.0 tests can reference this project.
     - C# 7.3 because the add-in's legacy project uses 7.3 and CI never builds it (risk RK16).
     - The version comes from Directory.Build.props.
-    - Nothing in the add-in references this project yet.
+    - The add-in ships it (#2674), React inside the page with it: app/react-LICENSE.txt is in THIRD-PARTY-NOTICES.txt.
   -->
 
   <PropertyGroup>

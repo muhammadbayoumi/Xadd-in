@@ -96,8 +96,9 @@ namespace Core.Tests
             Assert.All(assemblies, name =>
             {
                 Assert.StartsWith("mbi.", name, StringComparison.Ordinal);
-                Assert.DoesNotContain(name, ModuleCatalog.PlatformAssemblies, StringComparer.OrdinalIgnoreCase);
+                Assert.DoesNotContain(name, ModuleCatalog.PlatformAssemblies.Concat(ModuleCatalog.WebWindowAssemblies), StringComparer.OrdinalIgnoreCase);
             });
+            Assert.Empty(ModuleCatalog.WebWindowAssemblies.Intersect(ModuleCatalog.PlatformAssemblies, StringComparer.OrdinalIgnoreCase));
             Assert.Equal(assemblies.Length, assemblies.Distinct(StringComparer.OrdinalIgnoreCase).Count());
             Assert.All(ModuleCatalog.All, module => Assert.Equal(module.AssemblyName, module.Assemblies[0]));
         }
@@ -124,25 +125,55 @@ namespace Core.Tests
             Assert.Contains(ModuleCatalog.ProjectFileAssembly, ModuleCatalog.PlatformAssemblies);
             Assert.Equal(ModuleCatalog.DrawingCoreAssembly, AssemblyNameOf(Path.Combine(root, "platform", "mbi.drawing.core", "mbi.drawing.core.csproj")));
             Assert.Equal(ModuleCatalog.WindowPagesAssembly, AssemblyNameOf(Path.Combine(root, "platform", "mbi.window.pages", "mbi.window.pages.csproj")));
+            Assert.All(ModuleCatalog.WebWindowAssemblies, name => Assert.Equal(name, AssemblyNameOf(Path.Combine(root, "platform", name, name + ".csproj"))));
         }
 
         // Guard G12 (design 2.3.2 and 2.9) checks the package in a release; G12Tests runs its script and holds each row to
         // this catalogue (#305, item 1). CI cannot build the add-in, which needs Office's build targets, so a reference
         // that does not ship an assembly would first show in a release, where G12 fails it. This finds it on the pull
-        // request. Each catalogue assembly and the platform needs one project reference in the plain shape the reader below
+        // request. Each catalogue assembly, the platform and the web window need one project reference in the plain shape the reader below
         // describes: copy-local, since only a copy-local reference is published (design 2.3.1: "all three as Copy Local
         // ProjectReferences"), and under no condition, so the Release build has it too. The project is read as XML, so a
         // reference in a comment is not one. Only the add-in's own file is read: what a file it imports does to a
         // reference is G12's to find in a release.
         [Fact]
-        public void The_add_in_references_the_project_of_every_catalogue_assembly_and_of_the_platform_copy_local_and_unconditionally()
+        public void The_add_in_references_the_project_of_every_catalogue_assembly_of_the_platform_and_of_the_web_window_copy_local_and_unconditionally()
         {
             string addin = Path.Combine(RepoRoot(), "mbiXaddin", "mbiXaddin.csproj");
-            string[] shipped = ModuleCatalog.All.SelectMany(m => m.Assemblies).Concat(ModuleCatalog.PlatformAssemblies).ToArray();
+            string[] shipped = ModuleCatalog.All.SelectMany(m => m.Assemblies)
+                .Concat(ModuleCatalog.PlatformAssemblies).Concat(ModuleCatalog.WebWindowAssemblies).ToArray();
 
             string[] problems = ShippingReferenceProblems(File.ReadAllText(addin), Path.GetDirectoryName(addin), shipped);
 
             Assert.True(problems.Length == 0, string.Join(" ", problems));
+        }
+
+        // The rest of what the web window needs in a release (#2674): WebView2's two assemblies, and its loader for each Excel,
+        // which is no reference, so it ships as SQLite.Interop.dll does. Each is one item, in an ItemGroup directly under <Project>,
+        // with no condition anywhere, or a release would open no window. The packages' folder has the version packages.config lists.
+        [Fact]
+        public void The_add_in_ships_WebView2_s_two_assemblies_and_both_its_loaders_unconditionally()
+        {
+            string root = RepoRoot();
+            string version = (string)XDocument.Load(Path.Combine(root, "mbiXaddin", "packages.config")).Root.Elements("package")
+                .Single(p => (string)p.Attribute("id") == "Microsoft.Web.WebView2").Attribute("version");
+            string folder = @"..\packages\Microsoft.Web.WebView2." + version + @"\";
+            string Dll(string name) => "Reference(Include=" + name + ") HintPath=" + folder + @"lib\net462\" + name + ".dll, Private=True";
+            string Loader(string path) => "Content(Include=" + folder + path + ") Link=" + path + ", CopyToOutputDirectory=PreserveNewest, PublishState=Include";
+
+            XElement project = XDocument.Load(Path.Combine(root, "mbiXaddin", "mbiXaddin.csproj")).Root;
+            string[] found = project.Descendants()
+                .Where(e => e.Attributes().Any(a => a.Value.Contains("WebView2", StringComparison.OrdinalIgnoreCase)))
+                .Select(e => e.Name.LocalName + "(" + string.Join(", ", e.Attributes().Select(a => a.Name.LocalName + "=" + a.Value)) + ") "
+                             + string.Join(", ", e.Elements().Select(m => m.Name.LocalName + (m.HasAttributes ? "(" + m.FirstAttribute + ")" : "") + "=" + m.Value.Trim()))
+                             + (e.Parent.Name.LocalName == "ItemGroup" && !e.Parent.HasAttributes && e.Parent.Parent == project ? "" : ", not in an unconditional ItemGroup directly under <Project>"))
+                .ToArray();
+
+            Assert.Equal(new[]
+            {
+                Dll("Microsoft.Web.WebView2.Core"), Dll("Microsoft.Web.WebView2.WinForms"),
+                Loader(@"runtimes\win-x64\native\WebView2Loader.dll"), Loader(@"runtimes\win-x86\native\WebView2Loader.dll"),
+            }, found);
         }
 
         private const string CoreInclude = @"..\modules\stationx\mbi.stationx.core\mbi.stationx.core.csproj";

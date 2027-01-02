@@ -179,6 +179,13 @@ namespace mbiXaddin.Core.Modules
             new List<string>(DialogAssemblies) { ProjectFileAssembly }.AsReadOnly();
 
         /// <summary>
+        /// The web window's own assemblies (#2674): the page and its messages, and the window that shows it. Both ship with
+        /// the add-in (G12). They are not the platform's: a message on the card loads that one, and these are loaded by the press that opens the window.
+        /// </summary>
+        public static readonly IReadOnlyList<string> WebWindowAssemblies =
+            Array.AsReadOnly(new[] { "mbi.window.web", "mbi.window.webview" });
+
+        /// <summary>
         /// The Module tab's name in the ribbon designer (design 2.5.1). The tab holds every module's group, and the
         /// module system alone shows or hides it, so the first-run setup leaves it as it is (2.5.5).
         /// </summary>

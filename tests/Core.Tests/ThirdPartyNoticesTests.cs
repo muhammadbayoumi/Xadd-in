@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Text.Json;
 using System.Text.RegularExpressions;
 using System.Xml.Linq;
 using Xunit;
@@ -17,11 +18,10 @@ namespace Core.Tests
     ///
     /// When a package is added or bumped, read its copyright line and licence from the package itself (its licence file,
     /// or its nuspec) and look inside its DLLs for work that needs a section of its own, as <c>Svg.dll</c> carries W3C's
-    /// SVG 1.1 DTD and <c>SQLite.Interop.dll</c> carries zlib.
+    /// SVG 1.1 DTD and <c>SQLite.Interop.dll</c> carries zlib. WebView2's four files carry none (1.0.3537.50, read 2026-12-28): the
+    /// two works its own notice names, ANTLR's runtime and StringTemplate, are in the package's build tools, which do not ship.
     ///
-    /// The web window does not ship yet: the add-in references it in Debug alone (#2029), and what stands under exactly that
-    /// condition does not count. Once the condition goes, these tests ask by themselves for WebView2's section and for React's notice (<c>app/react-LICENSE.txt</c>):
-    /// <see cref="Shipping_the_web_window_asks_for_WebView2_s_section_and_React_s_notice"/>.
+    /// What the add-in takes in Debug alone does not count: an item under exactly that condition is in no release.
     /// </summary>
     public class ThirdPartyNoticesTests
     {
@@ -49,6 +49,9 @@ namespace Core.Tests
         {
             // With no full stop: Microsoft's file for WinUI, which mbi's notice copies, ends without one.
             { "MIT License", "OTHER DEALINGS IN THE SOFTWARE" },
+            // WebView2's alone. The works in its own notice end in the same words, so the notice's first line stands with them.
+            { "BSD 3-Clause License", "EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE. --- NOTICE.txt ---" },
+            { "for the works in its notice too", "StringTemplate4 4.0.9-rc1 - BSD 3-Clause" },
             { "Microsoft Public License (MS-PL)", "fitness for a particular purpose and non-infringement." },
             { "Apache License 2.0", "END OF TERMS AND CONDITIONS" },
             { "ISC License", "THE USE OR PERFORMANCE OF THIS SOFTWARE." },
@@ -68,6 +71,18 @@ namespace Core.Tests
             Assert.True(problems.Length == 0, FileName + ": " + string.Join(" ", problems));
         }
 
+        // A package's section names its version, which the test above holds. React is no package of the add-in's: the web window's
+        // page is built with it, so its version is the page's.
+        [Fact]
+        public void React_s_section_names_the_version_that_the_page_is_built_with()
+        {
+            using (JsonDocument page = JsonDocument.Parse(ReadRepoFile("platform/mbi.window.web/app/package.json")))
+            {
+                string version = page.RootElement.GetProperty("dependencies").GetProperty("react").GetString();
+                Assert.Contains("\nReact " + version + "\n", Lines(ReadRepoFile("mbiXaddin/" + FileName)));
+            }
+        }
+
         // The reader reaches each place a third-party work comes from, so the test above cannot pass by finding nothing.
         [Fact]
         public void What_ships_is_read_from_packages_config_the_module_projects_and_their_notice_files()
@@ -78,6 +93,7 @@ namespace Core.Tests
             Assert.Contains("Microsoft.Office.Tools.Common.v4.0.Utilities", shipped.Works.Select(w => w.Name));
             Assert.Contains("mbi.platform.dll", shipped.Assemblies);
             Assert.Contains("mbi.cad.dll", shipped.Assemblies);
+            Assert.Contains("mbi.window.web.dll", shipped.Assemblies);
             Assert.Equal(
                 new[]
                 {
@@ -86,6 +102,7 @@ namespace Core.Tests
                     "platform/mbi.platform/DesignSystem/Generated/mbi-NOTICE.txt",
                     "platform/mbi.platform/DesignSystem/Generated/supabase-NOTICE.txt",
                     "platform/mbi.platform/Window/lucide-LICENSE.txt",
+                    "platform/mbi.window.web/app/react-LICENSE.txt",
                 },
                 shipped.Notices.Keys.OrderBy(k => k, StringComparer.Ordinal));
         }
@@ -96,23 +113,6 @@ namespace Core.Tests
             string[] listed = Shipped.Read(RepoRoot(), AddIn).Works.Select(w => w.Name).ToArray();
 
             Assert.All(NoSection.Keys, name => Assert.Contains(name, listed, StringComparer.OrdinalIgnoreCase));
-        }
-
-        // The reference that will ship the web window brings both to the reader above, so nobody has to remember them.
-        [Fact]
-        public void Shipping_the_web_window_asks_for_WebView2_s_section_and_React_s_notice()
-        {
-            string file = ReadRepoFile("mbiXaddin/" + FileName);
-            Shipped today = Shipped.Read(RepoRoot(), AddIn);
-            Assert.False(today.Assemblies.Contains("mbi.window.webview.dll"),
-                "The web window ships now, so the first test holds its sections. This one has done its work: remove it.");
-            Shipped withWindow = Shipped.Read(RepoRoot(), AddIn, "platform/mbi.window.webview/mbi.window.webview.csproj");
-
-            string[] problems = Problems(file, withWindow).Except(Problems(file, today)).ToArray();
-
-            Assert.Equal(2, problems.Length);
-            Assert.Matches(@"^Microsoft\.Web\.WebView2 \S+ ships and has no section\.$", problems[0]);
-            Assert.Equal("No section starts with platform/mbi.window.web/app/react-LICENSE.txt word for word.", problems[1]);
         }
 
         private const string DebugOnly = " Condition=\" '$(Configuration)' == 'Debug' \"";

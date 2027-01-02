@@ -13,16 +13,18 @@ namespace Core.Tests
     /// </summary>
     public class StartupAuditTests
     {
-#if DEBUG
+        private static readonly string[] NoActivation = new string[0];
+
+        // #2674: a release holds the web window too, so this holds in every build.
         [Fact]
         public void Only_a_RebarX_press_can_load_the_web_window()
         {
             string[] loaded = { "mbi.window.web", "mbi.window.webview" };
+            Assert.Equal(loaded, StartupAudit.Unexpected(loaded, NoActivation));
             Assert.Equal(loaded, StartupAudit.Unexpected(loaded, NoActivation, platformForDialogs: true));
             Assert.Equal(loaded, StartupAudit.Unexpected(loaded, new[] { "stationx" }));
             Assert.Empty(StartupAudit.Unexpected(loaded, new[] { "rebarx" }));
         }
-#endif
 
         [Fact]
         public void Only_an_activated_product_can_request_the_result_workbook()
@@ -34,8 +36,6 @@ namespace Core.Tests
             Assert.Empty(StartupAudit.Unexpected(loaded, new[] { "stationx" }));
             Assert.Empty(StartupAudit.Unexpected(loaded, new[] { "rebarx" }));
         }
-
-        private static readonly string[] NoActivation = new string[0];
 
         // Core.Tests cannot run the VSTO bridge. Guard the JIT boundary as well as the audit decision.
         [Fact]

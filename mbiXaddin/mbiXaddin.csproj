@@ -637,6 +637,14 @@
       <Name>mbi.window.pages</Name>
       <Private>True</Private>
     </ProjectReference>
+    <ProjectReference Include="..\platform\mbi.window.web\mbi.window.web.csproj">
+      <Name>mbi.window.web</Name>
+      <Private>True</Private>
+    </ProjectReference>
+    <ProjectReference Include="..\platform\mbi.window.webview\mbi.window.webview.csproj">
+      <Name>mbi.window.webview</Name>
+      <Private>True</Private>
+    </ProjectReference>
     <ProjectReference Include="..\platform\mbi.cad\mbi.cad.csproj">
       <Name>mbi.cad</Name>
       <Private>True</Private>
@@ -666,17 +674,10 @@
       <Private>True</Private>
     </ProjectReference>
   </ItemGroup>
-  <!-- The web window from Excel, in a Developer build only (#2029): a release build holds none of it, so these assemblies are
-       not in ModuleCatalog, whose list must ship. -->
-  <ItemGroup Condition=" '$(Configuration)' == 'Debug' ">
-    <ProjectReference Include="..\platform\mbi.window.web\mbi.window.web.csproj">
-      <Name>mbi.window.web</Name>
-      <Private>True</Private>
-    </ProjectReference>
-    <ProjectReference Include="..\platform\mbi.window.webview\mbi.window.webview.csproj">
-      <Name>mbi.window.webview</Name>
-      <Private>True</Private>
-    </ProjectReference>
+  <!-- WebView2, which shows the web window's page: its two assemblies, and the loader that starts the browser, one for each
+       Excel, 64-bit and 32-bit. WebWindowRun gives the loader's folder by this path. The loader is no reference, so it ships as
+       SQLite.Interop.dll does. G12 in release.yml fails a release that leaves one of the four out (#2674). -->
+  <ItemGroup>
     <Reference Include="Microsoft.Web.WebView2.Core">
       <HintPath>..\packages\Microsoft.Web.WebView2.1.0.3537.50\lib\net462\Microsoft.Web.WebView2.Core.dll</HintPath>
       <Private>True</Private>
@@ -685,16 +686,22 @@
       <HintPath>..\packages\Microsoft.Web.WebView2.1.0.3537.50\lib\net462\Microsoft.Web.WebView2.WinForms.dll</HintPath>
       <Private>True</Private>
     </Reference>
-    <Compile Include="PlatformBridge\HoldWatch.cs" />
-    <Compile Include="PlatformBridge\WebWindowRun.cs" />
     <Content Include="..\packages\Microsoft.Web.WebView2.1.0.3537.50\runtimes\win-x64\native\WebView2Loader.dll">
       <Link>runtimes\win-x64\native\WebView2Loader.dll</Link>
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+      <PublishState>Include</PublishState>
     </Content>
     <Content Include="..\packages\Microsoft.Web.WebView2.1.0.3537.50\runtimes\win-x86\native\WebView2Loader.dll">
       <Link>runtimes\win-x86\native\WebView2Loader.dll</Link>
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+      <PublishState>Include</PublishState>
     </Content>
+  </ItemGroup>
+  <!-- What a Developer build's button runs to open the web window from Excel (#2029). The window's own files are above and ship
+       with every build. -->
+  <ItemGroup Condition=" '$(Configuration)' == 'Debug' ">
+    <Compile Include="PlatformBridge\HoldWatch.cs" />
+    <Compile Include="PlatformBridge\WebWindowRun.cs" />
   </ItemGroup>
   <PropertyGroup>
     <VisualStudioVersion Condition="'$(VisualStudioVersion)' == ''">10.0</VisualStudioVersion>
