@@ -616,6 +616,46 @@ namespace RebarX.UI.Tests.Drawing
         }
 
         // The plan's title stands under it, as every other drawing's does, and strikes neither the plan nor the table.
+        // A table's rows from the top down, each read left to right with the place of every text.
+        private static (double X, string Text)[][] Rows(mbi.platform.drawing.Sheet page) =>
+            page.Find(RebarXSheet2.PaperId).Scene.Layers.Where(l => l.Id.StartsWith("layout.table."))
+                .SelectMany(l => l.Primitives.OfType<Label>().GroupBy(t => Math.Round(t.Anchor.Y, 3)).OrderByDescending(g => g.Key))
+                .Select(g => g.OrderBy(t => t.Anchor.X).Select(t => (Math.Round(t.Anchor.X, 3), t.Text)).ToArray()).ToArray();
+
+        /// <summary>Every value of the setting-out table stands under its own heading.</summary>
+        [Fact]
+        public void ValuesUnderTheirHeadings()
+        {
+            var rows = Rows(Project(SheetSize.A1, Sheet.Row("A", "P1", 310000.125, 2530000.875, -1, -19)).LayoutSheet(1));
+            Assert.Equal(2, rows.Length);
+            Assert.Equal(new[] { "PILE", "TYPE", "EASTING (m)", "NORTHING (m)", "CUT-OFF (m)", "TOE (m)", "DIA. (mm)" }, rows[0].Select(c => c.Text));
+            Assert.Equal(new[] { "A", "P1", "310000.125", "2530000.875", "\u22121.000", "\u221219.000", "1200" }, rows[1].Select(c => c.Text));
+            Assert.Equal(rows[0].Select(c => c.X), rows[1].Select(c => c.X));
+        }
+
+        /// <summary>The heading on each sheet counts the piles that its table holds, from 1, and names the next sheet.</summary>
+        [Fact]
+        public void HeadingCountsItsPiles()
+        {
+            const int count = 420;
+            var site = Project(SheetSize.A1, Enumerable.Range(0, count).Select(i => Sheet.Row("N" + (i + 1), "P1", 4 * (i % 30), 4 * (i / 30))).ToArray());
+            int last = site.LayoutPages.Count(), next = 1;
+            Assert.True(last > 1);
+            foreach (int number in site.LayoutPages)
+            {
+                var page = site.LayoutSheet(number);
+                var names = Rows(page).Select(r => r[0].Text).Where(t => t != "PILE").ToArray();
+                Assert.NotEmpty(names);
+                Assert.Equal(Enumerable.Range(next, names.Length).Select(i => "N" + i), names);
+                string heading = "PILE COORDINATES   /   " + next + " TO " + (next + names.Length - 1) + " OF 420" +
+                    (number < last ? "   /   CONTINUED ON SHEET " + (number + 1) : "");
+                Assert.Equal(heading, Assert.Single(page.Find(RebarXSheet2.PaperId).Scene.Layers.Single(l => l.Id == "layout.title")
+                    .Primitives.OfType<Label>(), l => l.Text.StartsWith("PILE COORDINATES")).Text);
+                next += names.Length;
+            }
+            Assert.Equal(count + 1, next);
+        }
+
         private static void CheckTitle(mbi.platform.drawing.Sheet page, string table = null)
         {
             var view = page.Find("layout");
