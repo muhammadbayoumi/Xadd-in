@@ -16,6 +16,7 @@ using mbi.platform.projects;
 using mbi.platform.validation;
 using mbi.platform.window;
 using mbi.window.core;
+using mbi.window.pages;
 using mbiXaddin.Bootstrap;
 using mbiXaddin.Core;
 using mbiXaddin.Core.Logging;
@@ -45,6 +46,8 @@ namespace mbiXaddin.PlatformBridge
         // The shell's anchor source, made and forgotten with it: the press reads its workbook through it (H1 task 8), so
         // the press and the window share the one held-workbook table (#557).
         private static ExcelAnchorSource _anchors;
+        // Whether the web window already hears who signs in and out.
+        private static bool _accountFollowed;
 
         // The window's minimum client size in logical pixels (#782): mbi.window.core's WindowSizes.MinimumWidth and
         // MinimumHeight, which the add-in does not reference.
@@ -208,50 +211,49 @@ namespace mbiXaddin.PlatformBridge
         }
 
         /// <summary>
-        /// Opens the web window with the project of the workbook in front, in a Developer build only (#2029, #2681). Null when it is open or the
-        /// user gave up at the card for WebView2 (#2672), and else why it is not, in words for the user. No Excel window (zero) means that Excel would not say. A release build holds none of it.
+        /// Opens the web window on a product's projects, or brings the open one to the front (#3210). What goes wrong is thrown: the module's press ends with it, and the
+        /// runtime reports it in the words of every module's button.
         /// </summary>
         [MethodImpl(MethodImplOptions.NoInlining)]
-        public static string OpenWebWindow(IntPtr excelWindow)
+        private static void OpenWebWindow(IPagedProduct product, IntPtr excelWindow, IWorkbookTableStore store, IResultSheets results, ILoggerService logger)
         {
-#if DEBUG
             // Excel did not answer the press, which logged it.
-            if (excelWindow == IntPtr.Zero) return WebWindowRun.Unreadable;
-            ILoggerService logger = Resolve<ILoggerService>();
-            Shell();
-            try
+            if (excelWindow == IntPtr.Zero) throw new InvalidOperationException("Excel did not say which of its windows the press came from.");
+            // The window asks by itself which workbook is in front (#2681). One that Excel does not tell is no missing workbook, so the press ends here. It also lets go of
+            // the workbooks that closed while no window was open.
+            _anchors.ForActiveWorkbook();
+            if (!_accountFollowed)
             {
-                // The window asks by itself which workbook is in front (#2681). One that Excel does not tell is no missing workbook, so that is said here. It also lets
-                // go of the workbooks that closed while no window was open.
-                _anchors.ForActiveWorkbook();
-            }
-            catch (Exception failure) when (failure is COMException || failure is InvalidComObjectException)
-            {
-                logger?.LogWarning($"The press's workbook could not be read ({failure.GetType().Name}).", SourceName);
-                return WebWindowRun.Unreadable;
-            }
-            ModuleDescriptor rebarX = ModuleCatalog.RebarX;
-            ModuleEntry entry = GetOrCreateEntry(rebarX, logger);
-            // The reporter speaks only on the first permanent failure. Cover the pending retry and later presses here.
-            bool told = entry.Runtime.State == ModuleRuntimeState.Failed && !entry.Runtime.RetryPending;
-            if (!entry.Runtime.EnsureReady(() => entry.Adapter))
-            {
-                return ModuleRuntimeMap.WebStartProblem(entry.Runtime, told, rebarX.DisplayName);
+                // Who signs in or out shows at once. Heard from the first press on: before it, nothing of the web window is loaded.
+                _accountFollowed = true;
+                IAddinState state = Resolve<IAddinState>();
+                if (state != null) state.Changed += _ => WebWindowRun.AccountChanged();
             }
 
-            entry.Adapter.TryGetService(out IWorkbookTableStore store);
-            entry.Adapter.TryGetService(out IResultSheets results);
-            return WebWindowRun.Open(_shellServices, excelWindow, (mbi.window.pages.IPagedProduct)entry.Runtime.Module, store, results, () => ThemeSignals(logger));
-#else
-            return null;
-#endif
+            WebWindowRun.Open(_shellServices, excelWindow, product, store, results, () => ThemeSignals(logger));
+        }
+
+        /// <summary>The web window, as a module's host gives it. Nothing of the window is loaded before <see cref="Open"/>.</summary>
+        private sealed class WebProductWindow : IProductWindow
+        {
+            private readonly IWorkbookTableStore _store;
+            private readonly IResultSheets _results;
+            private readonly ILoggerService _logger;
+
+            public WebProductWindow(IWorkbookTableStore store, IResultSheets results, ILoggerService logger)
+            {
+                _store = store;
+                _results = results;
+                _logger = logger;
+            }
+
+            public void Open(IPagedProduct product, IntPtr from) => OpenWebWindow(product, from, _store, _results, _logger);
         }
 
         [MethodImpl(MethodImplOptions.NoInlining)]
         public static void ShutdownAll(string reasonCode)
         {
             ILoggerService logger = Resolve<ILoggerService>();
-#if DEBUG
             // Before the shell, whose services the window's end uses.
             try
             {
@@ -261,7 +263,7 @@ namespace mbiXaddin.PlatformBridge
             {
                 logger?.LogError("The web window did not close.", ex, SourceName);
             }
-#endif
+
             // After the windows that hear Excel through them, and before the shell lets go of the workbooks. Nothing here throws.
             _shellServices?.EndSignals();
 
@@ -373,12 +375,15 @@ namespace mbiXaddin.PlatformBridge
                 // a module's input snapshot goes through it before a result sheet is stamped with it (RebarX's Calculate, #1095).
                 // It holds no state and touches no Excel object, so any thread may use it.
                 var hasher = new ShellHostServices.HashUtilityHasher();
+                var productWindow = new WebProductWindow(tableStore, resultSheets, logger);
                 _services = new ReadOnlyDictionary<Type, Func<object>>(new Dictionary<Type, Func<object>>
                 {
                     { typeof(IResultSheets), () => resultSheets },
                     { typeof(IWorkbookTables), () => workbookTables },
                     { typeof(IWorkbookTableCreation), () => tableCreation },
                     { typeof(IWorkbookTableStore), () => tableStore },
+                    // The one web window, which a product's button opens (#3210).
+                    { typeof(IProductWindow), () => productWindow },
                     { typeof(IContentHasher), () => hasher },
                     { typeof(IResultWorkbook), CreateResultWorkbook },
                     // The windows' own, once there are windows: a module's work off Excel's thread goes through it (guard G13, #2583).

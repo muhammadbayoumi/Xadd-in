@@ -186,46 +186,6 @@ namespace RebarX.UI.Tests
             Assert.Empty(creation.Calls);
         }
 
-        // ---- The press gives the window what Choose element needs ----
-
-        [Fact]
-        public async Task A_press_gives_its_window_the_hosts_table_creation()
-        {
-            var creation = new Creation();
-            var shell = new Shell();
-            var module = new RebarXModule();
-            module.Initialize(new Host(shell, creation, new Reader()));
-            var workbook = new WorkbookRef("wb-2", "Bridges.xlsx");
-
-            await module.RunEntryAsync(new EntryContext(RebarXModule.OpenCommand, workbook, IntPtr.Zero), CancellationToken.None);
-
-            // The window's content, as the shell makes it for the press.
-            using (IShellContent content = Assert.Single(shell.Opens).Factory.Create(null))
-            {
-                PageAction pile = Assert.Single(Assert.Single(content.Content.Groups.Single().Elements.Single().Pages).EmptyChoice.Items);
-                Assert.True(Press(pile));
-
-                // The creation goes to the press's workbook, by the host's service.
-                Assert.Same(workbook, Assert.Single(creation.Calls).Workbook);
-            }
-        }
-
-        [Fact]
-        public async Task A_host_without_table_creation_opens_the_window_with_Pile_inactive()
-        {
-            var shell = new Shell();
-            var module = new RebarXModule();
-            module.Initialize(new Host(shell, null, new Reader()));
-
-            await module.RunEntryAsync(new EntryContext(RebarXModule.OpenCommand, Workbook, IntPtr.Zero), CancellationToken.None);
-
-            using (IShellContent content = Assert.Single(shell.Opens).Factory.Create(null))
-            {
-                PageAction pile = Assert.Single(Assert.Single(content.Content.Groups.Single().Elements.Single().Pages).EmptyChoice.Items);
-                Assert.False(Press(pile));
-            }
-        }
-
         [Fact]
         public void Tables_left_without_starting_rows_are_logged_without_a_dialog()
         {

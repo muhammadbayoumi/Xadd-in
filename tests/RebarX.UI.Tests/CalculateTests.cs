@@ -472,59 +472,6 @@ namespace RebarX.UI.Tests
             }
         }
 
-        // ---- The press gives the window what Calculate needs ----
-
-        [Fact]
-        public async Task A_press_gives_its_window_what_Calculate_needs()
-        {
-            var sheets = new Sheets { Answer = AWrittenWrite() };
-            var shell = new Shell();
-            var module = new RebarXModule();
-            module.Initialize(new Host(shell, sheets, TextHasher.Instance, Reader.OfExample()));
-            var workbook = new WorkbookRef("wb-2", "Bridges.xlsx");
-
-            await module.RunEntryAsync(new EntryContext(RebarXModule.OpenCommand, workbook, IntPtr.Zero), CancellationToken.None);
-
-            // The window's content, as the shell makes it for the press.
-            using (IShellContent content = Assert.Single(shell.Opens).Factory.Create(null))
-            {
-                StatusItem item = Assert.Single(content.Content.StatusItems);
-                Assert.Equal(ButtonState.Active, item.Place.State);
-                Assert.True(item.Place.Press());
-
-                // The write goes to the press's workbook, by the host's sheets.
-                var call = Assert.Single(sheets.Calls);
-                Assert.Same(workbook, call.Workbook);
-                Assert.Equal("Bridges.xlsx", call.Set.Stamp.WorkbookName);
-                Assert.Equal(WrittenWords, item.Text);
-            }
-        }
-
-        [Theory]
-        [InlineData(true, false)]
-        [InlineData(false, true)]
-        [InlineData(false, false)]
-        public async Task A_host_without_what_Calculate_needs_opens_the_window_with_its_item_inactive(bool givesSheets, bool givesHasher)
-        {
-            var sheets = new Sheets { Answer = AWrittenWrite() };
-            var shell = new Shell();
-            var module = new RebarXModule();
-            module.Initialize(new Host(shell, givesSheets ? sheets : null, givesHasher ? TextHasher.Instance : null, Reader.OfExample()));
-
-            await module.RunEntryAsync(new EntryContext(RebarXModule.OpenCommand, Workbook, IntPtr.Zero), CancellationToken.None);
-
-            using (IShellContent content = Assert.Single(shell.Opens).Factory.Create(null))
-            {
-                StatusItem item = Assert.Single(content.Content.StatusItems);
-                Assert.Equal(InputsChanged, item.Text);
-                Assert.Equal((ButtonState.Inactive, InactiveReason.CannotActNow), (item.Place.State, item.Place.Reason));
-
-                // The window cannot press it, and nothing is written.
-                Assert.False(item.Place.Press());
-                Assert.Empty(sheets.Calls);
-            }
-        }
-
         // ---- What the tests stand on ----
 
         /// <summary>

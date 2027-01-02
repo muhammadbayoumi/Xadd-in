@@ -65,6 +65,6 @@ namespace mbi.rebarx.ui
         }
 
         private static string Unread(string id) =>
-            RebarXTables.Words(id) + " could not be read, so the new name cannot be written there. Choose Recognize again, then rename the type.";
+            RebarXTables.Words(id) + " could not be read, so the new name cannot be written there. Close the project and open it again, then rename the type.";
     }
 }

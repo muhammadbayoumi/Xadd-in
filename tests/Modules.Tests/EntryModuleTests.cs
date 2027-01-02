@@ -9,12 +9,11 @@ using Xunit;
 namespace Modules.Tests
 {
     /// <summary>
-    /// The entry types of StationX and RebarX (design 2.2.2). Each one's "open" command opens its module's window through
-    /// the host's shell for the press's workbook: StationX's on the owner's answer of 2026-12-16 on #643 («Open its window
-    /// (Recommended)», H1 task 8, #303), RebarX's as part R5 of plan #310 (the owner, 2026-12-19, #310 -7864497125). Both
-    /// contents stayed empty until the module's screens; StationX's still does, and RebarX's holds R4's tree (#310), which
-    /// RebarX.UI.Tests' WindowContentTests cover. The tests name each type by string, as the host
-    /// does, so nothing here compiles against a module's types.
+    /// The entry types of StationX and RebarX (design 2.2.2). StationX's "open" command opens its module's window through the
+    /// host's shell for the press's workbook, on the owner's answer of 2026-12-16 on #643 («Open its window (Recommended)», H1
+    /// task 8, #303), with nothing in it until its screens. RebarX's opens the host's web window (#1956 task 12, #3210), which
+    /// RebarX.UI.Tests' ModuleTests cover. The tests name each type by string, as the host does, so nothing here compiles
+    /// against a module's types.
     /// </summary>
     public class EntryModuleTests
     {
@@ -51,12 +50,11 @@ namespace Modules.Tests
             Assert.Equal(new[] { id + ".core" }, identity.CapabilityIds);
         }
 
-        [Theory]
-        [MemberData(nameof(TypeNames))]
-        public async Task Open_asks_the_shell_for_the_modules_window_on_the_presss_workbook(string typeName)
+        [Fact]
+        public async Task Open_asks_the_shell_for_StationXs_window_on_the_presss_workbook()
         {
             var shell = new RecordingShell();
-            IModule module = NewModule(typeName);
+            IModule module = NewModule(StationX);
             module.Initialize(new FakeHost { Shell = shell });
             var book = new WorkbookRef("wb-1", "Book1");
 
@@ -91,33 +89,11 @@ namespace Modules.Tests
         }
 
         [Fact]
-        public async Task RebarXs_content_is_made_anew_for_each_window_and_a_host_without_a_reader_opens_on_its_first_page()
-        {
-            // R4 step 1 (#310): with no reader, RebarX finds none of its tables, so the window opens on "No RebarX element".
-            var shell = new RecordingShell();
-            IModule module = NewModule(RebarX);
-            module.Initialize(new FakeHost { Shell = shell });
-            await module.RunEntryAsync(Press(new WorkbookRef("wb-1", "Book1")), CancellationToken.None);
-
-            IShellContentFactory factory = shell.Opens[0].Factory;
-            using (IShellContent first = factory.Create(null))
-            using (IShellContent second = factory.Create(null))
-            {
-                Assert.NotSame(first, second);
-                Assert.Equal("no-element", Assert.Single(Assert.Single(Assert.Single(first.Content.Groups).Elements).Pages).Id);
-                Assert.Empty(first.Content.Tabs);
-                Assert.Null(first.CreatePageBody("no-element"));
-                Assert.Null(first.CreateTabBody("any"));
-            }
-        }
-
-        [Theory]
-        [MemberData(nameof(TypeNames))]
-        public async Task A_refusal_or_a_failure_of_the_shell_reaches_the_runtime(string typeName)
+        public async Task A_refusal_or_a_failure_of_the_shell_reaches_the_runtime()
         {
             // The runtime contains an entry's failure (ring 1); the module neither swallows nor rewords it.
             var refusal = new AnchorRefusedException(AnchorRefusal.ProtectedView);
-            IModule module = NewModule(typeName);
+            IModule module = NewModule(StationX);
             module.Initialize(new FakeHost { Shell = new RecordingShell { Throw = refusal } });
 
             var thrown = await Assert.ThrowsAsync<AnchorRefusedException>(() => module.RunEntryAsync(Press(null), CancellationToken.None));

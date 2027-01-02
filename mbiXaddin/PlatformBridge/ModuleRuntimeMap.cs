@@ -15,18 +15,6 @@ namespace mbiXaddin.PlatformBridge
         /// <summary>The log source of the module host's own lines (design 2.6.7). A module's own lines keep "Module.&lt;id&gt;".</summary>
         public const string HostLogSource = "ModuleHost";
 
-#if DEBUG
-        // The reporter shows a dialog on the press that exhausts the retry.
-        internal static string WebStartProblem(ModuleRuntime runtime, bool told, string displayName)
-        {
-            if (runtime.RetryPending)
-                return Core.UI.ModuleFailureCopy.Title(ModuleFailureDialogKind.StartFailed, displayName) + ". Press New window again.";
-            return told
-                ? Core.UI.ModuleFailureCopy.Body(ModuleFailureDialogKind.StartFailed, StartFailureCause(runtime.Failure), displayName)
-                : null;
-        }
-#endif
-
         public static ModuleRuntimeStatus ToHostStatus(ModuleRuntimeState state)
         {
             switch (state)

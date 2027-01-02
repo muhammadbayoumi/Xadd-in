@@ -189,66 +189,6 @@ namespace RebarX.UI.Tests
         }
 
         [Fact]
-        public void FirstWrite_ShowsTheUndoNotice_Once()
-        {
-            var store = new Store();
-            var shell = new Shell();
-            var module = new RebarXModule();
-            module.Initialize(new Host(shell, store));
-            Assert.True(module.RunEntryAsync(new EntryContext(RebarXModule.OpenCommand, Workbook, IntPtr.Zero), CancellationToken.None).IsCompleted);
-            Assert.True(module.RunEntryAsync(new EntryContext(RebarXModule.OpenCommand, Workbook, IntPtr.Zero), CancellationToken.None).IsCompleted);
-            Assert.Equal(2, shell.Opens.Count);
-
-            With(store, rig =>
-            {
-                WindowPage caps() => rig.Content.Content.Page(RebarXContent.PileCapsPage);
-                TableEditor grid = Grid(rig.Open(RebarXContent.PileCapsPage).Single());
-                Assert.Empty(caps().Banners);
-
-                // A change typed in the sheet is not the window's write: no notice, and the workbook's one is kept (rule 9,
-                // #1318's gate, tests SHOULD-3).
-                store.Tables.SetCell(PileTables.Caps, Sheet.HeaderRow + 1, RebarXTables.PileCaps.Columns[1].Header, CellValue.FromNumber(1100));
-                store.Changed(PileTables.Caps);
-                rig.Context.RunPosted();
-                Application.DoEvents();
-                Assert.Equal(CellValue.FromNumber(1100), rig.Content.Reads[RebarXTables.PileCaps].Snapshot.Rows[0][RebarXTables.PileCaps.Columns[1].Header]);
-                Assert.Empty(caps().Banners);
-
-                Type(grid, 1, RebarXTables.PileCaps.Columns[0].Header, "PC2");
-                PageBanner notice = Assert.Single(caps().Banners);
-                Assert.Equal("rebarx.undo-notice", notice.Id);
-                Assert.Equal("Changes made here are undone with Ctrl+Z in this window; Excel's own undo list is cleared.", notice.Text);
-                Assert.Equal(BannerKind.Info, notice.Kind);
-                PageAction gotIt = Assert.Single(notice.Actions);
-                Assert.Equal("Got it", gotIt.Label);
-
-                // A second write shows no second notice; Got it closes it, and a third write brings nothing back.
-                Application.DoEvents();
-                Type(grid, 1, RebarXTables.PileCaps.Columns[1].Header, "1200");
-                Assert.Single(caps().Banners);
-                Press(gotIt);
-                Assert.Empty(caps().Banners);
-                Application.DoEvents();
-                Type(grid, 1, RebarXTables.PileCaps.Columns[1].Header, "1300");
-                Assert.Empty(caps().Banners);
-                Assert.Equal(3, store.Tables.Calls);
-            }, make: context => (RebarXContent)shell.Opens[0].Factory.Create(context));
-
-            // A second window on the same workbook writes, and shows nothing.
-            With(store, rig =>
-            {
-                TableEditor grid = Grid(rig.Open(RebarXContent.PileCapsPage).Single());
-                Type(grid, 2, RebarXTables.PileCaps.Columns[0].Header, "PC3");
-                Assert.Equal(4, store.Tables.Calls);
-                Assert.Empty(rig.Content.Content.Page(RebarXContent.PileCapsPage).Banners);
-            }, make: context => (RebarXContent)shell.Opens[1].Factory.Create(context));
-
-            // Another workbook has its own.
-            Assert.True(module.ClaimUndoNotice(new WorkbookRef("wb-2", "Other.xlsx")));
-            Assert.False(module.ClaimUndoNotice(Workbook));
-        }
-
-        [Fact]
         public void ExcelSideChange_FollowedWithoutRecognize()
         {
             var store = new Store();

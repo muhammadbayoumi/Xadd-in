@@ -1,4 +1,3 @@
-#if DEBUG
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
@@ -136,7 +135,7 @@ namespace Gallery.Tests
                         }
                         services.Front = path;
                         form.Show();
-                        Assert.Null(WebWindowRun.Open(services, form.Handle, owner, null, null, Signals));
+                        WebWindowRun.Open(services, form.Handle, owner, null, null, Signals);
                         Assert.Equal(FormWindowState.Minimized, form.WindowState);
                     }
                     // Without WebView2 the press shows a card (#2672). The variable is WebView2's own: it looks in that folder alone.
@@ -169,7 +168,7 @@ namespace Gallery.Tests
                         Environment.SetEnvironmentVariable(folder, Directory.CreateDirectory(Path.Combine(root, "none")).FullName);
                         first.Show();
                         Answer("second", () => Answer("cancel", () => { }));
-                        Assert.Null(WebWindowRun.Open(services, first.Handle, owner, null, null, Signals));
+                        WebWindowRun.Open(services, first.Handle, owner, null, null, Signals);
                         Assert.Equal(2, cards);
                         Assert.Empty(Application.OpenForms.OfType<WebWindow>());
                         Assert.NotEqual(FormWindowState.Minimized, first.WindowState);
@@ -211,6 +210,14 @@ namespace Gallery.Tests
                     const string footer = "document.querySelector('.nav-foot')?.textContent";
                     Until(() => Script(window, footer).Contains("Sample user"));
                     Assert.Contains("Premium", Script(window, footer));
+                    // Who signs out, or in again, shows with no other press.
+                    var signedIn = services.SignedIn;
+                    services.SignedIn = () => null;
+                    WebWindowRun.AccountChanged();
+                    Until(() => Script(window, footer).Contains(owner.Product.Name));
+                    services.SignedIn = signedIn;
+                    WebWindowRun.AccountChanged();
+                    Until(() => Script(window, footer).Contains("Sample user"));
                     // Without a licence, or with one that cannot be read, the next frame shows the product.
                     services.SignedIn = () => throw new InvalidOperationException("No licence.");
                     Press(second, "blank.xlsx", "xl/worksheets/sheet2.xml", "<t>P1</t>", "<t/>");
@@ -242,7 +249,7 @@ namespace Gallery.Tests
                             WebWindowRun.Close();
                             Environment.SetEnvironmentVariable(folder, had);
                         });
-                        Assert.Null(WebWindowRun.Open(services, first.Handle, owner, null, null, Signals));
+                        WebWindowRun.Open(services, first.Handle, owner, null, null, Signals);
                         Assert.Equal(4, cards);
                     }
                     finally
@@ -253,7 +260,7 @@ namespace Gallery.Tests
                     Assert.True(window.IsDisposed);
                     Assert.Equal(FormWindowState.Minimized, first.WindowState);
                     Assert.All(services.Made, books => Assert.True(books.IsDisposed && !books.WasHeard));
-                    Assert.Null(WebWindowRun.Open(services, first.Handle, owner, null, null, Signals));
+                    WebWindowRun.Open(services, first.Handle, owner, null, null, Signals);
                     Assert.Empty(Application.OpenForms.OfType<WebWindow>());
                     using var copies = new RecoveryFolder(Path.Combine(root, "Unsaved"), services.Log);
                     using var next = new Projects(new[] { owner.Product }, new ProjectFiles(), services.Hasher, services.Scheduler, services.Log, () => DateTimeOffset.Now, TimeSpan.Zero, copies);
@@ -278,4 +285,3 @@ namespace Gallery.Tests
         [DllImport("ntdll.dll")] private static extern int NtSuspendProcess(IntPtr process);
     }
 }
-#endif

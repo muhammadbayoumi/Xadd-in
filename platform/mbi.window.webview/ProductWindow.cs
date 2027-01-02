@@ -174,6 +174,9 @@ namespace mbi.window.webview
         /// </summary>
         public void Pressed() => _talk.Pressed();
 
+        /// <summary>Says that the host's answer about who is signed in may be another one (<see cref="FramePlaces"/>): the frame is drawn again where it is.</summary>
+        public void AccountChanged() => _talk.AccountChanged();
+
         // Without a responsive, ready page, leave the projects open for recovery, as at the program's end.
         private bool AskBeforeClosing()
         {

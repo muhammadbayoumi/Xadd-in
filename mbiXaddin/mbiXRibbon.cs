@@ -134,10 +134,6 @@ namespace mbiXaddin
                 // was permanent: a disabled dynamic menu never raises ItemsLoading, so nothing in that
                 // group could ever come back within the session.
                 this.grpConsole.Visible = LogMode.Current == RuntimeMode.Developer;
-#if !DEBUG
-                // What opens its window is in no release build. RebarX's group, where it stands beside today's button, is (#2029).
-                this.btnWebWindow.Visible = false;
-#endif
 
                 // ── System readiness check ──
                 if (!AddinServices.IsInitialized)
@@ -1418,39 +1414,6 @@ namespace mbiXaddin
         private void btnLog_Click(object sender, RibbonControlEventArgs e)
         {
             LogViewerPanel.ShowWindow();
-        }
-
-        // The web window on the workbook in front (#2029), beside today's window's own button. A release hides it, above.
-        private void btnWebWindow_Click(object sender, RibbonControlEventArgs e)
-        {
-            const string title = "RebarX in its new window";
-            Microsoft.Office.Interop.Excel.Window window = null;
-            try
-            {
-                IntPtr excel = IntPtr.Zero;
-                try
-                {
-                    window = Globals.ThisAddIn.Application.ActiveWindow;
-                    excel = new IntPtr(window?.Hwnd ?? Globals.ThisAddIn.Application.Hwnd);
-                }
-                catch (COMException ex)
-                {
-                    // Excel is busy. No window tells the press so, and it answers in words for the user.
-                    _logger?.LogWarning($"The press's Excel window could not be read ({ex.GetType().Name}).", SourceName);
-                }
-
-                string problem = ModuleSession.OpenWebWindow(excel);
-                if (problem != null) DialogHelper.ShowWarning(problem, title);
-            }
-            catch (Exception ex)
-            {
-                _logger?.LogError("The web window did not open.", ex, SourceName);
-                DialogHelper.ShowError("The web window did not open: " + ex.Message, title);
-            }
-            finally
-            {
-                ComInterop.Release(window);
-            }
         }
     }
 }

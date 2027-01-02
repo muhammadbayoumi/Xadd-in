@@ -176,7 +176,7 @@ namespace RebarX.UI.Tests
                 rig.Content.ChooseCageType("P1");
                 ChoiceRow row = Descendants(rig.Form).OfType<ChoiceRow>().Single();
 
-                ChoiceRowRun mass = MassPart(row, "Parties could not be read while Excel was busy. Choose Recognize again.");
+                ChoiceRowRun mass = MassPart(row, "Parties could not be read while Excel was busy. Close the project, then open it again.");
                 Assert.Equal(SheetMassPerPile(store, "P1").Number.ToString(MassPerPileFormat(), CultureInfo.CurrentCulture) + " kg",
                              mass.Value);
                 Assert.Equal(FallbackKind.Derived, mass.Kind);

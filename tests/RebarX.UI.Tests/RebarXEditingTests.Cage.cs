@@ -960,7 +960,7 @@ namespace RebarX.UI.Tests
             {
                 var grid = Grid(rig.Open(RebarXContent.PileTypesPage).Single());
                 Type(grid, 0, "Type", "P9");
-                string why = how == "missing" ? "Ring zones could not be read, so the new name cannot be written there. Choose Recognize again, then rename the type."
+                string why = how == "missing" ? "Ring zones could not be read, so the new name cannot be written there. Close the project and open it again, then rename the type."
                     : how == "Piles" || how == "SpiralZones" ? (how == "Piles" ? "Piles" : "Spiral zones") + " has a formula in Type on row " : null;
                 if (why != null) Assert.Contains(why, grid.Rows[0].Cells["Type"].ErrorText);
                 string First(TableSchema schema) => store.Tables.Read(schema).Snapshot.Rows.First()["Type"].Text;
