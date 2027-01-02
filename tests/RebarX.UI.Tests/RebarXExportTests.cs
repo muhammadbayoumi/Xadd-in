@@ -347,13 +347,13 @@ namespace RebarX.UI.Tests
         [Fact]
         public void LockedDxfRestoresFolder()
         {
-            string dwg = Path.Combine(_folder, "Bridge - P1 - Sheet 1.dwg");
-            string dxf = Path.Combine(_folder, "Bridge - P1 - Sheet 2.dxf");
+            string dwg = Path.Combine(_folder, "Bridge - P1.dwg");
+            string dxf = Path.Combine(_folder, "Bridge - P1.dxf");
             File.WriteAllText(dwg, "old dwg");
             File.WriteAllText(dxf, "old dxf");
             using (File.Open(dxf, FileMode.Open, FileAccess.Read, FileShare.None))
                 Assert.Null(_export.Run(true, Sheets(Example.Workbook()), "P1", "Bridge", () => true));
-            Assert.Equal(("Export CAD", "RebarX could not replace Bridge - P1 - Sheet 2.dxf. If it is open in another program, close it there, then export again. Nothing was written."),
+            Assert.Equal(("Export CAD", "RebarX could not replace Bridge - P1.dxf. If it is open in another program, close it there, then export again. Nothing was written."),
                 Assert.Single(_dialogs.Errors));
             Assert.Equal(new[] { dwg, dxf }, Directory.GetFiles(_folder).OrderBy(p => p));
             Assert.Equal("old dwg", File.ReadAllText(dwg));

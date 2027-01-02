@@ -489,8 +489,9 @@ namespace mbi.rebarx.ui
         {
             string other = name.EndsWith(".dwg", StringComparison.OrdinalIgnoreCase) ? ".dxf"
                          : name.EndsWith(".dxf", StringComparison.OrdinalIgnoreCase) ? ".dwg" : null;
-            return other != null && _formerStart != null && name.StartsWith(_formerStart, StringComparison.OrdinalIgnoreCase)
-                && File.Exists(Path.Combine(_folder, Path.ChangeExtension(name, other)));
+            if (other == null || _formerStart == null || !name.StartsWith(_formerStart, StringComparison.OrdinalIgnoreCase)) return false;
+            string pair = Path.Combine(_folder, Path.ChangeExtension(name, other));
+            return File.Exists(pair) && !_files.Any(f => string.Equals(f.Key, pair, StringComparison.OrdinalIgnoreCase));
         }
 
         internal string EarlierFiles()

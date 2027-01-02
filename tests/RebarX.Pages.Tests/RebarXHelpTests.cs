@@ -399,6 +399,16 @@ namespace RebarX.Pages.Tests
             Assert.Equal(new[] { "One file", "One file · One file for each sheet" }, help.Sections[1].Facts.Select(f => f.Value));
         }
 
+        [Theory]
+        [InlineData("CAD drawings", "one type", "One for each pile type", "One for the project")]
+        [InlineData("CAD frame", "xref", "In its own file", "Inside each drawing")]
+        public void Cad_help_gives_both_choices_and_the_blank(string header, string says, string blank, string other)
+        {
+            var help = mbi.rebarx.pages.RebarXSettingsHelp.Of(header, _ => CellValue.Empty, null);
+            Assert.Contains(says, help.Sections[0].Facts[0].Value);
+            Assert.Equal(new[] { blank, blank + " · " + other }, help.Sections[1].Facts.Select(f => f.Value));
+        }
+
         [Fact]
         public void RebarXHelpTests_words_for_each_input()
         {

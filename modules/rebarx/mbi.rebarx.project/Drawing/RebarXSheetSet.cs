@@ -99,7 +99,7 @@ namespace mbi.rebarx.ui.drawing
         {
             internal readonly Sheet Sheet;
             private readonly string _id;
-            private readonly string _tab;
+            internal readonly string Tab;
             private readonly Scene _paper;
             internal readonly Polyline Mark;
             private readonly Dictionary<string, (Polyline Line, Label Heading, Layer Content)> _boxes =
@@ -110,7 +110,7 @@ namespace mbi.rebarx.ui.drawing
             {
                 Sheet = sheet;
                 _id = number.ToString(CultureInfo.InvariantCulture);
-                _tab = TabName(mark, number);
+                Tab = TabName(mark, number);
                 _paper = sheet.Find(RebarXSheet2.PaperId).Scene;
                 var layers = _paper.Layers.ToDictionary(l => l.Id);
                 Mark = layers["sheet.grid"].Primitives.OfType<Polyline>().Single(p =>
@@ -165,7 +165,7 @@ namespace mbi.rebarx.ui.drawing
                 var views = Sheet.Viewports.Where(v => v.Id != RebarXSheet2.PaperId).Select(v =>
                     new SheetView(new ModelDrawing(_id + "/" + v.Id, v.Scene, v.Transform.Ratio, DrawingPlacement.Placed),
                         v.Paper, v.Transform.WorldCentre)).ToArray();
-                return new SheetPage(_id, _tab, Sheet.Size, Part(common, sharedMark, false), views);
+                return new SheetPage(_id, Tab, Sheet.Size, Part(common, sharedMark, false), views);
             }
         }
     }

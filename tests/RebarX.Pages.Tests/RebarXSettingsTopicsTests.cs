@@ -136,9 +136,8 @@ namespace RebarX.Pages.Tests
             Assert.Equal(groups[3], notes.Group);
             var export = topics[index++];
             Assert.Equal(("Drawing sheet", "Exported files"), (export.Group, export.Title));
-            var pdf = Assert.Single(export.Settings);
-            Assert.Equal("PDF files", pdf.Row.Header);
-            Assert.Equal(CellValue.FromText("One file"), pdf.BlankOf(_ => CellValue.Empty).Value);
+            Assert.Equal(new[] { ("PDF files", "One file"), ("CAD drawings", "One for each pile type"), ("CAD frame", "In its own file") },
+                export.Settings.Select(s => (s.Row.Header, s.BlankOf(_ => CellValue.Empty).Value.Text)));
             Assert.Equal(topics.Count, index);
         }
 

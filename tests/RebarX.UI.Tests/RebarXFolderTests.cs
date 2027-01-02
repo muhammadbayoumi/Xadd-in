@@ -530,7 +530,7 @@ namespace RebarX.UI.Tests
                     : ACadSharp.IO.DxfReader.Read(bytes, null)).Entities);
                 count++;
             }
-            Assert.Equal(4, count);
+            Assert.Equal(3, count); // A drawing in two formats, and its frame.
         }
 
         /// <summary>Failure while making any file, or replacing the last, keeps the original set.</summary>
@@ -814,7 +814,7 @@ namespace RebarX.UI.Tests
             Assert.Contains("Bridge - A_1 - Bar schedule (2).pdf", files);
             foreach (string ext in new[] { ".dwg", ".dxf", ".pdf" })
             {
-                string sheet = "Bridge - A_1 - Sheet " + (refused ? 1 : 3);
+                string sheet = "Bridge - A_1" + (ext == ".pdf" ? " - Sheet " + (refused ? 1 : 3) : "");
                 Assert.Contains(sheet + " (2)" + ext, files);
                 if (refused) Assert.DoesNotContain(sheet + ext, files);
             }
@@ -825,7 +825,8 @@ namespace RebarX.UI.Tests
                 second.Files.Where(f => f.Value.Type?.Mark == "A:1" && f.Value.Format != RebarXFolder.Kind.Workbook).Select(f => f.Key));
             foreach (bool apart in new[] { true, false })
                 foreach (var file in RebarXFolder.Of(page, folder, "Bridge", "A/1", apart, default).Files)
-                    if (file.Value.Format != RebarXFolder.Kind.Warnings) File.WriteAllText(file.Key, "first");
+                    // Both types read the project's frame, so the second export replaces it.
+                    if (file.Value.Format != RebarXFolder.Kind.Warnings && !file.Key.EndsWith("Frame A1.dwg")) File.WriteAllText(file.Key, "first");
             var joined = RebarXFolder.Of(page, folder, "Bridge", "A:1", false, default);
             Assert.Contains(joined.Files, f => f.Key.EndsWith("A_1 - Drawings (2).pdf"));
             Assert.Contains(joined.Files, f => f.Key.EndsWith("A_1 - Bar schedule (2).xlsx"));
@@ -894,10 +895,10 @@ namespace RebarX.UI.Tests
 
         /// <summary>One type retains its project numbers.</summary>
         [Theory]
-        [InlineData(null, false, 15)]
-        [InlineData(null, true, 22)]
-        [InlineData("P2", false, 7)]
-        [InlineData("P2", true, 8)]
+        [InlineData(null, false, 10)]
+        [InlineData(null, true, 17)]
+        [InlineData("P2", false, 6)]
+        [InlineData("P2", true, 7)]
         public void FileList(string mark, bool apart, int count)
         {
             var plan = RebarXFolder.Of(Sheets(RebarXSheetsTests.Copies(3)), folder, "Bridge", mark, apart, default);
@@ -914,13 +915,7 @@ namespace RebarX.UI.Tests
             {
                 string type = "Bridge - P" + i + " - ";
                 if (apart) Assert.Contains(type + "Bar schedule.pdf", names);
-                foreach (int n in new[] { 2 * i - 1, 2 * i })
-                {
-                    string sheet = type + "Sheet " + n;
-                    Assert.Contains(sheet + ".dwg", names);
-                    Assert.Contains(sheet + ".dxf", names);
-                    if (apart) Assert.Contains(sheet + ".pdf", names);
-                }
+                if (apart) foreach (int n in new[] { 2 * i - 1, 2 * i }) Assert.Contains(type + "Sheet " + n + ".pdf", names);
             }
         }
 

@@ -39,7 +39,7 @@ namespace RebarX.Pages.Tests
                 "Round as the code says", "Bar shape reference", "Key plan piles", "Bars past zone change",
                 "Stagger of the laps in a bundle", "Test pile title", "Setting-out piles", "Coordinate grid",
                 "Bar projection unit", "Lap sections", "Spiral at a cage joint", "Full stock bars", "Detailing reference",
-                "Spiral into the pile cap", "Spiral and rings 75 mm from head", "Legal owner", "Zone lengths", "Levels where cut-offs differ", "Cage sections", "PDF files",
+                "Spiral into the pile cap", "Spiral and rings 75 mm from head", "Legal owner", "Zone lengths", "Levels where cut-offs differ", "Cage sections", "PDF files", "CAD drawings", "CAD frame",
             };
             expected.AddRange(choices.Select(header => (PileTables.Settings, header, "Left blank, so RebarX takes this choice.")));
             Assert.Equal(expected, ColumnWords.Columns());
