@@ -189,16 +189,64 @@ namespace RebarX.UI.Tests
             Assert.Equal(new[] { @".\Piers 1_ 2_ A_B - Frame A1.dwg" }, Reads(Dwg(Write(plan)["Piers 1, 2; A=B - P1.dwg"])));
         }
 
-        /// <summary>A drawing holds 255 layouts, so 256 sheets in one are refused before any file, with the way out.</summary>
+        /// <summary>More sheets than one drawing can hold are refused before any file, with the way out.</summary>
         [Fact]
         public void TooManySheets()
         {
-            var plan = Plan(Copies(128, Project));
-            Assert.Empty(plan.Files);
-            Assert.Equal("RebarX cannot put 256 sheets in one drawing. A CAD drawing holds 255 layouts at most. " +
-                "In Settings, under Exported files, set CAD drawings to One for each pile type, and export again.", plan.Skipped);
-            Assert.NotEmpty(Plan(Copies(127, Project), "P1").Files);
-            Assert.Equal(257, Cad(Plan(Copies(128))).Length);
+            Assert.Equal(255, mbi.rebarx.ui.RebarXCad.MostLayouts);
+            RebarXFolder Of(string drawings, string mark, int most)
+            {
+                var page = Copies(3, drawings);
+                return RebarXFolder.Of(page.Read, page.Size, folder, "Bridge", mark, false, default, null, most);
+            }
+            const string six = "RebarX cannot put 6 sheets in one drawing. A CAD drawing holds 5 layouts at most. " +
+                "In Settings, under Exported files, set CAD drawings to One for each pile type, and export again.";
+            foreach (string mark in new[] { null, "P1" })
+            {
+                var plan = Of(Project, mark, 5);
+                Assert.Empty(plan.Files);
+                Assert.Equal(six, plan.Skipped);
+                Assert.Equal(mark == null ? 7 : 3, Cad(Of(null, mark, 5)).Length);
+                Assert.Equal(3, Cad(Of(Project, mark, 6)).Length);
+            }
+        }
+
+        // The dialogs answer with one path, as a user who types a name of their own.
+        private RebarXExportTests.Dialogs Choose(string name) => new RebarXExportTests.Dialogs { Answer = _ => Path.Combine(folder, name) };
+
+        /// <summary>Export CAD writes the files that the folder's export does, beside the name the user gives the drawing.</summary>
+        [Theory]
+        [InlineData(null, null, "Bridge - P2.dwg", "Bridge - P2.dwg", "Bridge - Frame A1.dwg, Bridge - P2.dwg, Bridge - P2.dxf")]
+        [InlineData(null, Inside, "Bridge - P2.dwg", "Mine.dwg", "Mine.dwg, Mine.dxf")]
+        [InlineData(Project, null, "Bridge.dwg", "Bridge - Frame A1.dwg", "Bridge - Frame A1 (2).dwg, Bridge - Frame A1.dwg, Bridge - Frame A1.dxf")]
+        public void ExportCad(string drawings, string inside, string offered, string chosen, string expected)
+        {
+            var dialogs = Choose(chosen);
+            string saved = new RebarXExport(dialogs, null).Run(true, Copies(3, drawings, inside), "P2", "Bridge", null);
+            Assert.Empty(dialogs.Errors);
+            Assert.Equal(offered, Assert.Single(dialogs.Asked));
+            var names = Directory.GetFiles(folder).Select(Path.GetFileName).Where(n => !n.EndsWith("Warnings.pdf")).OrderBy(n => n, StringComparer.Ordinal).ToArray();
+            Assert.Equal(expected, string.Join(", ", names));
+            string frame = names.SingleOrDefault(n => n.Contains("Frame A1") && n.EndsWith(".dwg") && n != chosen);
+            Assert.StartsWith("Saved " + chosen, saved);
+            if (frame != null) Assert.Contains(frame, saved);
+            var drawing = Dwg(File.ReadAllBytes(Path.Combine(folder, chosen)));
+            Assert.Equal(frame == null ? new string[0] : new[] { @".\" + frame }, Reads(drawing));
+            Assert.Equal(drawings == null ? 2 : 6, Tabs(drawing).Length);
+        }
+
+        /// <summary>A frame that another program holds open stops the whole export: no drawing is left reading an older frame.</summary>
+        [Fact]
+        public void LockedFrame()
+        {
+            string frame = Path.Combine(folder, "Bridge - Frame A1.dwg");
+            File.WriteAllText(frame, "old");
+            var dialogs = Choose("Bridge - P1.dwg");
+            using (File.Open(frame, FileMode.Open, FileAccess.Read, FileShare.None))
+                Assert.Null(new RebarXExport(dialogs, null).Run(true, Copies(1), "P1", "Bridge", null));
+            Assert.StartsWith("RebarX could not replace Bridge - Frame A1.dwg.", Assert.Single(dialogs.Errors).Item2);
+            Assert.Equal(new[] { frame }, Directory.GetFiles(folder));
+            Assert.Equal("old", File.ReadAllText(frame));
         }
 
         /// <summary>The frame's name belongs to no type, and two marks that clean to one name keep a pair each.</summary>

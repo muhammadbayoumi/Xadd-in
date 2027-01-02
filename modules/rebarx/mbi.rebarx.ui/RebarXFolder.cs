@@ -286,10 +286,10 @@ namespace mbi.rebarx.ui
         internal string Skipped => string.Join(Environment.NewLine, _skipped);
         private IEnumerable<Target> Destinations => _files.Select(f => new Target(f.Key, null));
 
-        private RebarXFolder(RebarXRead read, SheetSize size, string folder)
+        private RebarXFolder(RebarXRead read, SheetSize size, string folder, int layouts)
         {
             Sheets = RebarXSheets.Of(read, size: size);
-            _cad = new RebarXCad(Sheets);
+            _cad = new RebarXCad(Sheets, layouts);
             _folder = folder;
         }
 
@@ -298,10 +298,10 @@ namespace mbi.rebarx.ui
             Of(page.Read.ForExport(), page.Size, folder, projectName, mark, apart, stop, progress);
 
         internal static RebarXFolder Of(RebarXRead read, SheetSize size, string folder, string projectName, string mark,
-            bool apart, CancellationToken stop, Action<int, int> progress)
+            bool apart, CancellationToken stop, Action<int, int> progress, int layouts = RebarXCad.MostLayouts)
         {
             stop.ThrowIfCancellationRequested();
-            var plan = new RebarXFolder(read, size, folder);
+            var plan = new RebarXFolder(read, size, folder, layouts);
             var sheets = plan.Sheets;
             stop.ThrowIfCancellationRequested();
             // The first sheet can number the entire project. A cancelled calculation never enters the read's cache.

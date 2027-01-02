@@ -25,6 +25,7 @@ namespace mbi.rebarx.ui
         private readonly RebarXSheetSet.Frame _frame = new RebarXSheetSet.Frame();
         private readonly Dictionary<string, int> _printable = new Dictionary<string, int>(PileMarks.Comparer);
         private readonly List<string> _marks = new List<string>();
+        private readonly int _most;
         private LayoutPlan _plan;
         private byte[] _frameFile;
 
@@ -34,9 +35,10 @@ namespace mbi.rebarx.ui
         /// <summary>Whether each DWG holds its frame, in place of reading the frame's own file.</summary>
         internal bool Complete { get; }
 
-        internal RebarXCad(RebarXSheets sheets)
+        internal RebarXCad(RebarXSheets sheets, int most = MostLayouts)
         {
             _sheets = sheets;
+            _most = most;
             OneDrawing = RebarXTables.OneDrawing(sheets.Read.Input);
             Complete = RebarXTables.CompleteDrawings(sheets.Read.Input);
         }
@@ -70,9 +72,9 @@ namespace mbi.rebarx.ui
         internal string Refusal(string mark)
         {
             int layouts = OneDrawing ? _printable.Values.Sum() : _printable[mark];
-            if (layouts <= MostLayouts) return null;
+            if (layouts <= _most) return null;
             return "RebarX cannot put " + layouts.ToString(CultureInfo.InvariantCulture) + " sheets in one drawing. A CAD drawing holds " +
-                MostLayouts.ToString(CultureInfo.InvariantCulture) + " layouts at most. " + (OneDrawing
+                _most.ToString(CultureInfo.InvariantCulture) + " layouts at most. " + (OneDrawing
                     ? "In Settings, under Exported files, set CAD drawings to One for each pile type, and export again."
                     : "Nothing was written.");
         }
