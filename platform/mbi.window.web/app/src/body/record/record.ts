@@ -219,15 +219,18 @@ function address() {
 }
 
 export function writeDraft(column: string, before: string, text: string) {
-  const data = current!.data!;
-  const draft = { column, text, before: data.draft?.before ?? before };
+  const data = current?.data;
+  if (!data || data.readOnly) return;
+  const draft = { column, text, before: data.draft?.column === column ? data.draft.before : before };
   const fields = { ...address(), row: data.row, column, text, open: true };
   if (fits('draft', protocol, fields)) post('draft', fields);
   show({ ...current!, data: { ...data, draft } });
 }
 
 export function take(column: string, text: string, back = false, unit?: string) {
-  const data = current!.data!, row = data.row;
+  const data = current?.data;
+  if (!data || data.readOnly) return;
+  const row = data.row;
   const typed = { ...address(), row, column, text: back ? '' : text, back };
   const clear = { ...address(), rows: String(row), columns: column.length + ':' + column + (unit ? unit.length + ':' + unit : '') };
   const empty = !text && !back;
@@ -243,9 +246,18 @@ export function take(column: string, text: string, back = false, unit?: string) 
   show({ ...current!, data: { ...data, draft: undefined } });
 }
 
+/** A cancelled correction also dismisses a previously refused entry. */
+export function cancelField(column: string) {
+  const data = current?.data;
+  if (!data || data.readOnly || (data.draft && data.draft.column !== column)) return;
+  const cell = recordCell(column);
+  if (cell?.state === 'refused' && cell.held !== undefined) take(column, cell.held, true);
+  else confirmRecord(true);
+}
+
 export function confirmRecord(cancel = false) {
   const data = current?.data, draft = data?.draft;
-  if (!data || !draft) return false;
+  if (!data || data.readOnly || !draft) return false;
   const drop = cancel || !changedDraft();
   if (drop || !draft.text)
     post('draft', { ...address(), row: data.row, column: draft.column, text: '', open: false });

@@ -9,11 +9,13 @@ import { nextEdit } from '../table/edits';
 import { RecordRows } from './RecordRows';
 import './record.css';
 import { ChoiceGroups } from './ChoiceRows';
+import { CoverDetail } from './CoverDetail';
 
 function Pane({ state }: { state: ReturnType<typeof record> }) {
   const root = useRef<HTMLDivElement>(null);
   const topic = state?.record.topics.find(t => t.id === state.topic);
   const groups = state && filtering(state) ? results(state) : undefined;
+  const cover = !groups && topic?.rows?.length === 4 && topic.rows.every(row => row.column) ? topic.cover : undefined;
   const rows = groups ? groups.flatMap(group => group.rows) : topic ? rowsOf(topic, state?.group) : [];
   useLayoutEffect(() => {
     function shortcut(event: KeyboardEvent) {
@@ -36,23 +38,39 @@ function Pane({ state }: { state: ReturnType<typeof record> }) {
     if (!pane) return;
     pane.scrollTop = 0;
     const title = pane.querySelector('header')!, heads = pane.querySelector('thead');
+    const detail = pane.querySelector<HTMLElement>('.cover-detail');
+    const frame = detail?.closest('.frame');
+    frame?.setAttribute('data-cover-settings', '');
     const measure = () => {
       const height = title.offsetHeight, labels = heads?.offsetHeight ?? 0;
+      const diagram = detail?.offsetHeight ?? 0;
       // Keep room for the heading, column labels and a page of rows.
-      const pin = window.innerHeight > 540 && pane.clientHeight >= height + labels + 4 * 61;
+      const pin = window.innerHeight > 540 && pane.clientHeight >= height + labels + diagram + (detail ? 110 : 4 * 61);
+      const pinDetail = !!detail && pane.clientHeight >= diagram + labels + 110;
+      const pinned = (pin ? height : 0) + (pinDetail ? diagram : 0);
       pane.toggleAttribute('data-pinned', pin);
-      pane.style.setProperty('--pinned', (pin ? height : 0) + 'px');
-      pane.style.scrollPaddingTop = ((pin ? height : 0) + labels) + 'px';
+      if (detail) {
+        detail.toggleAttribute('data-sticky', pinDetail);
+        detail.style.top = (pin ? height : 0) + 'px';
+      }
+      pane.style.setProperty('--pinned', pinned + 'px');
+      pane.style.scrollPaddingTop = (pinned + labels) + 'px';
     };
     measure();
     const observer = new ResizeObserver(measure);
     observer.observe(pane);
     observer.observe(title);
+    if (detail) observer.observe(detail);
     if (heads) observer.observe(heads);
-    return () => observer.disconnect();
-  }, [topic?.id, state?.group, !!rows.length, !state?.data, state?.query, state?.changed]);
+    return () => {
+      observer.disconnect();
+      frame?.removeAttribute('data-cover-settings');
+    };
+  }, [topic?.id, state?.group, !!rows.length, !!cover, !state?.data, state?.query, state?.changed]);
 
   useLayoutEffect(() => {
+    // Leave the diagram in view on entry. An explicit move still selects its field.
+    if (cover && !state?.focus) return;
     const row = root.current?.querySelector<HTMLElement>('tr[aria-current=true]');
     const controls = row?.querySelectorAll<HTMLElement>('.record-value input, .record-value textarea, .record-value button');
     const field = controls?.[state?.column && row?.dataset.unit === state.column ? 1 : 0];
@@ -69,22 +87,24 @@ function Pane({ state }: { state: ReturnType<typeof record> }) {
   const heading = query.trim() ? 'Search results' : changed ? 'Project changes' : topic.title;
   return <>
     <TopicRow />
-    <div className="record" ref={root}>
-      <header><h2 dir="auto">{heading}</h2>
+    <div className="record" ref={root} data-cover={cover ? true : undefined}>
+      <header><h2 dir="auto" tabIndex={cover ? -1 : undefined}>{heading}</h2>
         <div>
           {!readOnly && (['undo', 'redo'] as const).map(action => <button key={action} className="button" data-kind="icon"
             aria-label={action === 'undo' ? 'Undo' : 'Redo'} disabled={!record[action]} aria-disabled={!record[action]}
             onClick={() => post(action, { page: record.page, project: record.of.project, edit: nextEdit() })}>
             <Icon name={action + '-2'} />
           </button>)}
-          <button className="button" aria-pressed={changed} onClick={() => filter(query, !changed)}>
+          <button className="button" data-kind={cover ? 'quiet' : undefined} aria-pressed={changed} onClick={() => filter(query, !changed)}>
             <Icon name="list-filter" />{changed ? 'Show all' : 'Changed'}
           </button>
         </div>
       </header>
+      {cover && topic.rows && <CoverDetail cover={cover} rows={topic.rows} chosen={state.chosen}
+        cells={state.data.cells} draft={readOnly ? undefined : state.data.draft} />}
       {readOnly && <div className="record-lock"><Icon name="lock" />{readOnly}</div>}
       {!groups && topic.choices && <ChoiceGroups choices={topic.choices} group={state.group} />}
-      {rows.length ? <RecordRows choices={choices} rows={rows} groups={groups}
+      {rows.length ? <RecordRows cover={cover} choices={choices} rows={rows} groups={groups}
         locked={!!readOnly} cells={state.data.cells} chosen={state.chosen} /> :
         groups && <div className="empty">
           <h2>No matching settings</h2>

@@ -28,6 +28,7 @@ namespace mbi.window.pages
         internal RecordLine(RecordSetting setting, string unit, string value, string blank, RecordControl control, bool own)
         {
             Id = setting.Id;
+            Name = setting.Name;
             Header = setting.Row.Header;
             UnitHeader = setting.Row.UnitHeader;
             Unit = unit;
@@ -40,7 +41,7 @@ namespace mbi.window.pages
         /// <summary>The column header or fixed label.</summary>
         public string Id { get; }
         /// <summary>The name shown beside the value.</summary>
-        public string Name => Id;
+        public string Name { get; }
         /// <summary>The value column, or null for a fixed row.</summary>
         public string Header { get; }
         /// <summary>The unit column when the user chooses the unit.</summary>

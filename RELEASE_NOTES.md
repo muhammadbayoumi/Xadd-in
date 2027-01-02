@@ -30,6 +30,7 @@ asks for a release. A release fails when its top heading is not its version. The
 
 - If an update is withdrawn, you can still install a replacement even if you skipped a version. The add-in protects updates already loaded in another Excel session and retries cleanup when busy files become available.
 - After a failed check, you can review a different update before installing it. If an update becomes optional, you can use the ribbon again.
+- In RebarX Settings, Cover & spacing shows what each cover measures and what a blank value means. Preview edits on the drawing, enlarge it, or undo a change.
 - Updates now leave your workbooks and other Excel sessions open. Save your work and reopen Excel when you are ready. If a required update is interrupted, you can retry it from the same pane.
 - If a background update uses a new signing certificate or the add-in cannot verify the current installation, you can review the certificate and update manually.
 - Some optional updates now download while you work and take effect the next time you open Excel. You can keep working without closing your workbooks.

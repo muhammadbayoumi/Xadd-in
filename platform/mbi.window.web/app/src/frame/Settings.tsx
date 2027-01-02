@@ -1,5 +1,5 @@
-import { useEffectEvent, useId, useLayoutEffect, useRef, useState } from 'react';
-import { putDropDownOn } from '../controls/dropdown.js';
+import { useId, useLayoutEffect, useRef, useState } from 'react';
+import { SettingsDropdown } from '../SettingsDropdown';
 import { smallControls } from '../controls/small-controls.js';
 import { ignoreHeldKey, ignoreSecondClick } from '../controls/held.js';
 import { on, post } from '../host';
@@ -22,36 +22,6 @@ interface Said {
 }
 
 const choose = ({ id }: SettingsRow, value: string) => post('setting', { id, value });
-
-function List({ row, said }: { row: SettingsRow; said: Said }) {
-  const button = useRef<HTMLButtonElement>(null), list = useRef<HTMLDivElement>(null);
-  const texts = row.choices.map(({ text }) => text), at = row.choices.findIndex(({ value }) => value === row.value);
-  const colour = row.choices[at]?.colour;
-  // The rows of an open list are the ones it opened with, also where the window has sent others since.
-  const listed = useRef(row.choices);
-  const read = useEffectEvent(() => {
-    listed.current = row.choices;
-    return { texts, value: texts[at] ?? '', colours: row.choices.map(({ colour }) => colour) };
-  });
-  const take = useEffectEvent((_: string, index: number) => {
-    // The second click of a double click would press what stood under the list.
-    ignoreSecondClick(document);
-    const { value } = listed.current[index];
-    // What stands already is no choice.
-    if (value !== row.value) choose(row, value);
-  });
-  useLayoutEffect(() => putDropDownOn(button.current!, list.current!, {
-    read: () => read(),
-    choose: (text, index) => take(text, index),
-    words: { search: 'Search', none: 'No matches', left: count => String(count) },
-  }), []);
-  return <>
-    <button ref={button} className="button dropdown" data-kind="plain" {...said}>
-      {colour && <i className="colour-patch" style={{ background: `var(${colour})` }} />}<span dir="auto">{texts[at]}</span><Icon name="chevron-down" /></button>
-    {/* In the card: what stands outside it takes no press while it is open. */}
-    <div ref={list} className="list" aria-label={row.title} />
-  </>;
-}
 
 function IconChoices({ row, said }: { row: SettingsRow; said: Said }) {
   const group = useRef<HTMLDivElement>(null), asked = useRef(row.value);
@@ -97,7 +67,8 @@ function Control({ row, said }: { row: SettingsRow; said: Said }) {
       if (row.choices.length > 0 && row.choices.every(c => c.glyph && Object.hasOwn(shapes, c.glyph))) {
         return <IconChoices row={row} said={said} />;
       }
-      return <List row={row} said={said} />;
+      return <SettingsDropdown title={row.title} choices={row.choices} value={row.value} said={said}
+        select={value => choose(row, value)} />;
     case 'switch':
       // It turns when the window says so.
       return <button className="switch" role="switch" aria-checked={row.value === 'true'} {...said} onClick={() => choose(row, String(row.value !== 'true'))} />;

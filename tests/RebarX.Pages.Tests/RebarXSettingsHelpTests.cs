@@ -83,7 +83,7 @@ namespace RebarX.Pages.Tests
             return string.Join(Environment.NewLine, RebarXTables.Settings.Columns.Select(column =>
             {
                 var body = Help(column.Header);
-                Assert.Equal("About · " + column.Header, body.Title);
+                Assert.Equal("About · " + (column.Header == "Cover" ? "Side cover" : column.Header), body.Title);
                 Assert.Equal(FactsLook.Words, body.Look);
                 Assert.True(body.Sections[0].Card);
                 Assert.Single(body.Sections[0].Facts);
@@ -95,18 +95,18 @@ namespace RebarX.Pages.Tests
 
         [Theory]
         [InlineData(0, null)]
-        [InlineData(1, "1 pile type uses its own Cover.")]
-        [InlineData(2, "2 pile types use their own Cover.")]
+        [InlineData(1, "1 pile type uses its own side cover.")]
+        [InlineData(2, "2 pile types use their own side cover.")]
         public void Type_values_are_counted_separately(int count, string expected)
         {
             var types = Sheet.Read(RebarXTables.PileTypes, Sheet.Row("P1", 1200, count > 0 ? 75 : null, 18000, 1, 80),
                 Sheet.Row("P2", 1200, count > 1 ? 80 : null, 18000, 1));
             var input = PileInput.Read(Example.Workbook(types));
             var body = Help("Cover", input);
-            Assert.Equal("Clear distance from the pile face to the outside of the cage.", Value(body, "Cover (mm)"));
-            Assert.Equal("Each pile type must provide its own cover.", Value(body, "If blank"));
+            Assert.Equal("Clear distance from the pile face to the outermost reinforcement.", Value(body, "Side cover (mm)"));
+            Assert.Equal("Set the side cover for each pile type.", Value(body, "If blank"));
             Assert.Equal(("A pile type’s value overrides the project value. " + expected).TrimEnd(), Value(body, "Pile types"));
-            Assert.EndsWith("1 pile type uses its own Bottom cover.", Value(Help("Bottom cover", input), "Pile types"));
+            Assert.EndsWith("1 pile type uses its own bottom cover.", Value(Help("Bottom cover", input), "Pile types"));
         }
 
         [Theory]
@@ -124,8 +124,8 @@ namespace RebarX.Pages.Tests
 
         // The owner approved these words on 29 December 2026 (#2765, #2767), so the test holds its own copy of them.
         [Theory]
-        [InlineData("Cover", "Cover (mm)", "Clear distance from the pile face to the outside of the cage.")]
-        [InlineData("Bottom cover", "Bottom cover (mm)", "Clear distance between the cage and the pile toe.")]
+        [InlineData("Cover", "Side cover (mm)", "Clear distance from the pile face to the outermost reinforcement.")]
+        [InlineData("Bottom cover", "Bottom cover (mm)", "Minimum clearance from the bottom of the cage to the pile toe.")]
         [InlineData("Legal owner", "Legal owner", "Whose name to print on the drawing. Leave blank for the contractor.")]
         [InlineData("Project", "Project", "Project name in the title block.")]
         [InlineData("Zone lengths", "Zone lengths", "Where to show zone lengths on the drawing.")]
@@ -141,7 +141,7 @@ namespace RebarX.Pages.Tests
         public void A_card_says_the_approved_words(string header, string name, string words)
         {
             var body = Help(header);
-            Assert.Equal("About · " + header, body.Title);
+            Assert.Equal("About · " + (header == "Cover" ? "Side cover" : header), body.Title);
             Assert.Equal((name, words), (body.Sections[0].Facts[0].Name, body.Sections[0].Facts[0].Value));
             string source = RebarXSettings.Sections.SelectMany(s => s.Rows).FirstOrDefault(r => r.Header == header)?.Source;
             Assert.Equal(source, body.Sections.Skip(1).SelectMany(s => s.Facts).FirstOrDefault(f => f.Name == "Source")?.Value);
@@ -166,6 +166,14 @@ namespace RebarX.Pages.Tests
             Assert.Equal("Scope, If blank, Project choices, Conditional details", Order("Spiral at a cage joint"));
             Assert.Equal("If blank, Choices", Order("Legal owner"));
             Assert.Equal("If blank", Order("Coordinate grid")); // one choice is no choice
+        }
+
+        [Fact]
+        public void Required_spacing_cannot_be_reset_by_clearing_the_editor()
+        {
+            var body = Help(Header(PileTables.MinClearSpacing));
+            Assert.Equal("A value is required. Clearing the field keeps the last accepted value.", Value(body, "If blank"));
+            Assert.Contains("aggregate", Value(body, "Source"));
         }
 
         [Fact]

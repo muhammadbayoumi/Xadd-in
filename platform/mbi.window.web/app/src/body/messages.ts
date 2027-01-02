@@ -123,12 +123,27 @@ export interface TableHead {
   copy?: { label: string; name: string; done: string; refused: string };
 }
 
+export interface DetailPath { d: string; width?: string; dash?: string }
+/** The four rows, in order, describe side cover, bottom cover, minimum spacing and lap spacing. */
+export interface CoverSettings {
+  headings: string[]; hints: string[]; individual: string;
+  scope: string; bottomDefault: number; definitions: string[];
+  side: {
+    decimal: string; diameter: number; count: number; longitudinal: number; spiral: number; ring: number; ringInset: number;
+    mark: string; title: string; face: string; outer: string; steel: string[];
+    variable: string; contact: string; outside: string;
+  };
+  bottom: { title: string; end: string; face: string; outside: string };
+  captions: string[]; labels: string[]; toe: DetailPath[];
+}
+
 export interface RecordTopic {
   id: string; group: string; title: string; icon: Shape[];
   own: number;
   fault?: 'error' | 'warning';
   rows?: RecordRow[];
   choices?: RecordChoices;
+  cover?: CoverSettings;
 }
 
 export interface RecordRow {
