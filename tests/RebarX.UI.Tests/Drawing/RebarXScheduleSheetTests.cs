@@ -312,7 +312,7 @@ namespace RebarX.UI.Tests.Drawing
                 Viewport drawing = Assert.Single(sheets.ScheduleSheetOf(type.Mark, out _).Viewports);
                 int count = SamePaper(paper, drawing, schedule: true);
                 var table = drawing.Scene.Layers.Single(l => l.Id == "schedule.bars");
-                Assert.Equal(7.468, table.Primitives.OfType<Label>().First().Size, 3);
+                Assert.Equal(7.236, table.Primitives.OfType<Label>().First().Size, 3);
                 var schedule = drawing.Scene.Layers.Skip(count).SelectMany(l => l.Primitives).ToList();
                 Assert.NotEmpty(schedule);
                 Assert.All(schedule, p => Assert.True(clear.Contains(p.Bounds), p.Bounds.ToString()));

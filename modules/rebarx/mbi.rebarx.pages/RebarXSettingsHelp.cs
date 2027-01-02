@@ -91,7 +91,8 @@ namespace mbi.rebarx.pages
             {
                 case "Cover": return "Clear distance from the pile face to the outside of the cage.";
                 case "Bottom cover": return "Clear distance between the cage and the pile toe.";
-                case "Legal owner": return "Whose name to print on the drawing. Leave blank for the contractor.";
+                case "Title column width": return "Enter 100 to 170 mm, or leave blank for the sheet size's default.";
+                case "Legal owner": return "Blank means the contractor. The name prints here only if the contractor box is absent or names a different company.";
                 case "Drawing number prefix": return "The fixed part before the sheet number and revision.";
                 case "Document type": return "The kind of document printed on every sheet.";
                 case "Drawing title": return "The words printed before each pile type's mark.";

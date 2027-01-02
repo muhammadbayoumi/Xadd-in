@@ -126,7 +126,7 @@ namespace RebarX.Pages.Tests
         [Theory]
         [InlineData("Cover", "Cover (mm)", "Clear distance from the pile face to the outside of the cage.")]
         [InlineData("Bottom cover", "Bottom cover (mm)", "Clear distance between the cage and the pile toe.")]
-        [InlineData("Legal owner", "Legal owner", "Whose name to print on the drawing. Leave blank for the contractor.")]
+        [InlineData("Legal owner", "Legal owner", "Blank means the contractor. The name prints here only if the contractor box is absent or names a different company.")]
         [InlineData("Project", "Project", "Project name in the title block.")]
         [InlineData("Zone lengths", "Zone lengths", "Where to show zone lengths on the drawing.")]
         [InlineData("Levels where cut-offs differ", "Levels where cut-offs differ",

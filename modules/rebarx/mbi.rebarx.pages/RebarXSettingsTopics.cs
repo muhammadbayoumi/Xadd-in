@@ -72,7 +72,7 @@ namespace mbi.rebarx.pages
 
             Add(sheet, "title", "Title block",
                 "M2.5 4h19v16h-19zM2.5 15h19m-8 0v5M6 8h7",
-                Column(RebarXTables.ProjectName), RecordRow.Column(RebarXTables.LegalOwnerSpec.Header, null),
+                Column(RebarXTables.TitleColumnWidth), Column(RebarXTables.ProjectName), RecordRow.Column(RebarXTables.LegalOwnerSpec.Header, null),
                 Column(RebarXTables.DrawnBy), Column(RebarXTables.CheckedBy), Column(RebarXTables.ApprovedBy));
             Add(sheet, "notes", "Key plan & notes",
                 "M3 3h18v13l-5 5H3zM16 21v-5h5M7 8h10M7 12h6",

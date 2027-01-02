@@ -20,6 +20,41 @@ namespace RebarX.Pages.Tests
     public sealed partial class RebarXProductPagesTests
     {
         [Theory]
+        [InlineData("")]
+        [InlineData("150")]
+        [InlineData("200")]
+        public void TitleColumnWidthInOldProject(string typed)
+        {
+            const string header = "Title column width";
+            Open();
+            Assert.True(_project.Edits.Current.Tables["Settings"].Rows.Single()[header].IsBlank);
+            if (typed.Length > 0) Change("Settings", header, CellValue.FromText(typed));
+            _project.Check();
+            using var talk = SettingsWindow(out var sent, out var say);
+            say(SelectSetting(header));
+            if (typed == "200") say(SelectSetting(header).Add("fault", true));
+            var record = (RecordBody)_pages.Body("settings");
+            var topic = record.Topics.Single(t => t.Id == "title");
+            Assert.Equal("ISO 9431:1990, 5.1", topic.Settings.Single(s => s.Row.Header == header).Row.Source);
+            var cells = new RecordCells(record.Table, NumberFormatInfo.InvariantInfo);
+            var line = cells.Lines(topic, h => _project.Edits.Current.Tables["Settings"].Rows.Single()[h]).Single(l => l.Header == header);
+            Assert.Equal("mm", line.Unit);
+            Assert.StartsWith("170", line.Blank);
+            var warnings = _project.Findings.Current.Findings.Where(f => f.Title.Contains(header)).ToList();
+            Assert.Equal(typed == "200" ? 1 : 0, warnings.Count);
+            if (warnings.Count > 0)
+            {
+                Assert.NotNull(RebarXIssues.SettingDestination(warnings.Single()));
+                Assert.Contains(sent, message => message.Contains("100 and 170 mm") && message.Contains("entered 200") && message.Contains("used 170 mm"));
+            }
+            string file = Path.Combine(_folder, "width.xlsx");
+            Assert.Equal(mbi.platform.projects.FileProblem.None, _projects.SaveAsAsync(_project, file, false).Result.Problem);
+            _projects.Close(_project);
+            var saved = _projects.OpenAsync(file).Result.Project.Edits.Current.Tables["Settings"].Rows.Single()[header];
+            Assert.Equal(typed, saved.IsBlank ? "" : saved.Text);
+        }
+
+        [Theory]
         [InlineData(true)]
         [InlineData(false)]
         public void PileTypeEditResendsSheetNotesOnlyWhileSettingsIsOpen(bool open)

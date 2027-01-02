@@ -39,10 +39,10 @@ namespace mbi.rebarx.ui
         private readonly ConcurrentDictionary<SheetSize, drawing.ProjectSheets> _numbers = new ConcurrentDictionary<SheetSize, drawing.ProjectSheets>();
         internal drawing.ProjectSheets Numbers(SheetSize size) => NumberSheets(size, drawing.RebarXListsSheet.ForProject);
 
-        internal drawing.ProjectSheets CachedNumbers(SheetSize size) => _numbers.TryGetValue(size, out var numbers) ? numbers : null;
+        internal drawing.ProjectSheets CachedNumbers(SheetSize size) => _numbers.TryGetValue(Input.Paper(size), out var numbers) ? numbers : null;
 
         internal drawing.ProjectSheets NumberSheets(SheetSize size, drawing.ProjectSheets.FitType fit, System.Threading.CancellationToken stop = default) =>
-            _numbers.GetOrAdd(size, paper => new drawing.ProjectSheets(paper, Schedule, Input, fit, stop));
+            _numbers.GetOrAdd(Input.Paper(size), paper => new drawing.ProjectSheets(paper, Schedule, Input, fit, stop));
 
         private RebarXRead(IReadOnlyDictionary<TableSchema, ReadResult> reads, WorkbookSnapshot snapshot, PileInput input, PileSchedule schedule,
                            bool complete)
@@ -90,7 +90,7 @@ namespace mbi.rebarx.ui
 
         /// <summary>The characters the sheets of this size cannot print. Nothing is kept while the font cannot be read, so the next call asks again.</summary>
         internal IReadOnlyList<Finding> Letters(SheetSize size) => !Complete || drawing.SheetFont.Read(out _) == null
-            ? Array.Empty<Finding>() : _letters.GetOrAdd(size, paper => SheetFontWarnings.Of(Input, Schedule, paper));
+            ? Array.Empty<Finding>() : _letters.GetOrAdd(Input.Paper(size), paper => SheetFontWarnings.Of(Input, Schedule, paper));
 
         internal int TurnedOffFor(SheetSize size) => Input.Warnings.TurnedOff(Schedule.Issues) +
             (!Input.Warnings.IsOn(WarningChoices.MissingLetters) && Letters(size).Count != 0 ? 1 : 0);

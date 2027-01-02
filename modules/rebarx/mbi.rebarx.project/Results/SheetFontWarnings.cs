@@ -18,6 +18,7 @@ namespace mbi.rebarx.ui.results
         {
             cancellation.ThrowIfCancellationRequested();
             if (schedule.Types.Count == 0) return Array.Empty<Finding>();
+            size = input.Paper(size);
             Func<string, double> width = null;
 
             // Keep ordinary validation independent of drawing time. Measure the column only for a missing character.
@@ -119,7 +120,7 @@ namespace mbi.rebarx.ui.results
                         string text = input.SettingText(RebarXTables.DrawingTitle);
                         if (boxes != null)
                         {
-                            var fitTitle = SheetFont.Titles(title, width);
+                            var fitTitle = SheetFont.Titles(title, width, size.TitleColumnWidth);
                             int kept = marks.Max(mark =>
                             {
                                 var fit = fitTitle(mark);
@@ -151,7 +152,7 @@ namespace mbi.rebarx.ui.results
                         yield return (PartyCell(PileTables.Address), party.Address);
                     }
                     else if (party.Role == input.LegalOwner && Shows("title"))
-                        yield return (PartyCell(PileTables.Name), title.PrintedOwner(s => SheetFont.Fits(s, width, 2)));
+                        yield return (PartyCell(PileTables.Name), title.PrintedOwner(s => SheetFont.Fits(s, width, 2, size.TitleColumnWidth)));
                 }
 
                 // The newest revision and date also appear in the title block.

@@ -222,12 +222,12 @@ namespace RebarX.UI.Tests
                 Sheet.Read(RebarXTables.RingZones, Both(1, 60000, 20, 2000)),
             };
             if (projectNotes) tables.Add(LongSettings());
-            var sheets = Of(tables.ToArray());
+            var sheets = RebarXSheets.Of(Read(null, tables.ToArray()), size: SheetSize.A1.WithTitleColumnWidth(150));
             string words = Words(sheets.SheetOf("P2", out _));
             Assert.Contains("SHEET 4 DRAWS", words);
             Assert.DoesNotContain("SHEET 1", words);
             Assert.StartsWith("Sheet 4 ", sheets.ScaleWarnings["P2"]);
-            var page = ProjectWarnings.Of(SheetSize.A1, sheets.Read, sheets.Drawings.LeftOut, sheets.NoSheets(), sheets.ScaleWarnings, sheets.DetailsWarnings, sheets.ListWarnings);
+            var page = ProjectWarnings.Of(sheets.Size, sheets.Read, sheets.Drawings.LeftOut, sheets.NoSheets(), sheets.ScaleWarnings, sheets.DetailsWarnings, sheets.ListWarnings);
             Assert.Equal("Sheets 4, 5 and 6", page.Types.Single(t => t.Mark == "P2").State);
         }
 
@@ -245,7 +245,7 @@ namespace RebarX.UI.Tests
             for (int letters = 40; letters <= 90; letters++)
             {
                 Func<string, double> width = text => text.Length * 100.0 / letters;
-                var expected = whole.SelectMany(note => mbi.platform.drawing.SheetBlockContent.NoteLines(note, RebarXSheet2.ColumnWidthMm, width).Select((l, n) => (n == 0 ? "" : " ") + l));
+                var expected = whole.SelectMany(note => mbi.platform.drawing.SheetBlockContent.NoteLines(note, SheetSize.A1.TitleColumnWidth, width).Select((l, n) => (n == 0 ? "" : " ") + l));
                 Assert.Equal(expected, RebarXListsSheet.Fit(SheetSize.A1, type, own, own, read.Input.Revisions, read.Input.References, null, width, 100, 3).Notes);
             }
         }
@@ -345,7 +345,7 @@ namespace RebarX.UI.Tests
             Assert.Null(RebarXSheets.Of(read));
         }
 
-        /// <summary>The owner cell stays labelled even without a contractor.</summary>
+        /// <summary>The default owner is either absent or already named in the contractor box.</summary>
         [Theory]
         [InlineData("Contractor", "Builder")]
         [InlineData("Owner", "")]
@@ -354,8 +354,8 @@ namespace RebarX.UI.Tests
             var sheets = Of(Sheet.Read(RebarXTables.Parties, Sheet.Row(role, "Builder")));
             Assert.Equal(expected, sheets.Title.LegalOwner);
             var title = Drawing.RebarXScheduleSheetTests.Title(sheets.SheetOf("P1", out _));
-            Assert.Contains("LEGAL OWNER", title);
-            Assert.Equal(expected != "", title.Contains("Builder"));
+            Assert.DoesNotContain("LEGAL OWNER", title);
+            Assert.DoesNotContain("Builder", title);
         }
 
         [Fact]
@@ -624,7 +624,8 @@ namespace RebarX.UI.Tests
 
         /// <summary>Overflowing documents have a continuation and a single warning.</summary>
         [Theory]
-        [InlineData(200, false)]
+        [InlineData(150, false)]
+        [InlineData(200, true)]
         [InlineData(500, true)]
         public void LongListsKeepBothSheets(int documents, bool omitted)
         {
@@ -750,11 +751,13 @@ namespace RebarX.UI.Tests
         }
 
         [Fact]
-        public void NoSheets_ReusesAllFourSheetsAlreadyShown()
+        public void NoSheets_ReusesAllSheetsAlreadyShown()
         {
             var sheets = Of(ExportTests.CaseTables(true, true));
             Assert.NotNull(sheets.SheetOf("P1", out _));
-            Assert.NotNull(sheets.SectionsSheetOf("P1", out _));
+            Assert.Equal(2, sheets.SectionPages("P1"));
+            for (int i = 0; i < sheets.SectionPages("P1"); i++)
+                Assert.NotNull(sheets.SectionsSheetOf("P1", out _, i));
             Assert.NotNull(sheets.ScheduleSheetOf("P1", out _));
             Assert.NotNull(sheets.ListsSheetOf("P1", out _));
             int made = sheets.Made;
@@ -817,7 +820,7 @@ namespace RebarX.UI.Tests
         public void SheetOf_WithASmallerHeadDetail_KeepsTheScaleWarning()
         {
             var log = new Log();
-            RebarXSheets sheets = Of(log, SmallerDetails());
+            RebarXSheets sheets = RebarXSheets.Of(Read(null, SmallerDetails()), log, SheetSize.A1.WithTitleColumnWidth(150));
 
             Assert.NotNull(sheets.SheetOf("P1", out string noSheet));
             Assert.Null(noSheet);

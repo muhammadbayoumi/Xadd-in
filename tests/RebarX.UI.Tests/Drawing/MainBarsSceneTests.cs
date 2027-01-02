@@ -445,12 +445,14 @@ namespace RebarX.UI.Tests.Drawing
         [Fact]
         public void WideColumns_DropLanesBeforeCompacting()
         {
+            // At the default 170 mm the columns no longer fit beside the details.
+            var paper = SheetSize.A1.WithTitleColumnWidth(150);
             var type = CloseLaps(wide: true);
             // Three 24.8 mm gaps before compacting. Keeping a lane would fit only after compacting.
-            Assert.True(3 * 24.8 + 7.2 + 8.5 > RebarXSheet2.WidestMainBarsMm(SheetSize.A1));
-            Near(68.1, MainBarsScene.ReachMm(SheetSize.A1, type, false));
-            Assert.True(68.1 + 8.5 < RebarXSheet2.WidestMainBarsMm(SheetSize.A1));
-            var brackets = Draw(type).Layers.Last().Primitives.OfType<Polyline>().ToArray();
+            Assert.True(3 * 24.8 + 7.2 + 8.5 > RebarXSheet2.WidestMainBarsMm(paper));
+            Near(68.1, MainBarsScene.ReachMm(paper, type, false));
+            Assert.True(68.1 + 8.5 < RebarXSheet2.WidestMainBarsMm(paper));
+            var brackets = Draw(type, paper).Layers.Last().Primitives.OfType<Polyline>().ToArray();
             Near(brackets[2].Points[0].X, brackets[3].Points[0].X);
         }
 
@@ -469,23 +471,25 @@ namespace RebarX.UI.Tests.Drawing
             Assert.All(brackets, b => Near(brackets[0].Points[0].X / across, b.Points[0].X / across));
         }
 
-        /// <summary>Columns that fit only over the frame's centring mark still have their sheet 2 (#2177's review).</summary>
+        /// <summary>Many columns stand closer together, clear of the frame's centring mark, and the two end details stay side by side.</summary>
         [Fact]
-        public void ManyColumns_StandOverTheFramesMark_BeforeTheSheetIsLost()
+        public void ManyColumns_StandCloser_BesideTheTwoDetails()
         {
+            // At the default 170 mm this pile's toe detail stands under the head's.
+            var paper = SheetSize.A1.WithTitleColumnWidth(150);
             (double End, int Count, double Bar)[] runs = { (3500, 20, 20), (7500, 20, 20), (12000, 16, 20), (13500, 12, 25), (19500, 16, 12), (22000, 20, 40), (24000, 20, 12) };
             var type = RebarXSheet2Tests.Type(2200, 24000,
                 runs.Select((r, i) => new LongitudinalZoneRow(i, "P1", i == 0 ? 0 : runs[i - 1].End, r.End, r.Count, r.Bar)).ToArray(),
                 new[] { new SpiralZoneRow(0, "P1", 0, 24000, 12, 150) }, cap: 1000);
-            Near(72.1, MainBarsScene.ReachMm(SheetSize.A1, type, false));
+            Near(72.1, MainBarsScene.ReachMm(paper, type, false));
             // The shorter labels leave room for the normal gap beside the toe.
-            var layout = RebarXSheet2.Layout.Of(SheetSize.A1, type);
+            var layout = RebarXSheet2.Layout.Of(paper, type);
             Assert.False(layout.Under);
-            Assert.True(layout.ToeDetail.MaxX <= RebarXSheet2.BlocksColumn(SheetSize.A1).MinX);
+            Assert.True(layout.ToeDetail.MaxX <= RebarXSheet2.BlocksColumn(paper).MinX);
             Assert.True(layout.ToeDetail.MinX - layout.HeadDetail.MaxX >= 0.5);
         }
 
-        /// <summary>Where not even that keeps the head's and the toe's details side by side, the words stay off the mark (#2483).</summary>
+        /// <summary>Where closer columns are still too wide, the toe's detail stands under the head's and the words keep off the mark (#2483).</summary>
         [Fact]
         public void ColumnsTooWideForTheTwoDetails_StayOffTheFramesMark()
         {
@@ -493,14 +497,13 @@ namespace RebarX.UI.Tests.Drawing
             var type = RebarXSheet2Tests.Type(2200, 42000,
                 runs.Select((r, i) => new LongitudinalZoneRow(i, "P1", i == 0 ? 0 : runs[i - 1].End, r.End, r.Count, r.Bar)).ToArray(),
                 new[] { new SpiralZoneRow(0, "P1", 0, 42000, 12, 150) }, cap: 1000);
-            // 4 mm less over the mark, and still too wide.
             Near(96.4, MainBarsScene.ReachMm(SheetSize.A1, type, false));
             Assert.True(RebarXSheet2.Layout.Of(SheetSize.A1, type).Under);
         }
 
         // The scene as RebarXSheet2 draws it: under the elevation's exaggeration on the sheet.
-        private static Scene Draw(PileTypeSchedule type)
-            => MainBarsScene.Draw(SheetSize.A1, type, "v1", RebarXSheet2.ElevationExaggeration(SheetSize.A1, type));
+        private static Scene Draw(PileTypeSchedule type, SheetSize size = null)
+            => MainBarsScene.Draw(size ?? SheetSize.A1, type, "v1", RebarXSheet2.ElevationExaggeration(size ?? SheetSize.A1, type));
 
         // Three longitudinal runs: the first two longer than one stock bar, the third 7.5 m, one bar (s2:441).
         private static PileTypeSchedule ThreeRuns()

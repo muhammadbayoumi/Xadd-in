@@ -30,7 +30,7 @@ namespace mbi.rebarx.ui.drawing
         /// <summary>Fits the lists for a drawing composed with the given font.</summary>
         public static RebarXListsSheet Fit(SheetSize size, PileTypeSchedule type, PileSchedule schedule, PileInput input, mbi.platform.drawing.pdf.TrueTypeFont font)
         {
-            return ForProject(size, type, schedule, input, SheetFont.Width(font), 1, 1);
+            return ForProject(input.Paper(size), type, schedule, input, SheetFont.Width(font), 1, 1);
         }
 
         /// <summary>Number of the elevation.</summary>
@@ -63,10 +63,10 @@ namespace mbi.rebarx.ui.drawing
                 int heading = own.Count;
                 // Reserve the maximum digit count only in generated notes. Keep the actual words.
                 string widest = new string('8', digits);
-                own = Wrap(own, 0, "", text => widthAtOne(System.Text.RegularExpressions.Regex.Replace(text,
+                own = Wrap(size.TitleColumnWidth, own, 0, "", text => widthAtOne(System.Text.RegularExpressions.Regex.Replace(text,
                     @"(?<=SHEET )\d+|^\d+(?= DRAWS)", widest)));
                 notes = notes.Count == heading ? own : own.Concat(new[] { notes[heading] })
-                    .Concat(Wrap(notes, heading + 1, " ", widthAtOne)).ToArray();
+                    .Concat(Wrap(size.TitleColumnWidth, notes, heading + 1, " ", widthAtOne)).ToArray();
             }
 
             bool Fits(int lines, int rows)
@@ -102,7 +102,7 @@ namespace mbi.rebarx.ui.drawing
             return fit;
         }
 
-        private static IReadOnlyList<string> Wrap(IReadOnlyList<string> lines, int start, string prefix, Func<string, double> widthAtOne)
+        private static IReadOnlyList<string> Wrap(double columnWidth, IReadOnlyList<string> lines, int start, string prefix, Func<string, double> widthAtOne)
         {
             var result = new List<string>();
             string continuation = prefix + " ";
@@ -111,7 +111,7 @@ namespace mbi.rebarx.ui.drawing
                 string note = lines[i++].TrimStart(' ');
                 while (i < lines.Count && lines[i].StartsWith(continuation, StringComparison.Ordinal))
                     note += " " + lines[i++].TrimStart(' ');
-                var wrapped = SheetBlockContent.NoteLines(note, RebarXSheet2.ColumnWidthMm, widthAtOne);
+                var wrapped = SheetBlockContent.NoteLines(note, columnWidth, widthAtOne);
                 result.AddRange(wrapped.Select((s, n) => (n == 0 ? prefix : continuation) + s));
             }
             return result;
@@ -171,7 +171,8 @@ namespace mbi.rebarx.ui.drawing
         {
             var boxes = new List<(SheetBlock, Bounds)>();
             Bounds room = RebarXSheet3.Room(size);
-            const double gap = 14, width = RebarXSheet2.ColumnWidthMm;
+            const double gap = 14;
+            double width = size.TitleColumnWidth;
             double top = room.MaxY - gap, height = room.Height - 2 * gap;
             int columns = (int)((room.Width - gap) / (width + gap));
 

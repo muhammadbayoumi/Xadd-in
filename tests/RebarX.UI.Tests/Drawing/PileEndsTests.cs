@@ -70,6 +70,14 @@ namespace RebarX.UI.Tests.Drawing
                             Assert.Contains(mark + "H12@150+1.5TURNS", pane);
                             printed[first] = mark + "H12@150+1.5TURNS";
                         }
+                        // Case 27's sheet has the head at 1:25 and one row. The pane has it at 1:30 and the same words in two.
+                        if (slot == RebarXSheet2.HeadDetailSlot && n == 27)
+                        {
+                            int first = pane.IndexOf("(03)+1.5TURNS");
+                            Assert.True(first >= 0);
+                            Assert.Equal("H12@100", pane[first + 1]);
+                            pane[first] = "(03)H12@100+1.5TURNS";
+                        }
                         less.AddRange(printed.Where(word => !pane.Any(said => said.Contains(word)))
                             .Select(word => n + " " + type.Mark + " " + slot + ": " + word));
                         if (n == 8) Assert.DoesNotContain(pane, word => word.StartsWith("PILE") && word.EndsWith("CAP") || word.StartsWith("CAPTOP") || word.StartsWith("SOFFIT"));

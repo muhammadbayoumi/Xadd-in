@@ -40,6 +40,7 @@ namespace mbi.rebarx.pages
             Add(RebarXTables.BarSizes, new RecordBlank(CellValue.FromText(RebarXTables.DefaultBarSizes)));
             Add(PileTables.MaxAggregateSize, Words("Keep minimum spacing"));
             Add(PileTables.Cover, Words("By pile type"));
+            Number(RebarXTables.TitleColumnWidth, RebarXSheets.DefaultSize.DefaultTitleColumnWidth);
             Number(PileTables.BottomCover, PilePreferences.DefaultBottomCover);
             Number(PileTables.MinClearSpacing, PilePreferences.DefaultMinClearSpacing);
             Number(PileTables.StockLength, PilePreferences.DefaultStockLength);

@@ -6,6 +6,7 @@ using System.Security.Cryptography;
 using System.Text;
 using mbi.platform;
 using mbi.platform.drawing;
+using mbi.platform.drawing.pdf;
 using mbi.platform.drawing.svg;
 using mbi.rebarx.core;
 using mbi.rebarx.ui;
@@ -48,6 +49,7 @@ namespace RebarX.UI.Tests.Drawing
                 var title = Title(size == SheetSize.A3 ? "" : "Test site");
                 var plan = size == SheetSize.A3 ? singleRow : piles;
                 var key = plan.KeyPlan(plan.Types.Single());
+                var width = SheetFont.Width(ZoneChainsTests.Font);
                 int count = 1 + RebarXSheet3.Count(size, type);
                 var cuts = new List<string>();
                 int pairs = 0;
@@ -63,8 +65,8 @@ namespace RebarX.UI.Tests.Drawing
                     try
                     {
                         sheet = page == 1
-                            ? RebarXSheet2.Of(size, type, title, Array.Empty<string>(), parties, revisions, refs, key, count + 1, "v", _ => { })
-                            : RebarXSheet3.Of(size, type, title, Array.Empty<string>(), parties, revisions, refs, key, count + 1, "v", _ => { }, page: page - 2);
+                            ? RebarXSheet2.Of(size, type, title, Array.Empty<string>(), parties, revisions, refs, key, count + 1, "v", _ => { }, width)
+                            : RebarXSheet3.Of(size, type, title, Array.Empty<string>(), parties, revisions, refs, key, count + 1, "v", _ => { }, width, page: page - 2);
                     }
                     catch (InvalidOperationException ex)
                     {
@@ -85,6 +87,17 @@ namespace RebarX.UI.Tests.Drawing
                     if (page > 1 && sheet.Find(RebarXSheet2.HeadDetailSlot) != null) id = id.Replace("sections", "details");
                     log.WriteLine(row + "drawn,," + string.Join(" ", views.Select(v => FormattableString.Invariant($"{v.Id}={v.Transform.Ratio:R}"))));
                     if (page == 1) CheckZoneLeaders(id, sheet.Find(RebarXSheet2.ElevationId), failures);
+                    // The line that sends to the sections stands on the paper itself, so no view's own check sees it.
+                    // It keeps 2 mm from every word, as a title does from the line under it.
+                    var see = sheet.Viewports[0].Scene.Layers.SingleOrDefault(l => l.Id == RebarXSheet2.SeeSectionsId)?.Primitives.Cast<Label>().Single();
+                    if (see != null)
+                    {
+                        var line = FontMeasure.OnPaper(see, sheet.Viewports[0].Transform, ZoneChainsTests.Font, fromCapitals: true).Inflate(0, 2);
+                        failures.AddRange(views.SelectMany(CentringMarks.Words).Where(line.Intersects).Select(word => id + " sections' line too near " + word));
+                        // Its height leaves the line over the elevation in every case but one, whose head detail is named beside it.
+                        bool moved = Math.Abs(see.Anchor.X - RebarXSheet2.Layout.Of(size, type).SeeSections.Anchor.X) > 1e-6;
+                        if (moved != (n == 14 && size == SheetSize.A2)) failures.Add(id + " sections' line moved: " + moved);
+                    }
                     bool picture = size != SheetSize.A1 && (n == 1 || n == 2 || n == 11 || n == 12 || n == 16);
                     if (size == SheetSize.A1 || picture)
                     {
@@ -242,10 +255,9 @@ namespace RebarX.UI.Tests.Drawing
                     Assert.Equal(PileSections.CutsOf(type).Select(RebarXSheet2.SectionId), cuts);
                 }
             }
-            // Ordered A1 SVG hashes. Only the clip rectangles of 10 and 12-P3
-            // differ from main, to include the full dimension tick (#1429).
+            // Ordered A1 SVG hashes with the default 170 mm title column (#3179).
             Assert.Equal(28, originals.Count);
-            Assert.Equal("4F2DE46476D9D150CF60574EE58D4225039B4EFDC736473123E5F2F48C560F07",
+            Assert.Equal("F24C33C7B51A790DABB6C1192318BF05433B9665C3EE03E78452D9AC81BE306C",
                 Digest(Encoding.ASCII.GetBytes(string.Concat(originals.Values))));
             File.WriteAllLines(Path.Combine(folder, "errors.txt"), failures);
             Assert.True(failures.Count == 0, string.Join(Environment.NewLine, failures));
@@ -262,7 +274,8 @@ namespace RebarX.UI.Tests.Drawing
                 new[] { new RingZoneRow(0, "P1", 0, 5000, 20, 2000), new RingZoneRow(1, "P1", 5000, 10000, 16, 1500) },
                 Array.Empty<PileRow>())).Types.Single();
 
-            var pages = NarrowSections.Plan(SheetSize.A3, type);
+            // At the default 100 mm one page holds both sections.
+            var pages = NarrowSections.Plan(SheetSize.A3.WithTitleColumnWidth(150), type);
             Assert.Equal(2, pages.Count);
             string BelowSection(SectionsLayout page)
             {

@@ -122,6 +122,7 @@ namespace RebarX.UI.Tests
                     "Scale | Text | optional | ",
                     "Note choices | Text | optional | ",
                     "PDF files | Choice | optional |  | One file; One file for each sheet",
+                    "Title column width | Text | optional | mm",
                 },
                 [PileTables.Types] = new[]
                 {
@@ -205,7 +206,7 @@ namespace RebarX.UI.Tests
         {
             Assert.Equal(new[]
                          {
-                             "Settings Drawing number prefix", "Settings Document type", "Settings Drawing title", "Settings Scale",
+                             "Settings Drawing number prefix", "Settings Document type", "Settings Drawing title", "Settings Scale", "Settings Title column width",
                              "PileTypes Type", "LongitudinalZones Type", "SpiralZones Type", "RingZones Type", "Piles Pile", "Piles Type",
                              "Piles Cap", "PileCaps Cap", "Parties Name", "Revisions Rev", "Revisions Description", "References Type",
                              "References Document no.",
@@ -308,7 +309,7 @@ namespace RebarX.UI.Tests
                 {
                     RebarXTables.Zone, RebarXTables.Length, RebarXTables.LegalOwner, RebarXTables.WarningChoices, RebarXTables.NoteChoices, "PdfFiles", RebarXTables.DrawnBy, RebarXTables.CheckedBy,
                     RebarXTables.ApprovedBy, RebarXTables.Notes, RebarXTables.BarSizes,
-                    RebarXTables.DrawingNumberPrefix, RebarXTables.DocumentType, RebarXTables.DrawingTitle, RebarXTables.Scale,
+                    RebarXTables.DrawingNumberPrefix, RebarXTables.DocumentType, RebarXTables.DrawingTitle, RebarXTables.Scale, RebarXTables.TitleColumnWidth,
                 }));
             }
 
@@ -399,6 +400,7 @@ namespace RebarX.UI.Tests
                 CellValue.Empty, CellValue.Empty, CellValue.Empty, CellValue.Empty, // Title block
                 CellValue.Empty,   // Note choices
                 CellValue.FromText("One file"),
+                CellValue.Empty,   // Title column width
             }, RebarXTables.Settings.Columns.Select(c => row[c.Header]));
             Assert.Equal(12000, PilePreferences.DefaultStockLength);
             Assert.Equal(100, PilePreferences.DefaultMinClearSpacing);

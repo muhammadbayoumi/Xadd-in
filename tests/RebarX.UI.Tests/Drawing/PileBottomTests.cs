@@ -36,9 +36,9 @@ namespace RebarX.UI.Tests.Drawing
 
         private static Viewport Elevation(PileTypeSchedule type) => Sheet(type).Find(RebarXSheet2.ElevationId);
 
-        internal static PlatformSheet Sheet(PileTypeSchedule type)
-            => RebarXSheet2.Of(SheetSize.A1, type, new TitleBlock("[Legal owner]", "[Project]", "[Client]", "[AB]", "[CD]", "[EF]", TitleBlock.DefaultStatus, "PRJ-RX", null),
-                               new[] { "NOTE" }, Array.Empty<Party>(), Array.Empty<Revision>(), Array.Empty<Reference>(), null, RebarXSheet3.SheetsOf(SheetSize.A1, type), "v1", new List<string>().AddRange);
+        internal static PlatformSheet Sheet(PileTypeSchedule type, SheetSize size = null)
+            => RebarXSheet2.Of(size ?? SheetSize.A1, type, new TitleBlock("[Legal owner]", "[Project]", "[Client]", "[AB]", "[CD]", "[EF]", TitleBlock.DefaultStatus, "PRJ-RX", null),
+                               new[] { "NOTE" }, Array.Empty<Party>(), Array.Empty<Revision>(), Array.Empty<Reference>(), null, RebarXSheet3.SheetsOf(size ?? SheetSize.A1, type), "v1", new List<string>().AddRange);
 
         private static IEnumerable<Primitive> All(Viewport view) => view.Scene.Layers.SelectMany(l => l.Primitives);
 

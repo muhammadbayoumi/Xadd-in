@@ -49,16 +49,17 @@ namespace mbi.rebarx.ui.drawing
         }
 
         // The ISO block stops shrinking at the label height. The drawing number alone can shrink further.
-        internal static bool Fits(string text, Func<string, double> width, int columns = 1)
+        internal static bool Fits(string text, Func<string, double> width, int columns, double columnWidth)
             => width == null || width(text) * (SheetBlocks.LabelCapMm / Label.CapHeightPerEm)
-                <= RebarXSheet2.ColumnWidthMm / columns - 2 * SheetBlocks.LabelInsetMm;
+                <= columnWidth / columns - 2 * SheetBlocks.LabelInsetMm;
 
-        internal static Func<string, (string Text, bool Shortened)> Titles(TitleBlock title, Func<string, double> width)
-            => title.FitTitles(width, (RebarXSheet2.ColumnWidthMm - 2 * SheetBlocks.LabelInsetMm) * Label.CapHeightPerEm / SheetBlocks.LabelCapMm);
+        internal static Func<string, (string Text, bool Shortened)> Titles(TitleBlock title, Func<string, double> width, double columnWidth)
+            => title.FitTitles(width, (columnWidth - 2 * SheetBlocks.LabelInsetMm) * Label.CapHeightPerEm / SheetBlocks.LabelCapMm);
 
         internal static Func<IEnumerable<PileTypeSchedule>, IEnumerable<(SourceRef Cell, string Printed)>> TitleOverflows(
-            TitleBlock title, IEnumerable<PileTypeRow> types, IReadOnlyList<Party> parties, PartyRole? owner)
+            TitleBlock title, IEnumerable<PileTypeRow> types, IReadOnlyList<Party> parties, PartyRole? owner, double columnWidth)
         {
+            bool showOwner = title.LegalOwner.Length > 0 && !SameContractor(title, parties);
             var measured = Measure().ToArray();
             if (measured.Length == 0) return null;
             return schedules =>
@@ -80,14 +81,14 @@ namespace mbi.rebarx.ui.drawing
                 if (font == null) yield break;
                 var width = Width(font);
                 SourceRef Setting(string column) => new SourceRef(PileTables.Settings, 0, column);
-                if (!Fits(title.DocumentType, width, 2)) yield return (Setting(RebarXTables.DocumentType), null, null);
-                if (!Fits(title.DrawnBy, width, 3)) yield return (Setting(RebarXTables.DrawnBy), null, null);
-                if (!Fits(title.CheckedBy, width, 3)) yield return (Setting(RebarXTables.CheckedBy), null, null);
-                if (!Fits(title.ApprovedBy, width, 3)) yield return (Setting(RebarXTables.ApprovedBy), null, null);
-                if (!Fits(title.Scale, width, 4)) yield return (Setting(RebarXTables.Scale), null, null);
+                if (!Fits(title.DocumentType, width, showOwner ? 2 : 1, columnWidth)) yield return (Setting(RebarXTables.DocumentType), null, null);
+                if (!Fits(title.DrawnBy, width, 3, columnWidth)) yield return (Setting(RebarXTables.DrawnBy), null, null);
+                if (!Fits(title.CheckedBy, width, 3, columnWidth)) yield return (Setting(RebarXTables.CheckedBy), null, null);
+                if (!Fits(title.ApprovedBy, width, 3, columnWidth)) yield return (Setting(RebarXTables.ApprovedBy), null, null);
+                if (!Fits(title.Scale, width, 4, columnWidth)) yield return (Setting(RebarXTables.Scale), null, null);
                 if (!title.UsesDefaultTitle)
                 {
-                    var fit = Titles(title, width);
+                    var fit = Titles(title, width, columnWidth);
                     foreach (var row in types.OrderBy(t => t.Mark, PileMarks.Comparer))
                     {
                         string mark = PileMarks.Normalize(row.Mark);
@@ -102,22 +103,26 @@ namespace mbi.rebarx.ui.drawing
                 foreach (var party in parties.GroupBy(p => p.Role).Select(g => g.First()))
                 {
                     var cell = new SourceRef(PileTables.Parties, party.Row, PileTables.Name);
-                    if (party.Role == owner && !Fits(party.Name, width, 2))
-                        yield return (cell, title.PrintedOwner(text => Fits(text, width, 2)), null);
-                    if (width(party.Name) * (SheetBlocks.LabelCapMm / Label.CapHeightPerEm) > RebarXSheet2.ColumnWidthMm - 6)
+                    if (showOwner && party.Role == owner && !Fits(party.Name, width, 2, columnWidth))
+                        yield return (cell, title.PrintedOwner(text => Fits(text, width, 2, columnWidth)), null);
+                    if (width(party.Name) * (SheetBlocks.LabelCapMm / Label.CapHeightPerEm) > columnWidth - 6)
                         yield return (cell, null, null);
                     // The second name is printed at a fixed capital height.
-                    if (width(party.ArabicName) * (2.5 / Label.CapHeightPerEm) > RebarXSheet2.ColumnWidthMm - 6)
+                    if (width(party.ArabicName) * (2.5 / Label.CapHeightPerEm) > columnWidth - 6)
                         yield return (new SourceRef(PileTables.Parties, party.Row, PileTables.ArabicName), null, null);
                 }
             }
         }
 
-        internal static bool ProjectNameFits(string name)
+        internal static bool SameContractor(TitleBlock title, IReadOnlyList<Party> parties)
+            => string.Equals(title.LegalOwner, parties.FirstOrDefault(p => p.Role == PartyRole.Contractor)?.Name.Trim(),
+                StringComparison.OrdinalIgnoreCase);
+
+        internal static bool ProjectNameFits(string name, double columnWidth)
         {
             if (string.IsNullOrWhiteSpace(name)) return true;
             var font = Read(out _);
-            return SheetBlockContent.ProjectNameFits(name, font == null ? null : Width(font));
+            return SheetBlockContent.ProjectNameFits(name, font == null ? null : Width(font), columnWidth);
         }
 
         /// <summary>The width of a text's longest line at the sheets' text height, mm of paper; estimated where the font could not be read.</summary>

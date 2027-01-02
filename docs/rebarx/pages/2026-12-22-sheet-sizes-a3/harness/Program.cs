@@ -78,7 +78,7 @@ internal static class Program
 
         // 1. The A1 sheet, as main composes it.
         Sheet a1 = RebarXSheet2.Of(type, title, notes, parties, revisions, references, schedule.KeyPlan(type), 3, "page-1429");
-        Num("rx.column", RebarXSheet2.ColumnWidthMm);
+        Num("rx.column", SheetSize.A3.TitleColumnWidth);
         Num("rx.elevation_ratio", RebarXSheet2.ElevationRatio);
         Num("rx.section_ratio", RebarXSheet2.SectionRatio);
         Num("rx.exaggeration", RebarXSheet2.ElevationExaggeration(type));
@@ -120,7 +120,7 @@ internal static class Program
         Str("blocks.order", string.Join(",", blocks.Select(b => b.Id)));
         foreach (var s in a1Stack) Box("blocks.a1." + s.Block.Id, s.Box);
         Bounds a3Inside = SheetFrame.Inside(SheetSize.A3, SheetFrame.DefaultMarginMm);
-        var a3Column = new Bounds(a3Inside.MaxX - RebarXSheet2.ColumnWidthMm, a3Inside.MinY, a3Inside.MaxX, a3Inside.MaxY);
+        var a3Column = new Bounds(a3Inside.MaxX - SheetSize.A3.TitleColumnWidth, a3Inside.MinY, a3Inside.MaxX, a3Inside.MaxY);
         Num("blocks.a3_column", a3Column.Height);
         try
         {
@@ -193,7 +193,7 @@ internal static class Program
         Box("trial.b1.elev_box", elevBox);
 
         // The blocks: the title block alone, TitleBlockHeightMm tall and the A1 column's width, at the frame's lower right.
-        double tbw = RebarXSheet2.ColumnWidthMm, tbh = SheetBlockContent.TitleBlockHeightMm();
+        double tbw = SheetSize.A3.TitleColumnWidth, tbh = SheetBlockContent.TitleBlockHeightMm();
         var titleBox = new Bounds(inside.MaxX - tbw, inside.MinY, inside.MaxX, inside.MinY + tbh);
         Box("trial.title_box", titleBox);
         Num("trial.b1.free_width", inside.MaxX - elevBox.MaxX);

@@ -13,7 +13,7 @@ namespace mbi.rebarx.ui.drawing
     /// <summary>
     /// RebarX's elevation sheet of a pile type as a platform <see cref="Sheet"/> (#1313, #1106 T5b part 1): landscape, the
     /// frame 10 mm in, the main bars in the left band, the elevation beside them, the sections in the middle column, and the
-    /// blocks in a 150 mm column at the right, as the owner agreed it on #1230. The main bars are a viewport of their own
+    /// blocks in a column at the right, as the owner agreed it on #1230. The main bars are a viewport of their own
     /// (<see cref="MainBarsSlot"/>, drawn by <see cref="MainBarsScene"/>: #1314 part a, the elevation sheet rev 7), no longer a reserved
     /// slot. Beside each section that shows a spiral zone first or takes a ring zone (<see cref="Assign"/>), its spiral and
     /// ring details are a viewport too, at the section's scale (<see cref="DetailsScene"/>, #1373, #1521); a section's unit
@@ -63,9 +63,6 @@ namespace mbi.rebarx.ui.drawing
         /// toe row of a type whose sections are there (#1521, the coordinator's ruling on its Q3, in #788's form).
         /// </summary>
         public const string SeeSectionsId = "sheet.see-sections";
-
-        /// <summary>The blocks column's width, mm (blk:28, RW = 150; #1106 -7902054322).</summary>
-        public const double ColumnWidthMm = 150;
 
         /// <summary>
         /// The elevation's finest scale across, 1:20 (s11:354, ELEV_PILE_W = s10.D / s10.SC): a type's own is this or smaller
@@ -285,11 +282,11 @@ namespace mbi.rebarx.ui.drawing
             ["owner"] = PartyRole.Owner,
         };
 
-        /// <summary>The blocks column: <see cref="ColumnWidthMm"/> wide against the frame's right side, the frame's height (blk:28-29, :119-124).</summary>
+        /// <summary>The blocks column: <see cref="SheetSize.TitleColumnWidth"/> wide against the frame's right side, the frame's height (blk:28-29, :119-124).</summary>
         public static Bounds BlocksColumn(SheetSize size)
         {
             Bounds inside = Inside(size);
-            return new Bounds(inside.MaxX - ColumnWidthMm, inside.MinY, inside.MaxX, inside.MaxY);
+            return new Bounds(inside.MaxX - size.TitleColumnWidth, inside.MinY, inside.MaxX, inside.MaxY);
         }
 
         /// <summary>The viewport id of a section: "section-" and its cut's letter.</summary>
@@ -525,11 +522,27 @@ namespace mbi.rebarx.ui.drawing
             Scene paper = Paper(type, title, titleBlock, notes, parties, revisions, references, keyPlan, sheets, version, size, projectWidth,
                                 viewports.Select(v => v.Scene), leftOut, column);
             if (layout.SeeSections != null)
-                paper = new Scene(paper.LocalOrigin, paper.Layers.Concat(new[] { new Layer(SeeSectionsId, SheetRoles.Text, new Primitive[] { layout.SeeSections }, 0) }).ToList(),
+                paper = new Scene(paper.LocalOrigin, paper.Layers.Concat(new[] { new Layer(SeeSectionsId, SheetRoles.Text, new Primitive[] { OffTheWords(size, paper, layout.SeeSections, viewports) }, 0) }).ToList(),
                                   paper.VerticalExaggeration, paper.Version);
             viewports.Insert(0, Viewport.PaperSpace(PaperId, paper, size));
             shown.Warn(type, first, zoneWarning);
             return RebarXPrint.Sheet(size, viewports);
+        }
+
+        // The line over the elevation that sends to the sections, moved sideways by the least that leaves 2 mm between it and the
+        // views' words: a long pile names its head's detail at the line's height. It stays as it is where no move does that.
+        private static Label OffTheWords(SheetSize size, Scene paper, Label line, IReadOnlyList<Viewport> views)
+        {
+            const double clear = 2;
+            var font = SheetFont.Read(out _);
+            if (font == null || line.Alignment != LabelAlignment.Centre) return line;
+            Bounds box = FontMeasure.OnPaper(line, Viewport.PaperSpace(PaperId, paper, size).Transform, font, fromCapitals: true).Inflate(clear, clear);
+            var near = views.SelectMany(CentringMarks.Words).Where(w => w.MinY < box.MaxY && w.MaxY > box.MinY).ToList();
+            double left = RebarXSheet3.Room(size).MinX + clear - box.MinX, right = size.Width / 2 - CentringMarks.ClearMm + clear - box.MaxX;
+            bool Free(double move) => near.All(w => box.MaxX + move <= w.MinX + 1e-9 || box.MinX + move >= w.MaxX - 1e-9);
+            double? least = near.SelectMany(w => new[] { w.MinX - box.MaxX, w.MaxX - box.MinX }).Where(m => m >= left && m <= right)
+                                .Concat(new[] { 0.0 }).Where(Free).OrderBy(Math.Abs).Select(m => (double?)m).FirstOrDefault();
+            return new Label(line.Entity, new Point2(line.Anchor.X + (least ?? 0), line.Anchor.Y), line.Text, line.Size, line.Unit, line.Alignment, 0, line.Role);
         }
 
         // The elevation as ElevationScene draws it, but every spiral line at HelixMm on paper, its kind kept: the front solid
@@ -862,14 +875,17 @@ namespace mbi.rebarx.ui.drawing
         {
             if (leftOut == null) throw new ArgumentNullException(nameof(leftOut));
             var legend = SheetLegend.Of(type, views, notes);
-            var layout = StackColumn(size, titleBlock, notes, parties, revisions, references, keyPlan, legend.Count);
+            int lines = legend.Sum(e => SheetBlockContent.LegendLines(e.Meaning, size.TitleColumnWidth, projectWidth).Count);
+            var layout = StackColumn(size, titleBlock, notes, parties, revisions, references, keyPlan, lines);
             column?.Invoke(layout);
             if (layout.LeftOut.Count > 0) leftOut(layout.LeftOut);
+            // Both first-row variants have the same height. Only the final stack decides whether the name repeats.
+            bool contractorShown = layout.Placed.Any(p => p.Box.Id == "contractor");
             var layers = new List<Layer> { SheetFrame.Build(size, Margin), Frames(layout) };
             foreach (var (block, box) in layout.Placed.Reverse())
             {
-                IReadOnlyList<Primitive> content = block.Id == "legend" ? SheetBlockContent.Legend(box, legend)
-                    : Content(block.Id, box, type, heading, titleBlock, notes, parties, revisions, references, keyPlan, sheets, size, projectWidth);
+                IReadOnlyList<Primitive> content = block.Id == "legend" ? SheetBlockContent.Legend(box, legend, projectWidth)
+                    : Content(block.Id, box, contractorShown, type, heading, titleBlock, notes, parties, revisions, references, keyPlan, sheets, size, projectWidth);
                 if (block.Id == "references" || block.Id == "revisions")
                 {
                     // The table's sides and bottom belong to the column. Keep its rule below the heading.
@@ -953,7 +969,7 @@ namespace mbi.rebarx.ui.drawing
 
         // What each block holds: the title and the project from Settings, the parties, the revisions and the references from
         // their tables (#1264), the notes as given (SheetNotes, #1450); the key plan from the schedule's key plan piles (#736).
-        private static IReadOnlyList<Primitive> Content(string id, Bounds box, PileTypeSchedule type, SheetTitle heading, TitleBlock titleBlock,
+        private static IReadOnlyList<Primitive> Content(string id, Bounds box, bool contractorShown, PileTypeSchedule type, SheetTitle heading, TitleBlock titleBlock,
                                                         IReadOnlyList<string> notes, IReadOnlyList<Party> parties,
                                                         IReadOnlyList<Revision> revisions, IReadOnlyList<Reference> references,
                                                         IReadOnlyList<KeyPlanPile> keyPlan, int sheets, SheetSize size, Func<string, double> projectWidth)
@@ -965,9 +981,10 @@ namespace mbi.rebarx.ui.drawing
                     string subtitle = (type.PilesKnown() ? PileCount(type.Piles) + " \u00B7 " : "") + "DIAMETER " + Whole(type.Row.Diameter)
                                       + " \u00B7 " + heading.Shows;
                     Revision latest = revisions.LastOrDefault();
-                    string owner = titleBlock.PrintedOwner(text => SheetFont.Fits(text, projectWidth, 2));
+                    string owner = contractorShown && SheetFont.SameContractor(titleBlock, parties)
+                        ? "" : titleBlock.PrintedOwner(text => SheetFont.Fits(text, projectWidth, 2, box.Width));
                     return SheetBlockContent.IsoTitleBlock(box, owner, titleBlock.DocumentType,
-                        SheetFont.Titles(titleBlock, projectWidth)(type.Mark).Text, subtitle, titleBlock.DrawnBy, titleBlock.CheckedBy, titleBlock.ApprovedBy,
+                        SheetFont.Titles(titleBlock, projectWidth, box.Width)(type.Mark).Text, subtitle, titleBlock.DrawnBy, titleBlock.CheckedBy, titleBlock.ApprovedBy,
                         titleBlock.Scale, size.Name, "mm / m", heading.Number.ToString(CultureInfo.InvariantCulture) + " OF "
                         + sheets.ToString(CultureInfo.InvariantCulture), titleBlock.DrawingNumber(type.Mark, heading.Number, latest?.Rev),
                         latest?.Rev, latest?.Date, projectWidth);
@@ -1100,7 +1117,7 @@ namespace mbi.rebarx.ui.drawing
                 double right = type.Row.Diameter / (2 * ratio) + ElevationScene.CalloutReachMm;
                 // Allow the toe leader to start past the centred NTS title.
                 double left = Math.Max(ElevationScene.LeftMm(size, type, ratio, right) + MiddleGap / 2,
-                    SheetFont.PrintedMm(ToeDetailScene.Name) + SheetFont.PrintedMm("ELEVATION " + type.Mark + " \u00B7 NTS") * TitleMm / TextMm / 2 + 8);
+                    SheetFont.PrintedMm(ToeDetailScene.Name) + SheetFont.PrintedMm(ElevationScene.NameOnSheet(type)) * TitleMm / TextMm / 2 + 8);
                 double axis = bars + left;
                 double edge = axis + Math.Max(left, right);
                 var layout = new Layout(size)
@@ -1196,7 +1213,9 @@ namespace mbi.rebarx.ui.drawing
                 string text = (cuts.Count == 1 ? "SECTION " + cuts[0].Letter : "SECTIONS " + cuts[0].Letter + " TO " + cuts.Last().Letter)
                     + (last == start ? ": SEE SHEET " : ": SEE SHEETS ") + start.ToString(CultureInfo.InvariantCulture)
                     + (last == start ? "" : "\u2013" + last.ToString(CultureInfo.InvariantCulture));
-                copy.SeeSections = new Label(default, new Point2(CutOff.X, Elevation.MaxY - 10), text, TextMm, SizeUnit.Paper,
+                // On wider drawing areas the section reference can reach the top centring mark.
+                double x = Math.Min(CutOff.X, _size.Width / 2 - CentringMarks.ClearMm - 0.1 - SheetFont.PrintedMm(text) / 2);
+                copy.SeeSections = new Label(default, new Point2(x, Elevation.MaxY - 6), text, TextMm, SizeUnit.Paper,
                     LabelAlignment.Centre, 0, SheetRoles.Text);
                 return copy;
             }

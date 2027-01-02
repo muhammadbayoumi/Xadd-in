@@ -45,7 +45,7 @@ namespace mbi.rebarx.ui.results
 
         /// <summary>The same findings from an input already read and its schedule, each with every issue it was made of.</summary>
         internal static IReadOnlyList<(Finding Finding, IReadOnlyList<Issue> Issues)> Of(PileInput input, PileSchedule schedule,
-            Func<IReadOnlyList<Finding>> letters = null, CancellationToken cancellation = default)
+            Func<IReadOnlyList<Finding>> letters = null, CancellationToken cancellation = default, mbi.platform.drawing.SheetSize size = null)
         {
             var findings = new List<(Finding Finding, Issue Issue)>();
             // Each finding's issues, by its place.
@@ -98,6 +98,15 @@ namespace mbi.rebarx.ui.results
             CellFaults.Join(findings, input, issues);
             KeyFaults.Join(findings, input, at => told.TryGetValue(at, out Told all) ? all.Details : null);
             var extra = CellFaults.UnreadFindings(input, schedule.Issues);
+            string typed = input.SettingText(RebarXTables.TitleColumnWidth);
+            if (typed.Length > 0 && !PileInput.TryTitleWidth(typed, out _))
+            {
+                string used = (size ?? RebarXSheets.DefaultSize).DefaultTitleColumnWidth.ToString(CultureInfo.InvariantCulture);
+                var cell = TableEntities.Cell(PileTables.Settings, "", RebarXTables.HeaderOf(PileTables.Settings, RebarXTables.TitleColumnWidth));
+                extra = extra.Concat(new[] { new Finding("TitleColumnWidth", Severity.Warning,
+                    "Title column width must be between 100 and 170 mm. " +
+                    "You entered " + typed + ". RebarX used " + used + " mm.", null, null, new[] { cell }, null, null) });
+            }
             if (input.Warnings.IsOn(WarningChoices.MissingLetters))
                 extra = extra.Concat(letters == null ? SheetFontWarnings.Of(input, schedule, RebarXSheets.DefaultSize, cancellation) : letters());
             return findings.Select((f, i) => (f.Finding, (IReadOnlyList<Issue>)issues[i]))

@@ -808,7 +808,7 @@ namespace mbi.rebarx.ui.drawing
                 else texts.AddRange(column);
                 double depth = Math.Max(toe, length + PileBottom.SteelBelowCage(type)) * exaggeration / paperRatio.Value
                     + NameUnderFootMm + (nameDown ? NameDownMm : 0);
-                string title = "ELEVATION " + type.Mark + " \u00B7 NTS";
+                string title = NameOnSheet(type);
                 double shift = 0;
                 if (shown != null && depth > shown.MarkDepth)
                 {
@@ -1748,6 +1748,9 @@ namespace mbi.rebarx.ui.drawing
             var (high, low) = toeLevels.Value;
             return levels.Concat(Level("TOE " + high + (high == low ? "" : "\nTO " + low), toe, start + (shown?.Narrow == true || PileBottom.Broken(type) ? 4.2 : 2.6) * across));
         }
+
+        /// <summary>The name that stands under the elevation on the sheet.</summary>
+        internal static string NameOnSheet(PileTypeSchedule type) => "ELEVATION " + type.Mark + " \u00B7 NTS";
 
         /// <summary>
         /// A level of the cap or the cage, written to three decimals (<see cref="ThreeDecimals"/>), from its depth below the

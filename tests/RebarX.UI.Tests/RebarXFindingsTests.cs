@@ -47,7 +47,8 @@ namespace RebarX.UI.Tests
         {
             FindingSet Read(int count) => RebarXFindings.Of(FindingWordsTests.Workbook(
                 FindingWordsTests.Put(PileTables.Settings, 0, column, new string('W', count))), CancellationToken.None);
-            int fits = Fits(header == "Scale" ? 34.5 : header == "Document type" ? 72 : header == "Drawing title" ? 147 : 47,
+            int columns = header == "Scale" ? 4 : header == "Document type" || header == "Drawing title" ? 1 : 3;
+            int fits = Fits(170.0 / columns - 3,
                 1.8, header == "Drawing title" ? " P1" : "");
             Assert.DoesNotContain(Read(fits).Findings, f => f.Title.Contains("too long for its box"));
             var warning = Assert.Single(Read(fits + 1).Findings, f => f.Title.Contains("too long for its box"));
@@ -56,14 +57,31 @@ namespace RebarX.UI.Tests
             Assert.Equal(new[] { TableEntities.Cell(PileTables.Settings, "", header) }, warning.Subjects);
         }
 
+        /// <summary>The project's name is measured against the title column's own width.</summary>
+        [Fact]
+        public void ProjectName_WarnsByTheColumnsWidth()
+        {
+            string name = new string('W', Enumerable.Range(1, 400).TakeWhile(n => mbi.rebarx.ui.drawing.SheetFont.ProjectNameFits(new string('W', n), 170)).Last());
+            bool Warns(string width)
+            {
+                var settings = FindingWordsTests.Put(PileTables.Settings, 0, RebarXTables.TitleColumnWidth, width);
+                settings.Value[0][RebarXTables.CoreColumns(PileTables.Settings).ToList().IndexOf(RebarXTables.ProjectName)] = name;
+                return RebarXFindings.Of(FindingWordsTests.Workbook(settings), CancellationToken.None).Findings.Any(f => f.RuleId == "V-07");
+            }
+            Assert.False(Warns("170"));
+            Assert.True(Warns("160"));
+        }
+
         [Fact]
         public void OwnerWarningPointsToThePartyName()
         {
-            var book = Example.Workbook(Sheet.Read(RebarXTables.Parties, Sheet.Row("Contractor", new string('W', 200))));
+            var settings = FindingWordsTests.Put(PileTables.Settings, 0, RebarXTables.LegalOwner, "Owner").Value;
+            var book = Example.Workbook(Sheet.Read(RebarXTables.Settings, settings),
+                Sheet.Read(RebarXTables.Parties, Sheet.Row("Owner", new string('W', 200))));
             var warning = Assert.Single(RebarXFindings.Of(book, CancellationToken.None).Findings, f => f.Title.Contains("too long for its box"));
             Assert.Contains("…", warning.Detail);
             Assert.Contains("party", warning.Detail);
-            Assert.Equal(new[] { TableEntities.Cell(PileTables.Parties, "Contractor", "Name") }, warning.Subjects);
+            Assert.Equal(new[] { TableEntities.Cell(PileTables.Parties, "Owner", "Name") }, warning.Subjects);
         }
 
         [Fact]
@@ -202,7 +220,7 @@ namespace RebarX.UI.Tests
         [InlineData(false)]
         public void TitleWarningOnlyNamesMarksThatDoNotFit(bool drawn)
         {
-            var book = WithMark("LONGMARK", drawn, new string('W', 57));
+            var book = WithMark("LONGMARK", drawn, new string('W', Fits(167, 1.8, " P1")));
             var warnings = RebarXFindings.Of(book, CancellationToken.None).Findings.Where(f => f.RuleId == "V-07");
             if (!drawn) { Assert.Empty(warnings); return; }
             var warning = Assert.Single(warnings);
@@ -241,9 +259,9 @@ namespace RebarX.UI.Tests
         }
 
         [Theory]
-        [InlineData("Contractor", "Name", 72, 1.8)]
-        [InlineData("Owner", "Name", 144, 1.8)]
-        [InlineData("Owner", "Arabic name", 144, 2.5)]
+        [InlineData("Contractor", "Name", 164, 1.8)]
+        [InlineData("Owner", "Name", 164, 1.8)]
+        [InlineData("Owner", "Arabic name", 164, 2.5)]
         public void PartyBoxEdges(string role, string column, double room, double height)
         {
             int fits = Fits(room, height);

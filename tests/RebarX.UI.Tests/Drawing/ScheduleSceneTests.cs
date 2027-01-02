@@ -81,7 +81,7 @@ namespace RebarX.UI.Tests.Drawing
             {
                 Set(type, "Bars", Enumerable.Range(0, n).Select(i => bars[i % bars.Count]).ToArray());
                 double f = ScheduleScene.Factor(type, Room, references);
-                if (n == 4 || n == 8) Assert.Equal(3.047, f, 3);
+                if (n == 4 || n == 8) Assert.Equal(2.953, f, 3);
                 if (n == 10 && references == null) Assert.Equal(2.897, f, 3);
                 var edges = ScheduleScene.Layers(type, Room, references).Where(l => l.Role == SheetRoles.TableBorder)
                     .Select(l => l.Primitives[0].Bounds).ToArray();

@@ -104,7 +104,7 @@ namespace RebarX.UI.Tests
             Assert.Equal((TableRuleIds.MissingOptionalHeader, Header), (problem.RuleId, problem.Header));
             var title = Drawing.RebarXScheduleSheetTests.Title(Sheets(settings).SheetOf("P1", out _));
             Assert.Contains("Drafting team", title);
-            AssertOwner(title, "Builder");
+            Assert.DoesNotContain("LEGAL OWNER", title);
         }
 
         /// <summary>A missing party leaves the owner empty without a warning.</summary>
