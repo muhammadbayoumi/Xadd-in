@@ -1,0 +1,57 @@
+# What the decisions of 25 and 26 December replaced in StationX's design
+
+Written 2 January 2027, against `main` at `0ad7fc583`. Read it before any section of
+[the design](STATIONX-DESIGN.md) about the file, the window or the assemblies. Where the two disagree, this page wins.
+The design itself is kept as written.
+
+## The decisions
+
+| Decision | Said for | Where |
+|---|---|---|
+| A project is an `.xlsx` file that the product reads and writes without Excel. Changes move when the user switches between the window and Excel, not live. | RebarX | [#1955](https://github.com/muhammadbayoumi/Xadd-in/pull/1955) |
+| Products never share a file. A new project always makes a new workbook, even when the open one is empty. | RebarX and StationX | [#1956](https://github.com/muhammadbayoumi/Xadd-in/issues/1956), StationX's half in [#1961](https://github.com/muhammadbayoumi/Xadd-in/issues/1961) |
+| The window is a web window, one for every product. | the platform | [#1956](https://github.com/muhammadbayoumi/Xadd-in/issues/1956), [#1969](https://github.com/muhammadbayoumi/Xadd-in/issues/1969) |
+| Core, project file, host adapter and interface are separate, and products share no code. | every project | [CLAUDE.md](../../CLAUDE.md) |
+| The old window goes now. | the platform | [#3210](https://github.com/muhammadbayoumi/Xadd-in/issues/3210) |
+
+**One point needs the owner's word.** R2 was their condition for StationX: the window writes each edit to its table at
+once and keeps no copy. The first row above replaces that, but it was said for RebarX. It reaches StationX only because
+both use the shared project part. R2 stays open until they confirm it for StationX.
+
+## Replaced
+
+| The design | Now |
+|---|---|
+| R1, D-X1, 4.2.1: the inputs sit in the user's own workbook | Each project has its own `.xlsx`. The tables in it are still the inputs, and mailing the file still mails the project. |
+| D-X8, 4.2.7: creating a project in the open workbook | Always a new workbook: `ProjectFormat` and `TableCreationPlan` in `platform/mbi.project.core` |
+| R2, 3.6.4, 3.6.6, 4.3, D-S3, D-S4, D-S5: live writes, waiting edits, watching for manual edits | The open project is held in memory. Manual edits are read and joined when the user comes back: `OpenProject`, `ProjectJoin`, `SaveJoin`, `RecoveryCopy`. |
+| 2.6.6, 4.2.6, D-M6: the version gate and migrations (task **1b-4**) | The shared file part reads the version and refuses to save over a newer one: `ProjectFileReader`, `ProjectFileStore`. StationX has only version 1. The step that upgrades an older file is built once, in the shared part, when a product first changes its columns. |
+| 3.6.9, 4.4.4 `ResultGrids`, and 4.6's stamp and rewriting (task **1c-2**) | `ResultSheet`, `PrintedSheet` and `ResultStamp` in `platform/mbi.project.core` |
+| Section 3: the WinForms shell, one window for each workbook (D-S1), its DPI, theming and drawing host | The web window: `platform/mbi.window.core`, `mbi.window.web` and `mbi.window.pages` |
+| 4.1: `mbi.stationx.ui` holds the pages and the Excel work | Two assemblies: `mbi.stationx.project` (the tables and `IProduct`) and `mbi.stationx.pages` (pages as data). Each gets its row in `DependencyRuleTests.cs` in the PR that adds it. |
+
+So **1b-4 and 1c-2 are not built.** 1c-1, the calculation itself, needs neither.
+
+## Stays
+
+- R3 to R15. For R3, what the Report and Points sheets contain stays; only the code that writes them is shared.
+- 4.1's two frames, the content of the eight tables (4.2.2), types and choices (4.2.3), and everything visible (4.2.5).
+- The calculation and what an Error blocks (4.4, 4.4.5), the checks and their fixes (4.5), the vectors and golden
+  projects (4.8).
+- LandXML (4.7): the core reads text that it is given. Opening the file belongs to the host.
+- The core references the base library only.
+
+## Built already, and moves later
+
+The core has its own table finder and cell rules (`TableLocator`, `ValueRules`). The shared `TableReading` and
+`TableFindings` now do the same work. They are joined when `mbi.stationx.project` is built, not before. Three things
+StationX's finder does better move into the shared part then:
+- it offers to rename a header that is nearly right;
+- it names a copied table;
+- it offers the number for a text such as "12,5".
+
+## The order that follows
+
+1. The calculation: 1c-1, then the golden projects (1c-3).
+2. The first screen, once the owner has chosen it from pictures.
+3. `mbi.stationx.project`, then the pages, one screen finished and merged at a time.

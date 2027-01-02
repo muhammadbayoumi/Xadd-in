@@ -11,6 +11,9 @@ issue per question with its answer (section 6), and the risks and spikes on the 
 three sections are kept as written and are not updated; where an issue disagrees with them, the issue wins. Paths
 under `out/` name study material that stays outside the repository; `README.md` beside this file lists it.
 
+**Changed since.** The decisions of 25 and 26 December 2026 replaced its parts about the file, the window and the
+assemblies. [design-after-26-december.md](design-after-26-december.md) lists them, and wins where the two disagree.
+
 ## 0. Status and how to read it
 
 ### 0.1 What this document is

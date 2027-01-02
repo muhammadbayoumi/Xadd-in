@@ -8,6 +8,7 @@ These files are references. The work itself is recorded in the milestone "Statio
 | File | Short name | Holds |
 |---|---|---|
 | `STATIONX-DESIGN.md` | design | The single detailed design (2026-12-03). Start here: its section 0 explains every id it uses. |
+| `design-after-26-december.md` | | What the decisions of 25 and 26 December 2026 replaced in the design. Read it with the design; it wins where they disagree. |
 | `STATIONX-DECISIONS.md` | R1-R15 | The owner's rulings of 2026-12-01 and answers of 2026-12-03. They bind everything below. |
 | `design-module-system.md` | MS | The module contract, packaging, loading, the Module tab, safety, access and exits, in long form. |
 | `design-shell.md` | SH | The window shell and its interface intake, in long form. |
