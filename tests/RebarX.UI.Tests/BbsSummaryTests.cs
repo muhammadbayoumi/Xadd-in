@@ -190,7 +190,7 @@ namespace RebarX.UI.Tests
             {
                 "Errors 0 \u00B7 Warnings 1 \u00B7 Info 2",
                 "Every pile type is complete.",
-                "RebarX_PileTypes, Pile count: The table has no column 'Pile count', so its cells are read as empty",
+                "RebarX_PileTypes, Pile count: The table has no column 'Pile count', so its cells are read as empty. To add the column, enter a value in it",
                 ExampleCage,
                 ExampleLap,
             }, Lines(types));

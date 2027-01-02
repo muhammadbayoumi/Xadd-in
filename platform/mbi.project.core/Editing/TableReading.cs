@@ -123,6 +123,7 @@ namespace mbi.platform.editing
 
             // A key column is needed to tell rows apart, so its absence is a finding even when the column is optional.
             // Unless quiet, any other optional column's absence is a warning that names it, and its cells read as empty (#339).
+            // The advice is true because a store adds the column with its first value (TableSchema.ColumnToAdd, #2643).
             var keyHeaders = new HashSet<string>(schema.KeyHeaders, TableHeaders.Comparer);
             foreach (ColumnSpec column in schema.Columns)
             {
@@ -135,7 +136,7 @@ namespace mbi.platform.editing
                 else if (!column.QuietWhenMissing)
                 {
                     tableProblems.Add(new TableProblem(TableProblemKind.MissingOptionalHeader, TableRuleIds.MissingOptionalHeader,
-                        "The table has no column '" + column.Header + "', so its cells are read as empty.", column.Header));
+                        "The table has no column '" + column.Header + "', so its cells are read as empty. To add the column, enter a value in it.", column.Header));
                 }
             }
 
