@@ -6,7 +6,7 @@ const long = 'A very long title which cannot possibly fit on a single line';
 async function sidebar(look = 'clay.light') {
   const page = await open('/tests/navigation.html'), root = page.document.documentElement;
   root.dataset.theme = look;
-  for (const [role, colour] of Object.entries({ accent, tertiary, 'muted-foreground': muted, ring, border: muted, foreground: ring }))
+  for (const [role, colour] of Object.entries({ accent, 'brand-link': accent, tertiary, 'muted-foreground': muted, ring, border: muted, foreground: ring }))
     root.style.setProperty('--color-' + role, colour);
   const get = (id) => page.document.getElementById(id);
   const box = (id) => get(id).getBoundingClientRect();
@@ -37,6 +37,20 @@ test('Navigation corners and fills in each look', async () => {
     await over('off');
     equal(style('off').backgroundColor, 'rgba(0, 0, 0, 0)');
   }
+});
+
+test('The current row alone has a bar', async () => {
+  const { page, get, box, style } = await sidebar();
+  const bar = (id) => page.getComputedStyle(get(id), '::before');
+  equal([bar('current').content, style('current').backgroundColor, style('current').position], ['none', tertiary, 'relative']);
+  equal(page.getComputedStyle(get('current').querySelector('.fade')).fontWeight, '600');
+  page.document.documentElement.dataset.pageMark = '';
+  equal([bar('current').content, bar('current').width, bar('current').height, bar('current').left, bar('current').backgroundColor], ['""', '3px', '16px', '5px', accent]);
+  equal([bar('first').content, box('current').height, style('current').position], ['none', 32, 'relative']);
+  const weight = (id) => page.getComputedStyle(get(id).querySelector('.fade')).fontWeight;
+  equal([weight('current'), weight('first')], ['600', '400']);
+  get('current').setAttribute('aria-disabled', 'true');
+  equal(bar('current').content, 'none');
 });
 
 test('Counts stand at the end', async () => {
@@ -99,8 +113,8 @@ test('An open menu keeps the row lit', async () => {
 test('The foot keeps the letter and chevron', async () => {
   const { get, box, style, paint, over, away } = await sidebar();
   await paint();
-  equal([box('foot').height, style('foot').borderTopWidth, box('letter').x, box('letter').width, box('letter').height], [40, '1px', 14, 20, 20]);
-  equal([box('name').x, style('name').maskImage.includes('24px'), box('end').right], [42, true, 305]);
+  equal([box('foot').height, style('foot').borderTopWidth, box('letter').x, box('letter').width, box('letter').height], [28, '0px', 8, 20, 20]);
+  equal([box('name').x, style('name').maskImage.includes('24px'), box('end').right], [36, true, 311]);
   await over('foot');
   equal(style('foot').backgroundColor, accent);
   get('foot').setAttribute('aria-expanded', 'true');
@@ -109,8 +123,12 @@ test('The foot keeps the letter and chevron', async () => {
 });
 
 test('Contrast keeps all parts legible', async () => {
-  const { get, style, over } = await sidebar('contrast');
+  const { page, get, style, over } = await sidebar('contrast');
   const system = (name) => { get('second').style.color = name; return style('second').color; };
+  const mark = () => page.getComputedStyle(get('current'), '::before');
+  equal(mark().content, 'none');
+  page.document.documentElement.dataset.pageMark = '';
+  equal([mark().content, mark().backgroundColor], ['""', system('HighlightText')]);
   get('fold').append(get('count'));
   await over('fold');
   for (const id of ['title', 'icon', 'count', 'arrow', 'more']) equal([id, style(id).color], [id, system('HighlightText')]);

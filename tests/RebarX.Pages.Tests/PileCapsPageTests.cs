@@ -80,15 +80,15 @@ namespace RebarX.Pages.Tests
             var work = (RebarXProject)_project.Work;
             Assert.Contains(work.Read.Schedule.Issues, i => i.RuleId == "C-05");
             Results(types, "700.0", "2800.0", "1 warning");
-            var before = Drawing.Shown.Parts.First().Scene;
+            var before = Drawing.MainPart.Scene;
             var original = Caps.Rows.Single()["Thickness"];
             caps.Type(1, caps.Rows.First(), "Thickness", "1,500.00");
             Assert.Equal(CellValue.FromNumber(1500), Caps.Rows.Single()["Thickness"]);
             Assert.Contains("pile-types", _events);
             Assert.DoesNotContain(work.Read.Schedule.Issues, i => i.RuleId == "C-05");
-            Results(types, "700.0", "2800.0", "");
+            Results(types, "700.0", "2800.0", "OK");
             Assert.Contains("rebarx.drawing", _events);
-            Assert.NotSame(before, Drawing.Shown.Parts.First().Scene);
+            Assert.NotSame(before, Drawing.MainPart.Scene);
             _pages.Content.Page("piles").Selection.Select(new PageSelection("Piles", Piles.Rows.First().Key,
                 Piles.Rows.First().SheetRow, "Cap"), SelectionSource.Opened);
             _project.Edits.Undo();

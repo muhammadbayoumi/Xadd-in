@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.ComponentModel;
 using System.Diagnostics;
+using System.IO;
 using System.Linq;
 using System.Threading.Tasks;
 using Microsoft.Web.WebView2.Core;
@@ -14,8 +15,9 @@ namespace mbi.window.webview
     /// </summary>
     public sealed class WebEngine : IDisposable
     {
-        // The folders no window of this program uses again. Their files stay open until the program ends, so that nobody takes them.
-        private static readonly List<BrowserFolder> Abandoned = new List<BrowserFolder>();
+        // The folders of browsers that were ended, the oldest first, each with its browser where that is known. Their files stay open, so that
+        // nobody takes them, until no other folder is free.
+        private static readonly List<KeyValuePair<BrowserFolder, Process>> Abandoned = new List<KeyValuePair<BrowserFolder, Process>>();
 
         // The folders of closed engines whose browser has not ended yet. Windows ends it some time after its last window, mostly within a
         // second, on a busy computer after ten or more, and a new browser in the same folder waits for that. So the next engine takes the next
@@ -30,6 +32,8 @@ namespace mbi.window.webview
         private readonly string _dataRoot;
         private BrowserFolder _folder;
         private Task<CoreWebView2Environment> _environment;
+        // The one whose browser a watch has ended, on the watch's thread.
+        private volatile Task<CoreWebView2Environment> _ended;
         // The browser that runs in the folder, as far as it was told.
         private Process _browser;
 
@@ -39,7 +43,7 @@ namespace mbi.window.webview
         /// not saved there, but the dump of a crashed page can hold what the page showed.
         /// </summary>
         /// <param name="dataRoot">The folder.</param>
-        /// <param name="watch">Ends a browser that holds the thread as its window closes.</param>
+        /// <param name="watch">Ends a browser that holds the window's thread, while the window is open and as it closes.</param>
         /// <exception cref="ArgumentNullException">An argument is null.</exception>
         public WebEngine(string dataRoot, IHoldWatch watch)
         {
@@ -47,7 +51,7 @@ namespace mbi.window.webview
             Watch = watch ?? throw new ArgumentNullException(nameof(watch));
         }
 
-        /// <summary>The host's watch over a closing.</summary>
+        /// <summary>The host's watch over the window's thread.</summary>
         internal IHoldWatch Watch { get; }
 
         /// <summary>The environment, made the first time and again after <see cref="Forget"/>.</summary>
@@ -56,7 +60,7 @@ namespace mbi.window.webview
             if (_folder == null)
             {
                 LetGo(ended: true);
-                _folder = BrowserFolder.Take(_dataRoot);
+                _folder = FreeFolder(_dataRoot);
             }
 
             return _environment ?? (_environment = CoreWebView2Environment.CreateAsync(null, _folder.Path, Options()));
@@ -95,8 +99,17 @@ namespace mbi.window.webview
         /// <param name="environment">What <see cref="EnvironmentAsync"/> gave.</param>
         internal void Forget(Task<CoreWebView2Environment> environment)
         {
-            if (environment != null && ReferenceEquals(environment, _environment)) _environment = null;
+            if (environment == null || !ReferenceEquals(environment, _environment)) return;
+            if (ReferenceEquals(environment, _ended)) Abandon(environment);
+            else _environment = null;
         }
+
+        /// <summary>
+        /// Said from any thread, before its browser is ended: <see cref="Forget"/> is then <see cref="Abandon"/>, whichever of its windows
+        /// hears of the end first.
+        /// </summary>
+        /// <param name="environment">What <see cref="EnvironmentAsync"/> gave.</param>
+        internal void IsEnded(Task<CoreWebView2Environment> environment) => _ended = environment;
 
         /// <summary>
         /// As <see cref="Forget"/>, and the next page gets another folder too. Windows holds the folder of a browser that was
@@ -108,16 +121,51 @@ namespace mbi.window.webview
         {
             if (environment == null || !ReferenceEquals(environment, _environment)) return;
             _environment = null;
-            Abandoned.Add(_folder);
+            KeepAway(_folder, _browser);
             _folder = null;
-            _browser?.Dispose();
             _browser = null;
+        }
+
+        /// <summary>Holds a folder until no other is free.</summary>
+        /// <param name="folder">The folder.</param>
+        /// <param name="browser">The browser that ran in it; null where it is not known.</param>
+        internal static void KeepAway(BrowserFolder folder, Process browser) => Abandoned.Add(new KeyValuePair<BrowserFolder, Process>(folder, browser));
+
+        /// <summary>
+        /// The first folder nobody holds, or else the one abandoned longest ago whose browser has ended. Where Windows still holds that one,
+        /// the start in it fails, it is abandoned anew, and the next start takes the next.
+        /// </summary>
+        /// <param name="root">Where the folders are.</param>
+        /// <exception cref="IOException">Every folder is held, and none can be let go.</exception>
+        internal static BrowserFolder FreeFolder(string root)
+        {
+            while (true)
+            {
+                try
+                {
+                    return BrowserFolder.Take(root);
+                }
+                catch (IOException)
+                {
+                    int oldest = Abandoned.FindIndex(one => one.Key.Root == root && (one.Value == null || HasEnded(one.Value)));
+                    if (oldest < 0) throw;
+                    KeyValuePair<BrowserFolder, Process> free = Abandoned[oldest];
+                    Abandoned.RemoveAt(oldest);
+                    free.Key.Dispose();
+                    free.Value?.Dispose();
+                }
+            }
         }
 
         /// <summary>Lets the abandoned folders go, so that a test can delete them.</summary>
         internal static void ReleaseAbandoned()
         {
-            foreach (BrowserFolder folder in Abandoned) folder.Dispose();
+            foreach (KeyValuePair<BrowserFolder, Process> one in Abandoned)
+            {
+                one.Key.Dispose();
+                one.Value?.Dispose();
+            }
+
             Abandoned.Clear();
             LetGo(ended: false);
         }

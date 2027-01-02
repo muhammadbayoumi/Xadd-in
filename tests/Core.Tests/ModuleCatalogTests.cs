@@ -121,6 +121,8 @@ namespace Core.Tests
             Assert.Equal(ModuleCatalog.PlatformAssembly, AssemblyNameOf(Path.Combine(root, "platform", "mbi.platform", "mbi.platform.csproj")));
             Assert.Equal(ModuleCatalog.WindowCoreAssembly, AssemblyNameOf(Path.Combine(root, "platform", "mbi.window.core", "mbi.window.core.csproj")));
             Assert.Equal(ModuleCatalog.ProjectCoreAssembly, AssemblyNameOf(Path.Combine(root, "platform", "mbi.project.core", "mbi.project.core.csproj")));
+            Assert.Equal(ModuleCatalog.ProjectFileAssembly, AssemblyNameOf(Path.Combine(root, "platform", "mbi.project.file", "mbi.project.file.csproj")));
+            Assert.Contains(ModuleCatalog.ProjectFileAssembly, ModuleCatalog.PlatformAssemblies);
             Assert.Equal(ModuleCatalog.DrawingCoreAssembly, AssemblyNameOf(Path.Combine(root, "platform", "mbi.drawing.core", "mbi.drawing.core.csproj")));
             Assert.Equal(ModuleCatalog.WindowPagesAssembly, AssemblyNameOf(Path.Combine(root, "platform", "mbi.window.pages", "mbi.window.pages.csproj")));
             Assert.All(ModuleCatalog.WebWindowAssemblies, name => Assert.Equal(name, AssemblyNameOf(Path.Combine(root, "platform", name, name + ".csproj"))));

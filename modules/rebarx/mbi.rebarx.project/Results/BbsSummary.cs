@@ -31,18 +31,22 @@ namespace mbi.rebarx.ui.results
             if (bbs == null) throw new ArgumentNullException(nameof(bbs));
             if (bbs.Input == null) throw new ArgumentException("The summary needs the BBS of an input.", nameof(bbs));
             PileInput input = bbs.Input;
-            IReadOnlyList<Issue> issues = bbs.Schedule.Issues;
+            IReadOnlyList<Issue> issues = input.Warnings.Shown(bbs.Schedule.Issues).ToList();
 
             FindingCounts counts = BbsFindings.Count(input, issues);
             var lines = new List<string>
             {
                 string.Format(CultureInfo.InvariantCulture, "Errors {0} · Warnings {1} · Info {2}", counts.Errors, counts.Warnings, counts.Info),
             };
+            int turnedOff = input.Warnings.TurnedOff(bbs.Schedule.Issues);
+            if (turnedOff > 0)
+                lines.Add(turnedOff == 1 ? "1 warning is turned off in Settings."
+                                         : turnedOff.ToString(CultureInfo.InvariantCulture) + " warnings are turned off in Settings.");
             if (!bbs.IsPartial) lines.Add(Complete);
             foreach (BbsLeftOut left in bbs.LeftOut)
                 lines.Add(left.Mark + " is not written: " + string.Join(", ", left.RuleIds) + ".");
-            foreach (PileTypeSchedule type in bbs.Written.Where(t => t.Blocked.Count > 0))
-                lines.Add(type.Mark + " is written without its " + IssueWords.And(type.Blocked.Select(FindingWords.Of).ToArray()) + ": "
+            foreach (PileTypeSchedule type in bbs.Written.Where(t => t.Blocked.Count > 0 || t.RingZonesLeftOut.Count > 0))
+                lines.Add(type.Mark + " is written without its " + IssueWords.And(type.Blocked.Select(FindingWords.Of).Concat(RingZones(type)).ToArray()) + ": "
                           + string.Join(", ", BbsSchedule.NotCalculated(bbs.Schedule, type)) + ".");
             BarShapeReference reference = bbs.Schedule.Preferences.BarShapeReference;
             foreach (PileTypeSchedule type in bbs.Written.Where(t => PileScenes.LongitudinalZones(t).Any(z => z.BarsPerBundle > 1)))
@@ -50,6 +54,7 @@ namespace mbi.rebarx.ui.results
                           + string.Join(", then ", type.LongitudinalZones.Select(z => BarLabels.Zone(z, reference))) + ".");
             // A fault the table's own check and the core both find is told once, in the core's words (#1851).
             Func<string, bool> drawn = PileScenes.DrawnOf(bbs.Schedule);
+            Func<string, PileTypeSchedule> scheduled = BbsSchedule.TypeOf(bbs.Schedule);
             ISet<TableProblem> told = KeyFaults.Told(input, issues);
             IReadOnlyDictionary<Issue, TableProblem> cells = CellFaults.Told(input, issues);
             told.UnionWith(cells.Values);
@@ -58,10 +63,18 @@ namespace mbi.rebarx.ui.results
             {
                 List<string> said = group.Problems.Where(p => !told.Contains(p))
                                          .Select(p => unread.TryGetValue(p, out (string Title, string Detail) own) ? (own.Title + " " + own.Detail).TrimEnd('.') : p.Message.TrimEnd('.'))
-                                         .Concat(group.Issues.Select(i => Item(i, reference, input.Project, KeyFaults.TitleOfRepeated(i, input), drawn, ProblemOf(i, cells)))).Distinct().ToList();
+                                         .Concat(group.Issues.Select(i => Item(i, reference, input.Project, KeyFaults.TitleOfRepeated(i, input), drawn, ProblemOf(i, cells), scheduled))).Distinct().ToList();
                 if (said.Count > 0) lines.Add(Where(group.Cell) + ": " + string.Join("; ", said));
             }
             return lines.AsReadOnly();
+        }
+
+        // The rings a finding left out while others are written (#2975): "rings", or "rings from 6,000 to 12,000 mm".
+        private static IEnumerable<string> RingZones(PileTypeSchedule type)
+        {
+            if (type.RingZonesLeftOut.Count == 0) yield break;
+            yield return type.RingZonesLeftOut.Count == type.RingZones.Count
+                ? "rings" : "rings " + BarScheduleForm.Stretches(type.RingZonesLeftOut, "#,0.##") + " mm";
         }
 
         /// <summary>
@@ -113,11 +126,12 @@ namespace mbi.rebarx.ui.results
         /// <param name="named">The title that names the issue's rows (<see cref="KeyFaults.TitleOfRepeated"/>); null for the words' own.</param>
         /// <param name="drawn">Whether a pile type is drawn (<see cref="PileScenes.DrawnOf"/>); null for a project whose types all are.</param>
         /// <param name="cell">The table's own problem on the issue's cell, told with it (<see cref="CellFaults"/>); null for none.</param>
+        /// <param name="scheduled">A pile type as it was calculated (<see cref="BbsSchedule.TypeOf"/>); null for a project whose types all are.</param>
         internal static string Item(Issue issue, BarShapeReference reference, PileProject project = null, string named = null, Func<string, bool> drawn = null,
-                                    TableProblem cell = null)
+                                    TableProblem cell = null, Func<string, PileTypeSchedule> scheduled = null)
         {
             string title, detail, type;
-            bool worded = IssueWords.TryWord(issue, reference, out title, out detail, project, drawn);
+            bool worded = IssueWords.TryWord(issue, reference, out title, out detail, project, drawn, scheduled);
             if (worded && named != null) title = named;
             string titleOfCell, detailOfCell;
             if (worded && cell != null && FindingWords.OfCell(issue, cell, detail, out titleOfCell, out detailOfCell))

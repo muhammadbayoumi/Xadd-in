@@ -21,10 +21,13 @@ function kept(region: Element) {
 
 function first(region: Element) {
   const scope = region.matches('.page') ? region.querySelector('.page-room')! : region;
-  const found = [...scope.querySelectorAll<HTMLElement>('button, input, select, textarea, a[href], [tabindex]')].find(stop);
+  const stops = [...scope.querySelectorAll<HTMLElement>('button, input, select, textarea, a[href], [tabindex]')];
+  const found = stops.find(stop), within = (rows: string) => stops.find(each => each.closest(rows) && stop(each));
   // A table goes before the button in its own heading, so the arrows move in it at once.
   const grid = gridOf(found);
-  return halfTyped(region) ?? (grid && stop(grid) ? grid : found);
+  // So does a record's row: in its heading, Enter pressed twice would undo an edit.
+  const field = found?.closest('.record') && (within('.record [aria-current=true]') ?? within('.record tbody'));
+  return halfTyped(region) ?? (grid && stop(grid) ? grid : field || found);
 }
 
 // Only F6 and the sidebar go back to a remembered stop. Without it the focus is given by the rule, and not by the user.
@@ -48,7 +51,8 @@ function cycle(event: KeyboardEvent) {
   if (event.key !== 'F6' || event.ctrlKey || event.altKey || event.metaKey) return;
   event.preventDefault();
   if (event.repeat || document.querySelector('.menu:popover-open, .list:popover-open, dialog[open]')) return;
-  const order = document.querySelector('.frame[data-left]') ? ['.top', '.side', '.pane', '.page'] : ['.top', '.side', '.page', '.pane'];
+  const paneFirst = document.querySelector('.frame[data-left], .frame[data-stack="top"]');
+  const order = paneFirst ? ['.top', '.side', '.pane', '.page'] : ['.top', '.side', '.page', '.pane'];
   if (event.shiftKey) order.reverse();
   const at = order.findIndex(name => document.activeElement?.closest(name));
   for (let i = 1; i <= order.length; i++) {

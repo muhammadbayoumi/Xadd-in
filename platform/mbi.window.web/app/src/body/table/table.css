@@ -9,7 +9,24 @@
   gap: 14px;
   padding: var(--room-top, 14px) 14px 14px;
   overflow: auto;
+  isolation: isolate;                        /* its headings and keys lie over its rows, not over the line above it */
 }
+
+.table-sketch {
+  flex: none;
+  min-width: 0;
+}
+
+.table-sketch svg[role="img"] {
+  display: block;
+  width: 100%;
+  max-width: 600px;
+  height: auto;
+}
+
+.table-sketch [data-entity] { cursor: pointer; }
+.table-sketch [data-entity][fill]:hover { fill-opacity: .45; }
+.table-sketch svg text { pointer-events: none; }
 
 .table {
   --table-corner: 12px;                      /* Clay, and 8 in Mint: the drawn frame's cards */
@@ -36,10 +53,33 @@
   font-weight: 600;
 }
 
+.table-lines {
+  flex: none;
+  margin: 0 0 6px;
+  padding: 0;
+  list-style: none;
+  color: var(--color-muted-foreground);
+  font-size: 12.5px;
+  line-height: 16px;
+  max-height: 5lh;
+  overflow: auto;
+  overflow-wrap: anywhere;
+}
+
+@media (height < 500px) {
+  .table-lines { max-height: 2lh; }
+}
+
 .table-caption:has(.button) {
   display: flex;
   align-items: center;
   margin-bottom: 9px;                        /* the drawn frame */
+}
+
+.table-kinds {
+  flex: none;
+  white-space: nowrap;
+  font-weight: 400;
 }
 
 .table-caption .button {
@@ -60,6 +100,11 @@
 
 /* The columns lack room. The cells give up a little, so that no scrollbar comes for it, or more is in sight beside one. */
 .table-card[data-tight] { --cell: 6px; }
+
+/* Closer still, where that brings one more column whole into sight: table.ts sets --cell, a long heading takes two lines, and a sign
+   stands 3 nearer to its side, as far from the words as before. */
+.table-card[data-tight="more"] { --nearer: 3px; }
+.table-card[data-tight="more"] .table-grid th > span { white-space: normal; }
 
 .table-none,
 .table-empty > td {
@@ -108,14 +153,14 @@
   padding-left: var(--begin);
 }
 
-.table-grid [data-side="right"]:not([data-choice]) svg[data-sign] { left: 7px; right: auto; }
+.table-grid [data-side="right"]:not([data-choice]) svg[data-sign] { left: calc(7px - var(--nearer, 0px)); right: auto; }
 
 .table-grid td[data-leading] { padding-left: calc(20px + var(--cell)); }
-.table-grid td[data-leading] svg[data-sign] { left: 7px; right: auto; }
+.table-grid td[data-leading] svg[data-sign] { left: calc(7px - var(--nearer, 0px)); right: auto; }
 
 .table-grid [data-choice] { --end: calc(23px + var(--cell)); padding-right: var(--end); }  /* the arrow is 28 wide, 3 in */
 .table-grid [data-choice][data-room] { --end: calc(43px + var(--cell)); }
-.table-grid [data-choice] svg[data-sign] { right: 31px; }
+.table-grid [data-choice] svg[data-sign] { right: calc(31px - var(--nearer, 0px)); }
 
 .table-card .dropdown-chevron {
   position: absolute;
@@ -131,15 +176,29 @@
   overflow: clip;
 }
 
+.table-grid th,
+.table-grid [data-total] > td {
+  background-image: linear-gradient(light-dark(var(--color-muted), var(--color-background)), light-dark(var(--color-muted), var(--color-background)));
+  font-weight: 600;
+}
+
+.table-grid th[data-about] { cursor: help; }
+
 .table-grid th {
   position: sticky;
   top: 0;
   z-index: 2;
-  background-image: linear-gradient(light-dark(var(--color-muted), var(--color-background)), light-dark(var(--color-muted), var(--color-background)));
   color: var(--color-muted-foreground);
   font-size: 12px;
-  font-weight: 600;
   line-height: 16px;
+}
+
+.page-body > .choice-row:has(+ .body > .tables[data-scrolled]) {
+  z-index: 1;
+}
+
+.page-body > .choice-row:has(+ .body > .tables[data-scrolled]),
+.table-grid th {
   box-shadow: 0 1px var(--color-border), 0 1px var(--color-card);  /* on the card, or the lines of two that lie over each other add up */
 }
 
@@ -147,6 +206,10 @@
   isolation: isolate;
   border-bottom: 1px solid var(--color-border);
 }
+
+/* The total takes the line from the row above, even when that row has scrolled away. */
+.table-grid tr:has(+ [data-total]) > td { border-bottom: 0; }
+.table-grid [data-total] > td { border-top: 1px solid var(--color-border); }
 
 .table-grid tr:last-child > td,
 .table-grid tr:has(+ .table-empty[hidden]) > td,
@@ -172,35 +235,31 @@
   border: 0;
 }
 
-/* The first column stays while the others scroll, and the narrow one before it. */
-.table-grid :is(.table-left, .table-first) {
+/* The leading keys stay while the others scroll, and the narrow column before them. */
+.table-grid :is(.table-left, .table-key) {
   position: sticky;
   left: 0;
   z-index: 1;
 }
 
-.table-grid[data-numbered] .table-first {
-  left: 34px;
-}
-
-.table-grid th:is(.table-left, .table-first) {
+.table-grid th:is(.table-left, .table-key) {
   z-index: 3;
 }
 
-.table-grid .table-first::after {
+.table-grid .table-edge::after {
   content: "";
   position: absolute;
   inset: 0 0 0 auto;
   width: 1px;
 }
 
-.table-grid[data-sideways] .table-first::after,
+.table-grid[data-sideways] .table-edge::after,
 .table-grid[data-under] .table-action::after {
   background: var(--color-border);
 }
 
 /* The new row's words run on over it. */
-.table-grid .table-new[data-long] > .table-first::after {
+.table-grid .table-new[data-long] > .table-edge::after {
   background: none;
 }
 
@@ -215,27 +274,32 @@
   inset: 0;
   overflow: clip;
   line-height: 33px;                         /* the row less its line */
+  clip-path: inset(0 clamp(0px, (var(--mark) - 0.2px - 100%) * 999, 100%) 0 0);   /* whole, or not at all */
 }
 
 .table-grid td[data-cut="left"]::after {
-  left: calc(var(--cut-left) + var(--cell));
-  right: var(--end, var(--cell));
+  /* In a narrow strip the mark takes the free room beside it first. */
+  left: calc(var(--cut-left) + clamp(0px, 100% - var(--cut-left) - var(--end, var(--cell)) - var(--mark), var(--cell)));
+  right: min(var(--end, var(--cell)), max(0px, 100% - var(--cut-left) - var(--mark)));
   text-align: left;
 }
 
 /* The arrow is in the cursor's cell alone. */
-.table-grid td[data-choice][data-cut="left"]:not([data-cursor], [data-room])::after { right: var(--cell); }
+.table-grid td[data-choice][data-cut="left"]:not([data-cursor], [data-room])::after { --end: var(--cell); }
 
 .table-grid td[data-cut="right"]::after {
-  right: calc(var(--cut-right) + var(--cell));
+  right: calc(var(--cut-right) + clamp(0px, 100% - var(--cut-right) - var(--mark), var(--cell)));
   text-align: right;
 }
 
 /* Beside a sign that stands before the number there is less. */
-.table-grid td[data-side="right"][data-signed][data-cut="right"]:not([data-choice])::after {
-  left: 24px;
+.table-grid td[data-side="right"][data-signed][data-cut="right"]:not([data-choice], [data-signless])::after {
+  left: calc(24px - var(--nearer, 0px));
   right: calc(var(--cut-right) + 1px);
 }
+
+/* A sign that is not whole in sight, or leaves the mark no room, gives way to it. */
+.table-grid td[data-signless] svg[data-sign] { visibility: hidden; }
 
 /* The box of an open cell stands 3 inside it, and ends before a sign where it has no list. */
 .table-card > .table-editor[data-room] { --before: 20px; }
@@ -285,17 +349,23 @@
   overflow: visible;
 }
 
-.table-new > td:not(.table-left, .table-first) {
+.table-grid .table-new > .table-first:not(.table-edge) {
+  z-index: 2;
+}
+
+.table-new > td:not(.table-left, .table-key) {
   background: none;
 }
 
 /* Where a value comes from: today's window, ValueLook. */
-.table-grid td[data-kind] {
+.table-grid td[data-kind],
+.table-kinds :is([data-kind="derived"], [data-kind="inherited"]) {
   color: var(--color-muted-foreground);
   font-style: italic;
 }
 
-.table-grid td[data-kind="inherited"] {
+.table-grid td[data-kind="inherited"],
+.table-kinds [data-kind="inherited"] {
   color: var(--color-tertiary-foreground);
 }
 
@@ -313,7 +383,7 @@
 .table-grid svg[data-sign] {
   position: absolute;
   top: 9px;
-  right: 8px;
+  right: calc(8px - var(--nearer, 0px));
   width: 16px;
   height: 16px;
 }
@@ -379,15 +449,16 @@
   visibility: hidden;
 }
 
-.table:is(:only-child, :focus-within) .table-grid tr[data-current] > td:not(.table-left) {
+/* The row's shade and marker start at its left edge, including the optional row selector. */
+.table:is(:only-child, :focus-within) .table-grid tr[data-current] > td {
   background-image: linear-gradient(var(--color-tertiary), var(--color-tertiary));
 }
 
-.table:is(:only-child, :focus-within) .table-grid tr[data-current]:not([data-fault]) > td:not(.table-left, [data-picked]:not([data-cursor])):is([data-kind="inherited"], .table-new > *) {
+.table:is(:only-child, :focus-within) .table-grid tr[data-current]:not([data-fault]) > td:not([data-picked]:not([data-cursor])):is([data-kind="inherited"], .table-new > *) {
   color: var(--color-muted-foreground);
 }
 
-.table:is(:only-child, :focus-within) .table-grid tr[data-current]:not([data-fault]) > td[data-at="0"] {
+.table:is(:only-child, :focus-within) .table-grid tr[data-current]:not([data-fault]) > td:first-child {
   --edge: inset 3px 0 var(--color-brand-link);
 }
 
@@ -449,8 +520,9 @@
   display: none;
 }
 
+/* Over the new row's first cell, and under the head. */
 .table-editor[data-first] {
-  z-index: 1;
+  z-index: 2;
 }
 
 .table-card:has(.table-editor:not([hidden])) td[data-cursor] > span {

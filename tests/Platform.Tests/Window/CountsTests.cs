@@ -11,6 +11,23 @@ namespace Platform.Tests.Window
     /// </summary>
     public class CountsTests
     {
+        [Theory]
+        [InlineData(".")]
+        [InlineData(" ")]
+        public void Sidebar_uses_the_users_group(string group)
+        {
+            var before = System.Globalization.CultureInfo.CurrentCulture;
+            try
+            {
+                var culture = new System.Globalization.CultureInfo("de-DE");
+                culture.NumberFormat.NumberGroupSeparator = group;
+                System.Globalization.CultureInfo.CurrentCulture = culture;
+                var page = new mbi.window.core.WindowPage("items", "Items") { Count = 1234 };
+                Assert.Equal("1" + group + "234", PageTree.SignOf(new System.Windows.Forms.TreeNode { Tag = page }));
+            }
+            finally { System.Globalization.CultureInfo.CurrentCulture = before; }
+        }
+
         [Fact]
         public void A_count_is_grouped_the_same_on_every_machine()
         {

@@ -30,7 +30,7 @@ namespace Gallery.Tests
                 return;
             }
             // The press sets the loader path. Do that before discovery's first check loads it.
-            WebRuntime.UseLoader(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "runtimes", "win-x64", "native"));
+            WebRuntime.UseLoader(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "runtimes", IntPtr.Size == 8 ? "win-x64" : "win-x86", "native"));
             Skip = WebRuntime.Problem();
         }
     }

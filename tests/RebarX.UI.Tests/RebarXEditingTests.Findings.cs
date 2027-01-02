@@ -148,6 +148,43 @@ namespace RebarX.UI.Tests
             Assert.Same(FindingSet.Empty, findings.Current);
         }
 
+        /// <summary>RebarX's own checks see that the content is gone, and stop (#1476).</summary>
+        [Fact]
+        public void Validator_DisposedWithTheContent_CancelsTheChecksItHolds()
+        {
+            var clock = new FakeScheduler { Holds = true };
+            var store = new Store(SpiralZonesId);
+            With(store, rig => Assert.Equal(1, clock.Started), make: WithScheduler(store, clock));
+
+            Assert.ThrowsAny<OperationCanceledException>(clock.Held);
+        }
+
+        /// <summary>A newer change stops the checks of the one before it, and its own run to the end (#1476).</summary>
+        [Fact]
+        public void A_newer_change_cancels_the_checks_before_it()
+        {
+            var clock = new FakeScheduler { Holds = true };
+            var store = new Store(SpiralZonesId);
+            With(store, rig =>
+            {
+                rig.Context.RunPosted();
+                Action first = clock.Held;
+                store.Tables.SetCell(PileTables.Piles, Sheet.HeaderRow + 1, RebarXTables.Piles.Columns[2].Header, CellValue.FromNumber(4321));
+                store.Changed(PileTables.Piles);
+                rig.Context.RunPosted();
+                clock.Elapse();
+                Assert.Equal(2, clock.Started);
+
+                Assert.ThrowsAny<OperationCanceledException>(first);
+                rig.Context.RunPosted();
+                Assert.DoesNotContain(rig.Content.Findings.Current.Findings, f => f.RuleId == PileRules.NoZones);
+
+                clock.Held();
+                rig.Context.RunPosted();
+                Assert.Contains(rig.Content.Findings.Current.Findings, f => f.RuleId == PileRules.NoZones);
+            }, make: WithScheduler(store, clock));
+        }
+
         [Fact]
         public void Validator_DisposedWithTheContent_CancelsTheWait()
         {
@@ -241,6 +278,7 @@ namespace RebarX.UI.Tests
         private sealed class SavingDialogs : IDialogs
         {
             public string Folder;
+            public string ChooseFolder(string title) => null;
             public string SaveFile(string title, string fileName, string filter) => System.IO.Path.Combine(Folder, fileName);
             public void Inform(string title, string message) { }
             public void Warn(string title, string message) { }
@@ -315,9 +353,32 @@ namespace RebarX.UI.Tests
                 return wait;
             }
 
+            /// <summary>Stage 2 waits for <see cref="Held"/>, as on a pool thread the host has not run yet.</summary>
+            public bool Holds { get; set; }
+
+            /// <summary>Runs the last stage 2 held.</summary>
+            public Action Held { get; private set; }
+
             public Task<T> Background<T>(Func<Task<T>> work)
             {
                 Started++;
+                if (Holds)
+                {
+                    var done = new TaskCompletionSource<T>();
+                    Held = () =>
+                    {
+                        try
+                        {
+                            done.SetResult(work().GetAwaiter().GetResult());
+                        }
+                        catch (OperationCanceledException)
+                        {
+                            done.SetCanceled();
+                            throw;
+                        }
+                    };
+                    return done.Task;
+                }
                 return Fails ? Task.FromException<T>(new InvalidOperationException("The checks threw.")) : work();
             }
 

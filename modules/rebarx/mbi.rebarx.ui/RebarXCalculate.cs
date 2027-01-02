@@ -27,7 +27,7 @@ namespace mbi.rebarx.ui
         /// What the item says while the tables read are not those whose BBS was written last: the owner's words (#526
         /// -7750097586). A middle dot (U+00B7) stands between two spaces.
         /// </summary>
-        public const string InputsChangedText = "Calculate \u00B7 inputs changed";
+        public const string InputsChangedText = RebarXWords.InputsChanged;
 
         /// <summary>What the item says once its press wrote the sheet: the owner's words (#306 -7796198447, question 8).</summary>
         public const string WrittenText = "RebarX BBS written";
@@ -92,7 +92,7 @@ namespace mbi.rebarx.ui
 
         /// <summary>
         /// Calculates and writes: the BBS of the tables read (<see cref="BbsSchedule.Of(PileInput)"/>), as the set
-        /// <see cref="RebarXBbs.Of(BbsSchedule, DateTimeOffset, string)"/> builds, through <see cref="IResultSheets.Write"/>,
+        /// <see cref="RebarXBbs.Of"/> builds, through <see cref="IResultSheets.Write"/>,
         /// stamped with the reads' fingerprint and with no agreement, as a first press has none. A write that was written
         /// makes <see cref="LastWritten"/> the reads' fingerprint; every other ending leaves it.
         /// </summary>
@@ -110,11 +110,21 @@ namespace mbi.rebarx.ui
                     "RebarX's Calculate runs only when the host writes result sheets and every table was read or is missing.");
             }
             WorkbookSnapshot snapshot = Snapshot(reads);
-            ResultSheetSet set = RebarXInputs.SheetsOf(snapshot, _clock(), _workbook.DisplayName);
+            SchedulesNotRead = RebarXInputs.Refused(reads).ToArray();
+            ResultSheetSet set = RebarXInputs.SheetsOf(RebarXSheets.DefaultSize, snapshot, _clock(), _workbook.DisplayName, reads, _hasher);
             ResultSheetsWrite write = _sheets.Write(_workbook, set, snapshot.Fingerprint, ResultSheetAgreements.None);
             if (write.Status == ResultSheetsWriteStatus.Written) LastWritten = snapshot.Fingerprint;
             return write;
         }
+
+        internal IReadOnlyList<string> SchedulesNotRead { get; private set; } = Array.Empty<string>();
+        /// <summary>The title of the dialog where the results are written and an A4 form of them could not be added, written again or deleted.</summary>
+        internal const string FormsFailedTitle = "RebarX couldn't finish the A4 bar schedules";
+
+        internal const string ScheduleTitle = "RebarX did not write the A4 bar schedules";
+        internal string ScheduleWarning => "Excel could not read " + string.Join(" and ", SchedulesNotRead)
+            + ", which the A4 bar schedules print. Any A4 bar schedule already in this workbook is from an earlier Calculate. "
+            + "Finish editing in Excel, then press Recognize again, and Calculate.";
 
         // The pile tables that were read, as one snapshot of the workbook, numbered by this instance's count.
         private WorkbookSnapshot Snapshot(IReadOnlyDictionary<TableSchema, ReadResult> reads) =>

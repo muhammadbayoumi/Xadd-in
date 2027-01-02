@@ -1,5 +1,6 @@
 import { test, equal, until, click, mouse, press, type, browser } from './run.js';
 import { openPage, expectFailures } from './page.js';
+import { frame, record } from './topics.data.js';
 import { full } from './frame.data.js';
 import { settings } from './settings.data.js';
 import { ducts } from './tables.js';
@@ -14,7 +15,7 @@ async function openSettings(width = 1100, height = 640, { over = false, card = t
   await browser('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] });
   const page = await openPage(width, height);
   const get = (selector) => page.document.querySelector(selector), all = (selector) => [...page.document.querySelectorAll(selector)];
-  const theme = (id, values = {}) => page.say({ t: 'theme', v: 1, id, dark: false, contrast: id === 'contrast', values });
+  const theme = (id, values = {}) => page.say({ t: 'theme', v: 1, id, dark: id.endsWith('.dark'), contrast: id === 'contrast', values });
   theme('clay.light', { '--color-border': 'rgb(4, 4, 4)', '--window-dim': 'rgb(9, 9, 9)' });
   page.say({ t: 'widths', v: 1, sidebar: { width: 260, over, edge: null }, pane: { width: 0, left: false, expanded: false, edge: null } });
   page.say(copy(sample));
@@ -54,13 +55,91 @@ test('A press asks the window, and opens nothing itself', async () => {
 test('It opens on its first section, over the window', async () => {
   const { page, get, all, box, active, rows } = await openSettings();
   const card = get('.settings');
-  equal([card.matches(':modal'), page.document.getElementById(card.getAttribute('aria-labelledby')).textContent, box(card)], [true, 'Settings', [37, 32, 1026, 576]]);
+  equal([card.matches(':modal'), page.document.getElementById(card.getAttribute('aria-labelledby')).textContent, box(card)], [true, 'Settings', [38, 44, 1024, 552]]);
   equal(all('.settings .nav-row').map((each) => [each.textContent, each.getAttribute('aria-current'), each.querySelectorAll('svg > *').length > 0]),
     [['Appearance', 'page', true], ['Window', null, true], ['About', null, true]]);
   equal([active().textContent, get('.settings h3').textContent], ['Appearance', 'Appearance']);
   // Written last, for Tab, and drawn first.
-  equal([box('.settings > header'), box('.settings-sections'), box('.settings-rows')], [[38, 33, 1024, 45], [38, 78, 212, 529], [250, 78, 812, 529]]);
-  equal(rows(), [['Look', 'The colours of the window.', 'Clay'], ['Theme', 'The same as Office, until you choose.', 'Same as Office']]);
+  equal([box('.settings > header'), box('.settings-sections'), box('.settings-rows')], [[39, 45, 1022, 44], [39, 89, 220, 506], [259, 89, 802, 506]]);
+  equal(rows(), [['Look', 'The colours of the window.', 'Clay'], ['Theme', 'The same as Office, until you choose.'], ['Bar beside the open page', 'Marks the open page in the sidebar.'],
+    ['Main bars in the drawing', 'On the screen. The PDF and CAD files keep theirs.', 'Standard'],
+    ['Spiral in the drawing', 'Standard'], ['Rings in the drawing', 'Standard'], ['Selected zone in the drawing', 'Theme colour']]);
+  const group = get('.settings [role=radiogroup]');
+  equal(page.document.getElementById(group.getAttribute('aria-labelledby')).textContent, 'Theme');
+  equal([...group.children].map(item => [item.ariaLabel, item.ariaChecked, item.tabIndex, !!item.querySelector('svg > *')]),
+    [['Same as Office', 'true', 0, true], ['Light', 'false', -1, true], ['Dark', 'false', -1, true]]);
+});
+
+test('Settings fits the full and snapped frames', async () => {
+  // Claude's own Settings in three windows. The snapped one measures 960 by 516 including the Windows edges.
+  for (const [width, height, bounds] of [[1920, 1032, [448, 116, 1024, 800]], [1536, 816, [256, 44, 1024, 728]], [958, 515, [16, 44, 926, 427]]]) {
+    const { page, box, get, all, active } = await openSettings(width, height);
+    equal(box('.settings'), bounds);
+    equal(page.getComputedStyle(get('.settings h2')).fontSize, '15px');
+    const [x, y] = bounds, pane = get('.settings-rows');
+    // Overlay scrollbars can leave the same width even without a gutter.
+    equal(page.getComputedStyle(pane).scrollbarGutter, 'stable');
+    equal(box('.settings-sections').slice(0, 3), [x + 1, y + 45, 220]);
+    equal(box(active()), [x + 17, y + 61, 187, 32]);
+    equal([box('.settings-sections svg').slice(2), box('.settings-sections .fade')[0]], [[20, 20], x + 57]);
+    equal([box(pane)[2], box('.settings-row')[0], box('.settings-row')[2]], [bounds[2] - 222, x + 237, pane.clientWidth - 32]);
+    equal([box('.settings > header button').slice(2), box('.settings > header svg').slice(2)], [[28, 28], [20, 20]]);
+    const last = all('.settings-row').at(-1), header = box('.settings > header');
+    last.scrollIntoView({ block: 'nearest' });
+    equal([last.getBoundingClientRect().bottom <= pane.getBoundingClientRect().bottom, box('.settings > header')], [true, header]);
+  }
+});
+
+test('Rows fit their text and switches line up', async () => {
+  const wide = [69, 69, 69, 69, 53, 53, 53], narrow = Array(7).fill(68);
+  for (const [width, height, heights] of [[1920, 1032, wide], [958, 515, wide], [640, 672, narrow]]) {
+    const { page, get, all, box, say } = await openSettings(width, height);
+    equal(all('.settings-row').map(row => box(row)[3]), heights);
+    const toggle = get('.settings .switch'), track = page.getComputedStyle(toggle, '::before');
+    equal([track.width, track.height, box(toggle).slice(2)], ['36px', '20px', [56, 28]]);
+    const knob = page.getComputedStyle(toggle, '::after');
+    equal([knob.width, knob.height, knob.marginInlineStart, knob.marginInlineEnd], ['16px', '16px', '2px', '2px']);
+    const right = toggle.getBoundingClientRect().right - parseFloat(page.getComputedStyle(toggle).paddingRight);
+    equal(right, get('.settings .choice').getBoundingClientRect().right);
+    say(false, { look: { help: 'Long help '.repeat(40) } });
+    const first = get('.settings-row'), help = get('.settings-help');
+    equal([box(first)[3] > 69, help.getBoundingClientRect().bottom < first.getBoundingClientRect().bottom], [true, true]);
+  }
+});
+
+test('Row edges stay put across long and short sections', async () => {
+  const { get, box, find } = await openSettings(958, 515);
+  const overflows = () => {
+    const pane = get('.settings-rows');
+    return pane.scrollHeight > pane.clientHeight;
+  };
+  const width = () => box('.settings-row')[2];
+  const before = width();
+  equal(overflows(), true);
+  await click(find('About'));
+  equal([overflows(), width()], [false, before]);
+});
+
+test('The switch marks open pages and sections live', async () => {
+  const { page, get, sent, theme } = await openSettings();
+  const toggle = get('.settings [role=switch]');
+  equal(toggle.ariaChecked, 'false');
+  await click(toggle);
+  equal(sent(), [setting('page-bar', 'true')]);
+  const marks = () => ['.sidebar', '.settings'].map(place =>
+    page.getComputedStyle(get(place + ' .nav-row[aria-current=page]'), '::before'));
+  equal(marks().map(m => m.content), ['none', 'none']);
+  page.say({ t: 'pageBar', v: 1, shown: true });
+  for (const [id, colour] of [['clay.light', 'rgb(1, 2, 3)'], ['supabase.dark', 'rgb(4, 5, 6)']]) {
+    theme(id, { '--color-brand-link': colour });
+    equal(marks().map(m => [m.content, m.backgroundColor]), [['""', colour], ['""', colour]]);
+  }
+  page.say(frame);
+  page.say(record);
+  equal(get('.sidebar nav').ariaLabel, 'Settings topics');
+  equal(marks()[0].content, '""');
+  page.say({ t: 'pageBar', v: 1, shown: false });
+  equal(marks().map(m => m.content), ['none', 'none']);
 });
 
 test('A section shows its rows and keeps the focus', async () => {
@@ -90,6 +169,35 @@ test('A choice is sent, and shown when answered', async () => {
   await click(look);
   await click(all('.settings [role=option]').find((each) => each.checkVisibility() && each.textContent === 'Mint'));
   equal(sent(), []);
+});
+
+test('A colour stands as a patch before its name', async () => {
+  const { page, get, all, theme, say, find, sent } = await openSettings();
+  const values = { '--standard-ring': 'rgb(1, 2, 3)', '--choice-ochre': 'rgb(2, 3, 4)', '--choice-teal': 'rgb(3, 4, 5)', '--choice-magenta': 'rgb(4, 5, 6)' };
+  theme('clay.light', values);
+  const ring = all('.settings .dropdown')[3], patch = (each) => { const one = each.querySelector('.colour-patch'); return one && page.getComputedStyle(one).backgroundColor; };
+  const open = () => all('.settings [role=option]').filter((each) => each.checkVisibility());
+  equal([patch(ring), patch(find('Clay'))], ['rgb(1, 2, 3)', null]);
+  await click(ring);
+  equal(open().map((each) => [each.textContent, patch(each)]), [['Standard', 'rgb(1, 2, 3)'], ['Ochre', 'rgb(2, 3, 4)'], ['Teal', 'rgb(3, 4, 5)'], ['Magenta', 'rgb(4, 5, 6)']]);
+  // The gap to the words is the list's 8, and the whole list is on the window.
+  const [first] = open(), side = (what) => first.querySelector(what).getBoundingClientRect(), list = first.closest('.list').getBoundingClientRect();
+  equal([side('span').left - side('i').right, list.top >= 8, list.bottom <= 632], [8, true, true]);
+  // Office can change between light and dark under an open list.
+  theme('clay.dark', { ...values, '--choice-teal': 'rgb(7, 8, 9)' });
+  equal(patch(open()[2]), 'rgb(7, 8, 9)');
+  theme('clay.light', values);
+  await click(open()[2]);
+  equal(sent(), [setting('ring-colour', 'teal')]);
+  say(false, { 'ring-colour': { value: 'teal' } });
+  equal([ring.textContent, patch(ring)], ['Teal', 'rgb(3, 4, 5)']);
+  // Windows' colours are the drawing's in a contrast theme, so no patch shows another. With the note the card scrolls.
+  theme('contrast', values);
+  equal(all('.colour-patch').every((each) => !each.checkVisibility()), true);
+  ring.scrollIntoView({ block: 'nearest' });
+  await click(ring);
+  const box = open()[0].closest('.list').getBoundingClientRect();
+  equal([open().length, box.top >= 8, box.bottom <= 632], [4, true, true]);
 });
 
 test('A switch waits, and a button sends no value', async () => {
@@ -249,7 +357,7 @@ test('A held Escape closes no sidebar behind it', async () => {
 test('Tab goes round inside the card', async () => {
   const { active } = await openSettings();
   const name = () => active().getAttribute('aria-label') ?? active().textContent;
-  const round = ['Appearance', 'Window', 'About', 'Clay', 'Same as Office', 'Close'];
+  const round = ['Appearance', 'Window', 'About', 'Clay', 'Same as Office', '', 'Standard', 'Standard', 'Standard', 'Theme colour', 'Close'];
   for (const next of [...round.slice(1), round[0]]) {
     await press('Tab');
     equal(name(), next);
@@ -310,6 +418,39 @@ test('A contrast theme shows the note', async () => {
   equal([seen(), find('Clay').ariaDisabled, find('Same as Office').ariaDisabled], [true, null, null]);
   theme('clay.dark');
   equal(seen(), false);
+});
+
+test('All sections fit at the narrowest width', async () => {
+  const { get, all, active } = await openSettings(320, 256);
+  const bar = get('.settings-sections');
+  equal(bar.scrollWidth, bar.clientWidth);
+  for (const button of all('.settings-sections button')) {
+    equal(active() === button, true);
+    equal(button.lastElementChild.scrollWidth <= button.lastElementChild.clientWidth, true);
+    await press('Tab');
+  }
+});
+
+test('A narrow window shows every setting', async () => {
+  // Half of a 1920 by 1080 screen at 150 %, and half of a 1366 by 768 one.
+  for (const [width, height] of [[640, 672], [683, 720]]) {
+    const { get, all, box } = await openSettings(width, height);
+    equal(box('.settings')[3], height - 32);
+    const pane = get('.settings-rows');
+    equal([all('.settings-row').length, pane.scrollHeight <= pane.clientHeight], [7, true]);
+  }
+});
+
+test('The wide layout starts at 760', async () => {
+  for (const [width, column, above] of [[759, false, '8px'], [760, true, '12px']]) {
+    const { page, get, box } = await openSettings(width, 700);
+    equal([box('.settings-rows')[0] > box('.settings-sections')[0], page.getComputedStyle(get('.settings-row')).paddingTop], [column, above]);
+  }
+});
+
+test('The sections scroll sideways where they do not fit', async () => {
+  const { page, get } = await openSettings(600, 400);
+  equal(page.getComputedStyle(get('.settings-sections')).overflowX, 'auto');
 });
 
 test('A small window has the sections in one line', async () => {
@@ -381,4 +522,78 @@ test('Long words take more lines and stay in their row', async () => {
   await click(find('Window'));
   const button = find(long), row = button.parentElement.getBoundingClientRect(), at = button.getBoundingClientRect(), words = button.firstElementChild.getBoundingClientRect();
   equal([at.left >= row.left, at.right <= row.right, words.right <= at.right, words.bottom <= at.bottom, at.height > 40, get('.settings-rows').scrollWidth <= get('.settings-rows').clientWidth], [true, true, true, true, true, true]);
+});
+
+test('Theme buttons follow the saved selection', async () => {
+  const { get, all, find, sent, say, active } = await openSettings();
+  const selected = () => get('.settings [role=radio][aria-checked=true]').value;
+  await click(find('Same as Office'));
+  equal(sent(), []);
+  await click(find('Dark'));
+  equal([sent(), selected(), active().value], [[setting('theme', 'dark')], 'system', 'dark']);
+  say(false, { theme: { value: 'dark' } });
+  equal([selected(), active().value, get('.settings .list:popover-open')], ['dark', 'dark', null]);
+  await press(' ');
+  equal(sent(), []);
+  for (const [key, value] of [['ArrowRight', 'system'], ['ArrowDown', 'light'], ['End', 'dark'], ['ArrowLeft', 'light'], ['Home', 'system']]) {
+    await press(key);
+    equal([sent(), active().value], [[setting('theme', value)], value]);
+    say(false, { theme: { value } });
+    equal([selected(), active().tabIndex], [value, 0]);
+  }
+  await press('Tab');
+  equal(active() === get('.settings [role=switch]'), true);
+  await press('Tab');
+  equal(active() === all('.settings .dropdown')[1], true);
+});
+
+test('A way back to the saved theme is sent', async () => {
+  const { find, sent, active } = await openSettings();
+  await click(find('Dark'));
+  await click(find('Same as Office'));
+  equal([sent(), active().value], [[setting('theme', 'dark'), setting('theme', 'system')], 'system']);
+  await press('ArrowRight');
+  await press('ArrowLeft');
+  equal(sent(), [setting('theme', 'light'), setting('theme', 'system')]);
+  await press(' ');
+  equal(sent(), []);
+});
+
+test('Missing icons fall back to the text list', async () => {
+  const { page, get, find, sent } = await openSettings();
+  const next = copy(settings);
+  next.sections[0].rows[1].choices[0].glyph = 'unknown';
+  page.say({ ...next, open: false });
+  equal(get('.settings [role=radiogroup]'), null);
+  await click(find('Same as Office'));
+  await press('ArrowDown');
+  await press('Enter');
+  equal(sent(), [setting('theme', 'light')]);
+});
+
+test('A choice is one track with a plate as high', async () => {
+  const { page, get, all, theme, box } = await openSettings();
+  const values = { '--color-tertiary': 'rgb(1, 1, 1)', '--color-secondary': 'rgb(2, 2, 2)', '--color-muted': 'rgb(3, 3, 3)', '--color-border': 'rgb(4, 4, 4)' };
+  const [x, y, width, height] = box('.choice'), buttons = all('.choice > button');
+  equal([width, height, buttons.map(box)], [84, 28, [0, 1, 2].map((at) => [x + at * 28, y, 28, 28])]);
+  equal(all('.choice svg').map((each) => box(each).slice(2)), [[20, 20], [20, 20], [20, 20]]);
+  const look = (each) => { const { backgroundColor, borderColor, boxShadow } = page.getComputedStyle(each); return [backgroundColor, borderColor, boxShadow]; };
+  const clear = 'rgba(0, 0, 0, 0)', chosen = get('.choice > [aria-checked="true"]'), other = get('.choice > [aria-checked="false"]');
+  for (const [id, track, plate] of [['mbi.dark', 3, 1], ['mbi.light', 1, 2], ['clay.light', 1, 2], ['supabase.light', 1, 2], ['clay.dark', 3, 1], ['supabase.dark', 3, 1]]) {
+    theme(id, values);
+    await until(() => look(chosen)[0] === `rgb(${plate}, ${plate}, ${plate})`);
+    equal([look(get('.choice'))[0], look(chosen).slice(1), look(other)], [`rgb(${track}, ${track}, ${track})`, ['rgb(4, 4, 4)', 'none'], [clear, clear, 'none']]);
+  }
+  // The pointer changes the others, and not the chosen one.
+  theme('clay.light', { ...values, '--color-accent': 'rgb(5, 5, 5)' });
+  const over = (each) => { const r = each.getBoundingClientRect(); return mouse('mouseMoved', r.x + 9, r.y + 9); };
+  await over(other);
+  await until(() => look(other)[0] === 'rgb(5, 5, 5)');
+  await over(chosen);
+  await until(() => look(other)[0] === clear);
+  equal(look(chosen)[0], 'rgb(2, 2, 2)');
+  // Windows' own pair marks the choice there, and the track has an edge.
+  theme('contrast', { ...values, '--color-foreground': 'CanvasText' });
+  await until(() => look(chosen)[0] === 'rgb(1, 1, 1)');
+  equal([look(get('.choice'))[0], page.getComputedStyle(get('.choice')).outlineColor, look(other)[0]], ['rgb(3, 3, 3)', 'rgb(4, 4, 4)', clear]);
 });

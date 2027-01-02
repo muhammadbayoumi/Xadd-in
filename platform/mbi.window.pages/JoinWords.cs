@@ -203,6 +203,7 @@ namespace mbi.window.pages
         /// <param name="file">The name of the project's file.</param>
         internal string WhyNot(BookAnswer answer, string file)
         {
+            if (answer.IsFileUnseen) return "The file " + file + " can't be reached, so nothing was written into its workbook. Check its folder or the network, or use Save as.";
             string table = answer.TableId == null ? null : Table(answer.TableId);
             switch (answer.Outcome)
             {
@@ -211,9 +212,12 @@ namespace mbi.window.pages
                 case WriteOutcome.Locked:
                     return (table == null ? file + " is protected in " + _there + ". Unprotect it." : "The sheet " + _product.Format.Tables.First(t => t.TableId == answer.TableId).Layout.SheetName + " is protected in " + _there + ". Unprotect it.");
                 case WriteOutcome.ReadOnly:
-                    return file + " is read-only, so " + _there + " can't save it. Make it writable, or use Save as.";
+                    // A program that opened it read-only keeps it so until it is closed there, also once the file is writable.
+                    return file + " is read-only, so " + _there + " can't save it. Make the file writable, then close it in " + _there + " and open it again. Or use Save as.";
                 case WriteOutcome.NoColumn:
                     return _there + " could not add a column to " + (table ?? file) + ". Make room to the right of the table, or finish the cell that is being edited there.";
+                case WriteOutcome.RowsHidden:
+                    return (table ?? file) + (table == null ? " has hidden rows on a filtered sheet in " + _there : " has rows that are hidden in " + _there + " while its sheet is filtered") + ", so not all of it could be written there. Clear the filters on that sheet.";
                 case WriteOutcome.Moved:
                 case WriteOutcome.Conflict:
                     return _there + " changed " + (table ?? file) + " just now.";

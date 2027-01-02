@@ -1,16 +1,16 @@
-# 16-bundled-bars: printed by RebarX at `01db725c`
+# 16-bundled-bars: printed by RebarX at `67001ee1`
 
 **Against expected.json: matches**
 
 ## Sheets
 
+- TP1 - Sheet 1: [PDF](<TP1 - Sheet 1.pdf>), [PNG](<TP1 - Sheet 1.png>)
 - TP1 - Sheet 2: [PDF](<TP1 - Sheet 2.pdf>), [PNG](<TP1 - Sheet 2.png>)
-- TP1 - Sheet 3: [PDF](<TP1 - Sheet 3.pdf>), [PNG](<TP1 - Sheet 3.png>)
 
 ## RebarX's findings
 
-- Warning S-01: TP1's main bars are 49.7 mm apart at the lap from 8,900 to 10,300 mm, under the least, 80 mm. Two cages meet there, so both bars of each bundle lap at one place, which its own warning explains. The bars are made as typed, but concrete may not flow between them. Correct Bars per bundle, Count or Bar in Longitudinal zones, or Minimum clear spacing in Settings.
-- Warning Z-09: TP1's last two rings are 825 mm apart from 0 to 24,900 mm. You entered 2,000 mm. Settings puts a ring at the bottom of each zone. Choose From top to leave it out.
+- Warning S-01: TP1's main bars are 49.7 mm apart at the lap from 8,900 to 10,300 mm, under the least, 80 mm. Two cages meet there, so both bars of each bundle lap at one place, which its own warning explains. Concrete may not flow between them. Correct Bars per bundle, Count or Bar in Longitudinal zones, or Minimum clear spacing in Settings.
+- Warning Z-13: TP1's rings leave 450 mm at each end of the cage. The cage is not a whole number of 2,000 mm spacings long, so RebarX uses one ring fewer and keeps the spacing as typed. To have a ring at the end of the cage, correct Length or Spacing in Ring zones.
 - Info K-06: Bars TP1-01 lap each other from 8,900 to 10,300 mm, and bars TP1-01 and TP1-02 from 19,500 to 20,900 mm. The H32 bars run 26,600 mm with 12,000 mm stock bars.
 - Info K-06: Bars TP1-01 lap each other from 8,900 to 10,300 mm. The H32 bars run 22,600 mm with 12,000 mm stock bars.
 - Info K-11: TP1 is made in 3 cages, 12,000, 12,000 and 5,400 mm long. With no usable Maximum lifted cage length in Settings, a cage is taken as no longer than a stock bar, 12,000 mm, and each has its own spiral. If the crane lifts a longer or a shorter one, type its length there.
@@ -29,7 +29,7 @@ Lengths in mm, masses in kg.
 | TP1 | TP1-05 | H16 | 4 | 1 | 4 | 7200 | 77 | 800 | 150 | 2.917847993 | 45.5 |
 | TP1 | TP1-06 | H12 | 4 | 6 | 24 | 12000 | 77 | 795 | 150 | 4.869267824 | 255.7 |
 | TP1 | TP1-07 | H12 | 4 | 1 | 4 | 1025 | 77 | 795 | 150 | 0.4159166266 | 3.6 |
-| TP1 | TP1-08 | H20 | 4 | 14 | 56 | 3125 | 75 | 700 | 960 |  | 431.6 |
+| TP1 | TP1-08 | H20 | 4 | 13 | 52 | 3125 | 75 | 700 | 960 |  | 400.7 |
 
 ## Clauses
 

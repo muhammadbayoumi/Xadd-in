@@ -51,18 +51,111 @@ test('With no frame there is no row and no line', async () => {
   equal(page.document.querySelector('.page').getBoundingClientRect().height, 640);
 });
 
+test('Window tabs switch, show the page and return', async () => {
+  const frame = made();
+  frame.pinned = frame.tabs;
+  const { page, get, all, say, box } = await openTop(frame, 1400);
+  const tabs = () => all('.title-strip [role=tab]');
+  const sent = () => page.sent.splice(0).map(({ t, project, tab, action }) => [t, project, tab, action]);
+  const pin = (tab, action) => [['pin', frame.open.project, tab, action]];
+  equal(tabs().map(item => [item.textContent, item.ariaSelected, item.tabIndex]), [['Drawing', 'true', 0], ['Issues', 'false', -1]]);
+  equal([box('.title-tab').height, box('.top-drag').width >= 24, get('.title-overflow')], [28, true, null]);
+  await click(tabs()[1]);
+  equal(sent(), pin('issues', 'show'));
+  frame.open.tab = 'issues';
+  say(frame);
+  await press('ArrowRight');
+  equal([sent(), page.document.activeElement === tabs()[0]], [pin('drawing', 'show'), true]);
+  frame.open.tab = 'drawing';
+  say(frame);
+  await press('Delete');
+  equal(sent(), pin('drawing', 'return'));
+  await click(get('.title-home'));
+  equal(sent(), pin('', 'page'));
+  frame.open.tab = null;
+  say(frame);
+  equal([get('.title-home').ariaPressed, tabs()[0].tabIndex], ['true', 0]);
+  await click(get('.title-return'));
+  equal(sent(), pin('drawing', 'return'));
+  frame.pinned = [];
+  say(frame);
+  equal([get('.title-tabs'), get('.title-home'), get('.top-title').textContent], [null, null, 'Level 3 ducts / Ducts']);
+});
+
+test('Window tabs have their keys and their names', async () => {
+  const frame = made();
+  frame.pinned = [...frame.tabs, { id: 'facts', title: 'Properties' }];
+  frame.open.tab = 'issues';
+  const { page, get, all, say, find } = await openTop(frame, 1400, 320, 332);
+  const tabs = all('.title-strip [role=tab]');
+  const sent = () => page.sent.splice(0).map(({ tab, action }) => [tab, action]);
+  equal(get('.title-strip').ariaLabel, 'Title bar tabs');
+  equal(all('.title-return').map(each => each.ariaLabel), ['Drawing', 'Issues', 'Properties'].map(name => `Return ${name} to side pane`));
+  equal([tabs[0].ariaDescription, tabs[0].getAttribute('aria-keyshortcuts')], ['Delete returns this tab to the side pane', 'Delete']);
+  equal([get('.title-home').ariaLabel, find('Side pane').ariaPressed], ['Level 3 ducts / Ducts', 'false']);
+  tabs[1].focus();
+  for (const [key, to] of [['Home', 0], ['End', 2], ['ArrowLeft', 1], ['Home', 0], ['ArrowLeft', 2], ['ArrowRight', 0]]) {
+    await press(key);
+    equal([key, sent(), page.document.activeElement === tabs[to]], [key, [[frame.pinned[to].id, 'show']], true]);
+  }
+  for (const key of ['Ctrl+End', 'Shift+End', 'Alt+End', 'Ctrl+Delete', 'Shift+Delete']) await press(key);
+  equal([sent(), page.document.activeElement === tabs[0]], [[], true]);
+  await press('Delete', { times: 3 });
+  equal(sent(), [['drawing', 'return']]);
+  // The tab that had the focus is gone: the open one has it, or the page's own button.
+  frame.pinned = frame.pinned.slice(1);
+  say(frame);
+  equal(page.document.activeElement.textContent, 'Issues');
+  frame.pinned = frame.pinned.slice(1);
+  frame.open.tab = null;
+  say(frame);
+  equal([page.document.activeElement === get('.title-home'), find('Side pane').ariaPressed], [true, 'true']);
+});
+
+test('Window tabs stay reachable on a narrow screen', async () => {
+  const frame = made();
+  frame.pinned = Array.from({ length: 8 }, (_, index) => ({ id: 'p' + index, title: 'رسم '.repeat(10) + index }));
+  frame.open.tab = 'p7';
+  const { page, get, all, box } = await openTop(frame, 600, 0);
+  page.say({ t: 'caption', v: 1, over: '', held: '', active: true, maximized: false });
+  await until(() => !!get('.title-overflow') && box('.title-tab[data-current]').right <= box('.title-strip').right + 1);
+  equal([box('.top-drag').width >= 24, box('.caps').right, get('.title-strip .cut').dir], [true, 600, 'auto']);
+  equal(['.title-overflow', '.title-overflow + .menu'].map(each => get(each).ariaLabel), Array(2).fill('All title bar tabs'));
+  await click(get('.title-overflow'));
+  const choices = all('.title-tabs :popover-open [role=menuitemradio]');
+  equal([choices.length, choices[7].ariaChecked], [8, 'true']);
+  await click(choices[0]);
+  equal(page.sent.map(({ t, tab, action }) => [t, tab, action]), [['pin', 'p0', 'show']]);
+});
+
+test('A title tab can be dragged outside the window', async () => {
+  const frame = made();
+  frame.pinned = frame.tabs;
+  const { page, get, box } = await openTop(frame, 900, 0);
+  const { x, y, width, height } = box('.title-tab [role=tab]');
+  await drag([[x + width / 2, y + height / 2], [840, 90], [950, 140]]);
+  equal(page.sent.map(({ t, project, tab }) => [t, project, tab]), [['detach', frame.open.project, 'drawing']]);
+  equal([get('.top[data-tab-target]'), get('.tab-ghost')], [null, null]);
+});
+
 test('The two parts stand over the sidebar and the page', async () => {
   const { page, get, widths, box, find } = await openTop(made(read));
   const first = () => { const at = box('.top-side'); return [at.x, at.y, at.right, at.height]; };
   equal([first(), box('.side').right, box('.side').y, box('.page').y], [[0, 0, 320, 45], 320, 45, 45]);
   const style = (name) => { const { borderRightWidth, borderBottomWidth, backgroundColor } = page.getComputedStyle(get(name)); return [borderRightWidth, borderBottomWidth, backgroundColor]; };
-  equal([style('.top-side'), style('.top-page')], [['1px', '1px', 'rgb(9, 9, 9)'].with(1, '0px'), ['0px', '1px', 'rgba(0, 0, 0, 0)']]);
+  equal([style('.top-side'), style('.top-page')], [['1px', '0px', 'rgb(9, 9, 9)'], ['0px', '0px', 'rgba(0, 0, 0, 0)']]);
+  // Where the lines stood is a pixel of room, so nothing moved with them.
+  const middle = (part) => { const at = part.getBoundingClientRect(); return at.top + at.height / 2; };
+  equal([middle(get('.top-side button')), middle(get('.top-page').firstElementChild)], [23, 22]);
   equal(get('.frame').firstElementChild.className, 'top');
   equal([find(read), find('Save'), find('Collapse navigation'), get('.button-split')].map((each) => box(each).height), [26, 28, 28, 28]);
   const [side, back, forward] = ['Collapse navigation', 'Back', 'Forward'].map((each) => box(find(each)));
   equal([side.x, back.x - side.right, forward.x - back.right], [13, 4, 4]);
+  equal(['Collapse navigation', 'Back', 'Forward', 'Side pane'].map((label) => find(label).getAttribute('aria-keyshortcuts')),
+    ['Control+B', 'Alt+ArrowLeft', 'Alt+ArrowRight', 'Control+\\']);
+  equal(['Back', 'Forward'].map((label) => find(label).dataset.key), ['Alt+←', 'Alt+→']);
   widths(0);
-  equal([box('.page').x, box('.top-side').x, box('.top-side').right < 110, box('.top-page').x, style('.top-side')], [0, 0, true, box('.top-side').right, ['0px', '1px', 'rgba(0, 0, 0, 0)']]);
+  equal([box('.page').x, box('.top-side').x, box('.top-side').right < 110, box('.top-page').x, style('.top-side')], [0, 0, true, box('.top-side').right, ['0px', '0px', 'rgba(0, 0, 0, 0)']]);
   // Over the page the sidebar has no part of the row.
   widths(320, 0, true);
   equal([box('.page').x, box('.top-side').right < 110, box('.side').y], [0, true, 45]);
@@ -71,19 +164,19 @@ test('The two parts stand over the sidebar and the page', async () => {
   equal([box('.top').width, box('.pane').y, box(find('Side pane')).right], [1100, 45, 1092]);
 });
 
-test('The title names the project and the page', async () => {
-  const { page, get, say, box } = await openTop();
+test('The title keeps both names at every width', async () => {
+  const { page, get, say, box, widths } = await openTop();
   const title = () => get('.top-title').innerText.replace(/\s+/g, ' ');
   equal([get('.top-title').tagName, title(), get('.top-title').dataset.tip], ['H1', 'Level 3 ducts / Ducts', 'Level 3 ducts / Ducts']);
-  equal(get('.status-project').checkVisibility(), false);
-  await resize(page, 760, 640);
-  equal([title(), get('.status-project').checkVisibility()], ['Level 3 ducts / Ducts', false]);
-  await resize(page, 759, 640);
-  equal([title(), get('.status-project').innerText, get('.status-project').checkVisibility(), get('.status-project').tagName], ['Ducts', 'Level 3 ducts', true, 'SPAN']);
-  await resize(page, 1100, 640);
   const frame = made(), name = 'A long name '.repeat(7).slice(0, 80);
   const [own, slash, open] = ['.top-project', '.top-between', '.top-between + .cut'];
   const cut = (part) => get(part).scrollWidth > get(part).clientWidth;
+  for (const width of [760, 759, 600, 1100]) {
+    widths(width === 600 ? 0 : 320);
+    await resize(page, width, 640);
+    equal([width, title(), cut(own), cut(open), get('.status').innerText.includes('Level 3 ducts')],
+      [width, 'Level 3 ducts / Ducts', false, false, false]);
+  }
   frame.projects[0].title = 'برج 2';
   for (const words of ['Ducts', 'مجاري 3']) {
     frame.projects[0].elements[0].pages[0].title = words;
@@ -96,6 +189,23 @@ test('The title names the project and the page', async () => {
   say(frame);
   await resize(page, 900, 640);
   equal([cut(own), cut(open), get('.top-title').dataset.tip], [true, false, `${name} / Ducts of this level`]);
+});
+
+test('More shows both long names while the title drags', async () => {
+  const frame = made(read), project = 'Northern interchange, ramp C, west approach and retaining walls';
+  const title = 'مراجعة القطاعات الإنشائية وحساب كميات حديد التسليح';
+  frame.projects[0].title = project;
+  frame.projects[0].elements[0].pages[0].title = title;
+  const { page, get, all, box, say } = await openTop(frame, 600, 0);
+  page.say({ t: 'caption', v: 1, over: '', held: false, active: true, maximized: false });
+  equal(all('.top-title .cut').map(part => part.clientWidth >= 48 && part.scrollWidth > part.clientWidth), [true, true]);
+  equal([get('.top-title').dataset.tip, page.getComputedStyle(get('.top-title')).getPropertyValue('app-region')], [undefined, 'drag']);
+  const more = get('.top-more > button'), at = box(more);
+  await mouse('mouseMoved', at.x + 8, at.y + 8);
+  await until(() => get('.tip')?.textContent === `More for this page\n${project} / ${title}`);
+  await press('Escape');
+  say(made());
+  equal([more.dataset.tip, more.ariaLabel], [undefined, 'More for this page']);
 });
 
 test('A window that narrows folds buttons into the menu', async () => {
@@ -121,15 +231,45 @@ test('A window that narrows folds buttons into the menu', async () => {
   equal([get('.top-more').checkVisibility(), rows(), seen()], [true, ['Open in Excel'], ['Export PDF']]);
 });
 
+test('Excel and Save are icons with names and keys', async () => {
+  const frame = made();
+  const [excel, save] = frame.projects[0].menu[0].buttons;
+  excel.glyph = 'excel';
+  save.glyph = 'save';
+  const { page, find, get, box, presses, rows, say } = await openTop(frame);
+  for (const button of [excel, save]) {
+    const item = find(button.label);
+    equal([item.ariaLabel, item.textContent, !!item.querySelector('svg > *'), box(item).width], [button.label, '', true, 28]);
+    const { x, y } = box(item);
+    await mouse('mouseMoved', x + 14, y + 14);
+    await until(() => get('.tip')?.textContent === button.label + (button.key ?? ''));
+    await click(item);
+    equal(presses(), [button.press]);
+  }
+  equal(find('Save').getAttribute('aria-keyshortcuts'), 'Control+S');
+  await press('Ctrl+s');
+  equal(presses(), [save.press]);
+  Object.assign(save, { on: false, why: 'No changes.' });
+  // A name this window has no drawing for, as from a program that is newer than it.
+  excel.glyph = 'unknown';
+  say(frame);
+  await click(find('Save'));
+  equal([find('Save').getAttribute('aria-description'), presses()], ['No changes.', []]);
+  equal([find('Open in Excel').textContent, find('Open in Excel').querySelector('svg')], ['Open in Excel', null]);
+  await resize(page, 759, 640);
+  equal(rows().slice(0, 3), ['Open in Excel', 'Save', 'Save as…']);
+});
+
 test('A row with no room folds more, in its order', async () => {
   const { page, widths, say, seen, rows } = await openTop();
   const project = ['Open in Excel', 'Save'], both = [...project, 'Export PDF'];
   const table = [
-    [1000, 320, 332, both, [...project, read, 'Export PDF']],
-    [1000, 420, 0, both, ['Save', read, 'Export PDF']],
-    [760, 420, 0, ['Export PDF'], [read]],
-    [740, 420, 0, ['Export PDF'], []],
-    [600, 0, 280, ['Export PDF'], [read, 'Export PDF']],
+    [1040, 320, 332, both, [...project, read, 'Export PDF']],
+    [1040, 420, 0, both, ['Save', read, 'Export PDF']],
+    [760, 344, 0, ['Export PDF'], [read]],
+    [740, 350, 0, ['Export PDF'], []],
+    [740, 420, 0, [], []],
+    [600, 0, 280, ['Export PDF'], [read]],
   ];
   for (const [width, side, pane, none, main] of table) {
     await resize(page, width, 640);
@@ -147,10 +287,11 @@ test('A row with no room folds more, in its order', async () => {
   widths(320);
   equal(seen(), [...project, read, 'Export PDF']);
   widths(420, 332);
+  equal(seen(), ['Save', read, 'Export PDF']);
   await resize(page, 780, 640);
   equal(seen().length < 4, true);
   await resize(page, 1100, 640);
-  equal(seen(), [...project, read, 'Export PDF']);
+  equal(seen(), ['Save', read, 'Export PDF']);
 });
 
 test('A button that folds gives its focus to the menu', async () => {
@@ -324,7 +465,7 @@ test('Project and status text use their own direction', async () => {
   frame.projects[0].title = 'مشروع 3';
   frame.status[0].text = 'تحديث 5';
   const { all } = await openTop(frame);
-  equal(all('.status .cut').map((label) => [label.textContent, label.dir]), [['مشروع 3', 'auto'], ['تحديث 5', 'auto']]);
+  equal(all('.top-project, .status .cut').map((label) => [label.textContent, label.dir]), [['مشروع 3', 'auto'], ['تحديث 5', 'auto']]);
 });
 
 test('A shortcut waits while something else has the keys', async () => {

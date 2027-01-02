@@ -8,16 +8,34 @@ namespace mbi.window.web
     internal sealed class SettingsView
     {
         private static readonly (WindowLook Is, string Value, string Text)[] Looks =
-            { (WindowLook.Clay, "clay", "Clay"), (WindowLook.Mint, "mint", "Mint") };
+            { (WindowLook.Clay, "clay", "Clay"), (WindowLook.Mint, "mint", "Mint"), (WindowLook.Mbi, "mbi", "mbi") };
         private static readonly (WindowThemeChoice Is, string Value, string Text)[] Themes =
         {
             (WindowThemeChoice.System, "system", "Same as Office"),
             (WindowThemeChoice.Light, "light", "Light"),
             (WindowThemeChoice.Dark, "dark", "Dark")
         };
-        private static readonly (bool Is, string Value, string Text)[] Sides = { (true, "left", "Left"), (false, "right", "Right") };
+        private static readonly (PaneDock Is, string Value, string Text)[] Sides =
+        {
+            (PaneDock.Left, "left", "Left"), (PaneDock.Right, "right", "Right"),
+            (PaneDock.Top, "top", "Top"), (PaneDock.Bottom, "bottom", "Bottom")
+        };
         private static readonly (bool Is, string Value, string Text)[] Switch = { (true, "true", ""), (false, "false", "") };
         private static readonly (bool Is, string Value, string Text)[] Press = { (true, "", "Reset window settings") };
+
+        private static readonly (bool Is, string Value, string Text)[] Zones =
+            { (true, "bars", "Theme colour"), (false, "band", "Light band") };
+
+        private static readonly (DrawingColour Is, string Value, string Text)[] Colours =
+        {
+            (DrawingColour.Standard, "standard", "Standard"),
+            (DrawingColour.Ochre, "ochre", "Ochre"),
+            (DrawingColour.Teal, "teal", "Teal"),
+            (DrawingColour.Magenta, "magenta", "Magenta")
+        };
+
+        internal bool ColouredBars => settings.ColouredBars;
+        internal event Action RangeChanged;
 
         private readonly Action<string> send;
         private readonly WindowRegions regions;
@@ -57,7 +75,14 @@ namespace mbi.window.web
         {
             last = null;
             LookAgain();
+            if (settings.PageBar) SendPageBar();
         }
+
+        private void SendPageBar() =>
+            send(WebMessages.Message(WebMessages.PageBar).Add("shown", settings.PageBar).ToString());
+
+        internal event Action<string> ThemeChanged;
+        internal string CurrentTheme => last ?? theme(settings);
 
         // Call it when Office's or Windows' colours have changed.
         internal void LookAgain()
@@ -66,6 +91,7 @@ namespace mbi.window.web
             if (text == last) return;
             send(text);
             last = text;
+            ThemeChanged?.Invoke(text);
         }
 
         internal FrameAnswer Receive(PageMessage message)
@@ -78,6 +104,22 @@ namespace mbi.window.web
             string id = message.Text("id");
             switch (id)
             {
+                case "zone":
+                    bool bars = Chosen(message, Zones);
+                    change = had => had.WithColouredBars(bars);
+                    break;
+                case "bar-colour":
+                    var ofBars = Chosen(message, Colours);
+                    change = had => had.WithDrawing(had.Drawing.WithBars(ofBars));
+                    break;
+                case "spiral-colour":
+                    var ofSpiral = Chosen(message, Colours);
+                    change = had => had.WithDrawing(had.Drawing.WithSpiral(ofSpiral));
+                    break;
+                case "ring-colour":
+                    var ofRings = Chosen(message, Colours);
+                    change = had => had.WithDrawing(had.Drawing.WithRings(ofRings));
+                    break;
                 case "look":
                     var look = Chosen(message, Looks);
                     change = had => had.WithLook(look);
@@ -86,9 +128,13 @@ namespace mbi.window.web
                     var choice = Chosen(message, Themes);
                     change = had => had.WithTheme(choice);
                     break;
+                case "page-bar":
+                    bool shown = Chosen(message, Switch);
+                    change = had => had.WithPageBar(shown);
+                    break;
                 case "pane-side":
-                    bool left = Chosen(message, Sides);
-                    move = () => regions.Change(share => share.PlacePane(left));
+                    var dock = Chosen(message, Sides);
+                    move = () => regions.Change(share => share.PlacePane(dock));
                     break;
                 case "sidebar-at-start":
                     bool sidebar = Chosen(message, Switch);
@@ -110,8 +156,11 @@ namespace mbi.window.web
             // Keeping can wait for the file, so the page has its answer first.
             if (change != null)
             {
+                var previous = settings;
                 settings = change(settings);
+                if (previous.ColouredBars != ColouredBars) RangeChanged?.Invoke();
                 LookAgain();
+                if (previous.PageBar != settings.PageBar) SendPageBar();
             }
             move?.Invoke();
             Show(false);
@@ -132,9 +181,15 @@ namespace mbi.window.web
         {
             Section("appearance", "Appearance", "palette", "A Windows contrast theme is on, so its colours are used.",
                 List("look", "Look", "The colours of the window.", Looks, settings.Look),
-                List("theme", "Theme", "The same as Office, until you choose.", Themes, settings.Theme)),
+                List("theme", "Theme", "The same as Office, until you choose.", Themes, settings.Theme,
+                    mode => mode == WindowThemeChoice.System ? "monitor" : mode == WindowThemeChoice.Light ? "sun" : "moon"),
+                OnOff("page-bar", "Bar beside the open page", "Marks the open page in the sidebar.", settings.PageBar),
+                Colour("bar", "Main bars in the drawing", "On the screen. The PDF and CAD files keep theirs.", settings.Drawing.Bars),
+                Colour("spiral", "Spiral in the drawing", null, settings.Drawing.Spiral),
+                Colour("ring", "Rings in the drawing", null, settings.Drawing.Rings),
+                List("zone", "Selected zone in the drawing", null, Zones, ColouredBars)),
             Section("window", "Window", "app-window", null,
-                List("pane-side", "Side pane", "The side of the page it stands on.", Sides, regions.PaneOnLeft),
+                List("pane-side", "Side pane", "The side of the page it stands on.", Sides, regions.Dock),
                 OnOff("sidebar-at-start", "Sidebar at start", "Shows the sidebar when the window opens.", settings.SidebarAtStart),
                 OnOff("pane-at-start", "Side pane at start", "Opens the side pane when the window opens.", settings.SidePaneAtStart),
                 Row("reset", "Reset", "Puts the window's settings back as they were at install.", "button", "", Choices(Press))),
@@ -145,8 +200,16 @@ namespace mbi.window.web
         private static JsonText Section(string id, string title, string glyph, string note, params JsonText[] rows) => new JsonText()
             .Add("id", id).Add("title", title).Add("glyph", glyph).Text("note", note).Add("rows", rows);
 
-        private static JsonText List<T>(string id, string title, string help, (T Is, string Value, string Text)[] choices, T now) =>
-            Row(id, title, help, "list", choices.Single(choice => choice.Is.Equals(now)).Value, Choices(choices));
+        // An older page still shows the text list when it does not know the optional icons.
+        private static JsonText List<T>(string id, string title, string help, (T Is, string Value, string Text)[] choices, T now,
+            Func<T, string> glyph = null) =>
+            Row(id, title, help, "list", choices.Single(choice => choice.Is.Equals(now)).Value, Choices(choices, glyph));
+
+        // Each choice names the variable of its colour, which the look's message holds; Standard is the part's own.
+        private static JsonText Colour(string part, string title, string help, DrawingColour now) =>
+            Row(part + "-colour", title, help, "list", Colours.Single(colour => colour.Is == now).Value, Colours.Select(colour =>
+                new JsonText().Add("value", colour.Value).Add("text", colour.Text)
+                    .Add("colour", colour.Is == DrawingColour.Standard ? "--standard-" + part : "--choice-" + colour.Value)).ToArray());
 
         private static JsonText OnOff(string id, string title, string help, bool now) =>
             Row(id, title, help, "switch", now ? "true" : "false");
@@ -155,7 +218,11 @@ namespace mbi.window.web
             new JsonText().Add("id", id).Add("title", title).Text("help", help).Add("kind", kind).Add("value", value)
                 .Add("choices", choices);
 
-        private static JsonText[] Choices<T>((T Is, string Value, string Text)[] choices) =>
-            choices.Select(choice => new JsonText().Add("value", choice.Value).Add("text", choice.Text)).ToArray();
+        private static JsonText[] Choices<T>((T Is, string Value, string Text)[] choices, Func<T, string> glyph = null) =>
+            choices.Select(choice =>
+            {
+                var item = new JsonText().Add("value", choice.Value).Add("text", choice.Text);
+                return glyph == null ? item : item.Add("glyph", glyph(choice.Is));
+            }).ToArray();
     }
 }

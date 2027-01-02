@@ -66,6 +66,27 @@ namespace Project.File.Tests
         private static XElement Cell(XElement sheet, string at) => sheet.Descendants(M + "c").Single(c => Attr(c, "r") == at);
         private static XElement Style(XElement styles, XElement cell) => styles.Element(M + "cellXfs").Elements().ElementAt((int)cell.Attribute("s"));
 
+        [Fact]
+        public void InputResultAndPrintedSheetsExplicitlyStartLeftToRight()
+        {
+            byte[] file = Write(Form());
+            foreach (string name in new[] { "sheet1.xml", "sheet2.xml", "sheet3.xml" })
+            {
+                var view = Assert.Single(Part(file, "xl/worksheets/" + name).Descendants(M + "sheetView"));
+                Assert.Equal("0", Attr(view, "rightToLeft"));
+            }
+        }
+
+        /// <summary>A sheet nearly as wide as A4 says that it is printed smaller, since a printer makes its columns wider than the screen (#2936).</summary>
+        [Fact]
+        public void AWideSheetIsPrintedSmaller()
+        {
+            var wide = new PrintedSheet("P-01 schedule", "Arial", Enumerable.Repeat(20.0, 10).ToArray(), new[] { 5.0 },
+                new[] { new PrintedCell(new SheetRange(1, 1, 1, 1), CellValue.FromText("00"), 10) }, new[] { 1 }, 5);
+            Assert.Equal(89, wide.PrintPercent);
+            Assert.Equal("89", Attr(Part(Write(wide), Sheet).Element(M + "pageSetup"), "scale"));
+        }
+
         /// <summary>The whole form, including empty rows, prints on two upright A4 pages.</summary>
         [Fact]
         public void TwoPages()
@@ -214,10 +235,10 @@ namespace Project.File.Tests
             Assert.Equal(xml + "<workbook" + ns + "><bookViews><workbookView /></bookViews><sheets>" +
                 "<sheet name=\"Settings\" sheetId=\"1\" r:id=\"rId1\"" + rel + " /><sheet name=\"Settings (2)\" sheetId=\"2\" r:id=\"rId2\"" + rel + " /></sheets></workbook>", Text(file, "xl/workbook.xml"));
             const string ids = " fontId=\"0\" fillId=\"0\" borderId=\"0\"";
-            Assert.Equal(xml + "<styleSheet" + ns + "><fonts count=\"1\"><font><sz val=\"11\" /><name val=\"Calibri\" /><family val=\"2\" /></font></fonts>" +
+            Assert.Equal(xml + "<styleSheet" + ns + "><numFmts count=\"1\"><numFmt numFmtId=\"164\" formatCode=\"[&lt;1000]General;#,##0\" /></numFmts><fonts count=\"1\"><font><sz val=\"11\" /><name val=\"Calibri\" /><family val=\"2\" /></font></fonts>" +
                 "<fills count=\"2\"><fill><patternFill patternType=\"none\" /></fill><fill><patternFill patternType=\"gray125\" /></fill></fills><borders count=\"1\"><border /></borders>" +
-                "<cellStyleXfs count=\"1\"><xf numFmtId=\"0\"" + ids + " /></cellStyleXfs><cellXfs count=\"2\"><xf numFmtId=\"0\"" + ids + " xfId=\"0\" />" +
-                "<xf numFmtId=\"49\"" + ids + " xfId=\"0\" applyNumberFormat=\"1\" /></cellXfs><cellStyles count=\"1\"><cellStyle name=\"Normal\" xfId=\"0\" builtinId=\"0\" /></cellStyles><dxfs count=\"0\" /></styleSheet>", Text(file, "xl/styles.xml"));
+                "<cellStyleXfs count=\"1\"><xf numFmtId=\"0\"" + ids + " /></cellStyleXfs><cellXfs count=\"3\"><xf numFmtId=\"0\"" + ids + " xfId=\"0\" />" +
+                "<xf numFmtId=\"164\"" + ids + " xfId=\"0\" applyNumberFormat=\"1\" /><xf numFmtId=\"49\"" + ids + " xfId=\"0\" applyNumberFormat=\"1\" /></cellXfs><cellStyles count=\"1\"><cellStyle name=\"Normal\" xfId=\"0\" builtinId=\"0\" /></cellStyles><dxfs count=\"1\"><dxf><numFmt numFmtId=\"164\" formatCode=\"[&lt;1000]General;#,##0\" /></dxf></dxfs></styleSheet>", Text(file, "xl/styles.xml"));
         }
     }
 }

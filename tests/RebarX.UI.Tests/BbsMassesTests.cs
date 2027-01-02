@@ -20,9 +20,9 @@ namespace RebarX.UI.Tests
         [Fact]
         public void The_columns_are_in_order_with_their_kinds_and_formats()
         {
-            Assert.Equal(new[] { "Type and size Text @", "Mass Number 0.0" },
+            Assert.Equal(new[] { "Type and size Text @", "Mass Number #,##0.0" },
                          BbsMasses.BySizeColumns.Select(c => c.Header + " " + c.Kind + " " + c.NumberFormat));
-            Assert.Equal(new[] { "Member Text @", "No. of members Number 0", "Mass per pile Number 0.0", "Mass Number 0.0", "Not calculated Text @" },
+            Assert.Equal(new[] { "Member Text @", "No. of members Number #,##0", "Mass per pile Number #,##0.0", "Mass Number #,##0.0", "Not calculated Text @" },
                          BbsMasses.ByTypeColumns.Select(c => c.Header + " " + c.Kind + " " + c.NumberFormat));
         }
 
@@ -35,7 +35,7 @@ namespace RebarX.UI.Tests
                 new[] { new LongitudinalZoneRow(0, "P1", 0, 12000, 16, 16), new LongitudinalZoneRow(1, "P2", 0, 12000, 16, 20) },
                 new[] { new SpiralZoneRow(0, "P1", 0, 12000, 16, 150), new SpiralZoneRow(1, "P2", 0, 12000, 16, 150) },
                 new[] { new RingZoneRow(0, "P1", 0, 12000, 16, 2500), new RingZoneRow(1, "P2", 0, 12000, 16, 2500) });
-            Assert.Empty(Cutting.ButNotices(schedule.Issues));
+            Assert.Empty(schedule.Issues);
             List<ScheduleBar> bars = schedule.Types.SelectMany(t => t.Bars).ToList();
             double kg16 = Printed(bars.Where(b => b.Bar == 16)), kg20 = Printed(bars.Where(b => b.Bar == 20));
             Assert.Equal(2, bars.Where(b => b.Bar == 16).Select(b => b.Type).Distinct().Count());
@@ -116,7 +116,7 @@ namespace RebarX.UI.Tests
                 new[] { new LongitudinalZoneRow(0, "P1", 0, 12000, bars, size) },
                 new[] { new SpiralZoneRow(0, "P1", 0, 12000, spiral, 150) },
                 new[] { new RingZoneRow(0, "P1", 0, 12000, 16, 2500) });
-            Assert.Empty(Cutting.ButNotices(schedule.Issues));
+            Assert.Empty(schedule.Issues);
             PileTypeSchedule type = schedule.Types.Single();
             Assert.NotEqual(BbsSchedule.Kg(type.KgPerPile), BbsSchedule.Kg(Printed(type.Bars) / piles));
 
@@ -157,7 +157,7 @@ namespace RebarX.UI.Tests
                 new[] { new LongitudinalZoneRow(0, "P1", 0, 12000, 16, 16), new LongitudinalZoneRow(1, "P2", 0, 12000, 16, 16.000000000000004) },
                 new[] { new SpiralZoneRow(0, "P1", 0, 12000, 10, 150), new SpiralZoneRow(1, "P2", 0, 12000, 10, 150) },
                 new[] { new RingZoneRow(0, "P1", 0, 12000, 10, 2500), new RingZoneRow(1, "P2", 0, 12000, 10, 2500) });
-            Assert.Empty(Cutting.ButNotices(schedule.Issues));
+            Assert.Empty(schedule.Issues);
             double kg16 = Printed(schedule.Types.SelectMany(t => t.Bars).Where(b => b.Bar > 15));
 
             ResultTable table = BbsMasses.Of(BbsSchedule.Of(schedule)).BySize;
@@ -356,6 +356,33 @@ namespace RebarX.UI.Tests
             Assert.Equal(39563.7, masses.ByType.TotalRow[3].Number);
         }
 
+        /// <summary>Both tables and the A1 sheet's summary name the smallest bar first, 8 before 10 and 20, not as text sorts them (#1711).</summary>
+        [Fact]
+        public void The_sizes_run_from_the_smallest_bar_an_8_mm_spiral_first()
+        {
+            PileSchedule schedule = Schedule(1,
+                new[] { new PileTypeRow(0, "P1", 1000, 75, 12000, null) },
+                new[] { new LongitudinalZoneRow(0, "P1", 0, 12000, 16, 20) },
+                new[] { new SpiralZoneRow(0, "P1", 0, 12000, 8, 150) },
+                new[] { new RingZoneRow(0, "P1", 0, 12000, 10, 2500) });
+
+            var sizes = new[] { "H8", "H10", "H20" };
+            Assert.Equal(sizes, BbsMasses.Of(BbsSchedule.Of(schedule)).BySize.Rows.Select(r => r[0].Text));
+            Assert.Equal(sizes, BbsMasses.SummaryOf(schedule.Types.Single()).Sizes.Select(s => s.Size));
+        }
+
+        /// <summary>Both totals sum the printed rows: on two piles the unrounded masses would print 1288.2 (#1811).</summary>
+        [Fact]
+        public void A_total_is_the_printed_rows_sum_and_not_the_unrounded_mass()
+        {
+            PileSchedule schedule = OneType(2, null);
+            Assert.Equal(1288.2, BbsSchedule.Kg(schedule.KgTotal));
+
+            BbsMasses masses = BbsMasses.Of(BbsSchedule.Of(schedule));
+
+            Assert.Equal(new[] { 1288.1, 1288.1 }, new[] { masses.BySize.TotalRow[1].Number, masses.ByType.TotalRow[3].Number });
+        }
+
         [Fact]
         public void No_row_or_total_keeps_a_sums_float_noise()
         {
@@ -368,7 +395,8 @@ namespace RebarX.UI.Tests
                 marks.Select((m, i) => new LongitudinalZoneRow(i, m, 0, 12000, 10 + i, sizes[i % 4])).ToArray(),
                 marks.Select((m, i) => new SpiralZoneRow(i, m, 0, 12000, 10 + 2 * (i % 2), 100 + 10 * i)).ToArray(),
                 marks.Select((m, i) => new RingZoneRow(i, m, 0, 12000, 16, 2000 + 100 * i)).ToArray());
-            Assert.Empty(Cutting.ButNotices(schedule.Issues));
+            // Their ring spacings, 2,000 to 3,100, leave some cages less than half a gap over (#298).
+            Assert.All(Cutting.ButNotices(schedule.Issues), i => Assert.Equal(PileRules.CageEndRingLeftOut, i.RuleId));
 
             AssertAllPrinted(BbsMasses.Of(BbsSchedule.Of(schedule)));
             AssertAllPrinted(BbsMasses.Of(BbsSchedule.Of(PileSchedule.Build(Example.InCode()))));
@@ -517,8 +545,8 @@ namespace RebarX.UI.Tests
         public void One_bar_s_mass_prints_half_up_to_a_hundredth()
         {
             // 2.675 is stored as 2.67499999…, a half within Excel's 15 significant digits; 0.125 is a half exactly, which half to even
-            // takes down.
-            Assert.Equal(new[] { 2.68, 0.13, 46.24, 0.0 }, new[] { 2.675, 0.125, 46.2403, 0.0049 }.Select(BbsMasses.BarKg));
+            // takes down. 1.8749999999999998 is 1.875 in those 15 digits, and a rounding that skips decimal takes it down (#1711).
+            Assert.Equal(new[] { 2.68, 0.13, 46.24, 0.0, 1.88 }, new[] { 2.675, 0.125, 46.2403, 0.0049, 1.8749999999999998 }.Select(BbsMasses.BarKg));
         }
 
         [Fact]

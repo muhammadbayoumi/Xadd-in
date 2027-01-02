@@ -8,13 +8,13 @@ namespace mbi.rebarx.ui.drawing
 {
     /// <summary>
     /// The words a bar of sheet 2 is labelled with, in the owner's one label form (#1230 -7905884133, round 2, note 4):
-    /// «(04) · 10 H25 · L = 12,000» (H since #1386). A bar's mark's number comes first, in brackets (the owner on case 01's print,
+    /// «(04) 10 H25 · L = 12000» (H since #1386). A bar's mark's number comes first, in brackets (the owner on case 01's print,
     /// #1734), then its count and bar, then its length. A callout may leave an end off, never change the order (s2:384-387, label()). "s2" is
     /// docs/rebarx/pages/2026-12-21-sheet-2-content/build.py (rev 7).
     /// </summary>
     internal static class BarLabels
     {
-        /// <summary>What joins a label's parts: a space, a middle dot, a space.</summary>
+        /// <summary>What precedes the length after the bar: a space, a middle dot, a space.</summary>
         private const string Dot = " \u00B7 ";
 
         /// <summary>
@@ -52,8 +52,8 @@ namespace mbi.rebarx.ui.drawing
                && int.TryParse(next, NumberStyles.None, CultureInfo.InvariantCulture, out int b) && b == a + 1;
 
         /// <summary>
-        /// A bar's label in the one form: the mark's number in brackets, then <paramref name="countAndBar"/> where it is given (such as
-        /// "10 H25" or "1 H12 @2000"), then "L = " and the length where it is given, without grouping. A null or
+        /// A bar's label in the one form: the mark's number in brackets, one space, then <paramref name="countAndBar"/> where it is given (such as
+        /// "10 H25" or "1 H12 @2000"), then a middle dot before "L = " and the length where it is given, without grouping. A null or
         /// empty part is left out and the others keep their order. Every number is written in the invariant culture.
         /// </summary>
         /// <param name="mark">The bar's mark, such as "P1-04".</param>
@@ -68,8 +68,8 @@ namespace mbi.rebarx.ui.drawing
 
         /// <summary>
         /// The label in the one form of bars that one callout names together: their marks' numbers in the order given,
-        /// a comma and a space between them, as rev 7 names a spiral zone's two bars («05, 06 · T12 @100», s2:597), in one
-        /// pair of brackets (#1734: «(05, 06) · H12 @100»), then the parts as <see cref="Of(string, string, int?)"/> writes them.
+        /// a comma and a space between them, as rev 7 names a spiral zone's two bars («05, 06 T12 @100», s2:597), in one
+        /// pair of brackets (#1734: «(05, 06) H12 @100»), then the parts as <see cref="Of(string, string, int?)"/> writes them.
         /// </summary>
         /// <param name="marks">The bars' marks, one or more, such as "P1-05" and "P1-06".</param>
         /// <param name="countAndBar">The count the label gives and the bars' size, such as "H12 @100"; null or empty to leave it out.</param>
@@ -82,17 +82,18 @@ namespace mbi.rebarx.ui.drawing
             if (marks.Count == 0) throw new ArgumentException("A label names one mark or more.", nameof(marks));
             var numbers = new List<string>();
             foreach (string mark in marks) numbers.Add(Number(mark ?? throw new ArgumentNullException(nameof(marks), "A label's mark is null.")));
-            var parts = new List<string> { "(" + string.Join(", ", numbers) + ")" };
-            if (!string.IsNullOrEmpty(countAndBar)) parts.Add(countAndBar);
-            if (length.HasValue) parts.Add("L = " + length.Value.ToString("0", CultureInfo.InvariantCulture));
-            return string.Join(Dot, parts);
+            string label = "(" + string.Join(", ", numbers) + ")";
+            bool hasBar = !string.IsNullOrEmpty(countAndBar);
+            if (hasBar) label += " " + countAndBar;
+            if (length.HasValue) label += (hasBar ? Dot : " ") + "L = " + length.Value.ToString("0", CultureInfo.InvariantCulture);
+            return label;
         }
 
         /// <summary>
         /// The label in the one form from its parts, so that every callout and column joins them alike (#1546's code quality
         /// pass, #1560): the marks' numbers, then the count and a space where a count is given, the bar, « @» and the spacing
-        /// where one is given, and the length, as <see cref="Of(IReadOnlyList{string}, string, int?)"/> writes them: «(01) ·
-        /// 20 H25», «(05, 06) · H12 @100», «(09) · 6 H16 @3000».
+        /// where one is given, and the length, as <see cref="Of(IReadOnlyList{string}, string, int?)"/> writes them: «(01)
+        /// 20 H25», «(05, 06) H12 @100», «(09) 6 H16 @3000».
         /// </summary>
         /// <param name="marks">The bars' marks, one or more.</param>
         /// <param name="count">The count the label gives: a main bar's bar lines, or the rings of a ring zone; null to leave
@@ -111,7 +112,7 @@ namespace mbi.rebarx.ui.drawing
         }
 
         /// <summary>
-        /// A longitudinal zone's bars: their count, the steel letter and the size, «26H32», or, where the zone bundles them,
+        /// A longitudinal zone's bars: their count, the steel letter and the size, «26 H32», or, where the zone bundles them,
         /// its bundles by the bars of each, «13×2H32», as the owner's decision writes it (#1494 -7955087371, #1501).
         /// </summary>
         /// <param name="zone">The zone, which the core accepted.</param>
@@ -119,8 +120,34 @@ namespace mbi.rebarx.ui.drawing
         internal static string Zone(LongitudinalZoneRow zone, BarShapeReference reference)
         {
             bool bundled = zone.BarsPerBundle > 1;      // NaN, a blank, is single bars
-            return (bundled ? Plain(zone.Count / zone.BarsPerBundle) + "\u00D7" + Plain(zone.BarsPerBundle) : Plain(zone.Count))
+            return (bundled ? Plain(zone.Count / zone.BarsPerBundle) + "\u00D7" + Plain(zone.BarsPerBundle) : Plain(zone.Count) + " ")
                    + BarShapes.SteelLetter(reference) + Plain(zone.Bar);
+        }
+
+        internal static string RingSpacing(PileTypeSchedule type, string mark, int cage, RingZoneRow zone = null)
+        {
+            var runs = type.RingZones.Where(z => zone == null || z.Row == zone.Row)
+                .SelectMany(z => DetailParts.CageRuns(type, z))
+                .Where(r => r.Mark == mark && r.First != null && DetailItem.CageAt(type, r.Rings[0].At) == cage)
+                .OrderBy(r => r.Rings[0].At).Select(r => "@" + r.First).Distinct().ToArray();
+            return runs.Length == 0 ? "" : " " + string.Join(", ", runs);
+        }
+
+        internal static (string Name, string Figures) Section(PileTypeSchedule type, ScheduleBar bar, int? count, SectionCut cut, string action)
+        {
+            string size = Bar(bar.Bar, type.ShapeReference);
+            if (bar.Role == BarRole.Ring)
+                return ("RING", size + RingSpacing(type, bar.Mark, DetailItem.CageAt(type, cut.At), cut.Ring));
+            if (bar.Role == BarRole.Spiral)
+                return ("SPIRAL", size + " @" + Plain(bar.B.Value));
+            return ("MAIN BARS", count.Value.ToString(CultureInfo.InvariantCulture) + " " + size + (action == "" ? "" : " " + action));
+        }
+
+        // A wrapped callout breaks at the space following the complete mark list.
+        internal static int AfterMark(string words)
+        {
+            int end = words.IndexOf(") ", StringComparison.Ordinal);
+            return end < 0 ? -1 : end + 1;
         }
 
         private static string Plain(double value) => value.ToString(CultureInfo.InvariantCulture);
@@ -141,6 +168,9 @@ namespace mbi.rebarx.ui.drawing
             return (Millimetres(first), first - last > 0.5m ? Millimetres(last) : null);
         }
 
+        /// <summary>A length in whole millimetres, a half going up, as the notes (<see cref="SheetNotes"/>) and the bar schedule round it (#1659).</summary>
+        internal static double Whole(double mm) => Math.Round(mm, MidpointRounding.AwayFromZero);
+
         /// <summary>
         /// A lap's words: "LAP", the two bars' overlap rounded to a whole millimetre, "mm", and in brackets how many bar
         /// diameters that is, with "d": «LAP 1500 mm (60d)». The main bars beside the pile write a lap so (s2:672-678), and
@@ -154,8 +184,10 @@ namespace mbi.rebarx.ui.drawing
         /// </param>
         internal static string Lap(double overlap, double bar)
         {
-            double lap = Math.Round(overlap);
-            return double.IsNaN(bar) ? "LAP " + lap.ToString("0", CultureInfo.InvariantCulture) + " mm" : LapWords(lap, lap / bar);
+            double lap = Whole(overlap);
+            // A lap typed in diameters keeps them as typed, though half a millimetre goes up: 50.5 H25s are 1263 mm, not 50.52.
+            double typed = Math.Round(overlap / bar, 2);
+            return double.IsNaN(bar) ? "LAP " + lap.ToString("0", CultureInfo.InvariantCulture) + " mm" : LapWords(lap, Math.Abs(typed * bar - overlap) < 1e-6 ? typed : lap / bar);
         }
 
         /// <summary>
@@ -168,7 +200,7 @@ namespace mbi.rebarx.ui.drawing
         /// <param name="lapInBars">The rings' lap as Settings asks for it, in bar diameters (PileTypeSchedule.RingLapInBars).</param>
         internal static string RingLap(double b, double lapInBars)
         {
-            return LapWords(Math.Round(b), lapInBars);
+            return LapWords(Whole(b), lapInBars);
         }
 
         /// <summary>
@@ -177,7 +209,7 @@ namespace mbi.rebarx.ui.drawing
         /// and a second count beside it would read as another lap.
         /// </summary>
         internal static string SpiralLap(double lap, double inBars)
-            => lap > PilePreferences.MinimumLap ? LapWords(Math.Round(lap), Math.Round(inBars, 2)) : "LAP " + Math.Round(lap).ToString("0", CultureInfo.InvariantCulture) + " mm";
+            => lap > PilePreferences.MinimumLap ? LapWords(Whole(lap), Math.Round(inBars, 2)) : "LAP " + Whole(lap).ToString("0", CultureInfo.InvariantCulture) + " mm";
 
         // A lap's words, from its length in whole millimetres and its count in bar diameters: «LAP 1500 mm (60d)».
         private static string LapWords(double length, double diameters)

@@ -169,17 +169,21 @@ namespace mbiXaddin.Core.Modules
         /// </summary>
         public const string WindowPagesAssembly = "mbi.window.pages";
 
-        /// <summary>The platform's assemblies, the platform's first: every one ships with the add-in (G12).</summary>
-        public static readonly IReadOnlyList<string> PlatformAssemblies =
+        /// <summary>The assemblies that a platform dialog alone may load.</summary>
+        public static readonly IReadOnlyList<string> DialogAssemblies =
             Array.AsReadOnly(new[] { PlatformAssembly, WindowCoreAssembly, ProjectCoreAssembly, DrawingCoreAssembly, WindowPagesAssembly });
 
+        // The result workbook ships in Release too, but only an activated product can request it.
+        public const string ProjectFileAssembly = "mbi.project.file";
+        public static readonly IReadOnlyList<string> PlatformAssemblies =
+            new List<string>(DialogAssemblies) { ProjectFileAssembly }.AsReadOnly();
+
         /// <summary>
-        /// The web window's own assemblies (#2674): the page and its messages, the window that shows it, and the project file's
-        /// reader and writer. Every one ships with the add-in (G12). They are not the platform's: a message on the card loads that
-        /// one, and these are loaded by the press that opens the window.
+        /// The web window's own assemblies (#2674): the page and its messages, and the window that shows it. Both ship with
+        /// the add-in (G12). They are not the platform's: a message on the card loads that one, and these are loaded by the press that opens the window.
         /// </summary>
         public static readonly IReadOnlyList<string> WebWindowAssemblies =
-            Array.AsReadOnly(new[] { "mbi.window.web", "mbi.window.webview", "mbi.project.file" });
+            Array.AsReadOnly(new[] { "mbi.window.web", "mbi.window.webview" });
 
         /// <summary>
         /// The Module tab's name in the ribbon designer (design 2.5.1). The tab holds every module's group, and the

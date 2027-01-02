@@ -38,7 +38,7 @@ namespace mbi.rebarx.ui.drawing
         // length 9.3 mm right of its column's line. A lap's length then stands 1.5 mm clear of the next column's words, and a bar
         // without one 3.5 mm, further than those words stand from their own bar. A lap's length at the height of the next column's words
         // reads as theirs at 1.5 mm, so it stands 6 mm clear, but where the columns would then be wider than the sheet has room
-        // for (RebarXSheet2.WidestMainBarsMm). This session's own.
+        // for (RebarXSheet2.WidestMainBarsMm(size)). This session's own.
         private const double WordsReachMm = 6, LapReachMm = 9.3, AfterLapMm = 1.5, BesideWordsMm = 6, AfterBarMm = 3.5;
 
         // How far past WidestMainBarsMm the columns can go with the head's and the toe's details still side by side, mm: tried on 2,469 piles, the widest drawn was
@@ -55,7 +55,7 @@ namespace mbi.rebarx.ui.drawing
         private const double BarWidthMm = 0.7, BracketWidthMm = 0.3;
 
         // s2:113, TH and TT (sheet 2's), and s2:658, :671: a bar's words and a lap's length, the title, and the scale's note.
-        private const double TextMm = RebarXSheet2.TextMm, TitleMm = RebarXSheet2.TitleMm, SmallMm = 2.5;
+        private const double TextMm = RebarXSheet2.TextMm, TitleMm = RebarXSheet2.TitleMm, SmallMm = RebarXSheet2.UnderDimensionMm;
 
         // s2:669: the words' bottom 1.2 mm left of the bar's line.
         private const double WordsOffMm = 1.2;
@@ -101,18 +101,19 @@ namespace mbi.rebarx.ui.drawing
         /// <exception cref="ArgumentException">
         /// The exaggeration is not one a scene takes (<see cref="Scene.TakesExaggeration"/>), or the version is blank.
         /// </exception>
-        internal static Scene Draw(PileTypeSchedule type, string version, double exaggeration, bool heading = true)
+        /// <param name="size">The project drawing paper.</param>
+        internal static Scene Draw(SheetSize size, PileTypeSchedule type, string version, double exaggeration, bool heading = true)
         {
             if (type == null) throw new ArgumentNullException(nameof(type));
-            double across = RebarXSheet2.ElevationRatioOf(type) / 1000, up = across / exaggeration;      // a millimetre of paper, in metres
+            double across = RebarXSheet2.ElevationRatioOf(size, type) / 1000, up = across / exaggeration;      // a millimetre of paper, in metres
             var pile = new EntityRef(PileEntities.Type, type.Mark);
             var lines = new List<Primitive>();
             var texts = new List<Primitive>();
             string linesRole = null;                       // the lines' layer takes the first run's role; each line keeps its own
             double top = double.NegativeInfinity;          // the highest piece's top
             double foot = double.PositiveInfinity;         // the lowest piece's end
-            double mark = RebarXSheet2.CentringMarkMm(type);
-            IReadOnlyList<Column> columns = Columns(type);
+            double mark = RebarXSheet2.CentringMarkMm(size, type);
+            IReadOnlyList<Column> columns = Columns(size, type);
             foreach (Column column in columns)
             {
                 double x = column.X * across;                                  // the column's line (s2:661)
@@ -156,7 +157,7 @@ namespace mbi.rebarx.ui.drawing
                 // s2:657-658: the title over the highest piece, and the note under it (#1707).
                 double left = -TitleOffMm * across;
                 double title = top + TitleAboveMm * up, note = top + NoteAboveMm * up;
-                if (RebarXSheet2.AboveCutOffMm(type) - top / up < HeadingRoomMm)
+                if (RebarXSheet2.AboveCutOffMm(size, type) - top / up < HeadingRoomMm)
                 {
                     note += foot - FootTitleMm * up - title;
                     title = foot - FootTitleMm * up;
@@ -180,9 +181,10 @@ namespace mbi.rebarx.ui.drawing
         /// </summary>
         /// <param name="type">The pile type's schedule.</param>
         /// <param name="heading">Whether the heading is drawn.</param>
-        internal static double ReachMm(PileTypeSchedule type, bool heading)
+        /// <param name="size">The project drawing paper.</param>
+        internal static double ReachMm(SheetSize size, PileTypeSchedule type, bool heading)
         {
-            IReadOnlyList<Column> columns = Columns(type);
+            IReadOnlyList<Column> columns = Columns(size, type);
             if (columns.Count == 0) return 0;
             double right = Right(columns);
             return heading ? Math.Max(right, TitleWidthMm - TitleOffMm) : right;
@@ -220,9 +222,9 @@ namespace mbi.rebarx.ui.drawing
         // The type's columns, left to right (#1772). A run that laps the end of the run above it stands in that run's column, each bar
         // left or right of the one it laps, as the bars of one run do; where two runs lap one, the run of more bars does. A run that
         // only passes alongside has a column of its own. The box the sheet keeps (ReachMm) and the drawing both take them from here.
-        private static IReadOnlyList<Column> Columns(PileTypeSchedule type)
+        private static IReadOnlyList<Column> Columns(SheetSize size, PileTypeSchedule type)
         {
-            double down = type.Row.CageLength / RebarXSheet2.CageHeight(type);         // the model's mm in a mm of paper, down
+            double down = type.Row.CageLength / RebarXSheet2.CageHeight(size, type);         // the model's mm in a mm of paper, down
             IReadOnlyList<IReadOnlyList<CageBar>> runs = Runs(type);
             IReadOnlyList<BarLap> laps = Laps(type);
             int Count(IReadOnlyList<CageBar> run) => type.Lines.Count(line => line.Bars.Any(bar => bar.Run == run[0].Run));
@@ -241,7 +243,7 @@ namespace mbi.rebarx.ui.drawing
             }
 
             var columns = new List<Column>();
-            double mark = RebarXSheet2.CentringMarkMm(type);
+            double mark = RebarXSheet2.CentringMarkMm(size, type);
             foreach (IReadOnlyList<CageBar> first in runs.Where(run => !under.Contains(run[0].Run)))
             {
                 var pieces = new List<Piece>();
@@ -290,7 +292,7 @@ namespace mbi.rebarx.ui.drawing
             if (columns.Any(c => c.Lanes != null))
             {
                 Column last = columns[columns.Count - 1];
-                if (last.X + LapEdgeMm + last.ExtraMm > RebarXSheet2.WidestMainBarsMm)
+                if (last.X + LapEdgeMm + last.ExtraMm > RebarXSheet2.WidestMainBarsMm(size))
                 {
                     foreach (Column column in columns) column.Lanes = null;
                     Space(columns, down, mark, BesideWordsMm);
@@ -298,11 +300,11 @@ namespace mbi.rebarx.ui.drawing
             }
             // Closer together; and over the frame's mark where that alone keeps the head's and the toe's details side by side. Where even that
             // does not, the toe's detail stands under the head's (#2483), and the words stay off the mark.
-            if (columns.Count > 0 && columns[columns.Count - 1].X + LapEdgeMm > RebarXSheet2.WidestMainBarsMm) Space(columns, down, mark, AfterLapMm);
-            if (columns.Count > 0 && columns[columns.Count - 1].X + LapEdgeMm > RebarXSheet2.WidestMainBarsMm + PastWidestMm)
+            if (columns.Count > 0 && columns[columns.Count - 1].X + LapEdgeMm > RebarXSheet2.WidestMainBarsMm(size)) Space(columns, down, mark, AfterLapMm);
+            if (columns.Count > 0 && columns[columns.Count - 1].X + LapEdgeMm > RebarXSheet2.WidestMainBarsMm(size) + PastWidestMm)
             {
                 Space(columns, down, double.NaN, AfterLapMm);
-                if (Right(columns) >= RebarXSheet2.WidestMainBarsMm + PastWidestMm) Space(columns, down, mark, AfterLapMm);
+                if (Right(columns) >= RebarXSheet2.WidestMainBarsMm(size) + PastWidestMm) Space(columns, down, mark, AfterLapMm);
             }
             return columns;
         }
@@ -448,7 +450,7 @@ namespace mbi.rebarx.ui.drawing
                 // the column too, on the side already clear of the preceding bar.
                 else if (piece.Foot || (open && j == pieces.Count - 1 && j > 0))
                 {
-                    double extent = open ? 0.8 * half : half;
+                    double extent = open ? 0.8 * half + 0.5 : half;
                     if (piece.Foot && open && size == SmallMm) extent -= FootTitleMm - TitleLineMm - 1;
                     high = Math.Min(high, low -= extent);
                 }

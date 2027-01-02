@@ -538,6 +538,30 @@ namespace Modules.Tests
             blocks.Select(b => b.BodyRow + "," + b.Column + " " + b.Rows + "x" + b.Columns + " " +
                                string.Join("", b.Values.Cast<object>())).ToArray();
 
+        /// <summary>Under a filter Excel takes a row only at the table's end, and none out (#2697, seen in Excel).</summary>
+        [Theory]
+        [InlineData(0, false)]
+        [InlineData(int.MaxValue, true)]
+        public void Under_a_filter_a_table_takes_rows_at_its_end_only(int position, bool takes)
+        {
+            ReadResult read = TwoCaps();
+            var row = new Dictionary<string, CellValue> { [Cap] = CellValue.FromText("C9") };
+            TableWritePlan plan = TableWriteMap.Insert(read, Caps, Math.Min(position, read.Snapshot.BodyRowCount), new[] { row, new Dictionary<string, CellValue> { [Cap] = CellValue.FromText("C10") } });
+            Assert.Null(plan.Refusal);
+            Assert.Equal(takes, TableWriteMap.TakesRows(plan));
+            RowSnapshot first = read.Snapshot.Rows[0];
+            Assert.False(TableWriteMap.TakesRows(TableWriteMap.Delete(read, Caps, new[] { new RowRef(first.Key, first.SheetRow) })));
+        }
+
+        /// <summary>Hidden rows are told with the sheet, what hides them and what to do, and never as a busy Excel, for which the edit would wait (#2697).</summary>
+        [Fact]
+        public void Hidden_rows_are_told_with_what_helps()
+        {
+            WriteResult result = TableWriteMap.RowsHidden("RebarX Piles");
+            Assert.Equal((WriteOutcome.RowsHidden, "The sheet 'RebarX Piles' is filtered in Excel, so this could go into the wrong rows. Clear the filters on that sheet, then try again."),
+                         (result.Outcome, result.Detail));
+        }
+
         [Fact]
         public void A_gap_row_with_the_same_columns_makes_two_blocks()
         {

@@ -1,6 +1,6 @@
 import { equal, test, until } from './run.js';
 import { expectFailures } from './page.js';
-import { box, near } from './drawing.js';
+import { box, drag, near } from './drawing.js';
 import { change, draw, entity, far, look, marked, piles, plan, shown } from './plan.js';
 
 // A drawing that comes again (#2514): what is as before stays in the page, and a large one that is all new comes in a frame
@@ -325,6 +325,41 @@ test('A pane that opens marks its pile whole', async () => {
   const opened = look(page);
   equal(inkOf(page), ['P-213 · P1']);
   equal(opened, look(await shown(old, 'P-213')));
+});
+
+test('A grouped plan keeps a drag across a refresh', async () => {
+  const svg = plan(piles(4)), page = await shown(svg);
+  const refresh = caption => page.say({ t: 'drawing', v: 1, room: 'side', parts: [
+    { caption: 'Plan', groupId: 'a', groupTitle: 'Plan', svg, height: 220, hidden: '' },
+    { caption, groupId: 'b', groupTitle: 'Detail', svg, height: 220, hidden: '' },
+  ] });
+  refresh('One');
+  const before = svgOf(page).getAttribute('viewBox');
+  await drag([[50, 70], [78, 75]]);
+  const moved = svgOf(page).getAttribute('viewBox');
+  equal(moved !== before, true);
+  refresh('Two');
+  equal(svgOf(page).getAttribute('viewBox'), moved);
+});
+
+test('A plan stays put while another mark moves', async () => {
+  const page = await shown(old, 'P-213');
+  await frames(page, 2);
+  const say = (...others) => page.say({ t: 'marked', v: 1, entities: [entity('P-213'), ...others] });
+  const inside = () => {
+    const ring = page.document.querySelector('.mark.ink path').getBoundingClientRect();
+    return ring.right > 0 && ring.left < page.innerWidth && ring.bottom > 0 && ring.top < page.innerHeight;
+  };
+  say('bar:1');
+  for (let i = 0; i < 2; i++) await drag([[20, 40], [310, 280]]);
+  equal(inside(), false);
+  const moved = look(page);
+  // The bar is in another drawing of the stack: this one has nothing new to show.
+  say('bar:2');
+  equal(look(page), moved);
+  // Another pile is brought into sight, as before.
+  marked(page, 'P-214');
+  equal(inside(), true);
 });
 
 test('A mark writes the place of no other group', async () => {

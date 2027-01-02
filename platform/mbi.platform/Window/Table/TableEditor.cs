@@ -350,6 +350,17 @@ namespace mbi.platform.window
         // ---------------------------------------------------------------------------------------------------------------
         // Reading
 
+        internal string DraftChoice { get; set; }
+
+        internal void FollowDraftChoices(ModelChange change, TableSnapshot choices)
+        {
+            foreach (var row in _rows.Concat(_hidden).Where(r => r.IsNew && r.DraftChoice != null && r.Pending == RowPending.None).ToList())
+            {
+                row.DraftChoice = mbi.window.pages.TablePart.FollowChoice(row.DraftChoice, change, choices);
+                if (row.DraftChoice == null) EndRowDeleted(row);
+            }
+        }
+
         /// <summary>
         /// Which rows of a read the grid shows (<see cref="TableView.ShowOnly"/>): one whose values, under the schema's
         /// headers, the filter refuses is kept off the grid at each read (<see cref="Bind"/>), as the same row with what waits
@@ -427,7 +438,7 @@ namespace mbi.platform.window
                     foreach (ColumnSpec spec in _schema.Columns) values[spec.Header] = pair.Key[spec.Header];
                     if (RowFilter != null && !RowFilter(values))
                     {
-                        // A row the window added stays the window's, and shown, until Excel's answer makes it the table's: the loop
+                        // A row the window added stays the window's, until Excel's answer makes it the table's: the loop
                         // below puts it back. Any other row the filter refuses is kept off the grid.
                         if (pair.Value == null || !pair.Value.IsNew) HideRow(pair.Key, snapshot.Headers, pair.Value, values, waits);
                         continue;
@@ -439,7 +450,11 @@ namespace mbi.platform.window
                     AddRow(row, -1);
                 }
                 // Rows added in the window that the read does not hold yet stay at the end, waiting.
-                foreach (TableEditorRow row in before.Where(r => r.IsNew && !_gridRowOf.ContainsKey(r))) AddRow(row, -1);
+                foreach (TableEditorRow row in before.Where(r => r.IsNew && !_gridRowOf.ContainsKey(r)))
+                {
+                    if (row.DraftChoice == null || TableReading.KeyComparer.Equals(row.DraftChoice, DraftChoice)) AddRow(row, -1);
+                    else _hidden.Add(row);
+                }
                 RestoreWaits(waits);
                 ShowProblems(snapshot.Problems);
                 MarkOffList();
@@ -484,13 +499,13 @@ namespace mbi.platform.window
         }
 
         /// <summary>
-        /// The format of a number whose column gives none: its decimals, up to ten, and no grouping (#1395). A module that
-        /// writes such numbers into text, such as a span «0–10000», writes them in it, so the text reads as the cells do.
+        /// The format of a number whose column gives none: its decimals, up to ten, and a separator between the thousands (#1395). A module that
+        /// writes such numbers into text, such as a span «0–10,000», writes them in it, so the text reads as the cells do.
         /// </summary>
         public const string GeneralNumberFormat = TableNumbers.General;
 
         /// <summary>
-        /// The format of a whole number a module gives its column, such as a length in mm: no decimals, and no grouping, as
+        /// The format of a whole number a module gives its column, such as a length in mm: no decimals, and grouped as
         /// <see cref="GeneralNumberFormat"/> (#1395). A module that writes such numbers into text writes them in it, so the
         /// text reads as the cells beside it do.
         /// </summary>
@@ -533,13 +548,20 @@ namespace mbi.platform.window
             return e;
         }
 
+        // While Windows asks for the cells' texts for a copy: they have no separator between the thousands (#1395).
+        private bool _copying;
+
         /// <summary>Whole rows go back to Excel in workbook order. Windows handles every other selection.</summary>
         public override DataObject GetClipboardContent()
         {
             _wholeRows = default;
             if (ClipboardCopyMode == DataGridViewClipboardCopyMode.Disable || SelectedRows.Count == 0 ||
                 SelectedCells.Cast<DataGridViewCell>().Any(cell => !cell.OwningRow.Selected))
-                return WithExactCells(base.GetClipboardContent());
+            {
+                _copying = true;
+                try { return WithExactCells(base.GetClipboardContent()); }
+                finally { _copying = false; }
+            }
 
             TableEditorRow star = NewRowLine;
             var rows = SelectedRows.Cast<DataGridViewRow>().OrderBy(r => r.Index)
@@ -556,12 +578,20 @@ namespace mbi.platform.window
                 : rows[r].Read == null ? CellValue.Empty : rows[r].Read[rows[r].ReadHeaders[c]]);
         }
 
+        /// <summary>What a cell's copy gives: a typed number whole, and any number with no separator between its thousands (#1395).</summary>
+        internal string CopyTextAt(int column, int row) => CopyField(TableRowAt(row), Columns[column].Name);
+
         private string CopyField(TableEditorRow row, string header)
         {
             CellValue value = row[header];
             ValueKind kind = _cells.KindOf(header, row, false, ref value, out _);
+            return CopyField(header, value, kind);
+        }
+
+        private string CopyField(string header, CellValue value, ValueKind kind)
+        {
             return kind == ValueKind.Typed && value.Kind == CellKind.Number
-                ? _cells.OpeningText(header, value) : _cells.Shown(header, value);
+                ? _cells.OpeningText(header, value) : _cells.Plain(header, value);
         }
 
         // ---------------------------------------------------------------------------------------------------------------
@@ -581,7 +611,7 @@ namespace mbi.platform.window
             CellValue value = e.Value is CellValue ? (CellValue)e.Value : CellValue.Empty;
             ValueKind kind = _cells.KindOf(column.Name, row, ReferenceEquals(row, NewRowLine), ref value, out _);
 
-            e.Value = _cells.Shown(column.Name, value);
+            e.Value = _copying ? CopyField(column.Name, value, kind) : _cells.Shown(column.Name, value);
             e.FormattingApplied = true;
             e.CellStyle.Alignment = AlignmentOf(_cells.SideOf(column.Name, value.Kind));
             // A value the table does not hold looks as its kind says (#1377 Q1 A, -7954919905): a derived one italic in

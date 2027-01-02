@@ -36,6 +36,9 @@ namespace mbi.platform.projects
 
         /// <summary>Whether everything else went into the workbook, though it lacks the table of <see cref="TableId"/>.</summary>
         internal bool IsRestThere { get; set; }
+
+        /// <summary>Whether it stopped before it wrote, since nobody can see whether the project's file is read-only: its place does not answer.</summary>
+        internal bool IsFileUnseen { get; set; }
     }
 
     /// <summary>What became of a file that the spreadsheet program saved.</summary>
@@ -190,7 +193,7 @@ namespace mbi.platform.projects
                 .GroupBy(a => a.TableId).Select(g => new JoinArrival(g.Key, g.Sum(a => a.Added), g.Sum(a => a.Deleted), g.Sum(a => a.Changed))).ToList();
             bool isNews = notes.Count + arrivals.Count > 0;
             if (isNews || join.Side.Questions != here.Questions || !join.Side.Tables.All(t => HoldsTheSame(t, _now[t.TableId])))
-                PutIn(new Incoming(join.Side, Through(_kept, joined, worked), new[] { joined }) { Book = book, BookNames = byThere, File = file });
+                PutIn(new Incoming(join, Through(_kept, joined, worked), new[] { joined }) { Book = book, BookNames = byThere, File = file, Worked = worked });
             else
             {
                 lock (_gate)
@@ -358,16 +361,24 @@ namespace mbi.platform.projects
 
         /// <summary>
         /// Brings an open workbook and the project together: what changed there comes in, and what the project has and the workbook lacks goes into its
-        /// cells, with the questions that wait. The workbook is not saved, and the project counts as unsaved still. Called on the project's thread,
-        /// while no save runs.
+        /// cells, with the questions that wait. The workbook is not saved, and the project counts as unsaved still. One that cannot be saved is
+        /// left as it is, and refused where it lacks something: what is written into it could not be saved there. Called on the project's thread, while no save runs.
         /// </summary>
         /// <returns>What came, and where it stopped: then nothing after that is written.</returns>
-        internal BookAnswer GiveTo(IOpenBook book)
+        internal BookAnswer GiveTo(IOpenBook book) => Give(book, false);
+
+        private BookAnswer Give(IOpenBook book, bool isSaving)
         {
             if (book == null) throw new ArgumentNullException(nameof(book));
             if (ReadOnlyReason != null) throw new InvalidOperationException("The project is read-only, and so is its workbook to it.");
             BookAnswer met = LookAt(book);
             if (met.Outcome != WriteOutcome.Written) return met;
+
+            // Before anything is written, and not only where a value differs (#2816): a row can be replaced by one with its values. One that cannot be saved, or of which
+            // that is not known, is never written into. Where it has all that the project has, it can still be shown as it is.
+            WriteResult can = book.CanSave();
+            if (can.Outcome != WriteOutcome.Written) return isSaving || IsAheadOfBook
+                ? Heard(new BookAnswer(can.Outcome, null, can.Detail, met.News) { IsFileUnseen = can.Outcome == WriteOutcome.Failed }) : met;
             BookAnswer given = Heard(WriteTo(book.Cells));
             ProjectNews news = ProjectNews.Of(met.News, given.News);
 
@@ -388,7 +399,7 @@ namespace mbi.platform.projects
 
         /// <summary>
         /// Saves the project through its open workbook: <see cref="GiveTo"/>, the results worked out now, and then the program saves it, with whatever else
-        /// was changed in it. The file is to be read then, for <see cref="BookSaved"/>.
+        /// was changed in it. The file is to be read then, for <see cref="BookSaved"/>. A workbook that cannot be saved is left as it is.
         /// </summary>
         /// <param name="book">The workbook of the project's own file.</param>
         /// <param name="noResults">Why the results are not in it, or null.</param>
@@ -396,7 +407,7 @@ namespace mbi.platform.projects
         internal BookAnswer SaveIn(IOpenBook book, out string noResults)
         {
             noResults = null;
-            BookAnswer given = GiveTo(book);
+            BookAnswer given = Give(book, true);
             if (given.Outcome != WriteOutcome.Written) return given;
             ProjectFileResults results = ResultsAs(Name, out noResults);
             if (results != null) noResults = book.WriteResults(results);

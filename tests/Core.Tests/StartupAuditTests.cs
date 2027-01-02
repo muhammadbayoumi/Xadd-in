@@ -1,4 +1,6 @@
 using System;
+using System.IO;
+using System.Text.RegularExpressions;
 using mbiXaddin.Core.Modules;
 using Xunit;
 
@@ -15,14 +17,39 @@ namespace Core.Tests
 
         // #2674: a release holds the web window too, so this holds in every build.
         [Fact]
-        public void Only_a_RebarX_press_can_load_the_web_window_and_file_reader()
+        public void Only_a_RebarX_press_can_load_the_web_window()
         {
-            string[] loaded = { "mbi.window.web", "mbi.window.webview", "mbi.project.file" };
-
+            string[] loaded = { "mbi.window.web", "mbi.window.webview" };
             Assert.Equal(loaded, StartupAudit.Unexpected(loaded, NoActivation));
             Assert.Equal(loaded, StartupAudit.Unexpected(loaded, NoActivation, platformForDialogs: true));
             Assert.Equal(loaded, StartupAudit.Unexpected(loaded, new[] { "stationx" }));
             Assert.Empty(StartupAudit.Unexpected(loaded, new[] { "rebarx" }));
+        }
+
+        [Fact]
+        public void Only_an_activated_product_can_request_the_result_workbook()
+        {
+            string[] loaded = { "mbi.project.file" };
+            Assert.Equal(loaded, StartupAudit.Unexpected(loaded, NoActivation));
+            Assert.Equal(loaded, StartupAudit.Unexpected(loaded, NoActivation, platformForDialogs: true));
+            Assert.Equal(loaded, StartupAudit.Unexpected(loaded, new[] { "unknown" }));
+            Assert.Empty(StartupAudit.Unexpected(loaded, new[] { "stationx" }));
+            Assert.Empty(StartupAudit.Unexpected(loaded, new[] { "rebarx" }));
+        }
+
+        // Core.Tests cannot run the VSTO bridge. Guard the JIT boundary as well as the audit decision.
+        [Fact]
+        public void Registering_the_service_defers_the_file_reference_until_the_factory_runs()
+        {
+            var root = new DirectoryInfo(AppContext.BaseDirectory);
+            while (root != null && !File.Exists(Path.Combine(root.FullName, "mbiXaddin.slnx"))) root = root.Parent;
+            Assert.NotNull(root);
+            string bridge = File.ReadAllText(Path.Combine(root.FullName, "mbiXaddin", "PlatformBridge", "ModuleBridge.cs"));
+            string code = Regex.Replace(FakeAsyncGuardTests.BlankComments(bridge), @"\s+", "");
+            Assert.Contains("{typeof(IResultWorkbook),CreateResultWorkbook}", code);
+            Assert.Contains("[MethodImpl(MethodImplOptions.NoInlining)]privatestaticIResultWorkbookCreateResultWorkbook()=>" +
+                "newmbi.project.file.ResultWorkbook();", code);
+            Assert.Single(Regex.Matches(code, @"mbi\.project\.file\."));
         }
 
         [Fact]

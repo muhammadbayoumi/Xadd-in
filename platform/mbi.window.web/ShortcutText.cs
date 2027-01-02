@@ -17,7 +17,7 @@ namespace mbi.window.web
         private static string Name(ConsoleKey key)
         {
             if ((key >= ConsoleKey.A && key <= ConsoleKey.Z) ||
-                (key >= ConsoleKey.F1 && key <= ConsoleKey.F24) || key == ConsoleKey.Backspace)
+                (key >= ConsoleKey.F1 && key <= ConsoleKey.F24) || key == ConsoleKey.Backspace || key == ConsoleKey.Enter)
                 return key.ToString();
             if (key >= ConsoleKey.D0 && key <= ConsoleKey.D9) return ((char)key).ToString();
             switch (key)
@@ -25,6 +25,8 @@ namespace mbi.window.web
                 case ConsoleKey.OemComma: return ",";
                 case ConsoleKey.OemPeriod: return ".";
                 case ConsoleKey.Oem5: return "\\";
+                case ConsoleKey.LeftArrow: return "ArrowLeft";
+                case ConsoleKey.RightArrow: return "ArrowRight";
                 default: throw new ArgumentException($"No page can hear the key \"{key}\".");
             }
         }

@@ -48,6 +48,17 @@ namespace RebarX.UI.Tests
         }
 
         [Theory]
+        [InlineData(500.0, 500.0)]
+        [InlineData(null, null)]            // blank: as Settings
+        [InlineData("half", double.NaN)]    // no number: refused, never read as blank
+        public void Raise_lap_by_reaches_the_core(object typed, double? read)
+        {
+            PileInput input = PileInput.Read(Example.Workbook(Sheet.Read(RebarXTables.LongitudinalZones,
+                                                                         Sheet.Row("P1", 1, 18000, 26, 32, null, typed))));
+            Assert.Equal(read, Assert.Single(input.Project.Longitudinal).RaiseLapBy);
+        }
+
+        [Theory]
         [InlineData("1.3 laps", BundleLapStagger.OnePointThreeLaps)]
         [InlineData("One lap", BundleLapStagger.OneLap)]
         [InlineData(null, BundleLapStagger.OnePointThreeLaps)]
@@ -99,7 +110,7 @@ namespace RebarX.UI.Tests
 
             foreach (SectionCut cut in PileSections.CutsOf(type).Where(c => c.At < 6000 || c.At > 12000))
             {
-                double[] angles = SectionScene.Draw(type, cut, "v1").Layers.SelectMany(l => l.Primitives).OfType<Marker>()
+                double[] angles = SectionScene.Draw(type, cut, "v1").Layers.Where(l => l.Id.StartsWith("bar.")).SelectMany(l => l.Primitives).OfType<Marker>()
                                               .Select(d => (Math.Atan2(d.Point.X, d.Point.Y) * 180 / Math.PI + 370) % 360).OrderBy(a => a).ToArray();
                 Assert.Equal(26, angles.Length);
                 double[] gaps = angles.Select((a, i) => i + 1 < angles.Length ? angles[i + 1] - a : angles[0] + 360 - a).ToArray();
@@ -120,16 +131,16 @@ namespace RebarX.UI.Tests
                 Sheet.Row("P1", 1, 10000, 26, 32, 2), Sheet.Row("P1", 2, 8000, 13, 32, null)));
             PileInput input = PileInput.Read(workbook);
             PileTypeSchedule type = PileSchedule.Build(input.Project).Types.Single();
-            Assert.Equal(PileSections.CutsOf(type).Select(c => c.At < 10000 ? "13\u00D72H32" : "13H32"),
+            Assert.Equal(PileSections.CutsOf(type).Select(c => c.At < 10000 ? "13\u00D72H32" : "13 H32"),
                          PileSections.CutsOf(type).Select(c => Named(type, c).Single().Text));
-            Assert.Contains("P1 has bundled main bars: 13\u00D72H32, then 13H32.", BbsSummary.Lines(BbsSchedule.Of(input)));
+            Assert.Contains("P1 has bundled main bars: 13\u00D72H32, then 13 H32.", BbsSummary.Lines(BbsSchedule.Of(input)));
 
             PileInput single = PileInput.Read(Bundled(bundle: 1));
-            Assert.Empty(Named(P1(bundle: 1), PileSections.CutsOf(P1(bundle: 1)).First()));
+            Assert.DoesNotContain("×", Assert.Single(Named(P1(bundle: 1), PileSections.CutsOf(P1(bundle: 1)).First())).Text);
             Assert.DoesNotContain(BbsSummary.Lines(BbsSchedule.Of(single)), line => line.Contains("bundled"));
 
             Label[] Named(PileTypeSchedule of, SectionCut cut)
-                => SectionScene.Draw(of, cut, "v1").Layers.SelectMany(l => l.Primitives).OfType<Label>().ToArray();
+                => SectionScene.Draw(of, cut, "v1").Layers.Single(l => l.Id == "dimensions").Primitives.OfType<Label>().ToArray();
         }
 
         [Fact]
@@ -142,18 +153,18 @@ namespace RebarX.UI.Tests
             Assert.Equal(new[] { "P1-01 P1-02", "P1-03 P1-04" }, runs.Select(r => string.Join(" ", r.Select(b => b.Mark))));
             Assert.Single(runs.Select(r => (r[0].From, r[r.Count - 1].To)).Distinct());
 
-            List<Label> words = MainBarsScene.Draw(type, "v1", RebarXSheet2.ElevationExaggeration(type)).Layers
+            List<Label> words = MainBarsScene.Draw(SheetSize.A1, type, "v1", RebarXSheet2.ElevationExaggeration(SheetSize.A1, type)).Layers
                                              .Single(l => l.Id == "main-bars.texts").Primitives.OfType<Label>().ToList();
             string[] bars = words.Select(l => l.Text).Where(t => t.Contains("L = ")).ToArray();
             Assert.Equal(4, bars.Length);
-            Assert.All(bars, text => Assert.Contains(" \u00B7 13 H32 \u00B7 ", text));
+            Assert.All(bars, text => Assert.Contains(" 13 H32 \u00B7 ", text));
             Assert.Equal(new[] { "LAP 1920 mm (60d)", "LAP 1920 mm (60d)" }, words.Select(l => l.Text).Where(t => t.StartsWith("LAP", StringComparison.Ordinal)));
         }
 
         [Theory]
         [InlineData(26, 2, "13\u00D72H32")]
         [InlineData(27, 3, "9\u00D73H32")]
-        [InlineData(26, 1, "26H32")]
+        [InlineData(26, 1, "26 H32")]
         public void A_zone_is_named_by_its_bundles(int count, int bundle, string words)
         {
             PileTypeSchedule type = P1(count: count, bundle: bundle);

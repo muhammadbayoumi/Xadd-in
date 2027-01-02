@@ -138,6 +138,9 @@ namespace mbiXaddin.PlatformBridge
             public bool Confirm(string title, string message, string confirmLabel, mbi.window.core.ButtonEmphasis emphasis)
                 => DialogHelper.ShowConfirmAction(message, title, confirmLabel, emphasis == mbi.window.core.ButtonEmphasis.Destructive);
 
+            /// <inheritdoc/>
+            public string ChooseFolder(string title) => FolderDialog.Show(title, DialogHelper.GetDialogOwner()?.Handle ?? IntPtr.Zero);
+
             // The system's save dialog, owned by the window the user pressed in (the mbi window when the press was there),
             // else by Excel (#1315). It asks before it replaces a file; null when cancelled.
             public string SaveFile(string title, string fileName, string filter)
@@ -152,7 +155,7 @@ namespace mbiXaddin.PlatformBridge
                     RestoreDirectory = true,
                 })
                 {
-                    IWin32Window owner = Form.ActiveForm ?? DialogHelper.GetExcelOwner();
+                    IWin32Window owner = DialogHelper.GetDialogOwner();
                     DialogResult result = owner == null ? dialog.ShowDialog() : dialog.ShowDialog(owner);
                     return result == DialogResult.OK ? dialog.FileName : null;
                 }

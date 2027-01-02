@@ -6,6 +6,7 @@ using System.Linq;
 using mbi.platform.editing;
 using mbi.platform.validation;
 using mbi.rebarx.core;
+using mbi.rebarx.ui.results;
 
 namespace mbi.rebarx.ui
 {
@@ -51,15 +52,18 @@ namespace mbi.rebarx.ui
         private readonly IReadOnlyDictionary<string, int[]> _before;
 
         private PileInput(PileProject project, IReadOnlyList<string> projectNotes, IReadOnlyList<Party> parties,
-                          PartyRole? legalOwner, IReadOnlyList<Revision> revisions, IReadOnlyList<Reference> references,
+                          PartyRole? legalOwner, WarningChoices warnings, ChoiceCell noteChoices, IReadOnlyList<Revision> revisions, IReadOnlyList<Reference> references, ScheduleIssues issues,
                           IReadOnlyDictionary<string, TableSnapshot> tables, IReadOnlyDictionary<string, int[]> before)
         {
             Project = project;
             ProjectNotes = projectNotes;
             Parties = parties;
             LegalOwner = legalOwner;
+            Warnings = warnings;
+            NoteChoices = noteChoices;
             Revisions = revisions;
             References = references;
+            Issues = issues;
             _tables = tables;
             _before = before;
         }
@@ -88,6 +92,10 @@ namespace mbi.rebarx.ui
         /// </summary>
         public PartyRole? LegalOwner { get; }
 
+        /// <summary>Which issues the project shows after calculation.</summary>
+        internal WarningChoices Warnings { get; }
+        internal ChoiceCell NoteChoices { get; }
+
         /// <summary>The first party in the legal owner's role, or a blank title-block cell when absent.</summary>
         public string LegalOwnerName => Parties.FirstOrDefault(p => p.Role == LegalOwner)?.Name ?? "";
 
@@ -102,6 +110,9 @@ namespace mbi.rebarx.ui
         /// Document no. is blank is left out. None without the table.
         /// </summary>
         public IReadOnlyList<Reference> References { get; }
+
+        /// <summary>The issues of the bar schedule the workbook keeps (<see cref="IssuedLinesTable"/>, #1652). None without the table.</summary>
+        internal ScheduleIssues Issues { get; }
 
         /// <summary>
         /// A text column of the Settings row, such as the project's name or who drew the sheet (<see cref="RebarXTables.ProjectName"/>,
@@ -172,7 +183,27 @@ namespace mbi.rebarx.ui
             RowSnapshot settingsRow = RowsOf(tables, PileTables.Settings).FirstOrDefault();
             Func<string, CellValue> setting = column => settingsRow == null ? CellValue.Empty : Cell(settingsRow, PileTables.Settings, column);
 
+            // A workbook without the optional column reads the same as a blank cell.
+            WarningChoices warnings = WarningChoices.Of(setting(RebarXTables.WarningChoices));
+            var noteChoices = ChoiceCell.Of(setting(RebarXTables.NoteChoices), SheetNotes.Names);
             var before = new Dictionary<string, int[]>(StringComparer.Ordinal);
+            // The sheet's blocks' tables (#1264). A row with a blank required cell is left out, and the core raises nothing of
+            // its own on it: the platform's own Error on the cell (table.missing-key, value.missing, value.not-a-choice) is the
+            // report (the task owner's answer 2 on #1264). A workbook made before them lacks them, which reads as none.
+            IReadOnlyList<Party> parties = SheetRows(tables, PileTables.Parties, (i, cell) =>
+            {
+                int? role = RoleOf(cell(PileTables.Role));
+                string name = Text(cell(PileTables.Name));
+                return role == null || name.Length == 0
+                    ? null
+                    : new Party(i, (PartyRole)role.Value, name, Text(cell(PileTables.ArabicName)), Text(cell(PileTables.Address)));
+            }, (a, b) => a.Role.CompareTo(b.Role));
+            PartyRole? legalOwner = LegalOwnerOf(setting(RebarXTables.LegalOwner));
+            var types = Map(tables, PileTables.Types, (i, cell) => new PileTypeRow(i, Mark(cell(PileTables.Type)), Number(cell(PileTables.Diameter)),
+                    Optional(cell(PileTables.Cover)), Number(cell(PileTables.CageLength)), Optional(cell(PileTables.PileCount)),
+                    Optional(cell(PileTables.BottomCover)), Optional(cell(PileTables.CslTubes)),
+                    Option<TestPile>(PileTables.Types, PileTables.TestPile, cell))).ToArray();
+            var title = RebarXSheets.TitleOf(parties.FirstOrDefault(p => p.Role == legalOwner)?.Name, column => Text(setting(column)));
             var project = new PileProject(
                 new PilePreferences(
                     Number(setting(PileTables.StockLength)),
@@ -213,8 +244,8 @@ namespace mbi.rebarx.ui
                     coordinateGrid: Option<CoordinateGrid>(PileTables.CoordinateGrid, setting),
                     projectionUnit: Option<ProjectionUnit>(PileTables.ProjectionUnit, setting),
                     maxAggregateSize: Number(setting(PileTables.MaxAggregateSize)),
-                    showLapSections: Flag(PileTables.ShowLapSections, setting, blank: PilePreferences.DefaultShowLapSections)
-                                     ?? PilePreferences.DefaultShowLapSections,
+                    cageSections: Option<CageSections>(PileTables.CageSections, setting),
+                    lapSections: Option<LapSections>(PileTables.LapSections, setting),
                     transverseBelowHead: Flag(PileTables.TransverseBelowHead, setting, blank: PilePreferences.DefaultTransverseBelowHead),
                     spiralIntoCap: Flag(PileTables.SpiralIntoCap, setting, blank: false) ?? false,
                     spiralIntoCapLength: Number(setting(PileTables.SpiralIntoCapLength)),
@@ -222,13 +253,14 @@ namespace mbi.rebarx.ui
                     maxLiftedCageLength: Number(setting(PileTables.MaxLiftedCageLength)),
                     spiralAtCageJoint: Option<SpiralAtCageJoint>(PileTables.SpiralAtCageJoint, setting),
                     fullStockBars: Option<FullStockBars>(PileTables.FullStockBars, setting),
-                    detailingReference: Option<DetailingReference>(PileTables.DetailingReference, setting)),
-                Map(tables, PileTables.Types, (i, cell) => new PileTypeRow(i, Mark(cell(PileTables.Type)), Number(cell(PileTables.Diameter)),
-                    Optional(cell(PileTables.Cover)), Number(cell(PileTables.CageLength)), Optional(cell(PileTables.PileCount)),
-                    Optional(cell(PileTables.BottomCover)), Optional(cell(PileTables.CslTubes)),
-                    Option<TestPile>(PileTables.Types, PileTables.TestPile, cell))),
+                    detailingReference: Option<DetailingReference>(PileTables.DetailingReference, setting),
+                    zoneLengths: Option<ZoneLengths>(PileTables.ZoneLengths, setting),
+                    varyingLevels: Option<VaryingLevels>(PileTables.VaryingLevels, setting),
+                    everyRingGap: warnings.IsOn(PileRules.RingGapsDiffer) && warnings.IsOn(PileRules.LastRingGapDiffers)),
+                types,
                 Zones(tables, PileTables.Longitudinal, before, (i, from, to, cell) => new LongitudinalZoneRow(i, Mark(cell(PileTables.Type)),
-                    from, to, Number(cell(PileTables.Count)), Number(cell(PileTables.Bar)), Bundle(cell(PileTables.BarsPerBundle)))),
+                    from, to, Number(cell(PileTables.Count)), Number(cell(PileTables.Bar)), Bundle(cell(PileTables.BarsPerBundle)),
+                    Optional(cell(PileTables.RaiseLapBy)))),
                 Zones(tables, PileTables.Spiral, before, (i, from, to, cell) => new SpiralZoneRow(i, Mark(cell(PileTables.Type)),
                     from, to, Number(cell(PileTables.Bar)), Number(cell(PileTables.Pitch)))),
                 Zones(tables, PileTables.Rings, before, (i, from, to, cell) => new RingZoneRow(i, Mark(cell(PileTables.Type)),
@@ -238,24 +270,12 @@ namespace mbi.rebarx.ui
                     Option<OnKeyPlan>(PileTables.Piles, PileTables.OnKeyPlan, cell), Mark(cell(PileTables.Cap)),
                     Optional(cell(PileTables.Platform)))),
                 Map(tables, PileTables.Caps, (i, cell) => new PileCapRow(i, Mark(cell(PileTables.Cap)), Number(cell(PileTables.Thickness)))),
-                projectNameFits: drawing.SheetFont.ProjectNameFits(Text(setting(RebarXTables.ProjectName))));
+                projectNameFits: drawing.SheetFont.ProjectNameFits(title.Project),
+                titleOverflows: drawing.SheetFont.TitleOverflows(title, types, parties, legalOwner));
 
             // Without a Settings row the cell is blank, which gives no notes.
             IReadOnlyList<string> notes = mbi.rebarx.core.ProjectNotes.Lines(Mark(setting(RebarXTables.Notes)));
 
-            // The sheet's blocks' tables (#1264). A row with a blank required cell is left out, and the core raises nothing of
-            // its own on it: the platform's own Error on the cell (table.missing-key, value.missing, value.not-a-choice) is the
-            // report (the task owner's answer 2 on #1264). A workbook made before them lacks them, which reads as none.
-            IReadOnlyList<Party> parties = SheetRows(tables, PileTables.Parties, (i, cell) =>
-            {
-                int? role = RoleOf(cell(PileTables.Role));
-                string name = Text(cell(PileTables.Name));
-                return role == null || name.Length == 0
-                    ? null
-                    : new Party(i, (PartyRole)role.Value, name, Text(cell(PileTables.ArabicName)), Text(cell(PileTables.Address)));
-            }, (a, b) => a.Role.CompareTo(b.Role));
-            // A workbook without the optional column reads the same as a blank cell.
-            PartyRole? legalOwner = LegalOwnerOf(setting(RebarXTables.LegalOwner));
             IReadOnlyList<Revision> revisions = SheetRows(tables, PileTables.Revisions, (i, cell) =>
             {
                 string rev = Text(cell(PileTables.Rev)), description = Text(cell(PileTables.Description));
@@ -270,7 +290,8 @@ namespace mbi.rebarx.ui
                 return type.Length == 0 || document.Length == 0 ? null : new Reference(i, type, document);
             }, (a, b) => StringComparer.OrdinalIgnoreCase.Compare(a.Document, b.Document));
 
-            return new PileInput(project, notes, parties, legalOwner, revisions, references, tables, before);
+            return new PileInput(project, notes, parties, legalOwner, warnings, noteChoices, revisions, references,
+                                 IssuedLinesTable.Read(RowsOf(tables, IssuedLinesTable.Schema.TableId)), tables, before);
         }
 
         /// <summary>
@@ -503,7 +524,7 @@ namespace mbi.rebarx.ui
         // A name as Excel shows it. A number, from a table made before the names were Text or pasted into one, reads in Excel's
         // 15 digits where they are that number exactly, so the type 1.1 is the "1.1" the window writes (#1768). The platform's
         // key of it stays in 17 digits (the owner's answer on #314), and nothing here compares the two.
-        private static string Mark(CellValue cell)
+        internal static string Mark(CellValue cell)
         {
             if (cell.Kind == CellKind.Error) return string.Empty;
             if (cell.Kind != CellKind.Number) return cell.ToString();

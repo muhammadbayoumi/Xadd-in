@@ -32,15 +32,15 @@ $budgets = @(
     # The platform's row holds the window, project and drawing cores and the window's pages too: mbi.platform
     # references them, so they ship with it (H2, #588; #1956). Its size only warns: what stops a release is the
     # package's cap, the one size a user feels (the owner, 2026-12-26, #2012).
-    @{ Row = 'mbi.platform'; Assemblies = @('mbi.platform', 'mbi.window.core', 'mbi.project.core', 'mbi.drawing.core', 'mbi.window.pages'); Bytes = 750000; WarnOnly = $true }
+    @{ Row = 'mbi.platform'; Assemblies = @('mbi.platform', 'mbi.window.core', 'mbi.project.core', 'mbi.drawing.core', 'mbi.window.pages', 'mbi.project.file'); Bytes = 750000; WarnOnly = $true }
     # RebarX's DWG and DXF export: mbi.cad and the ACadSharp library it wraps (#1106 T4a, #1181). ACadSharp is 1,543,168
     # bytes at 3.8.67. The budget is the owner's choice on #1182 («Rebaseline at 1.0.1.89 (Recommended)»).
     @{ Row = 'mbi.cad'; Assemblies = @('mbi.cad', 'ACadSharp'); Bytes = 2000000 }
 )
-# The web window (#2674): its own three assemblies, WebView2's two, and WebView2's loader for 64-bit and 32-bit Excel. The loader
+# The web window (#2674): its own two assemblies, WebView2's two, and WebView2's loader for 64-bit and 32-bit Excel. The loader
 # is no assembly to the installer: the manifest lists it as a file, by its path in the package. They have no budget: the package's
 # cap is the one limit that stops a release for its size (the owner, #2012).
-$webWindow = @('mbi.window.web', 'mbi.window.webview', 'mbi.project.file', 'Microsoft.Web.WebView2.Core', 'Microsoft.Web.WebView2.WinForms',
+$webWindow = @('mbi.window.web', 'mbi.window.webview', 'Microsoft.Web.WebView2.Core', 'Microsoft.Web.WebView2.WinForms',
     'runtimes\win-x64\native\WebView2Loader.dll', 'runtimes\win-x86\native\WebView2Loader.dll')
 # D-M9: the package grows at most 15 % over a measured release zip. M1 part (b2) reads that growth as the
 # package's budget, so the warning comes at 12 %. The baseline was 1.0.1.78's 6,006,604 bytes (MS 2.5); the

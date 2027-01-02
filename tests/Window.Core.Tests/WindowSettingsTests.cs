@@ -43,6 +43,10 @@ namespace Window.Core.Tests
                     return settings.WithSidebarAtStart(Other.SidebarAtStart);
                 case "SidePaneAtStart":
                     return settings.WithSidePaneAtStart(Other.SidePaneAtStart);
+                case "PageBar":
+                    return settings.WithPageBar(true);
+                case "Drawing":
+                    return settings.WithDrawing(Colours);
                 case "Collapse":
                     return settings.WithCollapse(Other.Collapse);
                 default:
@@ -56,6 +60,8 @@ namespace Window.Core.Tests
         {
             WindowSettings install = WindowSettings.Install;
 
+            Assert.True(install.ColouredBars);
+            Assert.Equal(new DrawingColours(DrawingColour.Standard, DrawingColour.Standard, DrawingColour.Standard), install.Drawing);
             Assert.Equal(WindowLook.Clay, install.Look);
             Assert.Equal(WindowThemeChoice.System, install.Theme);
             Assert.Equal(BannerTime.StayUntilClosed, install.Banners);
@@ -229,6 +235,8 @@ namespace Window.Core.Tests
         [InlineData("SidebarAtStart")]
         [InlineData("SidePaneAtStart")]
         [InlineData("Collapse")]
+        [InlineData("PageBar")]
+        [InlineData("Drawing")]
         public void Settings_that_differ_in_one_value_are_not_equal(string changed)
         {
             WindowSettings settings = Changed(WindowSettings.Install, changed);
@@ -237,6 +245,20 @@ namespace Window.Core.Tests
             Assert.False(WindowSettings.Install.Equals(settings), changed);
             Assert.False(settings.Equals(WindowSettings.Install), changed);
             Assert.False(WindowSettings.Install.Equals((object)settings), changed);
+        }
+
+        [Fact]
+        public void The_page_mark_survives_other_changes_until_reset()
+        {
+            var start = WindowSettings.Install;
+            Assert.False(start.PageBar);
+            var marked = start.WithPageBar(true);
+            Assert.NotEqual(start.GetHashCode(), marked.GetHashCode());
+            foreach (var name in new[] { "Look", "Theme", "Banners", "SidebarAtStart", "SidePaneAtStart", "Collapse", "Drawing" })
+                Assert.True(Changed(marked, name).PageBar);
+            Assert.True(marked.WithColouredBars(false).PageBar);
+            Assert.Equal(start, marked.WithPageBar(false));
+            Assert.False(marked.Reset().PageBar);
         }
 
         [Fact]
@@ -249,6 +271,48 @@ namespace Window.Core.Tests
             Assert.True(WindowSettings.Install != null);
             Assert.True(null != WindowSettings.Install);
             Assert.False(null != (WindowSettings)null);
+        }
+
+        private static readonly DrawingColours Colours =
+            new DrawingColours(DrawingColour.Ochre, DrawingColour.Teal, DrawingColour.Magenta);
+
+        [Theory]
+        [InlineData("Look")]
+        [InlineData("Theme")]
+        [InlineData("Banners")]
+        [InlineData("SidebarAtStart")]
+        [InlineData("SidePaneAtStart")]
+        [InlineData("Collapse")]
+        public void Each_other_With_keeps_the_drawing_colours(string changed)
+        {
+            Assert.Equal(Colours, Changed(WindowSettings.Install.WithDrawing(Colours), changed).Drawing);
+        }
+
+        [Fact]
+        public void The_drawing_colours_change_alone_and_go_back_on_reset()
+        {
+            var start = new WindowSettings(WindowLook.Mint, WindowThemeChoice.Dark, BannerTime.CloseByItself, false, true,
+                SidebarCollapse.Icons, false);
+            WindowSettings coloured = start.WithDrawing(Colours);
+            Assert.Equal(Colours, coloured.WithColouredBars(true).Drawing);
+            Assert.Equal(start, coloured.WithDrawing(DrawingColours.Standard));
+            Assert.Equal(coloured.GetHashCode(), start.WithDrawing(new DrawingColours(DrawingColour.Ochre, DrawingColour.Teal, DrawingColour.Magenta)).GetHashCode());
+            Assert.Equal(DrawingColours.Standard, coloured.Reset().Drawing);
+            Assert.Throws<ArgumentNullException>(() => start.WithDrawing(null));
+        }
+
+        [Fact]
+        public void Each_part_of_the_drawing_has_a_colour_of_its_own()
+        {
+            Assert.Equal(new DrawingColours(DrawingColour.Magenta, DrawingColour.Teal, DrawingColour.Magenta), Colours.WithBars(DrawingColour.Magenta));
+            Assert.Equal(new DrawingColours(DrawingColour.Ochre, DrawingColour.Ochre, DrawingColour.Magenta), Colours.WithSpiral(DrawingColour.Ochre));
+            Assert.Equal(new DrawingColours(DrawingColour.Ochre, DrawingColour.Teal, DrawingColour.Teal), Colours.WithRings(DrawingColour.Teal));
+            foreach (DrawingColours other in new[] { Colours.WithBars(DrawingColour.Teal), Colours.WithSpiral(DrawingColour.Ochre), Colours.WithRings(DrawingColour.Teal), null })
+                Assert.False(Colours.Equals(other));
+            const DrawingColour none = (DrawingColour)7;
+            Assert.Equal("bars", Assert.Throws<ArgumentOutOfRangeException>(() => Colours.WithBars(none)).ParamName);
+            Assert.Equal("spiral", Assert.Throws<ArgumentOutOfRangeException>(() => Colours.WithSpiral(none)).ParamName);
+            Assert.Equal("rings", Assert.Throws<ArgumentOutOfRangeException>(() => Colours.WithRings(none)).ParamName);
         }
 
         [Fact]

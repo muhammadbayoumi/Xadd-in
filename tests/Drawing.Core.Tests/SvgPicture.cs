@@ -156,7 +156,7 @@ namespace Platform.Tests.Drawing
                     svg.Append("\" fill-rule=\"evenodd\"");
                     svg.Append(hatch ?? (area.FillRole == null
                         ? " fill=\"none\""
-                        : " fill=\"" + Colour(area.FillRole) + "\" fill-opacity=\"" + N(Polygon.FillOpacity) + "\" data-fill-role=\"" + Escape(area.FillRole) + "\""));
+                        : " fill=\"" + Colour(area.FillRole) + "\" fill-opacity=\"" + N(area.Opacity) + "\" data-fill-role=\"" + Escape(area.FillRole) + "\""));
                     if (area.Stroke.HasValue)
                     {
                         StrokeOf(svg, f.Length(area.Stroke.Value.Width, area.Stroke.Value.Unit), area.Stroke.Value);
@@ -168,6 +168,9 @@ namespace Platform.Tests.Drawing
                     svg.Append(full ? "<polygon" : "<polyline").Append(" points=\"").Append(Points(f, ArcPoints(arc, full)))
                        .Append("\" fill=\"none\"");
                     StrokeOf(svg, f.Length(arc.Stroke.Width, arc.Stroke.Unit), arc.Stroke);
+                    break;
+                case SceneImage image:
+                    ImageAt(svg, image, f.X(image.Box.MinX), f.Y(image.Box.MaxY), image.Box.Width * f.K, image.Box.Height * f.K * f.Ve);
                     break;
                 case Marker marker:
                     // A size in metres keeps its shape under the exaggeration (#141 part 2, decision 2).
@@ -347,6 +350,12 @@ namespace Platform.Tests.Drawing
                .Append("\" stroke-width=\"").Append(N(width)).Append("\"/></pattern></defs>\n");
             return " fill=\"url(#" + id + ")\" data-fill-role=\"" + Escape(role) + "\" data-fill-pattern=\"Hatch45\"";
         }
+
+        internal static void ImageAt(StringBuilder svg, SceneImage image, double x, double y, double width, double height)
+            => svg.Append("<image x=\"").Append(N(x)).Append("\" y=\"").Append(N(y))
+                .Append("\" width=\"").Append(N(width)).Append("\" height=\"").Append(N(height))
+                .Append("\" href=\"data:image/").Append(image.Data.IsJpeg ? "jpeg" : "png")
+                .Append(";base64,").Append(Convert.ToBase64String(image.Data.Bytes)).Append('"');
 
         internal static void Tail(StringBuilder svg, Primitive primitive)
         {

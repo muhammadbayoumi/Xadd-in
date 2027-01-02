@@ -86,6 +86,21 @@ namespace RebarX.UI.Tests
             }, Lines(rings));
         }
 
+        /// <summary>The rings a finding leaves out of one zone are named by their levels (#2975), beside a bar type left out too.</summary>
+        [Fact]
+        public void Ring_zones_left_out_are_named_by_their_levels()
+        {
+            string Line(double pitch, double upper) => Lines(
+                Sheet.Read(RebarXTables.PileTypes, Sheet.Row("P1", 265, 75, 12000, 24)),
+                Sheet.Read(RebarXTables.LongitudinalZones, Sheet.Row("P1", 1, 12000, 4, 32)),
+                Sheet.Read(RebarXTables.SpiralZones, Sheet.Row("P1", 1, 12000, 10, pitch)),
+                Sheet.Read(RebarXTables.RingZones, Sheet.Row("P1", 1, 6000, upper, 2000), Sheet.Row("P1", 2, 6000, 32, 2000)))
+                .SingleOrDefault(line => line.StartsWith("P1 is written without"));
+            Assert.Equal("P1 is written without its rings from 6,000 to 12,000 mm: F-01.", Line(150, 12));
+            Assert.Equal("P1 is written without its rings: F-01.", Line(150, 32));
+            Assert.StartsWith("P1 is written without its spiral and rings from 6,000 to 12,000 mm: ", Line(0, 12));
+        }
+
         [Fact]
         public void A_short_spiral_is_reported_but_only_missing_rings_are_left_out()
         {
@@ -112,7 +127,7 @@ namespace RebarX.UI.Tests
                 "Every pile type is complete.",
                 // No pile gives a toe, and the example's bottom cover is 0 (#1561).
                 "RebarX_Settings row 5, Bottom cover: P1's last ring and spiral turn stand no lower than 17,925 mm, 75 mm above the pile's toe. The cage ends 0 mm above the toe, and its main bars go on to its end,"
-                + " at 18,000 mm. To take the spiral and the rings to it, leave 75 mm or more below the cage: correct Bottom cover or Cage length in Pile types",
+                + " at 18,000 mm. To keep this from moving the spiral and the rings, leave 75 mm or more below the cage: correct Bottom cover or Cage length in Pile types",
                 ExampleCage,
                 "RebarX_PileTypes row 5, Pile count: P1 has no piles. Its bars are listed for one pile, and its totals are zero. Correct Pile count in Pile types, or add its piles to Piles",
                 ExampleLap,

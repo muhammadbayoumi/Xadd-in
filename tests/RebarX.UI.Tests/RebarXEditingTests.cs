@@ -765,13 +765,16 @@ namespace RebarX.UI.Tests
                 _reads[schema.TableId] = ReadsOf(schema.TableId) + 1;
                 if (Refused.Contains(schema.TableId)) return ReadResult.Fail(WriteOutcome.Busy, "editing");
                 ReadResult read = _store.Read(schema);
-                return Formulas.Contains(schema.TableId) ? WithFormulas(schema, read.Snapshot) : read;
+                return Formulas.Contains(schema.TableId) || FormulaTable == schema.TableId
+                    ? WithFormulas(schema, read.Snapshot, FormulaTable == schema.TableId) : read;
             }
 
             /// <summary>The tables every read of which says the body holds a formula, as Excel's <c>HasFormula</c> does.</summary>
             public HashSet<string> Formulas { get; } = new HashSet<string>(StringComparer.Ordinal);
 
-            private static ReadResult WithFormulas(TableSchema schema, TableSnapshot table)
+            public string FormulaTable { get; set; }
+
+            private static ReadResult WithFormulas(TableSchema schema, TableSnapshot table, bool typeFormula)
             {
                 int columns = table.Headers.Count, rows = table.Rows.Count;
                 var header = (object[,])Array.CreateInstance(typeof(object), new[] { 1, columns }, new[] { 1, 1 });
@@ -781,14 +784,20 @@ namespace RebarX.UI.Tests
                     header[1, c + 1] = table.Headers[c];
                     for (int r = 0; r < rows; r++) body[r + 1, c + 1] = ExcelValues.ToValue2(table.Rows[r][table.Headers[c]]);
                 }
-                return ReadResult.Of(TableReading.Read(schema, new RawTable(table.ExcelName, table.HeaderRow, columns, header, rows, body, true), TextHasher.Instance));
+                var formulas = (object[,])body.Clone();
+                if (typeFormula) formulas[1, table.Headers.ToList().IndexOf("Type") + 1] = "=A1";
+                return ReadResult.Of(TableReading.Read(schema, new RawTable(table.ExcelName, table.HeaderRow, columns, header, rows, body, true,
+                    typeFormula ? formulas : null), TextHasher.Instance));
             }
 
             /// <summary>What Excel does right after it wrote, such as turning busy before the table is read back.</summary>
             public Action AfterWrite { get; set; }
 
+            public string LockedTable { get; set; }
+
             public WriteResult Write(TableSchema schema, IReadOnlyList<CellWrite> writes)
             {
+                if (schema.TableId == LockedTable) return WriteResult.Fail(WriteOutcome.Locked, "Locked");
                 WriteResult result = _store.Write(schema, writes);
                 AfterWrite?.Invoke();
                 return result;
@@ -996,5 +1005,6 @@ namespace RebarX.UI.Tests
         public void TrackNonClientLeave(IntPtr hwnd) { }
         public void SetExplorerLook(IntPtr hwnd, bool on, bool dark) { }
         public bool AnimatesClientArea() => false;
+        public bool SetTaskbarIdentity(IntPtr hwnd, string id) => true;
     }
 }

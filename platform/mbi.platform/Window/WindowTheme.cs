@@ -85,6 +85,7 @@ namespace mbi.platform.window
                 // A module's drawing canvases (T6a, #1167): the pack's palette, as DrawingPalettes names its roles.
                 DrawingPalettes.From(pack))
             {
+                Pack = pack,
                 // B2's avatar: Supabase's AvatarFallback fill, bg-surface-100 (avatar.tsx@86c813ec:36-41), which
                 // compat.css@86c813ec:29 maps to card (#807, 2c).
                 AvatarFill = Over(bg, t.Card),
@@ -136,7 +137,7 @@ namespace mbi.platform.window
         /// in Settings › Appearance (the owner's answer, #717), and Office's light or dark is read from the signals as
         /// <see cref="ForStart"/> reads it. Mint is Oxygen's <c>supabase</c> packs and Clay its <c>clay</c> packs.
         /// </summary>
-        /// <param name="look">The packs the window is drawn in: Clay's (<c>clay</c>) or Mint's (<c>supabase</c>).</param>
+        /// <param name="look">The packs the window is drawn in: Clay's (<c>clay</c>) or Mint's (<c>supabase</c>) or mbi's (<c>mbi</c>).</param>
         /// <param name="theme">
         /// Whether the window follows Office's theme (<see cref="WindowThemeChoice.System"/>), or is light or dark of
         /// its own.
@@ -157,7 +158,7 @@ namespace mbi.platform.window
             int? officeUiTheme, bool windowsAppsLight)
         {
             if (!Enum.IsDefined(typeof(WindowLook), look))
-                throw new ArgumentOutOfRangeException(nameof(look), look, "The window's look is Clay or Mint.");
+                throw new ArgumentOutOfRangeException(nameof(look), look, "The window's look is Clay, Mint or mbi.");
             if (!Enum.IsDefined(typeof(WindowThemeChoice), theme))
                 throw new ArgumentOutOfRangeException(nameof(theme), theme,
                     "The window's theme is System, Light or Dark.");
@@ -174,6 +175,9 @@ namespace mbi.platform.window
             {
                 case WindowLook.Mint:
                     pack = dark ? PackRegistry.SupabaseDark : PackRegistry.SupabaseLight;
+                    break;
+                case WindowLook.Mbi:
+                    pack = dark ? PackRegistry.MbiDark : PackRegistry.MbiLight;
                     break;
                 default:
                     pack = dark ? PackRegistry.ClayDark : PackRegistry.ClayLight;
@@ -219,19 +223,8 @@ namespace mbi.platform.window
         /// <summary>The pack's id ("clay.dark"), or "contrast".</summary>
         public string Name { get; }
 
-        /// <summary>The pinned pack this theme was made from, or null for the contrast theme: the one lookup from a theme to
-        /// its pack.</summary>
-        /// <exception cref="InvalidOperationException">A theme that is not the contrast one names no pinned pack.</exception>
-        public Pack Pack
-        {
-            get
-            {
-                if (IsContrast) return null;
-                foreach (Pack p in PackRegistry.All)
-                    if (p.Id == Name) return p;
-                throw new InvalidOperationException("No pinned pack is named '" + Name + "'.");
-            }
-        }
+        /// <summary>The pack this theme was made from, or null for a Windows contrast theme.</summary>
+        public Pack Pack { get; private set; }
 
         /// <summary>Whether the pack is a dark one.</summary>
         public bool IsDark { get; }
@@ -246,7 +239,7 @@ namespace mbi.platform.window
         public ChoiceRowColours Choice { get; private set; }
 
         /// <summary>
-        /// The colours a module's drawing canvases are drawn in: <see cref="DrawingPalettes.From"/> of the pack, or
+        /// The colours a module's drawing canvases are drawn in: <see cref="DrawingPalettes.From(Pack)"/> of the pack, or
         /// <see cref="DrawingPalettes.Contrast"/> in a contrast theme (#149; T6a, #1167).
         /// </summary>
         internal DrawingPalette Drawing { get; }

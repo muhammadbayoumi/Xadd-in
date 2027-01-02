@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Globalization;
 using mbi.platform.drawing.pdf;
 using mbi.platform.modules;
@@ -13,10 +14,10 @@ namespace mbi.window.web
     /// </summary>
     public sealed class WindowTalk : IDisposable
     {
-        // The rows over the side pane's drawing: the window's top row, the pane's tabs, 45, and its choices, 44, in pane.css. The page
+        // The rows over the side pane's drawing: the pane's tabs, 45, and its choices, 44, in pane.css. The page
         // fits the drawing again, so this need not be exact.
-        private const int DrawingTools = 44;
-        private const int RowsOverTheDrawing = WindowSizes.TopRowHeight + 45 + DrawingTools;
+        internal const int DrawingTools = 44;
+        private const int RowsOverTheDrawing = 45 + DrawingTools;
 
         private readonly Action<string> _send;
         private readonly Action<Action> _later;
@@ -25,11 +26,15 @@ namespace mbi.window.web
         private readonly SettingsView _settings;
         private readonly WindowFrame _frame;
         private readonly PageSelections _selections;
+        private readonly TrueTypeFont _font;
+        private readonly FindingsView _findings;
+        private readonly FactsView _facts;
         private readonly PaneView _pane, _page;
         private bool _sizing;
         private readonly TablesView _tables;
         private readonly ResultsView _results;
-        private int _height;
+        private readonly Dictionary<string, FrameProject> _ending = new Dictionary<string, FrameProject>();
+        private ProjectsView _projects;
         private string _caption;
         private bool _openPane, _ready, _disposed;
 
@@ -67,22 +72,63 @@ namespace mbi.window.web
             _send = message => { if (_ready && !_disposed) send(message); };
             _later = action => later(() => { if (!_disposed) action(); });
 
-            _height = height;
             _openPane = settings.SidePaneAtStart;
-            _regions = new WindowRegions(width, settings.SidebarAtStart, parts, keep);
+            _regions = new WindowRegions(width, settings.SidebarAtStart, parts, keep, height);
             // Before the others listen: the page has a width before what is drawn at it.
             _regions.Changed += SendWidths;
             _settings = new SettingsView(_send, settings, _regions, theme, change, product, version);
             places = places ?? new FramePlaces();
             _frame = new WindowFrame(_send, _later, _regions, new FramePlaces(places.Top, places.Menu, () => _settings.Account(places.Account())));
-            _tables = new TablesView(_frame, _send, _later, separators, clipboard);
+            var face = _font = new TrueTypeFont(font);
+            _tables = new TablesView(_frame, _send, _later, separators, clipboard, face);
             _results = new ResultsView(_frame, _send, separators);
             _selections = new PageSelections(_frame, _tables.SessionOf, _send);
-            var face = new TrueTypeFont(font);
-            _pane = new PaneView(_frame, _regions, face, _send, _selections, page: false, availableHeight: () => Math.Max(1, _height - RowsOverTheDrawing));
+            _findings = new FindingsView(_frame, _selections, _send, _later);
+            _facts = new FactsView(_frame, _send, face);
+            _pane = new PaneView(_frame, _regions, face, _send, _selections, page: false, availableHeight: () => Math.Max(1, _regions.SidePaneHeight - (_frame.TitleActive ? DrawingTools : RowsOverTheDrawing)),
+                colouredBars: () => _settings.ColouredBars);
+            _settings.RangeChanged += _pane.Changed;
             _page = new PaneView(_frame, _regions, face, _send, _selections, page: true,
-                availableHeight: () => Math.Max(1, _height - WindowSizes.TopRowHeight - WindowSizes.StatusLineHeight - DrawingTools));
+                availableHeight: () => Math.Max(1, _regions.PageHeight - WindowSizes.StatusLineHeight - DrawingTools));
             _regions.Changed += Draw;
+        }
+
+        /// <summary>Follows the host's project list for the life of the window.</summary>
+        public void Follow(WindowProjects projects, IWindowHost host)
+        {
+            if (_disposed) return;
+            if (_projects != null) throw new InvalidOperationException();
+            _projects = new ProjectsView(projects, host, this, _frame, _tables, _later, _log);
+            _projects.Places.ClosingEnded += () => ClosingEnded?.Invoke();
+            _projects.Places.Begin();
+        }
+
+        /// <summary>The user has decided about closing, of one project or of all, or a save failed.</summary>
+        public event Action ClosingEnded;
+
+        /// <summary>The host opens a separate window and connects this live tab to its own page.</summary>
+        public event Action<DetachedTab> Detaching;
+
+        /// <summary>Starts closing all projects if the page and the list are ready.</summary>
+        public bool CloseAll(Action<bool> ended)
+        {
+            if (_disposed || !_ready || _projects == null) return false;
+            _projects.Places.CloseAll(ended);
+            return true;
+        }
+
+        internal string CurrentTableName => _selections.CurrentTableName;
+
+        /// <summary>Reads changes in open workbooks when the window comes to the front.</summary>
+        public void ComeBack()
+        {
+            if (!_disposed) _projects?.Places.ComeBack();
+        }
+
+        /// <summary>The product's button was pressed in the spreadsheet program: the project of the workbook in front there is shown, or why it cannot be.</summary>
+        public void Pressed()
+        {
+            if (!_disposed) _projects?.Places.Pressed();
         }
 
         /// <summary>Adds an open project. The first one is shown.</summary>
@@ -92,6 +138,7 @@ namespace mbi.window.web
         {
             if (_disposed) return;
             _frame.Add(project);
+            if (project.Ended != null) _ending.Add(project.Project.Key, project);
             _tables.Follow(project);
             // Not before there is a project: with no tab to show the frame closes the pane.
             if (!_openPane) return;
@@ -100,14 +147,26 @@ namespace mbi.window.web
         }
 
         /// <summary>Shows an open project at its first page, as a press on it in the sidebar; nothing where it is shown already. False where it is not open.</summary>
-        public bool Show(string key) => _frame.Show(key);
+        public bool Show(string key) => !_disposed && (_projects?.Show(key) ?? _frame.Show(key));
 
         /// <summary>Takes a project out. Whoever made it closes it after this. False where it is not open.</summary>
         public bool Remove(string key)
         {
             if (_disposed) return false;
             _tables.Remove(key);
-            return _frame.Remove(key);
+            if (!_frame.Remove(key)) return false;
+            if (_ending.TryGetValue(key, out var project))
+            {
+                _ending.Remove(key);
+                End(project);
+            }
+            return true;
+        }
+
+        private void End(FrameProject project)
+        {
+            try { project.Ended(); }
+            catch (Exception error) { _log.Error("Could not end pages for " + project.Project.Name + ".", error); }
         }
 
         /// <summary>The inside of the window in logical pixels, when it changes. Never while the window is minimized: it has none then.</summary>
@@ -117,8 +176,7 @@ namespace mbi.window.web
         public void Resize(int width, int height, bool moving = false)
         {
             if (_disposed) return;
-            _height = height;
-            Size(() => _regions.Resize(width), moving);
+            Size(() => _regions.Resize(width, height), moving);
         }
 
         private void Size(Action change, bool moving)
@@ -168,13 +226,25 @@ namespace mbi.window.web
         {
             if (message == null) throw new ArgumentNullException(nameof(message));
             if (_disposed) return;
+            if (message.Name == WebMessages.Press && message.Has("rowKey") && message.Flag("rowKey"))
+            {
+                _frame.PressRow(message, _selections.RowBlocked).Log(message, _log.Info);
+                return;
+            }
             if (message.Name == WebMessages.Ready) Ready();
+            else if (message.Name == WebMessages.Detach)
+            {
+                var open = Detaching;
+                if (_ready && open != null)
+                    _frame.Detach(message, (project, id) => new DetachedTab(_frame, project, id, _later, _settings, _selections, _font), open);
+            }
             else if (message.Name == WebMessages.Drag) Size(() => _regions.Drag(message), message.Text("state") == "moving");
             else
             {
                 if (message.Name == WebMessages.Select && _frame.BringUpToDate()) _selections.Select(message);
                 FrameAnswer answer = _frame.Receive(message);
                 if (answer == FrameAnswer.NotMine) answer = _settings.Receive(message);
+                if (answer == FrameAnswer.NotMine) answer = _findings.Receive(message);
                 if (answer == FrameAnswer.NotMine) answer = _pane.Receive(message);
                 if (answer == FrameAnswer.NotMine) answer = _page.Receive(message);
                 if (answer == FrameAnswer.NotMine) answer = _results.Receive(message);
@@ -192,6 +262,8 @@ namespace mbi.window.web
             if (_caption != null) _send(_caption);
             _tables.Ready();
             _results.Ready();
+            _findings.Ready();
+            _facts.Ready();
             _pane.Ready();
             _page.Ready();
             _frame.Ready();
@@ -202,14 +274,19 @@ namespace mbi.window.web
         {
             if (_disposed) return;
             _disposed = true;
+            _projects?.Places.Dispose();
             _regions.Changed -= SendWidths;
             _regions.Changed -= Draw;
+            _findings.Dispose();
+            _facts.Dispose();
             _pane.Dispose();
             _page.Dispose();
             _selections.Dispose();
             _results.Dispose();
             _tables.Dispose();
             _frame.Dispose();
+            foreach (var project in _ending.Values) End(project);
+            _ending.Clear();
         }
     }
 }

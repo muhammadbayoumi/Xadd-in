@@ -7,9 +7,10 @@ function buttonsOf(frame: FrameToPage['frame']): (FrameButton | null)[] {
   return [
     ...(page ? [page.main, ...page.more, page.export, ...(page.export?.others ?? []), ...page.banners.flatMap(({ actions }) => actions)] : []),
     ...(start ? [...start.actions, ...(start.choice?.items ?? [])] : []),
+    ...(page?.projects ? [page.projects.open, page.projects.add] : []),
     ...frame.status.map(({ action }) => action),
     ...(frame.projects.find(({ id }) => id === open?.project)?.menu ?? []).flatMap(({ buttons }) => buttons),
-    ...frame.top, ...(frame.account?.menu ?? []).flatMap(({ buttons }) => buttons),
+    ...frame.top, ...(frame.keys ?? []), ...(frame.account?.menu ?? []).flatMap(({ buttons }) => buttons),
     frame.back, frame.forward, frame.sidebar, frame.sidePane, ...(frame.move ?? []),
   ];
 }
@@ -25,6 +26,7 @@ function isKey(event: KeyboardEvent, shortcut: string) {
   if (held.length === 0 && (name.length === 1 || name === 'Backspace')) return false;
   if (event.ctrlKey !== held.includes('Ctrl') || event.shiftKey !== held.includes('Shift') || event.altKey !== held.includes('Alt')) return false;
   if (event.metaKey) return false;
+  if (name === 'Enter' && event.code === 'NumpadEnter') return true;
   const letter = /^[a-z]$/i.test(name);
   if (letter && /^[a-z]$/i.test(event.key)) return event.key.toLowerCase() === name.toLowerCase();
   return event.code === (letter ? `Key${name.toUpperCase()}` : /^[0-9]$/.test(name) ? `Digit${name}` : places[name] ?? name);
@@ -37,7 +39,12 @@ export function hearShortcuts(page: Document, last: () => FrameToPage['frame'] |
     const frame = last(), button = frame && buttonsOf(frame).find((each) => each !== null && each.key !== null && isKey(event, each.key));
     if (!button) return;
     event.preventDefault();
-    if (event.repeat || event.isComposing || !button.on) return;
-    if (page.querySelector('.menu:popover-open, dialog[open]') === null) pressButton(button);
+    const enter = button.key === 'Ctrl+Enter';
+    if (enter) event.stopPropagation();
+    if (event.repeat || event.isComposing || page.querySelector('.menu:popover-open, dialog[open]')) return;
+    // These move the page under an open list, which would stay behind.
+    if ([frame.sidebar, frame.sidePane, ...(frame.move ?? [])].includes(button) && page.querySelector('.list:popover-open')) return;
+    // The value can enable the action. The window checks the button again after answering the edit.
+    if (button.on || enter) pressButton(button, event);
   }, { capture: true });
 }

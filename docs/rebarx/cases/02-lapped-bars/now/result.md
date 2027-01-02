@@ -1,4 +1,4 @@
-# 02-lapped-bars: printed by RebarX at `01db725c`
+# 02-lapped-bars: printed by RebarX at `d49ab880`
 
 **Against expected.json: matches**
 
@@ -9,7 +9,6 @@
 
 ## RebarX's findings
 
-- Warning Z-09: P1's last two rings are 1,925 mm apart from 0 to 18,000 mm. You entered 2,000 mm. Settings puts a ring at the bottom of each zone. Choose From top to leave it out.
 - Info K-06: Bars P1-01 and P1-02 lap from 9,500 to 11,000 mm. The H25 bars run 19,000 mm with 12,000 mm stock bars.
 - Info K-11: P1 is made in 2 cages, 12,000 and 8,500 mm long. With no usable Maximum lifted cage length in Settings, a cage is taken as no longer than a stock bar, 12,000 mm, and each has its own spiral. If the crane lifts a longer or a shorter one, type its length there.
 

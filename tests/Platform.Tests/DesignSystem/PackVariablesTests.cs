@@ -5,8 +5,10 @@ using System.Globalization;
 using System.Linq;
 using mbi.platform.designsystem;
 using mbi.platform.drawing;
+using mbi.window.core;
 using Oxygen.Tokens;
 using Xunit;
+using mbi.platform.window;
 
 namespace Platform.Tests.DesignSystem
 {
@@ -17,6 +19,7 @@ namespace Platform.Tests.DesignSystem
     /// </summary>
     public class PackVariablesTests
     {
+
         public static IEnumerable<object[]> Packs() => PackRegistry.All.Select(pack => new object[] { pack.Id });
 
         // The eleven the issue names, each as a pack's id, a variable and its text.
@@ -28,10 +31,10 @@ namespace Platform.Tests.DesignSystem
             { "clay.light", "--color-border-control-hover", "#73726c" },
             { "clay.light", "--color-brand-600", "#141413" },
             { "clay.dark", "--color-tertiary", "#faf9f51c" },
-            { "clay.light", "--drawing-bar-1", "#b4441b" },
+            { "clay.light", "--drawing-bar-1", "#3d3d3a" },
             { "clay.light", "--drawing-section-cut", "#111820" },
             { "clay.light", "--drawing-concrete-area", "#938e81" },
-            { "clay.light", "--drawing-ring", "#0e7c86" },
+            { "clay.light", "--drawing-ring", "#73726c" },
             { "clay.light", "--drawing-focus", "#595856" },
         };
 
@@ -97,6 +100,45 @@ namespace Platform.Tests.DesignSystem
             Assert.Equal(value, PackVariables.Of(PackOf(id))[name]);
         }
 
+        [Theory]
+        [InlineData(WindowThemeChoice.Light, "#ffffff", "#f3f3f3", "#1b1b1b", "#ebebeb")]
+        [InlineData(WindowThemeChoice.Dark, "#202020", "#333333", "#ffffff", "#3d3d3d")]
+        public void Mbi_surfaces_and_controls_have_their_own_colours_and_all_page_roles(
+            WindowThemeChoice mode, string paper, string field, string ring, string border)
+        {
+            var theme = WindowTheme.ForSettings(WindowLook.Mbi, mode, false, null, true);
+            var variables = PackVariables.Of(theme.Pack);
+            Assert.Equal(paper, variables["--color-background"]);
+            Assert.Equal(paper, variables["--drawing-paper"]);
+            Assert.Equal(field, variables["--color-field"]);
+            Assert.Equal(ring, variables["--color-ring"]);
+            Assert.Equal(border, variables["--color-border"]);
+            Assert.Equal(Sorted(PackVariables.Contrast()).Select(pair => pair.Key), Sorted(variables).Select(pair => pair.Key));
+        }
+
+        // The add-in writes no colour of its own (CLAUDE.md, Separation). These ten names are the whole exception, until Oxygen
+        // has a role for each. A page that needs one more asks Oxygen for it: no name is added here.
+        [Theory]
+        [MemberData(nameof(Packs))]
+        public void The_window_adds_these_ten_names_to_Oxygen_s_and_no_other(string id)
+        {
+            string[] oxygens = { "--color-", "--drawing-", "--sheet-", "--standard-", "--choice-" };
+            string[] own = { "dim", "pressed", "shadow", "side", "stop-hover", "tab-shadow", "tip", "tip-edge", "tip-quiet", "tip-words" };
+            Assert.Equal(own.Select(name => "--window-" + name), Sorted(PackVariables.Of(PackOf(id))).Select(pair => pair.Key)
+                .Where(name => !oxygens.Any(start => name.StartsWith(start, StringComparison.Ordinal))));
+        }
+
+        // The owner's words, 2026-12-29 (#2932): mbi's colours are white and black, with blue nowhere.
+        [Theory]
+        [InlineData("mbi.light")]
+        [InlineData("mbi.dark")]
+        public void Mbi_has_a_hue_only_for_an_error_a_warning_and_a_success(string id)
+        {
+            string[] mayHaveOne = { "destructive", "warning", "success", "--window-stop-hover", "--choice-" };
+            foreach (var pair in PackVariables.Of(PackOf(id)).Where(pair => pair.Value != "transparent" && !mayHaveOne.Any(pair.Key.Contains)))
+                Assert.True(pair.Value.Substring(1, 2) == pair.Value.Substring(3, 2) && pair.Value.Substring(3, 2) == pair.Value.Substring(5, 2), pair.ToString());
+        }
+
         [Fact]
         public void A_Turkish_Windows_gives_the_same_names()
         {
@@ -122,6 +164,57 @@ namespace Platform.Tests.DesignSystem
                 .ToDictionary(pair => pair.Key, pair => pair.Value);
 
             Assert.Equal(Drawing(DrawingPalettes.From(PackOf(id))).OrderBy(pair => pair.Key, StringComparer.Ordinal), given.OrderBy(pair => pair.Key, StringComparer.Ordinal));
+        }
+
+        [Theory]
+        [InlineData("clay")]
+        [InlineData("supabase")]
+        [InlineData("mbi")]
+        public void Drawing_page_has_light_steel_and_concrete_even_in_dark(string look)
+        {
+            var dark = PackVariables.Of(PackOf(look + ".dark"));
+            var light = PackVariables.Of(PackOf(look + ".light"));
+            foreach (string role in DrawingPalettes.Roles)
+                Assert.Equal(light["--" + role.Replace('.', '-')], dark["--" + role.Replace("drawing.", "sheet.").Replace('.', '-')]);
+        }
+
+        // The settled colours of #2920, light and dark. A white sheet takes the light ones in every look.
+        private static readonly Dictionary<DrawingColour, (string Light, string Dark)> Settled = new()
+        {
+            [DrawingColour.Ochre] = ("#80600a", "#e0b040"),
+            [DrawingColour.Teal] = ("#0b6e78", "#4cc3cf"),
+            [DrawingColour.Magenta] = ("#b0207f", "#f07ac8"),
+        };
+
+        [Theory]
+        [MemberData(nameof(Packs))]
+        public void A_colour_the_user_chose_changes_its_part_alone_on_both_papers(string id)
+        {
+            Pack pack = PackOf(id);
+            bool dark = id.EndsWith(".dark", StringComparison.Ordinal);
+            var before = PackVariables.Of(pack);
+            foreach (var (colour, value) in Settled.Select(pair => (pair.Key, pair.Value)))
+            {
+                Assert.Equal(dark ? value.Dark : value.Light, before["--choice-" + colour.ToString().ToLowerInvariant()]);
+                foreach (var (chosen, roles) in new[]
+                {
+                    (DrawingColours.Standard.WithBars(colour), new[] { "bar", "bar-1", "bar-2", "bar-3", "bar-4" }),
+                    (DrawingColours.Standard.WithSpiral(colour), new[] { "spiral" }),
+                    (DrawingColours.Standard.WithRings(colour), new[] { "ring" }),
+                })
+                {
+                    var expected = before.ToDictionary(pair => pair.Key, pair => pair.Value);
+                    foreach (string role in roles)
+                    {
+                        expected["--drawing-" + role] = dark ? value.Dark : value.Light;
+                        expected["--sheet-" + role] = value.Light;
+                        // The sketch and Standard's patch keep the pack's own.
+                        Assert.Equal(before["--drawing-" + role], before["--standard-" + role]);
+                    }
+                    Assert.Equal(Sorted(expected), Sorted(PackVariables.Of(pack, chosen)));
+                }
+            }
+            Assert.Throws<ArgumentNullException>(() => PackVariables.Of(pack, null));
         }
 
         [Fact]
@@ -199,16 +292,17 @@ namespace Platform.Tests.DesignSystem
         }
 
         [Theory]
-        [InlineData("clay.light", "#1f1e1d05", null)]
-        [InlineData("clay.dark", "#faf9f506", "#ef8c88")]
-        [InlineData("supabase.light", "#03030303", null)]
-        [InlineData("supabase.dark", "#edefee03", null)]
-        public void The_sidebar_and_a_row_that_destroys_have_their_colours(string id, string side, string stop)
+        [InlineData("clay.light", "#1f1e1d05", "#1f1e1d09", null)]
+        [InlineData("clay.dark", "#faf9f506", "#faf9f50a", "#ef8c88")]
+        [InlineData("supabase.light", "#03030303", "#03030307", null)]
+        [InlineData("supabase.dark", "#edefee03", "#edefee09", null)]
+        public void The_sidebar_and_a_row_that_destroys_have_their_colours(string id, string side, string pressed, string stop)
         {
             IReadOnlyDictionary<string, string> variables = PackVariables.Of(PackOf(id));
             Assert.Equal(side, variables["--window-side"]);
+            Assert.Equal(pressed, variables["--window-pressed"]);
             Assert.Equal(stop ?? variables["--color-destructive-600"], variables["--window-stop-hover"]);
-            Assert.Equal(new[] { "Canvas", "HighlightText" }, new[] { PackVariables.Contrast()["--window-side"], PackVariables.Contrast()["--window-stop-hover"] });
+            Assert.Equal(new[] { "Canvas", "HighlightText", "Highlight" }, new[] { PackVariables.Contrast()["--window-side"], PackVariables.Contrast()["--window-stop-hover"], PackVariables.Contrast()["--window-pressed"] });
         }
     }
 }

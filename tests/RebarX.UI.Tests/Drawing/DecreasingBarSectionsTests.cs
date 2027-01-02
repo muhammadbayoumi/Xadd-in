@@ -13,10 +13,10 @@ namespace RebarX.UI.Tests.Drawing
         [Fact]
         public void The_second_lap_alternates_pairs_with_stopping_bars_and_keeps_the_pair_centres_at_the_next_cut()
         {
-            // Book1. At C-C, 13 of the 26 H32s lap their successors and the other 13 end at 20,100 mm.
+            // Book1. At D-D, 13 of the 26 H32s lap their successors and the other 13 end at 20,100 mm.
             var schedule = PileSchedule.Build(new PileProject(
                 new PilePreferences(12000, 60, 60, 60, 100, cover: 75, projection: 1700,
-                                    projectionUnit: ProjectionUnit.Millimetres, bottomCover: 100),
+                                    projectionUnit: ProjectionUnit.Millimetres, bottomCover: 100, lapSections: LapSections.WhereNeeded),
                 new[] { new PileTypeRow(0, "P1", 1000, 75, 25000, 1) },
                 new[] { new LongitudinalZoneRow(0, "P1", 0, 20100, 26, 32), new LongitudinalZoneRow(1, "P1", 20100, 25000, 13, 32) },
                 new[] { new SpiralZoneRow(0, "P1", 0, 20100, 16, 150), new SpiralZoneRow(1, "P1", 20100, 25000, 12, 150) },
@@ -34,8 +34,8 @@ namespace RebarX.UI.Tests.Drawing
                                    .Primitives.OfType<Marker>().OrderBy(Angle).ToArray();
             }
 
-            var c = Draw("C", 19280);
-            var d = Draw("D", 22550);
+            var c = Draw("D", 19280);
+            var d = Draw("E", 22690);
             Assert.Equal(39, c.Length);
             Assert.Equal(13, d.Length);
 

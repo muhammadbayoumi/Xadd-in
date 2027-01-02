@@ -22,6 +22,17 @@ namespace mbi.rebarx.ui
     /// </summary>
     internal static class RebarXSettings
     {
+        internal static IReadOnlyList<string> NotShown { get; } = Array.AsReadOnly(new[]
+        {
+            RebarXTables.LegalOwnerSpec.Header, // The title block's owner belongs to the new Settings page (#1948).
+            RebarXTables.HeaderOf(PileTables.Settings, RebarXTables.WarningChoices), // The Warnings topic edits individual rules (#2633).
+            RebarXTables.HeaderOf(PileTables.Settings, RebarXTables.NoteChoices),
+            RebarXTables.HeaderOf(PileTables.Settings, RebarXTables.DrawingNumberPrefix),
+            RebarXTables.HeaderOf(PileTables.Settings, RebarXTables.DocumentType),
+            RebarXTables.HeaderOf(PileTables.Settings, RebarXTables.DrawingTitle),
+            RebarXTables.HeaderOf(PileTables.Settings, RebarXTables.Scale),
+        });
+
         // The three sections' headings and the lines under them, in sentence case (#1022 -7883720469): the owner's line, then
         // the part of ACI 315R-18 the section comes from. The third cites no standard: it is the sheet's own.
         internal const string DesignTitle = "Design and code";
@@ -102,13 +113,13 @@ namespace mbi.rebarx.ui
         // source names it from there, so the two rows cannot disagree. From the code's rows lead Design and code since
         // #1291 Q4 grouped the page by who decides.
         internal const string DensityLabel = "Steel density, \u03C1";
-        internal static readonly string DensityValue = BarCutting.SteelDensity.ToString(CultureInfo.InvariantCulture);
+        internal static string DensityValue => Number(BarCutting.SteelDensity);
         internal const string DensityUnit = "kg/m\u00B3";
         internal const string DensitySource = "Nominal density of steel bars";
         internal const string MassLabel = "Bar mass, \u03BC";
         internal const string MassValue = "\u03C1 \u00D7 \u03C0 \u00D7 (d / 1000)\u00B2 / 4";
         internal const string MassUnit = "kg/m";
-        internal static readonly string MassSource =
+        internal static string MassSource =>
             "Steel density " + DensityValue + " " + DensityUnit + " times the bar's nominal area; d in mm";
 
         /// <summary>
@@ -118,7 +129,7 @@ namespace mbi.rebarx.ui
         /// ("Default: …"). The rest are blank until #296 writes the window's words (#1022, D1).
         /// No internal code reaches a user: an issue number or a rule's id is never a user's word (#1022, B1 and -7883720469).
         /// </summary>
-        internal static IReadOnlyList<RecordSection> Sections { get; } = new[]
+        internal static IReadOnlyList<RecordSection> Sections => new[]
         {
             // The engineer's: the rows no column holds first, the steel's density and the bar mass (#1024), then the code's
             // minimum lap.
@@ -140,7 +151,8 @@ namespace mbi.rebarx.ui
                 LapRow(PileTables.LapRing, BarRole.Ring, LapRingSource),
                 // The engineer's wording in place of v26's "decided, #310" (#1022, the coordinator's ruling B1).
                 Row(PileTables.Cover, "The engineer; a pile type may give its own"),
-                Row(PileTables.BottomCover, "The engineer; a pile type may give its own; blank = 75 mm"),
+                Row(PileTables.BottomCover, "The engineer; a pile type may give its own; blank = "
+                    + PilePreferences.DefaultBottomCover.ToString(CultureInfo.InvariantCulture) + " mm"),
                 Row(PileTables.MinClearSpacing, "At 100 mm, laps allow 80 mm with aggregate up to 20 mm. Other limits apply everywhere."),
                 Row(PileTables.LapClearSpacing),
                 Row(PileTables.SpiralEndTurns),
@@ -187,7 +199,10 @@ namespace mbi.rebarx.ui
             // join when they land.
             new RecordSection(SheetTitle, SheetLine, Shown(
                 Row(PileTables.KeyPlanPiles),
-                Row(PileTables.ShowLapSections, "Show the tightest gap where spacing fails or the bar count changes within a lap."),
+                Row(PileTables.CageSections, RebarXTables.CageSectionsNote),
+                Row(PileTables.LapSections, RebarXTables.LapSectionsNote),
+                Row(PileTables.ZoneLengths),
+                Row(PileTables.VaryingLevels),
                 // What the sheet prints of #1132's, after Key plan piles and, as it, with no Source. The section's line stays as
                 // it is until the sheet prints them.
                 Row(PileTables.TestPileTitle),
@@ -206,7 +221,7 @@ namespace mbi.rebarx.ui
 
         private static string Blank(string who, double value, string unit) => who + "; blank = " + Number(value) + unit;
 
-        private static string Number(double value) => value.ToString(CultureInfo.InvariantCulture);
+        internal static string Number(double value) => value.ToString(TableNumbers.General, NumberFormatInfo.CurrentInfo);
 
         // A column's row, or null for a column this build leaves out (RebarXTables.IsLeftOut), which Shown drops.
         private static RecordRow Row(string core, string source = null) =>

@@ -54,10 +54,11 @@ namespace mbi.platform.drawing
 
         private const double Tolerance = 0.25;                 // device pixels a chord may stray from its arc
         private const float AxisSlack = 0.01f;                 // device pixels a segment may lean and still count as axis-aligned (#677); the session's own
-        private static readonly int FillAlpha = (int)Math.Round(255 * Polygon.FillOpacity);
 
         private readonly DrawingPalette palette;
-        private readonly Dictionary<int, Font> fonts = new Dictionary<int, Font>();
+        private readonly Dictionary<(int, bool), Font> fonts = new Dictionary<(int, bool), Font>();
+        private readonly Dictionary<string, Bitmap> pictures = new Dictionary<string, Bitmap>();
+        private int cachedPixels;
         private readonly Bitmap measureSurface;
         private readonly Graphics measureGraphics;
         private bool disposed;
@@ -204,7 +205,7 @@ namespace mbi.platform.drawing
             if (!(emPixels >= SmallestEm) || emPixels > LargestEm) return SizeF.Empty;
             using (StringFormat format = Format(label.Alignment))
             {
-                return measureGraphics.MeasureString(label.Text, FontOf(emPixels), PointF.Empty, format);
+                return measureGraphics.MeasureString(label.Text, FontOf(emPixels, label.Bold), PointF.Empty, format);
             }
         }
 
@@ -215,8 +216,30 @@ namespace mbi.platform.drawing
             disposed = true;
             foreach (Font font in fonts.Values) font.Dispose();
             fonts.Clear();
+            ClearPictures();
             measureGraphics.Dispose();
             measureSurface.Dispose();
+        }
+
+        private void ClearPictures()
+        {
+            foreach (Bitmap picture in pictures.Values) picture.Dispose();
+            pictures.Clear();
+            cachedPixels = 0;
+        }
+
+        // Keep decoded pixels across repaints, within one maximum-size image's pixel budget.
+        private Bitmap Picture(ImageData data)
+        {
+            if (pictures.TryGetValue(data.Key, out Bitmap picture)) return picture;
+            int pixels = data.Width * data.Height;
+            if (pictures.Count >= 64 || cachedPixels + pixels > ImageData.MaxPixels) ClearPictures();
+            using (var stream = new System.IO.MemoryStream(data.Encoded, false))
+            using (var decoded = Image.FromStream(stream))
+                picture = new Bitmap(decoded);
+            pictures.Add(data.Key, picture);
+            cachedPixels += pixels;
+            return picture;
         }
 
         private void Alive()
@@ -236,6 +259,25 @@ namespace mbi.platform.drawing
         {
             switch (primitive)
             {
+                case SceneImage image:
+                    PointF centre = view.ToDevice(image.Box.Centre);
+                    double scale = image.PixelScale(view);
+                    float w = (float)(scale * image.Data.Width), h = (float)(scale * image.Data.Height);
+                    var destination = new RectangleF(centre.X - w / 2, centre.Y - h / 2, w, h);
+                    if (image.Bounds == image.FullBounds) g.DrawImage(Picture(image.Data), destination);
+                    else
+                    {
+                        PointF start = view.ToDevice(new Point2(image.Bounds.MinX, image.Bounds.MaxY));
+                        PointF end = view.ToDevice(new Point2(image.Bounds.MaxX, image.Bounds.MinY));
+                        GraphicsState saved = g.Save();
+                        try
+                        {
+                            g.SetClip(RectangleF.FromLTRB(start.X, start.Y, end.X, end.Y), CombineMode.Intersect);
+                            g.DrawImage(Picture(image.Data), destination);
+                        }
+                        finally { g.Restore(saved); }
+                    }
+                    return;
                 case Polyline line:
                     foreach (IReadOnlyList<Point2> piece in Clipping.Polyline(line.Points, line.Closed, Reach(view, window, line.Stroke, widen)))
                     {
@@ -345,7 +387,7 @@ namespace mbi.platform.drawing
                     }
                     else
                     {
-                        using (var brush = new SolidBrush(Color.FromArgb(FillAlpha, palette.Of(area.FillRole))))
+                        using (var brush = new SolidBrush(Color.FromArgb((int)Math.Round(255 * area.Opacity), palette.Of(DrawingRoles.ScreenFill(area.FillRole)))))
                         {
                             g.FillPath(brush, path);
                         }
@@ -478,7 +520,7 @@ namespace mbi.platform.drawing
                     // Drawn from a point, its lines aligned within the box's width: into a layout rectangle under a turned
                     // transform, GDI+ drew nothing (net48 on Windows 11; A_turned_label_is_drawn_along_its_direction).
                     float x = format.Alignment == StringAlignment.Near ? dx : format.Alignment == StringAlignment.Far ? dx + box.Width : dx + box.Width / 2;
-                    Font font = FontOf(em);
+                    Font font = FontOf(em, label.Bold);
                     if (label.Halo && !over.HasValue)
                     {
                         // The halo (#141 phase 2): the glyphs' outline, stroked in the paper under the text, where it is laid out
@@ -561,11 +603,14 @@ namespace mbi.platform.drawing
             return format;
         }
 
-        // One font per em, in tenths of a pixel, kept while the renderer lives; a zoom sweep makes at most a few hundred.
-        private Font FontOf(double emPixels)
+        /// <summary>Whether a bold label had to use regular Segoe UI.</summary>
+        public bool UsedFallback { get; private set; }
+
+        // One font per weight and em, in tenths of a pixel, kept while the renderer lives; a zoom sweep makes at most a few hundred.
+        private Font FontOf(double emPixels, bool bold = false)
         {
             int key = (int)Math.Round(emPixels * 10);
-            if (!fonts.TryGetValue(key, out Font font))
+            if (!fonts.TryGetValue((key, bold), out Font font))
             {
                 if (fonts.Count >= 256)
                 {
@@ -573,8 +618,19 @@ namespace mbi.platform.drawing
                     fonts.Clear();
                 }
 
-                font = new Font(LabelTypeface, key / 10f, FontStyle.Regular, GraphicsUnit.Pixel);
-                fonts.Add(key, font);
+                var style = FontStyle.Regular;
+                if (bold)
+                {
+                    using (var family = new FontFamily(LabelTypeface))
+                    {
+                        if (family.IsStyleAvailable(FontStyle.Bold) && System.IO.File.Exists(System.IO.Path.Combine(
+                            Environment.GetFolderPath(Environment.SpecialFolder.Fonts), "segoeuib.ttf")))
+                            style = FontStyle.Bold;
+                        else UsedFallback = true;
+                    }
+                }
+                font = new Font(LabelTypeface, key / 10f, style, GraphicsUnit.Pixel);
+                fonts.Add((key, bold), font);
             }
 
             return font;

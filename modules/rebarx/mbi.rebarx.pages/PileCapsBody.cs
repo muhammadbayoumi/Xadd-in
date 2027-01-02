@@ -20,6 +20,7 @@ namespace mbi.rebarx.pages
         {
             var caps = RebarXTables.PileCaps;
             return new TablesBody(new TablePart(caps)
+                .WithAbout(RebarXTabs.HelpId)
                 .WithWords(RebarXWords.Of(caps.TableId))
                 .WithNoRows(whyNoRows)
                 .WithRefusalWords(KeyFaults.Refused)

@@ -1,6 +1,9 @@
-import { test, equal, mouse, press, browser } from './run.js';
+import { test, equal, click, mouse, press, browser, until } from './run.js';
 import { openPage } from './page.js';
 import { say as draw, drag, resize, SHEET, box } from './drawing.js';
+import { frame } from './frame.data.js';
+import { pane } from './pane.data.js';
+import { ducts } from './tables.js';
 
 // The regions of the built page. The test stands in for the window: it says each message of the widths itself.
 const edges = { sidebar: { least: 216, most: 420 }, pane: { least: 332, most: 460 } };
@@ -31,12 +34,38 @@ async function openRegions(width = 1100, height = 640) {
   return { page, get, seen, say, drags, edge, button };
 }
 
+test('The sidebar lies over a pane on top and the page', async () => {
+  const { page, get, say } = await openRegions();
+  page.say(frame);
+  for (const dock of ['top', 'bottom']) {
+    say({ over: true, edge: null }, { dock, width: 1100, height: 250, edge: null });
+    equal(['.side', '.over-press'].map(name => { const { y, height } = get(name).getBoundingClientRect(); return [y, height]; }), [[45, 595], [45, 595]]);
+  }
+});
+
 test('With no widths the page has the window alone', async () => {
   const { page, get, seen } = await openRegions();
   equal(seen(), [null, [0, 1100], null]);
   page.say({ t: 'words', v: 1, text: 'Words' });
   const at = get('#words').getBoundingClientRect();
   equal([Math.round(at.x + at.width / 2), Math.round(at.y + at.height / 2), get('main').className], [550, 320, 'page']);
+});
+
+test('Resize tips explain the keys and stay clear', async () => {
+  const { get, say, edge } = await openRegions();
+  say();
+  for (const name of ['sidebar', 'pane']) {
+    const handle = edge(name), bounds = handle.getBoundingClientRect();
+    handle.focus();
+    await until(() => get('.tip')?.textContent === handle.getAttribute('aria-description'));
+    const tip = get('.tip').getBoundingClientRect();
+    equal(tip.height > 0 && (tip.right <= bounds.left || tip.left >= bounds.right), true);
+    // The edge moves away from it.
+    await press('ArrowRight');
+    say(...(name === 'sidebar' ? [{ width: 336 }] : [{}, { width: 316 }]));
+    await until(() => !get('.tip'));
+    say();
+  }
 });
 
 test('The regions stand at the widths they are given', async () => {
@@ -53,6 +82,35 @@ test('The regions stand at the widths they are given', async () => {
   for (const left of [false, true]) {
     say({}, { width: 780, left, expanded: true, edge: null });
     equal(seen(), [[0, 320], null, [320, 780]]);
+  }
+});
+
+test('Top and bottom panes resize vertically', async () => {
+  const { page, get, seen, say, edge } = await openRegions();
+  page.say(frame);
+  const rect = name => get(name).getBoundingClientRect();
+  const rows = () => ['.side', '.page', '.pane'].map(name => [rect(name).y, rect(name).height]);
+  const sent = () => page.sent.filter(m => m.t === 'drag').map(m => [m.edge, m.state, m.height]);
+  for (const dock of ['top', 'bottom']) {
+    const top = dock === 'top';
+    const pane = { dock, width: 780, height: 250, edge: { least: 160, most: 435 } };
+    say({}, pane);
+    equal(seen(), [[0, 320], [320, 780], [320, 780]]);
+    equal(rows(), top ? [[45, 595], [295, 345], [45, 250]] : [[45, 595], [45, 345], [390, 250]]);
+    const handle = edge('pane'), y = top ? 295 : 390;
+    equal([handle.getAttribute('aria-orientation'), handle.getAttribute('aria-valuenow'), handle.ariaLabel], ['horizontal', '250', 'Side pane height']);
+    page.sent.length = 0;
+    await drag([[600, y], [640, y + (top ? 20 : -20)]]);
+    equal(sent(), [['pane-height', 'moving', 270], ['pane-height', 'done', 270]]);
+    page.sent.length = 0;
+    handle.focus();
+    await press('ArrowRight');
+    await press(top ? 'ArrowDown' : 'ArrowUp');
+    equal(sent(), [['pane-height', 'moving', 266], ['pane-height', 'done', 266]]);
+    say({}, { ...pane, expanded: true, edge: null });
+    equal([rect('.page').height, rect('.pane').height, rect('.pane').width], [0, 595, 780]);
+    say({}, { ...pane, ...none });
+    equal([rect('.page').height, rect('.pane').height], [595, 0]);
   }
 });
 
@@ -105,6 +163,70 @@ test('A drawing keeps its zoom when the pane opens', async () => {
   say();
   await new Promise((resolve) => page.requestAnimationFrame(() => page.requestAnimationFrame(resolve)));
   equal([zoomed > whole, scale()], [true, zoomed]);
+});
+
+test('Ctrl+B and the toggle recall the last work area', async () => {
+  const { page, get, say } = await openRegions();
+  say();
+  page.say(frame);
+  page.say(ducts);
+  page.say(pane);
+  draw(page, 'Plan', SHEET);
+  const toggle = get('.top-side > button'), work = get('[role=grid]');
+  page.sent.length = 0;
+  work.focus();
+  await press('Ctrl+B');
+  get('.pane .drawing').focus();
+  await press('Ctrl+B');
+  await click(toggle);
+  work.focus();
+  await click(toggle);
+  equal(page.sent.filter(m => m.t === 'press').map(m => [m.button, m.paneActive ?? false]),
+    [false, true, true, false].map(active => [frame.sidebar.press, active]));
+});
+
+test('Another page keeps the pane only where the user is', async () => {
+  const { page, get, say } = await openRegions();
+  say();
+  page.say(frame);
+  page.say(ducts);
+  page.say(pane);
+  draw(page, 'Plan', SHEET);
+  const asked = async () => {
+    page.sent.length = 0;
+    await press('Ctrl+B');
+    return page.sent.filter(m => m.t === 'press').map(m => m.paneActive ?? false);
+  };
+  const turn = to => page.say({ ...frame, open: { ...frame.open, page: to } });
+  get('.pane .drawing').focus();
+  turn('another');
+  equal([!!page.document.activeElement.closest('.pane'), await asked()], [true, [true]]);
+  get('.top-side > button').focus();
+  turn('a third');
+  equal(await asked(), [false]);
+});
+
+test('A press says which side is in use, an edge not', async () => {
+  const { page, get, say, edge } = await openRegions();
+  say();
+  page.say(frame);
+  page.say(ducts);
+  page.say(pane);
+  draw(page, 'Plan', SHEET);
+  const after = async (element) => {
+    element?.dispatchEvent(new page.PointerEvent('pointerdown', { bubbles: true, button: 2 }));
+    page.sent.length = 0;
+    await press('Ctrl+B');
+    return page.sent.filter(m => m.t === 'press').map(m => m.paneActive ?? false)[0];
+  };
+  // Until then the page may still put the focus in its table.
+  get('[role=grid]').focus();
+  const seen = [];
+  for (const element of [get('.pane .drawing'), get('[role=grid]'), edge('pane'), get('.pane .drawing'), edge('sidebar')]) seen.push(await after(element));
+  equal(seen, [true, false, false, true, true]);
+  say({}, none);
+  say();
+  equal(await after(null), false);
 });
 
 test('A dragged edge asks, and does not move by itself', async () => {

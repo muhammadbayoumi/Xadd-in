@@ -14,6 +14,9 @@ namespace mbi.platform.projects
         /// <summary>Its name, for a sentence: "Excel".</summary>
         string Name { get; }
 
+        /// <summary>The icon that stands for it in a window, by its name there, or null: then its name is written out.</summary>
+        string Glyph { get; }
+
         /// <summary>
         /// The open workbook of a file, or null where it is not open. One workbook is one object as long as it is open. It is known while the program is
         /// busy too: a file that is open there is saved there, and a null lets the window write the file itself.
@@ -90,12 +93,19 @@ namespace mbi.platform.projects
         string WriteResults(ProjectFileResults results);
 
         /// <summary>
+        /// Whether <see cref="Save"/> would be tried by now. Where it would not, as with a read-only file, the answer is the one that it would give. Nothing in
+        /// the workbook changes. The file can become read-only after this, so the save asks again.
+        /// </summary>
+        WriteResult CanSave();
+
+        /// <summary>
         /// Saves it to its file, with everything that was changed in it. <see cref="ISpreadsheet.Saved"/> is raised before this ends. Where the
         /// program tells nothing, the answer is <see cref="WriteResult.WrittenUnseen"/>, and the file says what was saved.
         /// </summary>
         WriteResult Save();
 
-        /// <summary>Brings its window to the front.</summary>
-        void Show();
+        /// <summary>Brings its window to the front, showing the visible sheet that holds the requested table if available.</summary>
+        /// <param name="tableName">The workbook table name, or null to keep the current sheet.</param>
+        void Show(string tableName);
     }
 }

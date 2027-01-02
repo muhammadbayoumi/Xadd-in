@@ -29,7 +29,7 @@ namespace mbi.gallery
     /// the first is opened by selecting its row, which the tree takes as a pick (PageTree.OnAfterSelect). The "data" states
     /// are the window as the user has it in Excel (#1357 part 2): RebarX given the host's store over the tables in memory,
     /// so its pages take data (each table's Add, the «*» row, the ×), and given the add-in's hashing, so the Drawing tab
-    /// draws the tables read; each page with the samples, Pile types and Cage in a workbook just given its tables, and the
+    /// draws the tables read; each page with the samples, Pile types, Cage and Title block in a workbook just given its tables, and the
     /// Drawing tab open, on its drawings and on Sheet 2. Bar schedule (#1097) shows the schedule Calculate writes for the
     /// samples, read-only in the "data" states too, and says so where the workbook holds none, as before the first Calculate.
     /// </summary>
@@ -47,8 +47,8 @@ namespace mbi.gallery
 
         private static readonly string[] Pages =
         {
-            RebarXContent.PileTypesPage, RebarXContent.CagePage, RebarXContent.PilesPage, RebarXContent.PileCapsPage, RebarXContent.SchedulePage,
-            RebarXContent.SettingsPage,
+            RebarXContent.PileTypesPage, RebarXContent.CagePage, RebarXContent.PilesPage, RebarXContent.PileCapsPage,
+            RebarXPages.TitleBlockPage, RebarXContent.SchedulePage, RebarXContent.SettingsPage,
         };
 
         // The moment of the samples' Calculate: fixed, so the schedule's pictures are the same from run to run (#1097).
@@ -80,7 +80,7 @@ namespace mbi.gallery
                     yield return Make(pack.Item1 + "-" + page, () => Open(theme, Samples(all: true)), page);
                 foreach (string page in Pages)
                     yield return Make(pack.Item1 + "-data-" + page, () => OpenTakingData(theme, newWorkbook: false), page);
-                foreach (string page in new[] { RebarXContent.PileTypesPage, RebarXContent.CagePage })
+                foreach (string page in new[] { RebarXContent.PileTypesPage, RebarXContent.CagePage, RebarXPages.TitleBlockPage })
                     yield return Make(pack.Item1 + "-data-new-" + page, () => OpenTakingData(theme, newWorkbook: true), page);
                 foreach (Scenario first in FirstPile(pack.Item1, theme)) yield return first;
                 yield return Make(pack.Item1 + "-data-drawing", () => OpenTakingData(theme, newWorkbook: false), RebarXContent.PileTypesPage, after: OpenDrawing);
@@ -522,8 +522,8 @@ namespace mbi.gallery
         private static void ShowSheet(Form form)
         {
             OpenDrawing(form);
-            RadioButton sheet = Descendants(form).OfType<RadioButton>().SingleOrDefault(r => r.Text == RebarXDrawingTab.SheetView)
-                                ?? throw new InvalidOperationException("The Drawing tab shows no '" + RebarXDrawingTab.SheetView + "' view to choose.");
+            RadioButton sheet = Descendants(form).OfType<RadioButton>().FirstOrDefault(r => r.Text.EndsWith(" sheet", StringComparison.Ordinal) || r.Text.StartsWith("Sheet ", StringComparison.Ordinal))
+                                ?? throw new InvalidOperationException("The Drawing tab shows no elevation sheet to choose.");
             sheet.Checked = true;
         }
 

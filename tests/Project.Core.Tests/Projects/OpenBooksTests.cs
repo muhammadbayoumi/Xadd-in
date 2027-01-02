@@ -45,6 +45,7 @@ namespace Platform.Tests.ProjectList
             internal Action Saving = () => { }, Asked = () => { };
 
             public string Name => "Excel";
+            public string Glyph => "excel";
 
             public IReadOnlyList<Book> All() => IsBusy ? null : Open.ToList();
 
@@ -127,8 +128,9 @@ namespace Platform.Tests.ProjectList
             public WriteResult ReadQuestions(out string questions) => throw new NotSupportedException();
             public WriteResult WriteQuestions(string questions) => throw new NotSupportedException();
             public string WriteResults(ProjectFileResults results) => throw new NotSupportedException();
+            public WriteResult CanSave() => throw new NotSupportedException();
             public WriteResult Save() => throw new NotSupportedException();
-            public void Show() => throw new NotSupportedException();
+            public void Show(string tableName) => throw new NotSupportedException();
         }
 
         private readonly MadeUp _excel = new MadeUp();
@@ -418,8 +420,16 @@ namespace Platform.Tests.ProjectList
             Book tower = _excel.Has(TowerA);
             tower.IsReadOnly = isReadOnly;
             tower.IsMarked = isMarked;
+            Assert.Equal(outcome, _books.CanSave(tower).Outcome);
             Assert.Equal(outcome, _books.Save(tower).Outcome);
             Assert.Equal((0, 0), (_excel.Saves, _told.Count));
+
+            // Each is asked anew. It could be saved a moment ago, and the save sees that it cannot by now: Excel is not asked to.
+            tower.IsReadOnly = tower.IsMarked = false;
+            Assert.Equal(WriteOutcome.Written, _books.CanSave(tower).Outcome);
+            tower.IsReadOnly = isReadOnly;
+            tower.IsMarked = isMarked;
+            Assert.Equal((outcome, 0), (_books.Save(tower).Outcome, _excel.Saves));
         }
 
         // A cancelled save raises no error in Excel: only its signal says so.

@@ -61,6 +61,32 @@ export class Editor {
     });
   }
 
+  insert(text: string) {
+    if (document.activeElement === this.input) document.execCommand('insertText', false, intoBox(text));
+  }
+
+  // A replayed key has no browser default. Apply it only to the box that the table just opened.
+  replay(event: KeyboardEvent) {
+    const { input } = this;
+    if (document.activeElement !== input) return;
+    if (startsTyping(event) && [...event.key].length === 1) return this.insert(event.key);
+    if (event.ctrlKey && event.keyCode === 65) return input.select();
+    switch (event.key) {
+      case 'Backspace': return document.execCommand('delete');
+      case 'Delete': return document.execCommand('forwardDelete');
+      case 'Home': case 'End': case 'ArrowLeft': case 'ArrowRight': {
+        const left = event.key === 'ArrowLeft', start = input.selectionStart!, end = input.selectionEnd!;
+        const back = left !== input.matches(':dir(rtl)');
+        const anchor = input.selectionDirection === 'backward' ? end : start;
+        const caret = input.selectionDirection === 'backward' ? start : end;
+        const at = event.key === 'Home' ? 0 : event.key === 'End' ? input.value.length :
+          !event.shiftKey && start !== end ? (back ? start : end) : Math.max(0, caret + (back ? -1 : 1));
+        if (event.shiftKey) input.setSelectionRange(Math.min(anchor, at), Math.max(anchor, at), at < anchor ? 'backward' : 'forward');
+        else input.setSelectionRange(at, at);
+      }
+    }
+  }
+
   private replace(text: string) {
     if (this.input.value === intoBox(text)) return;
     this.input.select();
@@ -79,7 +105,7 @@ export class Editor {
     }, 300);
   }
 
-  open(spot: Cell, name: string, decimal: boolean, wrong: boolean, value: string, select: boolean, restored?: string) {
+  prepare(spot: Cell, name: string, decimal: boolean, wrong: boolean, value: string, restored?: string) {
     const { input } = this;
     this.spot = spot;
     this.sent = restored;
@@ -90,6 +116,10 @@ export class Editor {
     else input.removeAttribute('aria-invalid');
     input.value = intoBox(restored ?? value);
     this.opened = input.value;
+  }
+
+  show(select: boolean) {
+    const { input } = this;
     this.label.hidden = false;
     if (!this.changed || document.activeElement === document.body) input.focus({ preventScroll: true });
     input.setSelectionRange(select ? 0 : input.value.length, input.value.length);

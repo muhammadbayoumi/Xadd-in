@@ -15,7 +15,14 @@ namespace Window.WebView.Tests
 
         public void Info(string message) => Infos.Add(message);
 
-        public void Warning(string message) => Warnings.Add(message);
+        /// <summary>What a warning throws, as a full disk does; null for none.</summary>
+        public Exception Refusal { get; set; }
+
+        public void Warning(string message)
+        {
+            Warnings.Add(message);
+            if (Refusal != null) throw Refusal;
+        }
 
         public void Error(string message, Exception exception) => Errors.Add(message + " " + exception.Message);
     }

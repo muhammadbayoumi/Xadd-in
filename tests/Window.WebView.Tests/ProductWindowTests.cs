@@ -149,10 +149,114 @@ namespace Window.WebView.Tests
             Assert.Empty(_log.Errors);
         }
 
-        private void InFront(ProductWindow window)
+        [Fact]
+        public void The_hidden_window_already_has_its_taskbar_identity()
         {
-            SendMessage(window.Window.Handle, 0x0006, IntPtr.Zero, null);
-            SendMessage(window.Window.Handle, 0x0006, new IntPtr(1), null);
+            Make();
+            Assert.False(_shown.Visible);
+            Assert.Equal("mbi.window", Assert.Single(_frame.Identities));
+        }
+
+        [Theory]
+        [InlineData(false)]
+        [InlineData(true)]
+        public void A_detached_tab_has_its_own_window_but_only_the_main_window_owns_the_project(bool browserFails)
+        {
+            _store.Settings = WindowSettings.Install.WithSidePaneAtStart(true);
+            ProductWindow main = Make();
+            main.ShowMark("rebarx");
+            SampleProject project = Ducts(main);
+            main.Open();
+            Got(true);
+            FakeBrowser parent = _made[0];
+            WebWindow Detach()
+            {
+                int count = _made.Count;
+                parent.Send(new JsonText().Add("t", "detach").Add("v", 1).Add("project", project.Key).Add("tab", DuctX.DrawingTab).ToString());
+                Pump(() => _made.Count > count);
+                Assert.Equal(count + 1, _made.Count);
+                var tab = Assert.IsType<WebWindow>(_made.Last().Control.FindForm());
+                Assert.NotSame(main.Window, tab);
+                Assert.Null(tab.Owner);
+                Assert.True(tab.ShowInTaskbar);
+                Assert.Contains("Drawing", tab.Text);
+                Assert.Null(tab.Caption);
+                // Its mark, and the host gives the keyboard back from it too.
+                Assert.Throws<InvalidOperationException>(() => tab.ShowMark("rebarx"));
+                Assert.True(main.Owns(tab.Handle));
+                return tab;
+            }
+
+            Assert.True(main.Owns(main.Window.Handle));
+            Assert.False(main.Owns(IntPtr.Zero));
+            WebWindow first = Detach();
+            IntPtr gone = first.Handle;
+            Assert.False(main.Owns(new IntPtr(1)));
+            var messages = Kinds(Got(true, first));
+            Assert.Contains("theme", messages);
+            Assert.Contains("standalone", messages);
+            Assert.Contains("drawing", messages);
+            Assert.DoesNotContain("table", messages);
+            if (browserFails)
+            {
+                // Once the page has exhausted its retries the tab must not be stranded in a failed window.
+                for (int i = 0; i < 5 && !first.IsDisposed; i++)
+                {
+                    _made.Last().End(PageRepair.LoadAgain);
+                    Pump();
+                }
+            }
+            else first.Close();
+            Pump(() => first.IsDisposed);
+            Assert.True(first.IsDisposed);
+            Assert.False(main.Owns(gone));
+            Assert.False(main.Window.IsDisposed);
+            Assert.Equal(0, _store.Written);
+
+            WebWindow second = Detach();
+            if (browserFails) Assert.True(main.Remove(project.Key));
+            else main.Window.Close();
+            Pump(() => second.IsDisposed);
+            Assert.True(second.IsDisposed);
+            Assert.Empty(_log.Errors);
+        }
+
+        [Fact]
+        public void A_detached_tabs_window_tells_its_size_comes_in_sight_and_follows_the_look()
+        {
+            _store.Settings = WindowSettings.Install.WithSidePaneAtStart(true);
+            ProductWindow main = Make();
+            SampleProject project = Ducts(main);
+            main.Open();
+            Got(true);
+            void Detach() => _made[0].Send(new JsonText().Add("t", "detach").Add("v", 1).Add("project", project.Key).Add("tab", DuctX.DrawingTab).ToString());
+            Detach();
+            Pump(() => _made.Count == 2);
+            var tab = Assert.IsType<WebWindow>(_made[1].Control.FindForm());
+            Got(true, tab);
+
+            tab.ClientSize = new Size(tab.ClientSize.Width + 90, tab.ClientSize.Height + 60);
+            string widths = Got(window: tab).Last(m => m.StartsWith("{\"t\":\"widths\"", StringComparison.Ordinal));
+            Assert.Contains("\"width\":" + DpiScale.ToLogical(tab.ClientSize.Width, tab.PageDpi), widths);
+
+            tab.WindowState = FormWindowState.Minimized;
+            Detach();
+            Pump(() => tab.WindowState == FormWindowState.Normal);
+            Assert.Equal((FormWindowState.Normal, 2), (tab.WindowState, _made.Count));
+
+            _frame.Edges.Clear();
+            _theme = settings => WindowTheme.ForSettings(settings.Look, settings.Theme, false, 5, true);
+            InFront(tab);
+            Assert.Equal(_theme(WindowSettings.Install).Edge, _frame.Edges.Last());
+            Assert.Empty(_log.Errors);
+        }
+
+        private void InFront(ProductWindow window) => InFront(window.Window);
+
+        private static void InFront(WebWindow window)
+        {
+            SendMessage(window.Handle, 0x0006, IntPtr.Zero, null);
+            SendMessage(window.Handle, 0x0006, new IntPtr(1), null);
             Pump();
         }
 
@@ -430,6 +534,16 @@ namespace Window.WebView.Tests
             Assert.Contains("Version 1.2.3", Assert.Single(Got()));
             Assert.Equal(WindowSettings.Install.WithTheme(WindowThemeChoice.Dark), _store.Settings);
 
+            // The drawing's colours come with the look, dark in the pane and light on the white sheet, and nothing is drawn anew.
+            Choose("bar-colour", "ochre");
+            string[] coloured = Got();
+            Assert.Equal(new[] { "theme", "settings" }, Kinds(coloured));
+            Assert.Contains(@"""--drawing-bar-1"":""#e0b040""", coloured[0]);
+            Assert.Contains(@"""--sheet-bar-1"":""#80600a""", coloured[0]);
+            Assert.Equal(DrawingColour.Ochre, _store.Settings.Drawing.Bars);
+            Choose("bar-colour", "standard");
+            Got();
+
             // It cannot be kept, as where another program holds the file: the window shows the choice all the same.
             _store.Held = true;
             Choose("theme", "light");
@@ -560,6 +674,7 @@ namespace Window.WebView.Tests
             public event Action<string> BodyChanged { add => _pages.BodyChanged += value; remove => _pages.BodyChanged -= value; }
             public PageData Body(string id) => Fails ? throw new InvalidOperationException("No body.") : _pages.Body(id);
             public PagePlace PlaceOf(string tableId, RowSnapshot row) => _pages.PlaceOf(tableId, row);
+            void IProductPages.Opened(string pageId) { }
             void IProductPages.Typing(TypedRow row) { }
             public void Dispose() => _pages.Dispose();
         }

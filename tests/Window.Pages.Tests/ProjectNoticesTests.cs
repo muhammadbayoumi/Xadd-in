@@ -107,10 +107,10 @@ namespace Window.Pages.Tests
             _one.Project.Set("types", "P2", "Diameter", 1200);
             Excel("P1 600 75; P2 900 75; P3 700 75");
             Save();
-            Assert.Equal("P2, Diameter: 900 from the file replaced 1200 typed here. [Use 1200]", Says);
+            Assert.Equal("P2, Diameter: 900 from the file replaced 1,200 typed here. [Use 1,200]", Says);
             Assert.Equal(("P1 600 75; P2 900 75; P3 700 75", "Saved 09:15"), (Rows("types"), _one.State.Text));
 
-            Press("Use 1200");
+            Press("Use 1,200");
             Assert.Equal(("", "P1 600 75; P2 1200 75; P3 700 75", "Unsaved changes"), (Says, Rows("types"), _one.State.Text));
             Assert.Equal(EditStatus.Written, _one.Project.Edits.Undo().Status);
             Assert.Equal("P1 600 75; P2 900 75; P3 700 75", Rows("types"));
@@ -183,8 +183,8 @@ namespace Window.Pages.Tests
             _one.Project.Rename("P2", "P9");
             _one.Project.Add("P2", 900);
             _window.Run();
-            Assert.Equal("P9, Diameter: 900 from the file replaced 1200 typed here. [Use 1200]", Says);
-            Press("Use 1200");
+            Assert.Equal("P9, Diameter: 900 from the file replaced 1,200 typed here. [Use 1,200]", Says);
+            Press("Use 1,200");
             Assert.Equal("P1 600 75; P9 1200 75; P3 700 75; P2 900 _", Rows("types"));
         }
 
@@ -197,7 +197,7 @@ namespace Window.Pages.Tests
             _one.Project.Delete("P2");
             Assert.Equal("", Says);
             _one.Project.Edits.Undo();
-            Assert.Equal("P2, Diameter: 900 from the file replaced 1200 typed here. [Use 1200]", Says);
+            Assert.Equal("P2, Diameter: 900 from the file replaced 1,200 typed here. [Use 1,200]", Says);
         }
 
         [Fact]
@@ -226,7 +226,7 @@ namespace Window.Pages.Tests
             _one.Project.Set("types", "P2", "Diameter", 1300);
             Excel("P1 600 75; P2 901 75; P3 700 75");
             Save();
-            Assert.Equal("P2, Diameter: 901 from the file replaced 1300 typed here. [Use 1300]", Says);
+            Assert.Equal("P2, Diameter: 901 from the file replaced 1,300 typed here. [Use 1,300]", Says);
         }
 
         [Fact]
@@ -337,7 +337,7 @@ namespace Window.Pages.Tests
             _one.Project.Set("types", "P2", "Diameter", 1200);
             Excel("P1 600 75; P2 900 75; P3 700 75");
             Assert.False(Close());
-            Assert.Equal((_one.Project, "P2, Diameter: 900 from the file replaced 1200 typed here. [Use 1200]"), (_window.Shown, Says));
+            Assert.Equal((_one.Project, "P2, Diameter: 900 from the file replaced 1,200 typed here. [Use 1,200]"), (_window.Shown, Says));
             Assert.True(Close());
 
             // The file keeps the question.
@@ -356,8 +356,8 @@ namespace Window.Pages.Tests
             Excel("P1 600 75; P2 900 75; P3 700 75");
             Save();
             _window.CannotEnd = "The new pile type has no name.";
-            Press("Use 1200");
-            Assert.Equal(("The new pile type has no name. / P2, Diameter: 900 from the file replaced 1200 typed here. [Use 1200]", "P1 600 75; P2 900 75; P3 700 75"), (Says, Rows("types")));
+            Press("Use 1,200");
+            Assert.Equal(("The new pile type has no name. [Go to cell] / P2, Diameter: 900 from the file replaced 1,200 typed here. [Use 1,200]", "P1 600 75; P2 900 75; P3 700 75"), (Says, Rows("types")));
         }
 
         [Fact]

@@ -215,7 +215,7 @@ namespace Window.Pages.Tests
             TablesBody first = FittingsOf();
             Assert.Equal(("Duct", "D-01"), (first.Choice.Label, first.Choice.Chosen));
             Assert.Equal(new[] { ("D-01", null), ("D-02", "Duct D-02 has no size.") }, first.Choice.Items.Select(i => (i.Text, i.Error)));
-            Assert.Equal(new[] { "D-01", "size A", 4200 + " mm", "2 fittings" }, first.Choice.Line.Select(run => run.Words + run.Value));
+            Assert.Equal(new[] { "D-01", "size A", "4,200 mm", "2 fittings" }, first.Choice.Line.Select(run => run.Words + run.Value));
             Assert.Equal(new FallbackKind?[] { null, null, null, FallbackKind.Derived }, first.Choice.Line.Select(run => run.Kind));
             Assert.Equal(new[] { "Bend", "Damper" }, Shown(first, rows));
 

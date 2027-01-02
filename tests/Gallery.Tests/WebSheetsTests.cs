@@ -19,11 +19,11 @@ namespace Gallery.Tests
             WebSheets sheets = RebarXScenarios.SampleSheets("supabase.light", "P2", log);
             var names = new List<string> { sheets.Name };
             for (int i = 0; i < 4; i++) { sheets.NextType(); names.Add(sheets.Name); }
-            for (int i = 0; i < 4; i++) { sheets.NextLook(); names.Add(sheets.Name); }
+            for (int i = 0; i < 6; i++) { sheets.NextLook(); names.Add(sheets.Name); }
             Assert.Equal(new[]
             {
                 "P2, supabase.light", "P3, supabase.light", "P4, supabase.light", "P1, supabase.light", "P2, supabase.light",
-                "P2, clay.dark", "P2, clay.light", "P2, supabase.dark", "P2, supabase.light",
+                "P2, clay.dark", "P2, clay.light", "P2, mbi.dark", "P2, mbi.light", "P2, supabase.dark", "P2, supabase.light",
             }, names);
 
             // P1 is the first type, and has no cage.
@@ -35,20 +35,22 @@ namespace Gallery.Tests
         {
             var log = new WebLog();
             WebSheets sheets = RebarXScenarios.SampleSheets("clay.dark", null, log);
-            foreach (string mark in new[] { "P2", "P3", "P4" })
+            foreach ((string mark, int number) in new[] { ("P2", 1), ("P3", 3), ("P4", 5) })
             {
                 string sheet = sheets.Sheet();
-                Assert.StartsWith("{\"t\":\"drawing\",\"v\":1,\"room\":\"side\",\"parts\":[{\"caption\":\"" + mark + ", Sheet 2\",\"svg\":\"<svg ", sheet, StringComparison.Ordinal);
+                Assert.StartsWith("{\"t\":\"drawing\",\"v\":1,\"room\":\"side\",\"parts\":[{\"caption\":\"" + mark + ", Sheet " + number + "\",\"svg\":\"<svg ", sheet, StringComparison.Ordinal);
                 Assert.Contains(">ELEVATION " + mark + " ", sheet, StringComparison.Ordinal);
                 sheets.NextType();
             }
-            Assert.Equal(WebMessages.WordsText("P1 has no Sheet 2: its cage isn't entered yet. Type its zones in Cage first."), sheets.Sheet());
+            Assert.Equal(WebMessages.WordsText("P1 has no elevation sheet: its cage isn't entered yet. Type its zones in Cage first."), sheets.Sheet());
             Assert.Empty(log.Lines);
         }
 
         [Theory]
         [InlineData("clay.light", false)]
         [InlineData("supabase.dark", true)]
+        [InlineData("mbi.dark", true)]
+        [InlineData("mbi.light", false)]
         public void A_look_is_its_packs_colours(string id, bool dark)
         {
             Pack pack = PackRegistry.All.Single(p => p.Id == id);

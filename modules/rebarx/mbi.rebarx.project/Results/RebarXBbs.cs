@@ -60,14 +60,15 @@ namespace mbi.rebarx.ui.results
         /// <param name="bbs">The BBS of the input pressed.</param>
         /// <param name="calculated">When the press calculated it, from the caller's clock, since the core has none; the stamp keeps it to the second.</param>
         /// <param name="workbookName">The workbook's name when written: not blank, and short enough for a cell, as the stamp refuses otherwise.</param>
-        public static ResultSheetSet Of(BbsSchedule bbs, DateTimeOffset calculated, string workbookName)
+        /// <param name="printed">The A4 forms, or null to leave the workbook's forms alone.</param>
+        /// <param name="note">The line below the stamp.</param>
+        public static ResultSheetSet Of(BbsSchedule bbs, DateTimeOffset calculated, string workbookName, IReadOnlyList<PrintedSheet> printed = null, string note = Note)
         {
             if (bbs == null) throw new ArgumentNullException(nameof(bbs));
             IReadOnlyList<string> summary = BbsSummary.Lines(bbs);
             BbsMasses masses = BbsMasses.Of(bbs);
 
-            var stamp = new ResultStamp(Title, calculated, RebarXProduct.Version.ToString(), CalculationVersion, workbookName, Note,
-                                        new[] { TableLayout });
+            var stamp = Stamp(calculated, workbookName, note);
             var sheet = new ResultSheet(SheetName, new[]
             {
                 new ResultBlock(SummaryTitle, summary),
@@ -75,7 +76,10 @@ namespace mbi.rebarx.ui.results
                 new ResultBlock(BySizeTitle, null, masses.BySize),
                 new ResultBlock(ByTypeTitle, null, masses.ByType),
             }, clearBlockingArrays: true);
-            return new ResultSheetSet(stamp, new[] { sheet });
+            return new ResultSheetSet(stamp, new[] { sheet }, printed);
         }
+
+        internal static ResultStamp Stamp(DateTimeOffset calculated, string workbookName, string note) =>
+            new ResultStamp(Title, calculated, RebarXProduct.Version.ToString(), CalculationVersion, workbookName, note, new[] { TableLayout });
     }
 }

@@ -75,5 +75,8 @@ namespace mbi.platform.window
         /// skeleton stays still (W-S6 part 3, #903 -7863016354, point 6). True where Windows cannot say, as Windows' default.
         /// </summary>
         bool AnimatesClientArea();
+
+        /// <summary>Sets the window's application id and prevents pinning, or clears both for null. Returns whether Windows accepted both.</summary>
+        bool SetTaskbarIdentity(IntPtr hwnd, string id);
     }
 }

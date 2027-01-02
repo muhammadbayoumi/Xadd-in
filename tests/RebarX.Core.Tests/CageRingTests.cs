@@ -203,6 +203,62 @@ namespace RebarX.Core.Tests
             Assert.Same(ringBottom, p1.RingZones[1]);
         }
 
+        [Fact]
+        public void Each_type_has_its_own_rings()
+        {
+            var input = new Input();
+            input.Types.Add(new PileTypeRow(1, "P2", 1000, 75, 12000, 2));
+            input.Longitudinal.Add(new LongitudinalZoneRow(1, "P2", 0, 12000, 16, 20));
+            input.Spiral.Add(new SpiralZoneRow(1, "P2", 0, 12000, 10, 150));
+            input.Rings.Add(new RingZoneRow(1, "P2", 0, 12000, 16, 5000));
+
+            PileSchedule schedule = input.Build();
+
+            Assert.Equal(new double[] { 75, 2575, 5075, 7575, 10075, 12000 }, Expect.Type(schedule, "P1").Rings.Select(r => r.At));
+            Assert.Equal(new double[] { 1000, 6000, 11000 }, Expect.Type(schedule, "P2").Rings.Select(r => r.At));
+            MatchesSchedule(Expect.Type(schedule, "P1"));
+            MatchesSchedule(Expect.Type(schedule, "P2"));
+        }
+
+        [Fact]
+        public void The_rings_and_their_marks_run_top_down_whichever_zone_is_given_first()
+        {
+            // T16 rings above T20 rings, so each zone has a mark of its own.
+            var top = new RingZoneRow(0, "P1", 0, 6000, 16, 2500);
+            var bottom = new RingZoneRow(1, "P1", 6000, 12000, 20, 2500);
+            PileTypeSchedule Built(params RingZoneRow[] zones) => Expect.Type(new Input { Rings = zones.ToList() }.Build(), "P1");
+
+            var given = Built(top, bottom).Rings.Select(r => (r.Mark, r.At, r.Bar)).ToList();
+
+            Assert.Equal(given, Built(bottom, top).Rings.Select(r => (r.Mark, r.At, r.Bar)));
+            Assert.Equal(given.OrderBy(r => r.At), given);
+            Assert.Equal(new[] { ("P1-04", 16.0), ("P1-05", 20.0) }, given.Select(r => (r.Mark, r.Bar)).Distinct());
+        }
+
+        [Fact]
+        public void A_ring_zone_with_no_spacing_is_listed_with_the_others()
+        {
+            var refused = new RingZoneRow(0, "P1", 0, 6000, 16, 0);
+            var used = new RingZoneRow(1, "P1", 6000, 12000, 16, 2500);
+
+            PileSchedule schedule = new Input { Rings = new List<RingZoneRow> { refused, used } }.Build();
+
+            Assert.Equal(PileTables.Spacing, Expect.Single(schedule, PileRules.ValueImpossible).Data["field"]);
+            Assert.Equal(new[] { refused, used }, Expect.Type(schedule, "P1").RingZones);
+        }
+
+        [Fact]
+        public void Ring_zones_that_start_together_are_listed_the_shorter_first()
+        {
+            var longer = new RingZoneRow(0, "P1", 0, 12000, 16, 2500);
+            var shorter = new RingZoneRow(1, "P1", 0, 6000, 16, 2500);
+
+            PileSchedule schedule = new Input { Rings = new List<RingZoneRow> { longer, shorter } }.Build();
+
+            Assert.Equal("overlap", Expect.Single(schedule, PileRules.ZonesDoNotCover).Data["problem"]);
+            Assert.Equal(new[] { shorter, longer }, Expect.Type(schedule, "P1").RingZones);
+        }
+
         private static void ExpectRings(IReadOnlyList<CageRing> rings,
                                         params (string Mark, double At, double Bar, double Diameter)[] expected)
         {

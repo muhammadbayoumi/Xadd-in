@@ -162,10 +162,13 @@ namespace mbiXaddin.PlatformBridge
         }
 
         /// <inheritdoc/>
+        public WriteResult CanSave() => _books.CanSave(Workbook);
+
+        /// <inheritdoc/>
         public WriteResult Save() => _books.Save(Workbook);
 
         /// <inheritdoc/>
-        public void Show()
+        public void Show(string tableName)
         {
             Excel.Windows windows = null;
             Excel.Window window = null;
@@ -181,6 +184,7 @@ namespace mbiXaddin.PlatformBridge
                 if (window.WindowState == Excel.XlWindowState.xlMinimized) NativeShellWindowApi.Instance.Restore(hwnd);
                 window.Activate();
                 NativeShellWindowApi.Instance.Activate(hwnd);
+                if (tableName != null) ShowSheet(tableName);
             }
             catch (Exception e) when (e is COMException || e is InvalidComObjectException)
             {
@@ -190,6 +194,25 @@ namespace mbiXaddin.PlatformBridge
             {
                 ComInterop.Release(window);
                 ComInterop.Release(windows);
+            }
+        }
+
+        // A user can rename a sheet or move a table. Look it up in this workbook
+        // after the handover, without unhiding a sheet or changing its selection.
+        private void ShowSheet(string tableName)
+        {
+            Excel.Worksheet sheet = null;
+            Excel.ListObject table = null;
+            try
+            {
+                if (ExcelTableStore.Find(Workbook, tableName, out sheet, out table) &&
+                    sheet.Visible == Excel.XlSheetVisibility.xlSheetVisible)
+                    sheet.Activate();
+            }
+            finally
+            {
+                ComInterop.Release(table);
+                ComInterop.Release(sheet);
             }
         }
     }

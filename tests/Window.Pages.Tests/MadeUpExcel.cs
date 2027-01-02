@@ -24,6 +24,7 @@ namespace Window.Pages.Tests
         internal string Refusal;
 
         public string Name => "Excel";
+        public string Glyph => "excel";
 
         public event Action<IOpenBook> Saved, Closed;
 
@@ -127,7 +128,7 @@ namespace Window.Pages.Tests
             /// <summary>Whether it answers no question for the names, as while a cell is typed in.</summary>
             internal bool NamesNothing;
 
-            public IReadOnlyCollection<string> TableNames => NamesNothing ? null : OtherTables ?? _program._format.Tables.Where(t => Sheets.Read(t).Found).Select(t => t.DefaultName).ToArray();
+            public IReadOnlyCollection<string> TableNames => NamesNothing || _isClosed ? null : OtherTables ?? _program._format.Tables.Where(t => Sheets.Read(t).Found).Select(t => t.DefaultName).ToArray();
 
             public ITableStore Cells
             {
@@ -146,8 +147,15 @@ namespace Window.Pages.Tests
                 return answer;
             }
 
+            /// <summary>How often its questions and its result sheets were to be written, whatever came of it.</summary>
+            internal int QuestionWrites, ResultWrites;
+
+            /// <summary>Every call so far that would write something into it.</summary>
+            internal (int, int, int) Writes => (Sheets.Calls.Count, QuestionWrites, ResultWrites);
+
             public WriteResult WriteQuestions(string questions)
             {
+                QuestionWrites++;
                 WriteResult answer = _isClosed ? Closed : QuestionsAnswer;
                 if (answer.Outcome == WriteOutcome.Written) Questions = questions;
                 else if (LosesQuestions) Questions = null;
@@ -156,10 +164,19 @@ namespace Window.Pages.Tests
 
             public string WriteResults(ProjectFileResults results)
             {
+                ResultWrites++;
                 if (_isClosed) return Closed.Detail;
                 if (NoResults == null) Results = results;
                 return NoResults;
             }
+
+            /// <summary>Its file becomes read-only only as the save is on its way: nobody could see that before.</summary>
+            internal bool TurnsReadOnly;
+
+            /// <summary>What it answers where it cannot tell whether it can be saved; null where it can.</summary>
+            internal WriteResult CannotTell;
+
+            public WriteResult CanSave() => _isClosed ? Closed : CannotTell ?? (SaveAnswer.Outcome == WriteOutcome.ReadOnly && !TurnsReadOnly ? SaveAnswer : WriteResult.Written);
 
             public WriteResult Save()
             {
@@ -198,9 +215,12 @@ namespace Window.Pages.Tests
                 _program.Closed?.Invoke(this);
             }
 
-            public void Show()
+            internal string ShownTable { get; private set; }
+
+            public void Show(string tableName)
             {
                 if (_isClosed) throw new InvalidOperationException("The workbook is closed.");
+                ShownTable = tableName;
                 Shown++;
             }
         }

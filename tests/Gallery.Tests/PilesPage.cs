@@ -31,7 +31,7 @@ namespace Gallery.Tests
         internal TableSnapshot Piles => Project.Edits.Current.Tables["Piles"];
         internal bool Checking => ((Validator)Project.Findings).Pending;
 
-        private PilesPage(WebWindow window, OpenProject project)
+        internal PilesPage(WebWindow window, OpenProject project)
         {
             Window = window;
             Project = project;
@@ -47,28 +47,39 @@ namespace Gallery.Tests
                 {
                     var owner = WebProduct.RebarX(log);
                     using var projects = WebProduct.ProjectsFor(owner, log);
-                    string path = Path.Combine(root, name);
-                    if (name == Entry)
+                    // Null starts an unsaved project, before even the first save has calculated results.
+                    string path = name == null ? null : Path.Combine(root, name);
+                    bool example = name != null && char.IsDigit(name[0]);
+                    if (example)
+                    {
+                        using var from = typeof(PilesPage).Assembly.GetManifestResourceStream("Cases/" + name);
+                        using var to = File.Create(path);
+                        from.CopyTo(to);
+                    }
+                    else if (name == Entry)
                     {
                         string source = Path.Combine(root, "01-simple-pile.xlsx");
                         using (var from = typeof(PilesPage).Assembly.GetManifestResourceStream("Cases/01-simple-pile.xlsx"))
                         using (var to = File.Create(source)) from.CopyTo(to);
                         Save(projects, projects.OpenAsync(source).Result.Project, path, name);
                     }
-                    else Save(projects, projects.New(owner.Product), path, name);
+                    else if (name != null) Save(projects, projects.New(owner.Product), path, name);
 
-                    var bytes = File.ReadAllBytes(path);
-                    var project = ProjectCopy.Open(projects, path, _ => false).Project;
+                    var bytes = path == null ? null : File.ReadAllBytes(path);
+                    // As the file has it: with nothing to undo.
+                    foreach (var open in projects.All) projects.Close(open);
+                    var project = path == null ? projects.New(owner.Product) : WebProduct.OpenFile(projects, path);
                     using var engine = new WebEngine(root, HoldWatch.Instance);
                     using var window = WebProduct.Open(look, engine, new ShellSettingsFile(root, log), log, owner, project).Window;
                     var page = new PilesPage(window, project);
-                    OpenPiles(window);
+                    if (example || path == null) WaitForTables(window);
+                    else OpenPiles(window);
                     Until(() => !page.Checking);
                     page.Size(1100, 640);
                     walk(page);
                     Until(() => !page.Checking);
                     window.Close();
-                    Assert.Equal(bytes, File.ReadAllBytes(path));
+                    if (path != null) Assert.Equal(bytes, File.ReadAllBytes(path));
                     Assert.True(log.Lines.Count == 0, string.Join(Environment.NewLine, log.Lines));
                 }
                 finally
@@ -83,9 +94,12 @@ namespace Gallery.Tests
             }, TimeSpan.FromSeconds(400));
         }
 
+        private static void WaitForTables(WebWindow window) =>
+            Until(() => Core(window) != null && Script(window, "!!document.querySelector('.tables table')") == "true");
+
         internal static void OpenPiles(WebWindow window)
         {
-            Until(() => Core(window) != null && Script(window, "!!document.querySelector('.tables table')") == "true");
+            WaitForTables(window);
             Script(window, "[...document.querySelectorAll('.nav-row[data-level=\"3\"] .fade')].find(e => e.textContent === 'Piles').click()");
             Until(() => Script(window, "document.querySelector('.tables table')?.textContent.includes('Easting')") == "true");
         }
@@ -182,8 +196,8 @@ namespace Gallery.Tests
         internal byte[] Picture()
         {
             Mouse("document.querySelector('.top-drag')", false, "none", "mouseMoved");
-            // A blinking caret would make two pictures of one page.
-            Read("{ const still = new CSSStyleSheet(); still.replaceSync('input { caret-animation: manual }'); document.adoptedStyleSheets = [still]; }");
+            // A blinking caret would make two pictures of one page. The page's own sheets stay: one holds the drawing's colours.
+            Read("if (!window.still) { window.still = new CSSStyleSheet(); still.replaceSync('input { caret-animation: manual }'); document.adoptedStyleSheets.push(still); }");
             // The faded end of a name is an animation too, by its scrolling and not by the clock: it is there always, and still.
             Until(() => !Checking && Is("document.fonts.status === 'loaded' && document.getAnimations().every(a => a.timeline !== document.timeline)"));
             byte[] before, now = null;
@@ -210,9 +224,9 @@ namespace Gallery.Tests
             {
                 string key = name.Split('+').Last();
                 int modifiers = name.StartsWith("Ctrl+") ? 2 : name.StartsWith("Shift+") ? 8 : 0;
-                string code = key == "-" ? "Minus" : key == "." ? "Period" : key.Length > 1 ? key :
+                string code = key == "-" ? "Minus" : key == "." ? "Period" : key == "," ? "Comma" : key.Length > 1 ? key :
                     char.IsDigit(key[0]) ? "Digit" + key : "Key" + key.ToUpperInvariant();
-                int windowsVirtualKeyCode = key == "-" ? 189 : key == "." ? 190 : key.Length == 1 ? char.ToUpperInvariant(key[0]) :
+                int windowsVirtualKeyCode = key == "-" ? 189 : key == "." ? 190 : key == "," ? 188 : key.Length == 1 ? char.ToUpperInvariant(key[0]) :
                     (int)Enum.Parse(typeof(System.Windows.Forms.Keys), key.Replace("Arrow", ""));
                 string text = modifiers == 2 ? null : key.Length == 1 ? key : key == "Enter" ? "\r" : null;
                 Task Dispatch(string type, string value) => Core(Window).CallDevToolsProtocolMethodAsync("Input.dispatchKeyEvent",

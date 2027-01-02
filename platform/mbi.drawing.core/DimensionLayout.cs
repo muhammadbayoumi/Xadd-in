@@ -70,7 +70,8 @@ namespace mbi.platform.drawing
         /// out when the offset is 0. The text stands beside the middle of the line, a halo's band
         /// (<see cref="Label.HaloDip"/>) off it on the side <paramref name="side"/> names, up or down as the text
         /// reads, laid along the line and turned to read; given <paramref name="textAt"/>, it hangs level from there
-        /// instead, over a leader unless that is the middle itself, and <paramref name="side"/> is not used.
+        /// instead, over a leader unless that is the middle itself, and <paramref name="side"/> is not used. Given a
+        /// <paramref name="lineBreak"/>, the line is two pieces and the text is centred between them.
         /// </summary>
         /// <remarks>
         /// It trusts what it is given: the <c>Dimension</c> primitive that calls it makes the checks. It takes the two
@@ -79,21 +80,20 @@ namespace mbi.platform.drawing
         /// </remarks>
         internal static IReadOnlyList<Primitive> Parts(EntityRef entity, Point2 from, Point2 to, double offset,
                                                         string text, double size, SizeUnit unit, Point2? textAt,
-                                                        DimensionTextSide side, string role, ViewTransform view, bool halo = true)
+                                                        DimensionTextSide side, string role, ViewTransform view, bool halo = true,
+                                                        double lineBreak = 0, double textGap = 0, double textShift = 0, bool witnesses = true)
         {
             (Point2 A, Point2 B) ends = Ends(from, to, offset);
             Point2 a = ends.A, b = ends.B;
 
             var parts = new List<Primitive>(7);
-            if (offset != 0)
+            if (witnesses && offset != 0)
             {
                 Polyline extension = Extension(view, entity, role, from, a);
                 if (extension != null) parts.Add(extension);
                 extension = Extension(view, entity, role, to, b);
                 if (extension != null) parts.Add(extension);
             }
-
-            parts.Add(Line(entity, role, a, b, LineWidthDip));
 
             // A tick runs along u + v: u is the dimension line's direction on the device, and v the same turned a
             // quarter turn anticlockwise on the screen, whose y axis runs down. So it rises to the right, as on the
@@ -102,15 +102,40 @@ namespace mbi.platform.drawing
             double span = Math.Sqrt(d.X * d.X + d.Y * d.Y);
             double ux = d.X / span, uy = d.Y / span;
             double vx = uy, vy = -ux;
+            if (lineBreak > 0)
+            {
+                // The line in two pieces, each up to the break: neither where the break is as long as the line.
+                double piece = (span - view.PixelsOf(lineBreak, unit)) / 2;
+                if (piece > 0)
+                {
+                    parts.Add(Line(entity, role, a, Moved(a, ToWorld(view, ux * piece, uy * piece)), LineWidthDip));
+                    parts.Add(Line(entity, role, Moved(b, ToWorld(view, -ux * piece, -uy * piece)), b, LineWidthDip));
+                }
+            }
+            else parts.Add(Line(entity, role, a, b, LineWidthDip));
             parts.Add(Tick(view, entity, role, a, ux, uy));
             parts.Add(Tick(view, entity, role, b, ux, uy));
 
             var mid = new Point2((a.X + b.X) / 2, (a.Y + b.Y) / 2);
+            if (textShift != 0)
+            {
+                double dx = b.X - a.X, dy = b.Y - a.Y;
+                double factor = textShift / Math.Sqrt(dx * dx + dy * dy);
+                mid = new Point2(mid.X + factor * dx, mid.Y + factor * dy);
+            }
             if (textAt.HasValue)
             {
                 // The text hangs level from where it is placed, over a leader from the middle of the line.
                 Point2 placed = textAt.Value;
-                if (placed != mid) parts.Add(Line(entity, role, mid, placed, LeaderWidthDip));
+                if (placed != mid)
+                {
+                    // A leader that comes down on its text ends over the capitals, not through them (#2520): text that
+                    // starts level with the line's middle, or above it, has no room for one.
+                    double top = placed.Y + (view.PixelsOf(size * (1 + Label.DescentPerEm / Label.CapHeightPerEm), unit) + Px(view, Label.HaloDip)) / view.ScaleUp;
+                    bool above = placed.Y >= mid.Y;
+                    Point2 end = above ? placed : new Point2(mid.X + (placed.X - mid.X) * (mid.Y - top) / (mid.Y - placed.Y), top);
+                    if (above || mid.Y > top) parts.Add(Line(entity, role, mid, end, LeaderWidthDip));
+                }
                 parts.Add(new Label(entity, placed, text, size, unit, LabelAlignment.BottomCentre, 0, role, halo));
             }
             else
@@ -118,6 +143,11 @@ namespace mbi.platform.drawing
                 // Along the line, turned by π where it would read upside down: left to right, or from below when the
                 // line is vertical.
                 (double angle, bool turned) = Upright(b.X - a.X, b.Y - a.Y);
+                if (lineBreak > 0)
+                {
+                    parts.Add(new Label(entity, mid, text, size, unit, LabelAlignment.Centre, angle, role, halo));
+                    return new ReadOnlyCollection<Primitive>(parts);
+                }
 
                 // Beside the line, so that no line passes over the text (#1328 part a1, decision 5): its anchor is the
                 // line's middle moved Label.HaloDip on the device, measured there and taken back to the world as the
@@ -128,7 +158,8 @@ namespace mbi.platform.drawing
                 // line and top centre for text below it.
                 bool below = side == DimensionTextSide.Below;
                 double lift = (below ? -1 : 1) * (turned ? -1 : 1);
-                (double X, double Y) stand = ToWorld(view, lift * vx * Px(view, Label.HaloDip), lift * vy * Px(view, Label.HaloDip));
+                double gap = Math.Max(Px(view, Label.HaloDip), view.PixelsOf(textGap, unit));
+                (double X, double Y) stand = ToWorld(view, lift * vx * gap, lift * vy * gap);
                 parts.Add(new Label(entity, Moved(mid, stand), text, size, unit,
                                     below ? LabelAlignment.TopCentre : LabelAlignment.BottomCentre, angle, role, halo));
             }

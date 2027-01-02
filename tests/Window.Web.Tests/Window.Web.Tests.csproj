@@ -24,6 +24,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\platform\mbi.window.web\mbi.window.web.csproj" />
+    <ProjectReference Include="..\..\platform\mbi.project.file\mbi.project.file.csproj" />
   </ItemGroup>
 
   <ItemGroup>

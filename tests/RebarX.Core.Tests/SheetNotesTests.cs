@@ -8,12 +8,30 @@ using Xunit;
 namespace RebarX.Core.Tests
 {
     /// <summary>
-    /// Sheet 2's notes block (#1450): the notes RebarX writes from the model's inputs, as #610 step 6 settled them (Q1 A, Q2
+    /// The elevation sheet's notes block (#1450): the notes RebarX writes from the model's inputs, as #610 step 6 settled them (Q1 A, Q2
     /// A) and the agreed blocks page lists them (docs/rebarx/pages/2026-12-21-a1-sheet-blocks/build.py:95-107), with H for
     /// the steel (#1386), then the user's PROJECT NOTES. A line that starts with a space takes no number on the sheet.
     /// </summary>
     public class SheetNotesTests
     {
+        [Fact]
+        public void ChoicesKeepContinuationsWithTheirNote()
+        {
+            var input = ExampleP1();
+            var type = Expect.Type(input.Build(), "P1");
+            var all = Notes(input);
+            var laps = Laps(all);
+            Assert.Equal(2, laps.Length);
+            foreach (string size in new[] { "H25", "H12", "H20" }) Assert.Contains(size, string.Join(" ", laps));
+            var without = SheetNotes.Lines(type, input.Preferences, None, print: id => id != "N-05");
+            Assert.Contains("BARS ARE CUT FROM 12000 mm STOCK LENGTHS; LONGER RUNS ARE LAPPED.", without);
+            Assert.Equal(all.Except(laps).Select(s => s.Replace("LAPPED AS ABOVE.", "LAPPED.")), without);
+            input.Spiral.Clear();
+            type = Expect.Type(input.Build(), "P1");
+            Assert.Equal(Notes(input), SheetNotes.Lines(type, input.Preferences, None, print: id => id != "N-08"));
+            Assert.Contains(Notes(input), line => line.StartsWith("COVER TO THE MAIN BARS"));
+        }
+
         private const double Blank = double.NaN;
 
         private static readonly string[] None = Array.Empty<string>();
@@ -38,6 +56,24 @@ namespace RebarX.Core.Tests
         {
             PileSchedule schedule = input.Build();
             return SheetNotes.Lines(Expect.Type(schedule, "P1"), input.Preferences, projectNotes ?? None);
+        }
+
+        /// <summary>Levels from the cut-off (#1739) are said to be so under the units, where the piles' cut-offs differ and nowhere else.</summary>
+        [Theory]
+        [InlineData(VaryingLevels.FromCutOff, -3.0, true)]
+        [InlineData(VaryingLevels.FromCutOff, -2.5, false)]
+        [InlineData(VaryingLevels.CutOffAndToe, -3.0, false)]
+        [InlineData(VaryingLevels.HighestToLowest, -3.0, false)]
+        public void Levels_from_the_cut_off_are_noted(VaryingLevels way, double second, bool noted)
+        {
+            Input input = ExampleP1();
+            input.Piles = new List<PileRow> { new PileRow(0, "Q1", "P1", 0, 0, -2.5, -21), new PileRow(1, "Q2", "P1", 4, 0, second, -21.5) };
+            PileTypeSchedule type = Expect.Type(input.Build(), "P1").WithLevels(way);
+            IReadOnlyList<string> lines = SheetNotes.Lines(type, input.Preferences, None);
+            const string note = " LEVELS ARE FROM EACH PILE'S CUT-OFF, \u00B10.000: + ABOVE IT, \u2212 BELOW IT.";
+            Assert.Equal(noted, lines[1] == note);
+            Assert.Equal(noted ? 1 : 0, lines.Count(line => line == note));
+            Assert.Equal(lines.Skip(noted ? 2 : 1), SheetNotes.Lines(type, input.Preferences, None, print: id => id != "N-01"));
         }
 
         /// <summary>The schedule is the last numbered note, ahead of the user's lines.</summary>
@@ -197,7 +233,7 @@ namespace RebarX.Core.Tests
                 " RINGS 60d = 1200 mm (H20).",
                 "BARS ARE CUT FROM 12000 mm STOCK LENGTHS; LONGER RUNS ARE LAPPED AS ABOVE.",
                 "THE SPIRAL TAKES 1.5 EXTRA TURNS AT ITS TOP AND AT ITS BOTTOM; A CHANGE OF PITCH IS NOT AN END.",
-                " THE EXTRA TURNS TOUCH EACH OTHER; SHEET 2 DRAWS THEM APART FOR CLARITY.",
+                " THE EXTRA TURNS TOUCH EACH OTHER; SHEET 1 DRAWS THEM APART FOR CLARITY.",
                 "WHERE THE SPIRAL CHANGES PITCH OR SIZE INSIDE A CAGE, ONE SPIRAL LAPS THE OTHER.",
                 "RINGS ARE FIXED INSIDE THE LONGITUDINAL BARS.",
                 "CUT LENGTHS ARE ROUNDED UP TO A MULTIPLE OF 25 mm.",
@@ -227,7 +263,7 @@ namespace RebarX.Core.Tests
                 " RINGS 60d = 1200 mm (H20).",
                 "BARS ARE CUT FROM 12000 mm STOCK LENGTHS; LONGER RUNS ARE LAPPED AS ABOVE.",
                 "THE SPIRAL TAKES 1.5 EXTRA TURNS AT ITS TOP AND AT ITS BOTTOM; A CHANGE OF PITCH IS NOT AN END.",
-                " THE EXTRA TURNS TOUCH EACH OTHER; SHEET 2 DRAWS THEM APART FOR CLARITY.",
+                " THE EXTRA TURNS TOUCH EACH OTHER; SHEET 1 DRAWS THEM APART FOR CLARITY.",
                 "WHERE THE SPIRAL CHANGES PITCH OR SIZE INSIDE A CAGE, ONE SPIRAL LAPS THE OTHER.",
                 "RINGS ARE FIXED INSIDE THE LONGITUDINAL BARS.",
                 "CUT LENGTHS ARE ROUNDED UP TO A MULTIPLE OF 25 mm.",
@@ -509,6 +545,8 @@ namespace RebarX.Core.Tests
             if (zones.Where((_, i) => i % 5 == 3).Distinct().Count() > 1)
                 Assert.Equal(LargerBar, notes[start++]);
             Assert.Equal(expected, notes.Skip(start).Take(stock - start));
+            Assert.Equal(notes.Take(start).Concat(notes.Skip(stock)),
+                SheetNotes.Lines(Expect.Type(input.Build(), "P1"), input.Preferences, None, print: id => id != "N-06"));
             Assert.Equal(expected.Length == 0 ? 0 : 1, notes.Count(l => l.Contains("BUNDLE'S")));
         }
 
@@ -540,7 +578,7 @@ namespace RebarX.Core.Tests
         [Fact]
         public void A_type_an_Error_stopped_has_no_notes()
         {
-            // Sheet 2 draws no such type (PileScenes.Drawable), and its notes would mislead (#1457 gate). No cover on the type
+            // The elevation sheet draws no such type (PileScenes.Drawable), and its notes would mislead (#1457 gate). No cover on the type
             // and none in Settings, or one over the maximum: V-01 stops every bar type, and the cover would still print.
             Input unknown = ExampleP1();
             unknown.Types = new List<PileTypeRow> { new PileTypeRow(0, "P1", 1200, null, 18000, 2) };

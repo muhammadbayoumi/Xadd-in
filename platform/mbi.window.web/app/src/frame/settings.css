@@ -1,15 +1,17 @@
-/* The window's settings: a card over the whole window. Sizes are the drawn frame's of 2026-12-26 and Xadd-in issue
-   2332's. The card is the browser's own dialog; its rows come from the window, and nothing here knows one. */
+/* The window's settings: a card over the whole window. It is the browser's own dialog; its rows come from the window, and nothing
+   here knows one. Its sizes are those of Claude's own Settings, measured for Xadd-in issue 961: 44 px of the window stay free above
+   it and below it, and it is never larger than 1024 by 800. */
 .settings[open] {
-  --settings-room: 32px;
+  --settings-room: 44px;
+  --settings-header: 44px;
   position: fixed;
   inset: 0;
   box-sizing: border-box;
   display: grid;
-  grid-template: 45px minmax(0, 1fr) / 212px minmax(0, 1fr);
-  width: min(1026px, 100vw - 2 * var(--settings-room));
+  grid-template: var(--settings-header) minmax(0, 1fr) / 220px minmax(0, 1fr);
+  width: min(1024px, 100vw - 32px);
   max-width: none;
-  height: calc(100vh - 2 * var(--settings-room));
+  height: min(800px, 100vh - 2 * var(--settings-room));
   max-height: none;
   margin: auto;
   padding: 0;
@@ -34,15 +36,21 @@
   border-bottom: 1px solid var(--color-border);
 }
 
+/* Only the sign of the shared 28 px close button is larger: at 20 its cross is 12 px wide, as Claude's. */
+.settings > header .button svg {
+  width: 20px;
+  height: 20px;
+}
+
 .settings h2,
 .settings h3 {
   margin: 0;
-  font: 600 16px/20px "Segoe UI Semibold", "Segoe UI", sans-serif;
+  font: 600 15px/20px "Segoe UI Semibold", "Segoe UI", sans-serif;
 }
 
 .settings-sections {
   grid-area: 2 / 1;
-  padding: 8px;
+  padding: 16px;
   overflow: auto;
   border-inline-end: 1px solid var(--color-border);
 }
@@ -50,6 +58,7 @@
 .settings-rows {
   grid-area: 2 / 2;
   overflow: auto;
+  scrollbar-gutter: stable;                 /* align controls across long and short sections */
 }
 
 .settings h3 {
@@ -104,6 +113,14 @@
   max-width: 100%;
 }
 
+/* The label is outside the switch. Align the track with the other controls and keep a 56 by 28 target. */
+.settings-row > .switch {
+  grid-template-columns: max-content;
+  gap: 0;
+  padding: 4px 10px;
+  margin-inline-end: -10px;
+}
+
 /* As a card's answers: words wider than the row take more lines. */
 .settings-row > .button:not(.dropdown) {
   --button-height: auto;
@@ -117,15 +134,41 @@
   overflow-wrap: anywhere;
 }
 
+/* The two columns of the measured windows. Keep the compact layout below for narrow screens. */
+@media (width >= 760px) {
+  .settings-sections > .nav-row {
+    padding-left: 8px;
+    margin-bottom: 1px;
+  }
+
+  .settings-sections > .nav-row > svg:first-child {
+    width: 20px;
+    height: 20px;
+    margin-right: 12px;
+  }
+
+  /* A control needs 28 px. A title with one line of help needs 44 px. Longer text grows the row. */
+  .settings-row {
+    min-height: 53px;
+    padding-block: 12px;
+  }
+
+  .settings-help {
+    font: inherit;
+    margin-block-start: 4px;
+  }
+}
+
 @media (width < 760px) {
   .settings[open] {
     --settings-room: 16px;
-    grid-template: 45px auto minmax(0, 1fr) / minmax(0, 1fr);
+    grid-template: var(--settings-header) auto minmax(0, 1fr) / minmax(0, 1fr);
   }
 
   .settings-sections {
     display: flex;
     gap: 4px;
+    padding: 8px;
     overflow: auto hidden;
     border-inline-end: 0;
     border-bottom: 1px solid var(--color-border);
@@ -139,6 +182,21 @@
 
   .settings-rows {
     grid-area: 3 / 1;
+  }
+}
+
+/* Fit all three sections at 320 px, keeping the icons clear of the optional page mark. */
+@media (width < 360px) {
+  .settings-sections {
+    padding-inline: 4px;
+  }
+
+  .settings-sections > .nav-row {
+    padding-inline: 9px 4px;
+  }
+
+  .settings-sections > .nav-row > svg:first-child {
+    margin-right: 4px;
   }
 }
 

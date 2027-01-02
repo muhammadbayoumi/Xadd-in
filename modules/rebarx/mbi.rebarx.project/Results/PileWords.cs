@@ -70,9 +70,9 @@ namespace mbi.rebarx.ui.results
                     string of = Whole(count) + " of " + type + "'s " + Whole(data.Count("piles")) + " piles";
                     title = count == data.Count("piles") && (cutOffs == 0 || toes == 0) ? "No pile of " + type + " has a " + fields + " level."
                         : of + (named == null ? "" : ", " + Named(named, 0, count) + ",") + (count == 1 ? " has no " : " have no ") + fields + " level.";
-                    // What sheet 2 shows in their place: PileBottom.Left draws the bottom cover or, with none, nothing; ElevationScene.Level
+                    // What the elevation sheet shows in their place: PileBottom.Left draws the bottom cover or, with none, nothing; ElevationScene.Level
                     // gives depths where the piles share no cut-off.
-                    detail = "Sheet 2 writes a toe and draws the shaft below the cage only where every pile of a type has both levels. For " + type
+                    detail = "The elevation sheet writes a toe and draws the shaft below the cage only where every pile of a type has both levels. For " + type
                              + " it draws no more than the bottom cover there." + (cutOffs > 0 ? " Its other levels are given as depths below cut-off." : "")
                              + " Enter " + fields + " in Piles.";
                     return true;
@@ -162,6 +162,36 @@ namespace mbi.rebarx.ui.results
                                   : "Each zone has room for one gap only. In Cage, lengthen each zone until its Spacing fits, or enter a Spacing no larger than its gap.";
                     return true;
                 }
+                case PileRules.LastRingGapDiffers:
+                {
+                    int count = data.Count("zones");
+                    var gaps = new List<string>();
+                    for (int i = 1; i <= count; i++)
+                    {
+                        string n = i.ToString(CultureInfo.InvariantCulture);
+                        string typed = data.Typed("spacing" + n) + " mm", zone = " in the zone " + SpiralRange(data, n);
+                        gaps.Add(data.Typed("used" + n) + " mm" + (count == 1 ? zone + ". You entered " + typed : " instead of " + typed + zone));
+                    }
+                    title = data.Text("type") + "'s last ring gap is " + IssueWords.And(gaps) + ".";
+                    detail = "The room left at the end of " + (count == 1 ? "the" : "each")
+                             + " zone is less than one spacing, so its last gap is shorter. No ring is missing.";
+                    return true;
+                }
+                case PileRules.ShortSizeLap:
+                {
+                    int count = data.Count("count");
+                    title = "At " + data.Typed("to") + " mm in " + data.Text("type") + ", " + Of(count, "bar line")
+                            + (count == 1 ? " has" : " have") + " a short lap. The shortest lap is " + data.Typed("used")
+                            + " mm instead of " + data.Typed("lap") + " mm.";
+                    string reason = data.Text("reason");
+                    detail = (reason == "head" ? "RebarX gave the lower bars their full projection. The upper zone is too short for the full lap."
+                            : reason == "cutOff" ? "RebarX started the lower bars at cut-off. The upper zone is too short for the full lap."
+                            : reason == "toe" ? "RebarX stopped the bars at the bottom of the cage. The lower zone is too short for the full lap."
+                            : "RebarX kept both changes of bar size. The " + (reason == "upper" ? "upper" : "lower")
+                              + " bars are too short for the full lap.")
+                            + " Check " + FindingWords.Cell(PileTables.Longitudinal, RebarXTables.Length) + ".";
+                    return true;
+                }
                 case PileRules.BarsOutsideZone:
                 {
                     string problem = data.Text("problem");
@@ -200,6 +230,28 @@ namespace mbi.rebarx.ui.results
                                        : "Settings extends " + these + " " + (option == nameof(BarsPastZoneChange.OneLap) ? "one lap" : "by the typed length")
                                          + " past " + (single ? "its" : "their") + " zone. Choose None for " + RebarXTables.HeaderOf(PileTables.Settings, PileTables.BarsPastZoneChange)
                                          + " to stop " + them + " at the zone's end.";
+                    return true;
+                }
+                case PileRules.LapNotRaised:
+                {
+                    string used = data.Typed("used"), name = RebarXTables.HeaderOf(PileTables.Longitudinal, PileTables.RaiseLapBy), why = data.Text("reason");
+                    string at = data.Typed("to") + " mm";
+                    if (why == "size" || why == "above")
+                    {
+                        title = data.Text("type") + "'s lap at " + at + " is not raised. You entered " + data.Typed("typed") + " mm.";
+                        detail = why == "size" ? "The bars do not change size at the end of this zone. Clear " + name
+                                                 + ", or enter it on the zone whose bars change size at its end."
+                                               : "Settings runs the lower bars up past the change of bar size, so the lap is already above it. Clear " + name + ".";
+                        return true;
+                    }
+                    bool raised = data.Number("used") > 0;
+                    title = data.Text("type") + "'s lap at " + at + (raised ? " is raised by " + used + " mm" : " is not raised")
+                            + ". You entered " + data.Typed("typed") + " mm.";
+                    detail = (why == "lap" ? "A lap can rise by its whole length at most."
+                              : why == "lapAbove" ? "A higher lap would shorten the lap above it, at " + data.Typed("change") + " mm."
+                                           : "The bars it joins start " + used + " mm above the change of bar size, so the lap cannot start higher.")
+                             + (raised ? " Enter " + used + " or less in " + name + ", in " + RebarXTables.Words(PileTables.Longitudinal) + "."
+                                       : " Clear " + name + ".");
                     return true;
                 }
                 case PileRules.RingLapRounded:
@@ -273,6 +325,17 @@ namespace mbi.rebarx.ui.results
                                                                 + RebarXTables.Words(PileTables.Rings) + ", so that it starts higher"
                                                               : FindingWords.Cell(PileTables.Rings, RebarXTables.Length)) + ".";
                     return true;
+                case PileRules.CageEndRingLeftOut:
+                {
+                    string bottom = data.Typed("bottom") + " mm at the bottom", top = data.Has("top") ? data.Typed("top") + " mm at " : null;
+                    title = data.Text("type") + "'s rings leave "
+                            + (top == null ? bottom + " of the cage."
+                               : data.Typed("top") == data.Typed("bottom") ? top + "each end of the cage." : top + "the top of the cage and " + bottom + ".");
+                    detail = (top == null ? "The last ring zone" : "The cage") + " is not a whole number of " + data.Typed("spacing")
+                             + " mm spacings long, so RebarX uses one ring fewer and keeps the spacing as typed. To have a ring at the end of the cage, correct "
+                             + RebarXTables.HeaderOf(PileTables.Rings, RebarXTables.Length) + " or " + FindingWords.Cell(PileTables.Rings, PileTables.Spacing) + ".";
+                    return true;
+                }
                 case PileRules.TransverseAtHead:
                     string ties = data.Text("part");
                     title = data.Text("type") + "'s " + (ties == "both" ? "spiral and rings start" : ties == "spiral" ? "spiral starts" : "rings start")
@@ -286,7 +349,7 @@ namespace mbi.rebarx.ui.results
                     title = data.Text("type") + "'s last " + (part == "both" ? "ring and spiral turn stand" : part == "spiral" ? "spiral turn stands" : "ring stands")
                             + " no lower than " + data.Mm("last") + " mm, 75 mm above the pile's toe.";
                     detail = "The cage ends " + data.Mm("gap") + " mm above the toe, and its main bars go on to its end, at " + data.Mm("cage")
-                             + " mm. To take the " + (part == "both" ? "spiral and the rings" : part) + " to it, leave 75 mm or more below the cage: correct "
+                             + " mm. To " + (part == "spiral" ? "take the spiral to it" : "keep this from moving the " + (part == "both" ? "spiral and the rings" : "rings")) + ", leave 75 mm or more below the cage: correct "
                              + (data.Text("by") == "levels" ? FindingWords.Cell(PileTables.Piles, PileTables.Toe) + ", or "
                                                             : RebarXTables.HeaderOf(PileTables.Types, PileTables.BottomCover) + " or ")
                              + FindingWords.Cell(PileTables.Types, PileTables.CageLength) + ".";

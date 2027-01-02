@@ -32,7 +32,21 @@ namespace RebarX.UI.Tests.Drawing
 
         private static readonly IReadOnlyList<string> Notes = new[] { "ALL DIMENSIONS ARE IN mm AND LEVELS IN m. DO NOT SCALE." };
 
-        private static PlatformSheet Sheet2() => RebarXSheet2.Of(RebarXSheet2Tests.P1(), Title, Notes, 3, "v1");
+        // Independent specification of the two roles drawn at scale.
+        private static PlatformSheet Original(PlatformSheet sheet) => new PlatformSheet(sheet.Size, sheet.Viewports,
+            new PrintPalette("RX-", new[] { "drawing.bar", "drawing.bar.1", "drawing.bar.2", "drawing.bar.3",
+                "drawing.bar.4", "drawing.ring", "drawing.spiral" }, new[] { "drawing.spiral", "drawing.ring" }));
+
+        private static CadDocument Read(string format, PlatformSheet sheet)
+        {
+            var stream = new MemoryStream();
+            if (format == "dwg") SheetCad.WriteDwg(stream, sheet);
+            else SheetCad.WriteDxf(stream, sheet);
+            byte[] bytes = stream.ToArray();
+            return format == "dwg" ? DwgReader.Read(new MemoryStream(bytes), null) : DxfReader.Read(new MemoryStream(bytes), null);
+        }
+
+        private static PlatformSheet Sheet2() => RebarXSheet2.Of(SheetSize.A1, RebarXSheet2Tests.P1(), Title, Notes, [], [], [], null, 3, "v1", new List<string>().AddRange);
 
         // P1's spiral bar, mm: both its zones are H12.
         private static double SpiralBar() => RebarXSheet2Tests.P1().SpiralZones.Select(zone => zone.Bar).Distinct().Single();
@@ -166,13 +180,14 @@ namespace RebarX.UI.Tests.Drawing
                 .SelectMany(id => sheet.Viewports.Where(v => v.Id == id)).SelectMany(v => SpiralStrokes(v.Scene)).ToList();
             Assert.Contains(details, stroke => stroke.Kind == LineKind.Solid);
             Assert.Contains(details, stroke => stroke.Kind == LineKind.Dashed);
-            Assert.All(details, stroke => Assert.Equal(
-                new StrokeStyle(PileRoles.Spiral, stroke.Kind, stroke.Kind == LineKind.Solid ? width : width * Helix.BackShare, SizeUnit.Paper), stroke));
+            Assert.All(details, stroke => Assert.Equal(SizeUnit.Paper, stroke.Unit));
+            Assert.Equal(new[] { width * Helix.BackShare, width },
+                         details.Select(s => s.Width).Distinct().OrderBy(w => w));
 
             List<StrokeStyle> sections = Cuts().Select(cut => RebarXSheet2.SectionId(cut))
                 .SelectMany(id => sheet.Viewports.Where(v => v.Id == id)).SelectMany(v => SpiralStrokes(v.Scene)).ToList();
             Assert.NotEmpty(sections);
-            Assert.All(sections, stroke => Assert.Equal(SizeUnit.Device, stroke.Unit));
+            Assert.All(sections, stroke => Assert.Equal((SizeUnit.Paper, width), (stroke.Unit,stroke.Width)));
         }
 
         [Fact]
@@ -182,12 +197,13 @@ namespace RebarX.UI.Tests.Drawing
             // and in the pile head's detail at 1:20 (#1359) an H12's 0.6 and 0.42; its bars and ring print at the reinforcement's weight.
             PlatformSheet sheet = Sheet2();
             var font = new TrueTypeFont(File.ReadAllBytes(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Fonts), "segoeui.ttf")));
+            Assert.Equal(SheetPdf.Write(Original(sheet), font), SheetPdf.Write(sheet, font));
             string content = SheetPdf.Content(sheet, font, FontSubset.Of(font, SheetPdf.TextOf(sheet))).Text;
 
             double[] widths = content.Split('\n').Where(line => line.EndsWith(" w", StringComparison.Ordinal))
                 .Select(line => double.Parse(line.Substring(0, line.Length - 2), CultureInfo.InvariantCulture))
                 .Distinct().OrderBy(w => w).ToArray();
-            Assert.Equal(new[] { PrintPalette.ThinMm, RebarXSheet2.HelixMm, 0.42, PrintPalette.ThickMm, 0.6, 0.84, 1.2 }, widths);
+            Assert.Equal(new[] { PrintPalette.ThinMm, RebarXSheet2.HelixMm, 0.42, PrintPalette.ThickMm, 0.6, 0.84, 1, 1.2, 2 }, widths);
         }
 
         [Theory]
@@ -195,26 +211,27 @@ namespace RebarX.UI.Tests.Drawing
         public void Sheet2_s_cad_file_carries_the_helix_light_and_the_details_at_the_bar_s_width(string format)
         {
             PlatformSheet sheet = Sheet2();
-            var stream = new MemoryStream();
-            if (format == "dwg") SheetCad.WriteDwg(stream, sheet);
-            else SheetCad.WriteDxf(stream, sheet);
-            byte[] bytes = stream.ToArray();
-            CadDocument read = format == "dwg" ? DwgReader.Read(new MemoryStream(bytes), null) : DxfReader.Read(new MemoryStream(bytes), null);
+            CadDocument read = Read(format, sheet);
+            var expected = Read(format, Original(sheet));
+            Assert.Equal(expected.Entities.Select(Signature), read.Entities.Select(Signature));
+
+            static object Signature(Entity e) => (e.GetType(), e.Layer.Name, e.Layer.LineWeight, e.LineWeight, e.LineType.Name);
 
             // The elevation's helix and the sections' cut share the spiral's layer, at the role's 0.50: the helix's lines
             // carry 0.35, and the cut's circles the layer's own.
-            List<Entity> spiral = read.Entities.Where(e => e.Layer.Name == SheetCad.LayerName(PileRoles.Spiral, "spiral")).ToList();
+            List<Entity> spiral = read.Entities.Where(e => e.Layer.Name == "RX-drawing.spiral-spiral").ToList();
             Assert.Equal(LineWeightType.W50, spiral[0].Layer.LineWeight);
             List<LwPolyline> helix = spiral.OfType<LwPolyline>().ToList();
             Assert.NotEmpty(helix);
             Assert.All(helix, line => Assert.Equal(LineWeightType.W35, line.LineWeight));
             Assert.NotEmpty(spiral.OfType<Circle>());
-            Assert.All(spiral.OfType<Circle>(), circle => Assert.Equal(LineWeightType.ByLayer, circle.LineWeight));
+            Assert.All(spiral.OfType<Circle>(), circle => Assert.Equal(LineWeightType.W120, circle.LineWeight));
 
             // The details' helix: an H12 at 1:10, 1.2 mm in front and 0.84 behind, the nearest standard lineweights 1.20 and 0.80.
-            List<LwPolyline> details = read.Entities.Where(e => e.Layer.Name == SheetCad.LayerName(PileRoles.Spiral, "details"))
+            List<LwPolyline> details = read.Entities.Where(e => e.Layer.Name == "RX-drawing.spiral-details")
                 .OfType<LwPolyline>().ToList();
-            Assert.Equal(new[] { LineWeightType.W80, LineWeightType.W120 }, details.Select(line => line.LineWeight).Distinct().OrderBy(w => (short)w));
+            Assert.Contains(read.Entities.OfType<LwPolyline>(), line => Math.Abs(line.ConstantWidth - 2) < 1e-6);
+            Assert.Equal(new[] { LineWeightType.W80, LineWeightType.W120 }, details.Where(line => line.ConstantWidth == 0).Select(line => line.LineWeight).Distinct().OrderBy(w => (short)w));
         }
     }
 }

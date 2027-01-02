@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.Collections.ObjectModel;
 using System.Globalization;
 using System.Linq;
 
@@ -17,10 +16,45 @@ namespace mbi.rebarx.core
     /// </summary>
     public static class SheetNotes
     {
+        // Stored in project files. Never renumber or reuse these identifiers.
+        /// <summary>Identifier for units and levels.</summary>
+        public const string Units = "N-01";
+        /// <summary>Identifier for shape codes.</summary>
+        public const string Shapes = "N-02";
+        /// <summary>Identifier for steel grades.</summary>
+        public const string SteelGrade = "N-03";
+        /// <summary>Identifier for cover.</summary>
+        public const string Cover = "N-04";
+        /// <summary>Identifier for lap lengths.</summary>
+        public const string LapLengths = "N-05";
+        /// <summary>Identifier for bundle lap positions.</summary>
+        public const string BundlePositions = "N-06";
+        /// <summary>Identifier for stock length.</summary>
+        public const string Stock = "N-07";
+        /// <summary>Identifier for spiral turns.</summary>
+        public const string SpiralTurns = "N-08";
+        /// <summary>Identifier for pile cap ties.</summary>
+        public const string CapTies = "N-09";
+        /// <summary>Identifier for spiral changes.</summary>
+        public const string SpiralChanges = "N-10";
+        /// <summary>Identifier for rings.</summary>
+        public const string Rings = "N-11";
+        /// <summary>Identifier for cut length rounding.</summary>
+        public const string Rounding = "N-12";
+        /// <summary>Identifier for the schedule reference.</summary>
+        public const string Schedule = "N-13";
+
+        /// <summary>All generated notes in drawing order.</summary>
+        public static IReadOnlyList<string> Names { get; } = Array.AsReadOnly(new[]
+        {
+            Units, Shapes, SteelGrade, Cover, LapLengths, BundlePositions, Stock,
+            SpiralTurns, CapTies, SpiralChanges, Rings, Rounding, Schedule
+        });
+
         /// <summary>
         /// The notes block's lines for one pile type, in the page's order:
         /// <list type="number">
-        /// <item>the units;</item>
+        /// <item>the units, and where the piles' cut-offs differ and the levels are from the cut-off, a line that says so (#1739);</item>
         /// <item>the BS 8666 edition for shape codes and steel notation, regardless of rounding. The compliance claim
         /// belongs to the A4 schedule (#1649).</item>
         /// <item>the steel's letter and grades, which BS 8666:2020 gives on two lines;</item>
@@ -51,24 +85,49 @@ namespace mbi.rebarx.core
         /// (<see cref="PileTypeSchedule.DrawingStops"/>). A bar type a Warning left out has no line of its own (#1839).
         /// </exception>
         /// <exception cref="ArgumentOutOfRangeException">A bar-shapes reference RebarX does not have.</exception>
-        public static IReadOnlyList<string> Lines(PileTypeSchedule type, PilePreferences preferences, IReadOnlyList<string> projectNotes, int? scheduleSheet = null)
+        /// <param name="elevation">Sheet showing the turns.</param>
+        /// <param name="print">Which generated notes to include by name. The default includes all.</param>
+        public static IReadOnlyList<string> Lines(PileTypeSchedule type, PilePreferences preferences, IReadOnlyList<string> projectNotes, int? scheduleSheet = null, int elevation = 1,
+                                                  Func<string, bool> print = null)
         {
             if (type == null) throw new ArgumentNullException(nameof(type));
             if (preferences == null) throw new ArgumentNullException(nameof(preferences));
             if (projectNotes == null) throw new ArgumentNullException(nameof(projectNotes));
             if (projectNotes.Any(line => line == null)) throw new ArgumentException("A project note is null.", nameof(projectNotes));
+            var lines = Named(type, preferences, scheduleSheet, elevation, print == null || print(LapLengths))
+                .Where(line => print == null || print(line.Name)).Select(line => line.Text).ToList();
+            if (projectNotes.Count > 0)
+            {
+                lines.Add(" PROJECT NOTES:");
+                lines.AddRange(projectNotes.Select(line => " " + line));
+            }
+            return lines.AsReadOnly();
+        }
+
+        /// <summary>Generated lines before the project's choices, including each continuation under its parent's name.</summary>
+        public static IReadOnlyList<(string Name, string Text)> Named(PileTypeSchedule type, PilePreferences preferences, int? scheduleSheet, int elevation, bool showLaps)
+        {
+            if (type == null) throw new ArgumentNullException(nameof(type));
+            if (preferences == null) throw new ArgumentNullException(nameof(preferences));
             if (type.DrawingStops) throw new ArgumentException("The pile type has no notes: its drawing stops.", nameof(type));
 
             string letter = BarShapes.SteelLetter(type.ShapeReference);
-            var lines = new List<string>
+            var lines = new List<(string Name, string Text)>();
+            void Add(string name, string text) => lines.Add((name, text));
+            void Group(string name, IEnumerable<string> words)
             {
-                "ALL DIMENSIONS ARE IN mm AND LEVELS IN m. DO NOT SCALE.",
-                "SHAPE CODES AND STEEL NOTATION TO " + BarShapes.Name(type.ShapeReference) + ".",
-            };
-            lines.AddRange(Steel(letter, type.ShapeReference));
+                foreach (string line in words) Add(name, line);
+            }
 
-            // With no spiral the main bars are the outermost (#1839).
-            lines.Add((type.IsBlocked(BarRole.Spiral) ? "COVER TO THE MAIN BARS: " : "COVER TO THE SPIRAL: ") + Number(type.Cover, "0.##") + " mm.");
+            Add(Units, "ALL DIMENSIONS ARE IN mm AND LEVELS IN m. DO NOT SCALE.");
+            if (!type.CutOff.HasValue && type.CutOffs != null && type.VaryingLevels == VaryingLevels.FromCutOff)
+                Add(Units, " LEVELS ARE FROM EACH PILE'S CUT-OFF, \u00B10.000: + ABOVE IT, \u2212 BELOW IT.");
+            Add(Shapes, "SHAPE CODES AND STEEL NOTATION TO " + BarShapes.Name(type.ShapeReference) + ".");
+            Group(SteelGrade, Steel(letter, type.ShapeReference));
+
+            // With no spiral the main bars are the outermost (#1839). A type with neither has no cover, and one with no bars no cutting (#1904).
+            if (Has(type, BarRole.Longitudinal) || Has(type, BarRole.Spiral))
+                Add(Cover, (type.IsBlocked(BarRole.Spiral) ? "COVER TO THE MAIN BARS: " : "COVER TO THE SPIRAL: ") + Number(type.Cover, "0.##") + " mm.");
 
             // The longitudinal and spiral laps share the note's first line and the rings' takes a second, as on the page;
             // rings without either take the first line themselves.
@@ -91,41 +150,38 @@ namespace mbi.rebarx.core
             if (first.Length > 0)
             {
                 string[] after = new[] { single == null ? null : bundles, rings }.Where(p => p != null).ToArray();
-                lines.Add("LAPS: " + string.Join(", ", first) + (after.Length == 0 ? "." : ","));
-                for (int i = 0; i < after.Length; i++) lines.Add(" " + after[i] + (i == after.Length - 1 ? "." : ","));
+                Add(LapLengths, "LAPS: " + string.Join(", ", first) + (after.Length == 0 ? "." : ","));
+                for (int i = 0; i < after.Length; i++) Add(LapLengths, " " + after[i] + (i == after.Length - 1 ? "." : ","));
             }
-            else if (rings != null) lines.Add("LAPS: " + rings + ".");
+            else if (rings != null) Add(LapLengths, "LAPS: " + rings + ".");
             if (laps.Any(lap => lap.Above.Bar != lap.Below.Bar))
-                lines.Add(" WHERE THE MAIN BARS CHANGE SIZE, THE LAP IS THE LARGER BAR'S.");
+                Add(LapLengths, " WHERE THE MAIN BARS CHANGE SIZE, THE LAP IS THE LARGER BAR'S.");
 
-            lines.AddRange(BundleLaps(type, reference));
-            lines.Add("BARS ARE CUT FROM " + Number(preferences.StockLength, "0.##") + " mm STOCK LENGTHS; LONGER RUNS ARE LAPPED AS ABOVE.");
+            Group(BundlePositions, BundleLaps(type, reference));
+            if (type.Bars.Count > 0)
+                Add(Stock, "BARS ARE CUT FROM " + Number(preferences.StockLength, "0.##") + " mm STOCK LENGTHS; LONGER RUNS ARE LAPPED"
+                    + (showLaps ? " AS ABOVE." : "."));
             if (Has(type, BarRole.Spiral))
-                lines.AddRange(EndTurns(preferences, JointReached(type, BarCutting.Tolerance), JointReached(type, -BarCutting.Tolerance)));
+                Group(SpiralTurns, EndTurns(preferences, elevation, JointReached(type, BarCutting.Tolerance), JointReached(type, -BarCutting.Tolerance)));
             bool spiralInCap = type.Placements.Any(b => b.InCap && b.Role == BarRole.Spiral);
             bool ringsInCap = type.Placements.Any(b => b.InCap && b.Role == BarRole.Ring);
             if (spiralInCap || ringsInCap)
             {
                 string bars = spiralInCap ? (ringsInCap ? "SPIRAL AND RINGS" : "SPIRAL") : "RINGS";
-                lines.Add("THE " + bars + " IN THE PILE CAP " + (ringsInCap ? "ARE" : "IS") + " FIXED ON SITE, AFTER THE PILE HEAD IS CUT DOWN.");
+                Add(CapTies, "THE " + bars + " IN THE PILE CAP " + (ringsInCap ? "ARE" : "IS") + " FIXED ON SITE, AFTER THE PILE HEAD IS CUT DOWN.");
             }
             if (Has(type, BarRole.Spiral) && type.SpiralZones.Take(type.SpiralZones.Count - 1).Any(zone =>
                     type.Cages.All(cage => Math.Abs(zone.To - cage.To) > BarCutting.Tolerance)))
-                lines.Add("WHERE THE SPIRAL CHANGES PITCH OR SIZE INSIDE A CAGE, ONE SPIRAL LAPS THE OTHER.");
-            if (Has(type, BarRole.Ring)) lines.Add(type.Cages.Count > 1
+                Add(SpiralChanges, "WHERE THE SPIRAL CHANGES PITCH OR SIZE INSIDE A CAGE, ONE SPIRAL LAPS THE OTHER.");
+            if (Has(type, BarRole.Ring)) Add(Rings, type.Cages.Count > 1
                 ? "RINGS ARE FIXED INSIDE THE LONGITUDINAL BARS; AT A JOINT THEY ARE THE UPPER CAGE'S."
                 : "RINGS ARE FIXED INSIDE THE LONGITUDINAL BARS.");
-            lines.Add("CUT LENGTHS ARE ROUNDED UP TO A MULTIPLE OF " + Number(preferences.CutLengthStep, "0") + " mm.");
+            Add(Rounding, "CUT LENGTHS ARE ROUNDED UP TO A MULTIPLE OF " + Number(preferences.CutLengthStep, "0") + " mm.");
 
             if (scheduleSheet.HasValue)
-                lines.Add("BAR SCHEDULE: SEE SHEET " + scheduleSheet.Value.ToString(CultureInfo.InvariantCulture) + ".");
+                Add(Schedule, "BAR SCHEDULE: SEE SHEET " + scheduleSheet.Value.ToString(CultureInfo.InvariantCulture) + ".");
 
-            if (projectNotes.Count > 0)
-            {
-                lines.Add(" PROJECT NOTES:");
-                lines.AddRange(projectNotes.Select(line => " " + line));
-            }
-            return new ReadOnlyCollection<string>(lines);
+            return lines.AsReadOnly();
         }
 
         /// <summary>
@@ -235,14 +291,14 @@ namespace mbi.rebarx.core
         /// for a pile made in more than one cage, what the spirals do where two meet (<see cref="SpiralAtCageJoint"/>, #1222), so
         /// that nobody takes the joint for an end.
         /// </summary>
-        private static IEnumerable<string> EndTurns(PilePreferences preferences, bool joint, bool reached)
+        private static IEnumerable<string> EndTurns(PilePreferences preferences, int elevation, bool joint, bool reached)
         {
             double turns = preferences.SpiralExtraTurns, closing = preferences.SpiralJointTurns;
             string ends = turns > 0
                 ? "THE SPIRAL TAKES " + Number(turns, "0.##") + " EXTRA TURNS AT ITS TOP AND AT ITS BOTTOM; A CHANGE OF PITCH "
                 : "THE SPIRAL TAKES NO EXTRA TURNS AT ITS TOP OR AT ITS BOTTOM.";
-            // Sheet 2 spreads them, as turns that touch print as one thick line (#1892).
-            const string apart = " THE EXTRA TURNS TOUCH EACH OTHER; SHEET 2 DRAWS THEM APART FOR CLARITY.";
+            // The elevation sheet spreads them, as turns that touch print as one thick line (#1892).
+            string apart = " THE EXTRA TURNS TOUCH EACH OTHER; SHEET " + elevation.ToString(CultureInfo.InvariantCulture) + " DRAWS THEM APART FOR CLARITY.";
             const string laps = "THE UPPER CAGE'S SPIRAL LAPS THE LOWER ONE'S.";
             // Broken here, as the notes block holds about 100 characters on a line and does not wrap them.
             if (joint && closing == 0)
@@ -253,8 +309,8 @@ namespace mbi.rebarx.core
             bool closes = !joint && reached && closing > 0;
             if (joint || closes)
                 lines.Add(turns > 0
-                    ? " THE EXTRA AND CLOSING TURNS TOUCH EACH OTHER; SHEET 2 DRAWS THEM APART FOR CLARITY."
-                    : " THE CLOSING TURNS TOUCH EACH OTHER; SHEET 2 DRAWS THEM APART FOR CLARITY.");
+                    ? " THE EXTRA AND CLOSING TURNS TOUCH EACH OTHER; SHEET " + elevation.ToString(CultureInfo.InvariantCulture) + " DRAWS THEM APART FOR CLARITY."
+                    : " THE CLOSING TURNS TOUCH EACH OTHER; SHEET " + elevation.ToString(CultureInfo.InvariantCulture) + " DRAWS THEM APART FOR CLARITY.");
             else if (turns > 0) lines.Add(apart);
             if (closes) lines.Add(" WHERE IT ENDS AT THE JOINT BETWEEN TWO CAGES THE SPIRAL TAKES " + Number(closing, "0.##") + " CLOSING TURNS.");
             if (!joint) return lines;

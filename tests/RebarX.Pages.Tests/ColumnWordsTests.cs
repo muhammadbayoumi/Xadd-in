@@ -38,8 +38,8 @@ namespace RebarX.Pages.Tests
                 "Bar past size change", "Added bars start", "Lap clear spacing", "Ring distribution", "Spiral end turns",
                 "Round as the code says", "Bar shape reference", "Key plan piles", "Bars past zone change",
                 "Stagger of the laps in a bundle", "Test pile title", "Setting-out piles", "Coordinate grid",
-                "Bar projection unit", "Show lap sections", "Spiral at a cage joint", "Full stock bars", "Detailing reference",
-                "Spiral into the pile cap", "Spiral and rings 75 mm from head", "Legal owner",
+                "Bar projection unit", "Lap sections", "Spiral at a cage joint", "Full stock bars", "Detailing reference",
+                "Spiral into the pile cap", "Spiral and rings 75 mm from head", "Legal owner", "Zone lengths", "Levels where cut-offs differ", "Cage sections",
             };
             expected.AddRange(choices.Select(header => (PileTables.Settings, header, "Left blank, so RebarX takes this choice.")));
             Assert.Equal(expected, ColumnWords.Columns());

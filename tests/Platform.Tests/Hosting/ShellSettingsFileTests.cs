@@ -23,7 +23,8 @@ namespace Platform.Tests.Hosting
         // Settings other than Install's in every value, so a read that took a value from the wrong name, or gave another
         // value Install's, shows.
         private static readonly WindowSettings Apart = new WindowSettings(
-            WindowLook.Mint, WindowThemeChoice.Dark, BannerTime.CloseByItself, false, true, SidebarCollapse.Icons);
+            WindowLook.Mint, WindowThemeChoice.Dark, BannerTime.CloseByItself, false, true, SidebarCollapse.Icons, false,
+            new DrawingColours(DrawingColour.Ochre, DrawingColour.Teal, DrawingColour.Magenta));
 
         private readonly string _root = Path.Combine(Path.GetTempPath(), "mbi-shell-settings-" + Guid.NewGuid().ToString("N"));
         private readonly RecordingLog _log = new RecordingLog();
@@ -316,12 +317,17 @@ namespace Platform.Tests.Hosting
         // The window's settings (W-S6 part 5b, #961): the windowSettings entry of the shared file, which is
         // the web window's and no module's (#1969, 2.11).
 
-        [Fact]
-        public void A_settings_write_then_a_read_gives_the_same_settings()
+        [Theory]
+        [InlineData(WindowLook.Clay, "Clay")]
+        [InlineData(WindowLook.Mint, "Mint")]
+        [InlineData(WindowLook.Mbi, "Mbi")]
+        public void A_settings_write_then_a_read_gives_the_same_settings(WindowLook look, string storedName)
         {
-            _store.ChangeWindowSettings(_ => Apart);
+            var settings = Apart.WithLook(look);
+            _store.ChangeWindowSettings(_ => settings);
 
-            Assert.Equal(Apart, _store.ReadWindowSettings());
+            Assert.Equal(storedName, (string)JObject.Parse(File.ReadAllText(SharedPath))["windowSettings"]["look"]);
+            Assert.Equal(settings, _store.ReadWindowSettings());
             Assert.Empty(_log.Warnings);
         }
 
@@ -362,7 +368,7 @@ namespace Platform.Tests.Hosting
         }
 
         // A case names the value under test and gives the JSON the entry holds for it, or null where the entry lacks
-        // it. The other five values are Apart's, as the file writes them.
+        // it. The others are Apart's, as the file writes them.
         [Theory]
         [InlineData("look", null)]
         [InlineData("look", "\"Purple\"")]
@@ -390,6 +396,18 @@ namespace Platform.Tests.Hosting
         [InlineData("collapse", "\"Shown\"")]
         [InlineData("collapse", "\"icons\"")]
         [InlineData("collapse", "1")]
+        [InlineData("barColour", null)]
+        [InlineData("barColour", "\"Red\"")]
+        [InlineData("barColour", "\"teal\"")]
+        [InlineData("barColour", "2")]
+        [InlineData("spiralColour", null)]
+        [InlineData("spiralColour", "\"Red\"")]
+        [InlineData("spiralColour", "\"teal\"")]
+        [InlineData("spiralColour", "2")]
+        [InlineData("ringColour", null)]
+        [InlineData("ringColour", "\"Red\"")]
+        [InlineData("ringColour", "\"teal\"")]
+        [InlineData("ringColour", "2")]
         public void A_value_missing_or_not_taken_is_the_install_value_and_the_others_are_kept(string name, string json)
         {
             var entry = new JObject
@@ -400,6 +418,9 @@ namespace Platform.Tests.Hosting
                 ["sidebarAtStart"] = Apart.SidebarAtStart,
                 ["sidePaneAtStart"] = Apart.SidePaneAtStart,
                 ["collapse"] = Apart.Collapse.ToString(),
+                ["barColour"] = "Ochre",
+                ["spiralColour"] = "Teal",
+                ["ringColour"] = "Magenta",
             };
             entry.Remove(name);
             if (json != null) entry[name] = JToken.Parse(json);
@@ -416,6 +437,9 @@ namespace Platform.Tests.Hosting
             Assert.Equal(name == "sidePaneAtStart" ? WindowSettings.Install.SidePaneAtStart : Apart.SidePaneAtStart,
                 read.SidePaneAtStart);
             Assert.Equal(name == "collapse" ? WindowSettings.Install.Collapse : Apart.Collapse, read.Collapse);
+            Assert.Equal(name == "barColour" ? DrawingColour.Standard : DrawingColour.Ochre, read.Drawing.Bars);
+            Assert.Equal(name == "spiralColour" ? DrawingColour.Standard : DrawingColour.Teal, read.Drawing.Spiral);
+            Assert.Equal(name == "ringColour" ? DrawingColour.Standard : DrawingColour.Magenta, read.Drawing.Rings);
         }
 
         [Fact]
@@ -489,6 +513,20 @@ namespace Platform.Tests.Hosting
         public void A_null_change_is_refused()
         {
             Assert.Throws<ArgumentNullException>(() => _store.ChangeWindowSettings(null));
+        }
+
+        [Fact]
+        public void The_page_mark_defaults_off_and_round_trips()
+        {
+            WriteShared("""{"windowSettings":{"theme":"Dark"}}""");
+            Assert.False(_store.ReadWindowSettings().PageBar);
+            _store.ChangeWindowSettings(s => s.WithPageBar(true));
+            var saved = JObject.Parse(File.ReadAllText(SharedPath))["windowSettings"];
+            Assert.Equal("Dark", (string)saved["theme"]);
+            Assert.True((bool)saved["pageBar"]);
+            Assert.True(_store.ReadWindowSettings().PageBar);
+            _store.ChangeWindowSettings(s => s.Reset());
+            Assert.False(_store.ReadWindowSettings().PageBar);
         }
 
         [Fact]
@@ -751,6 +789,18 @@ namespace Platform.Tests.Hosting
             Assert.Equal(300, (int)entry["sidebarWidth"]);
             Assert.Equal(500, (int)entry["sidePaneWidth"]);
             Assert.True((bool)entry["paneOnLeft"]);
+        }
+
+        [Theory]
+        [InlineData(PaneDock.Top)]
+        [InlineData(PaneDock.Bottom)]
+        public void A_pane_remembers_both_dimensions_when_stacked(PaneDock dock)
+        {
+            var parts = new KeptParts(300, 500, dock, 240);
+            _store.ChangeParts(_ => parts);
+            Assert.Equal(parts, _store.ReadParts());
+            WriteShared("{ \"parts\": { \"paneOnLeft\": true, \"paneDock\": \"Unknown\", \"sidePaneHeight\": -1 } }");
+            Assert.Equal(new KeptParts(null, null, true), _store.ReadParts());
         }
 
         [Fact]

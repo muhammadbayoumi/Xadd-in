@@ -1,0 +1,54 @@
+.findings > .banner { flex: none; margin: 8px 8px 0; }
+.findings > .loading { margin: 14px; overflow: hidden; }
+.findings ul { position: relative; padding: 0; margin: 0; list-style: none; overflow: auto; }
+.findings li + li { border-top: 1px solid var(--color-border); }
+
+.findings li button {
+  display: flex;
+  align-items: flex-start;
+  box-sizing: border-box;
+  width: 100%;
+  padding: 12px 16px;
+  border: 0;
+  background: transparent;
+  color: var(--color-foreground);
+  font: inherit;
+  font-size: 12px;
+  line-height: 16px;
+  text-align: start;
+}
+
+.findings li button > span {
+  display: grid;
+  flex: 1;
+  min-width: 0;
+  gap: 2px;
+  margin-left: 12px;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.findings li svg { flex: none; width: 16px; height: 16px; }
+.findings li svg.detail { margin-left: 8px; align-self: center; }
+.findings [data-kind="error"] > svg:first-child { color: var(--color-destructive); }
+.findings [data-kind="warning"] > svg:first-child { color: var(--color-warning); }
+.findings [data-kind="info"] > svg:first-child { color: var(--color-info); }
+.findings .detail { color: var(--color-tertiary-foreground); }
+.findings li.guided { margin: 12px; border: 0; }
+.findings li.guided button { border: 1px solid var(--color-border); border-radius: var(--button-corner); background: var(--color-card); }
+.findings li.guided .detail { color: var(--color-muted-foreground); }
+.finding-place { margin: 2px 0 6px; color: var(--color-muted-foreground); }
+.finding-action { display: flex; align-items: center; gap: 6px; margin-top: 8px; font-weight: 600; }
+.finding-notice { padding: 10px 16px; font-size: 12px; color: var(--color-muted-foreground); overflow-wrap: anywhere; }
+.findings li button:not([aria-disabled]) { cursor: pointer; }
+.findings li button:hover { background: var(--color-accent); }
+.findings li button:hover .detail { color: var(--color-muted-foreground); }
+.findings li button:focus-visible { outline: 2px solid var(--color-ring); outline-offset: -2px; }
+
+/* Mint light's warning sign falls below 3:1 on the accent. */
+:root[data-theme="supabase.light"] .findings li [data-kind="warning"]:hover > svg:first-child { color: inherit; }
+
+:root[data-theme="contrast"] .findings li button,
+:root[data-theme="contrast"] .findings li button :is(svg, span) { color: CanvasText; }
+:root[data-theme="contrast"] .findings li button:hover,
+:root[data-theme="contrast"] .findings li button:hover :is(svg, span) { color: HighlightText; outline-color: HighlightText; }

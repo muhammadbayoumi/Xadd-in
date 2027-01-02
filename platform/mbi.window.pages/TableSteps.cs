@@ -35,9 +35,12 @@ namespace mbi.window.pages
         public TableStep(string description) => Batch = new EditBatch(description);
 
         public EditBatch Batch { get; }
+        public bool IsBlockEdit;
+        public TableEditorRow NamingCopy;
+        public Action Written;
 
         public readonly List<CellEdit> Cells = new List<CellEdit>();
-        /// <summary>The added rows, the batch's inserts one for one and in order.</summary>
+        /// <summary>This table's inserts, in order, before any other tables' rows.</summary>
         public readonly List<TableEditorRow> Inserts = new List<TableEditorRow>();
         /// <summary>The deleted rows, the batch's deletes one for one and in order.</summary>
         public readonly List<TableEditorRow> Deletes = new List<TableEditorRow>();
@@ -107,6 +110,8 @@ namespace mbi.window.pages
 
         // What a page gives a row the window adds (Attach): its values and its place; null for none.
         private readonly Func<NewRowRead, NewRowFill> _fill;
+        private readonly Func<RowCopied, IReadOnlyList<RowBeside>> _rowsBeside;
+        private readonly RelatedEdits _related;
         // What a page sets on the rows left as rows are deleted (Attach); null for nothing.
         private readonly Func<RowsDeleted, IReadOnlyList<RowSet>> _afterDelete;
         // The added rows sent at least once, also where Excel refused them: any change of one sends it again.
@@ -131,7 +136,8 @@ namespace mbi.window.pages
 
         /// <summary>Connect one table to the service. The owner posts follow-up steps on a later turn.</summary>
         public TableSteps(EditService edits, TableSchema schema, ITableStepsOwner owner, Func<EditTicket, TableSnapshot, string> refusalWords,
-                          Action<Action> post, Func<NewRowRead, NewRowFill> fill = null, Func<RowsDeleted, IReadOnlyList<RowSet>> afterDelete = null)
+                          Action<Action> post, Func<NewRowRead, NewRowFill> fill = null, Func<RowsDeleted, IReadOnlyList<RowSet>> afterDelete = null,
+                          Func<RowCopied, IReadOnlyList<RowBeside>> rowsBeside = null, RelatedEdits related = null)
         {
             _edits = edits ?? throw new ArgumentNullException(nameof(edits));
             _schema = schema ?? throw new ArgumentNullException(nameof(schema));
@@ -139,6 +145,8 @@ namespace mbi.window.pages
             _post = post ?? throw new ArgumentNullException(nameof(post));
             _fill = fill;
             _afterDelete = afterDelete;
+            _rowsBeside = rowsBeside;
+            _related = related;
             _owner = owner ?? throw new ArgumentNullException(nameof(owner));
             _refusalWords = refusalWords;
             _edits.PendingEnded += OnPendingEnded;
@@ -169,7 +177,8 @@ namespace mbi.window.pages
             _sending = step;
             try
             {
-                ticket = _edits.Submit(step.Batch);
+                AddRowsBeside(step);
+                ticket = _related == null ? _edits.Submit(step.Batch) : _edits.SubmitWithRelated(step.Batch, _tableId, _related.Invoke);
             }
             catch
             {
@@ -197,6 +206,57 @@ namespace mbi.window.pages
             foreach (TableEditorRow row in step.Inserts) _owner.RowWaits(row, RowPending.Added);
             foreach (TableEditorRow row in step.Deletes) _owner.RowWaits(row, RowPending.Deleted);
             _owner.StepAnswered(ticket, step, null);
+        }
+
+        // A second Add can take its values from a draft, even one since deleted. A row that had its name was the source itself: once it is
+        // deleted there is none, and the rows of an older one would not go with its values.
+        private RowSnapshot NamedSource(TableEditorRow from, string name)
+        {
+            if (!_edits.Current.Tables.TryGetValue(_tableId, out TableSnapshot table)) return null;
+            for (; from != null; from = from.CopiedFrom)
+            {
+                if (!_owner.Has(from) && from.Key.Length != 0) return null;
+                if (from.IsNew || !_owner.Has(from)) continue;
+                var held = TableRows.Find(table, RefOf(from));
+                if (held != null && !held[name].IsBlank) return held;
+            }
+            return null;
+        }
+
+        // Append only after all of this table's inserts so that AnswerRows still finds them by position.
+        // A refused name keeps its source for the corrected name. A paste consumes the name without copying.
+        private void AddRowsBeside(TableStep step)
+        {
+            if (_rowsBeside == null || _schema.KeyHeaders.Count != 1) return;
+            string name = _schema.KeyHeaders[0];
+            foreach (var row in step.Inserts.Concat(step.Cells.Where(c => TableHeaders.Comparer.Equals(c.Header, name))
+                                                               .Select(c => c.Row)).Distinct())
+            {
+                var from = row.CopiedFrom;
+                // The stored key distinguishes a rename from the first name, including after undo.
+                if (from == null || row.Key.Length != 0 || row[name].IsBlank || step.IsBlockEdit) continue;
+                var copy = new RowCopied(NamedSource(from, name), row.Values);
+                if (step.Inserts.Count + step.Cells.Count == 1 && step.Deletes.Count == 0) step.NamingCopy = row;
+                var others = _rowsBeside(copy);
+                if (others == null) continue;
+                foreach (var other in others) step.Batch.InsertRow(other.TableId, other.Position, other.Values);
+                step.Written += copy.TellWritten;
+            }
+        }
+
+        // The grid still holds every typed value. Replace the whole first-name gesture, including
+        // its other tables, before the grid resends the row under another name or drops it.
+        internal void WithdrawCopy(TableEditorRow row)
+        {
+            var step = _waiting.Values.FirstOrDefault(s => s.NamingCopy == row);
+            if (step == null || !_edits.TryDiscardPending(step.Batch)) return;
+            _waiting.Remove(step.Batch);
+            if (step.Inserts.Count != 0)
+            {
+                Forget(row);
+                _owner.RowWaits(row, RowPending.None);
+            }
+            else _owner.CellEnded(row, step.Cells[0].Header);
         }
 
         private void OnPendingEnded(object sender, EditTicket ticket)
@@ -233,6 +293,7 @@ namespace mbi.window.pages
                 }
             }
             AnswerRows(ticket, step, words);
+            if (ticket.Status == EditStatus.Written) step.Written?.Invoke();
             _owner.StepAnswered(ticket, step, words);
         }
 
@@ -324,6 +385,7 @@ namespace mbi.window.pages
         internal void Add(TableStep step, CellEditedEventArgs edit)
         {
             TableEditorRow row = edit.Row;
+            if (row.CopiedFrom != null && _schema.KeyHeaders.Contains(edit.Header, TableHeaders.Comparer)) WithdrawCopy(row);
             if (row.IsNew)
             {
                 // A value cleared in a row that starts with others (TableView.AddedRow) is no value typed: the row waits for one.
@@ -332,6 +394,7 @@ namespace mbi.window.pages
                 {
                     if (!_typed.TryGetValue(row, out HashSet<string> typed)) _typed[row] = typed = new HashSet<string>(TableHeaders.Comparer);
                     typed.Add(TableHeaders.Normalize(edit.Header));
+                    if (_schema.KeyHeaders.Contains(edit.Header, TableHeaders.Comparer)) _sent[row].NamePasted = step.IsBlockEdit;
                 }
                 else if (!step.Inserts.Contains(row)) Insert(step, row);
                 return;
@@ -350,6 +413,7 @@ namespace mbi.window.pages
         internal void Insert(TableStep step, TableEditorRow row)
         {
             if (_sent.ContainsKey(row)) return;
+            if (_rowsBeside == null) row.CopiedFrom = null;
             var values = new Dictionary<string, CellValue>(TableHeaders.Comparer);
             foreach (KeyValuePair<string, CellValue> value in row.Values)
             {
@@ -524,6 +588,7 @@ namespace mbi.window.pages
                 }
                 // Waiting from now, so a read bound before the Set goes keeps what the user typed.
                 _owner.CellWaits(row, header);
+                if (sent.NamePasted && _schema.KeyHeaders.Contains(header, TableHeaders.Comparer)) later.IsBlockEdit = true;
                 later.Cells.Add(new CellEdit(row, header, was, row[header]));
             }
         }
@@ -581,7 +646,7 @@ namespace mbi.window.pages
 
         private void SendKept(TableStep kept)
         {
-            var step = new TableStep(kept.Batch.Description);
+            var step = new TableStep(kept.Batch.Description) { IsBlockEdit = kept.IsBlockEdit };
             // A row that left the table names no row of Excel's any more.
             foreach (CellEdit cell in kept.Cells.Where(c => _owner.Has(c.Row)))
             {
@@ -631,6 +696,7 @@ namespace mbi.window.pages
             internal Dictionary<string, CellValue> Values;
 
             internal int Position;
+            internal bool NamePasted;
 
             /// <summary>The batch's insert of it.</summary>
             internal RowInsert Part;

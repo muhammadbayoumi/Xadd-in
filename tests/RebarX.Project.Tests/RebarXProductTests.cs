@@ -114,6 +114,19 @@ namespace RebarX.Project.Tests
         }
 
         [Fact]
+        public void Old_case_opens_with_blank_title_fields()
+        {
+            var settings = Open(Three).Edits.Current.Tables[PileTables.Settings];
+            var row = Assert.Single(settings.Rows);
+            foreach (string header in new[] { "Drawing number prefix", "Document type", "Drawing title", "Scale" })
+            {
+                Assert.DoesNotContain(settings.Problems, problem => problem.Header == header);
+                Assert.True(row[header].IsBlank);
+            }
+            Assert.Empty(_logged);
+        }
+
+        [Fact]
         public void The_open_schedule_includes_both_mass_totals()
         {
             OpenProject project = Open(Simple);
@@ -159,7 +172,10 @@ namespace RebarX.Project.Tests
             Assert.False(work.IsUpToDate);
             Assert.Equal(hashed, _hasher.Count);
 
-            // The one is of the sheet it made.
+            // Read all tables once for the forms. Calculate should hash only the BBS it made.
+            Assert.NotNull(work.Read);
+            Assert.Equal(hashed + 1, _hasher.Count);
+            hashed = _hasher.Count;
             Assert.Null(work.Calculate());
             Assert.True(work.IsUpToDate);
             Assert.Equal(hashed + 1, _hasher.Count);
@@ -292,6 +308,21 @@ namespace RebarX.Project.Tests
             return (Lines(expected.Values), Lines(project.Findings.Current.Findings));
         }
 
+        /// <summary>Calculate preserves the types' order in the workbook.</summary>
+        [Fact]
+        public void Calculate_saves_the_form()
+        {
+            var project = Open(Three);
+            Assert.Null(project.Work.Calculate());
+            Assert.Equal(new[] { "P1 bar schedule", "P2 bar schedule", "P3 bar schedule" }, project.Results.Sheets.Printed.Select(s => s.Name));
+#if NET8_0
+            Assert.Equal(FileProblem.None, _projects.SaveAsync(project).Result.Problem);
+            using var file = System.IO.Compression.ZipFile.OpenRead(Path.Combine(_folder, Three));
+            using var reader = new StreamReader(file.GetEntry("xl/workbook.xml").Open());
+            Assert.Contains("P1 bar schedule", reader.ReadToEnd());
+#endif
+        }
+
         private static string Line(Finding finding) => finding.Severity + " " + finding.SectionId + " " + finding.Key + ": " + finding.Title + " " + finding.Detail;
 
         [Theory]
@@ -318,6 +349,7 @@ namespace RebarX.Project.Tests
             {
                 Assert.Null(work.Calculate());
                 ResultStamp stamp = given.Single().Sheets.Stamp;
+                Assert.Equal("P1 bar schedule", Assert.Single(given.Single().Sheets.Printed).Name);
                 Assert.Equal(("01-simple-pile", Opened), (stamp.WorkbookName, stamp.Calculated));
 
                 // Of the seven pile tables: a change in Settings of the sheet's own words changes no schedule.

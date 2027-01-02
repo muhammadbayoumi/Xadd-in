@@ -114,7 +114,7 @@ namespace Gallery.Tests
                 Assert.Equal(editor.Columns["Length"].Index + 1, span);
                 Assert.True(editor.Columns[span].ReadOnly);
                 // P1's zones: 10000 from the top, then 8000 below it.
-                Assert.Equal(new[] { "0\u201310000", "10000\u201318000", "0\u20138000", "8000\u201314000", "0\u201310000" }, Shown(editor, span));
+                Assert.Equal(new[] { "0\u201310,000", "10,000\u201318,000", "0\u20138,000", "8,000\u201314,000", "0\u201310,000" }, Shown(editor, span));
             });
         }
 

@@ -6,6 +6,13 @@
   outline: none;
 }
 
+.drawing .band { pointer-events: none; }
+.drawing .band-ground { fill: var(--drawing-paper); fill-opacity: 0.85; }
+.drawing .band-tint { fill: var(--drawing-selection); fill-opacity: 0.15; }
+
+/* The ground goes darker on dark paper, so the lighter strokes stay clear. */
+:root[data-theme$=".dark"] .drawing .band-ground { fill: var(--drawing-concrete-area); fill-opacity: 0.65; }
+
 .drawing > svg {
   display: block;
   width: 100%;
@@ -31,6 +38,13 @@
 .drawing .mark [data-anchor] { --px: calc(25.4px / 96); } /* What keeps its size is drawn at 96 px an inch. */
 .drawing .mark path { fill: none; stroke: var(--drawing-selection); stroke-width: calc(var(--own) + 2 * var(--px)); }
 .drawing .mark.halo path { stroke: var(--drawing-paper); stroke-width: calc(var(--own) + 6 * var(--px)); }
+/* Leave a screen pixel free where possible. Share the remaining width in the usual 2:4 ratio.
+   With no room, omit even the paper under the stroke so its softened edges show what lies behind. */
+.drawing .mark path.spaced {
+  --extra: clamp(0px, var(--gap) - var(--own) - var(--px), 6 * var(--px));
+  stroke-width: calc(var(--own) + var(--extra) / 3);
+}
+.drawing .mark.halo path.spaced { stroke-width: calc(sign(var(--extra)) * var(--own) + var(--extra)); }
 .drawing .mark.ink .solid { fill: var(--drawing-selection); }
 
 /* The band under a chosen name that lies on a mark. It is in the halo, below every letter: the browser draws the letters one

@@ -176,23 +176,19 @@ namespace RebarX.UI.Tests
                 rig.Content.ChooseCageType("P1");
                 ChoiceRow row = Descendants(rig.Form).OfType<ChoiceRow>().Single();
 
-                ChoiceRowRun mass = MassPart(row);
+                ChoiceRowRun mass = MassPart(row, "Parties could not be read while Excel was busy. Choose Recognize again.");
                 Assert.Equal(SheetMassPerPile(store, "P1").Number.ToString(MassPerPileFormat(), CultureInfo.CurrentCulture) + " kg",
                              mass.Value);
                 Assert.Equal(FallbackKind.Derived, mass.Kind);
-                Assert.Equal("Not drawn: the table " + RebarXTables.Parties.DefaultName + " could not be read (Busy)",
-                             row.Line.Last().Words);
                 Assert.All(row.Items, item => Assert.Null(item.Error));
             });
         }
 
         [Fact]
-        public void Cage_line_says_RebarX_could_not_read_which_types_it_draws_where_the_host_gives_no_hasher()
+        public void Cage_line_reports_a_drawing_failure_where_the_host_gives_no_hasher()
         {
             // With no hasher the core gives no read (RebarXRead.Of), so the Drawing tab draws nothing, and Calculate cannot run
-            // either (RebarXModule). No table was refused: the line's end says why nothing is drawn in the words LeftOut logs
-            // where working out the types fails, and its mass per pile is the dash, as Calculate prints none (#1299 stage 5
-            // round 8, reviewer 2's O1).
+            // either (RebarXModule). The line shows the dash and the drawing failure.
             var store = TwoTypes();
             With(store, rig =>
             {
@@ -200,8 +196,7 @@ namespace RebarX.UI.Tests
                 rig.Content.ChooseCageType("P1");
                 ChoiceRow row = Descendants(rig.Form).OfType<ChoiceRow>().Single();
 
-                ShowsTheDash(MassPart(row));
-                Assert.Equal("Not drawn: RebarX could not read which pile types it draws", row.Line.Last().Words);
+                ShowsTheDash(MassPart(row, "RebarX could not draw the pile types. The log has the cause."));
                 Assert.All(row.Items, item => Assert.Null(item.Error));
             }, make: context => new RebarXContent(context, store.Counted, hasher: null, workbook: Workbook, store: store));
         }
@@ -361,8 +356,8 @@ namespace RebarX.UI.Tests
                 Assert.EndsWith(Dot + "mass per pile " + mass.Value + ", " + massSays, said);
                 // The typed Diameter and Cage length say nothing more. The line says them in mock A's words, «Ø1,200» and
                 // «cage 18,000 mm» (#1644 CG-09; #1299 stage 5 round 7, -7975079537), in the separators the cells show (#1395).
-                Assert.StartsWith("P1" + Dot + "\u00d8" + "1200" + Dot + "cover ", said);
-                Assert.Contains(Dot + "cage 18000 mm" + Dot, said);
+                Assert.StartsWith("P1" + Dot + "\u00d8" + "1,200" + Dot + "cover ", said);
+                Assert.Contains(Dot + "cage 18,000 mm" + Dot, said);
 
                 rig.Content.ChooseCageType("P2");
                 Assert.Null(Part(row, "cover ").Description);
@@ -416,13 +411,14 @@ namespace RebarX.UI.Tests
 
         // The line's part that holds the type's Mass per pile: the one part whose words start with the column's, right after the
         // type's pile count, and followed only by why the type is not drawn, where it is not.
-        private static ChoiceRowRun MassPart(ChoiceRow row)
+        private static ChoiceRowRun MassPart(ChoiceRow row, string failure = null)
         {
             List<ChoiceRowRun> parts = row.Line.ToList();
             Assert.Single(parts, p => p.Words.StartsWith(MassWords, System.StringComparison.Ordinal));
             int at = parts.FindIndex(p => p.Words.StartsWith(MassWords, System.StringComparison.Ordinal));
             Assert.Matches("^[0-9]+ piles?$", parts[at - 1].Value);
-            Assert.All(parts.Skip(at + 1), p => Assert.StartsWith("Not drawn", p.Words));
+            if (failure == null) Assert.All(parts.Skip(at + 1), p => Assert.StartsWith("Not drawn", p.Words));
+            else Assert.Equal(failure, Assert.Single(parts.Skip(at + 1)).Words);
             return parts[at];
         }
 

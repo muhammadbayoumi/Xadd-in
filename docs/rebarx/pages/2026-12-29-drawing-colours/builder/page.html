@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>RebarX: the colours of the drawing</title>
+<style>
+{{CSS}}
+</style>
+</head>
+<body>
+<h1>RebarX: the colours of the drawing in the window</h1>
+<p>Issue <a href="https://github.com/muhammadbayoumi/Xadd-in/issues/2899">#2899</a>, 29 December 2026. Three options beside today. Nothing is built.</p>
+<p><b>What was seen.</b> The magenta spiral fills the elevation and hides the main bars. In Clay the main bars are almost the colour of what is picked: {{PICKED}} apart by CIEDE2000, where A gives {{PICKEDA}}. In Clay dark they are {{DARKBAR}}:1 on the concrete, where a line needs 3:1. A gives {{DARKBARA}}:1.</p>
+<p><b>Recommended: A.</b> The bars are {{BARSPIRALA}}:1 on the spiral in Clay light, against {{BARSPIRAL}}:1 today. Colour is left for what must be found: rings and laps.</p>
+<p>Every drawing below is what RebarX writes for the window's side pane. Only colours and line widths differ. The band is <a href="https://github.com/muhammadbayoumi/Xadd-in/issues/2898">#2898</a>'s, which is still being built: here it is Oxygen's <code>brand-default</code> at {{BAND}} %, over the spiral and under the bars. Its real colour can differ.</p>
+<div class="looks" role="group" aria-label="Look">{{LOOKS}}</div>
+
+<h2>Four sections, spiral at 100 and 150 mm</h2>
+<div data-board="look"></div>
+<h2>The first three metres, enlarged</h2>
+<div data-board="close"></div>
+<h2>Tower A, P1</h2>
+<div data-board="small"></div>
+<h2>Bundled bars, and bars of two and four sizes</h2>
+<div data-board="sizes"></div>
+
+<h2>What each option changes</h2>
+{{CHANGES}}
+<h3>Its values in this look</h3>
+<p>A gap is a value Oxygen has no role for. Oxygen has no role for any part of a drawing.</p>
+{{VALUES}}
+
+<h2>What no colour can fix</h2>
+<p>At the pane's size a turn at 100 mm takes {{TURN100}} px and a line is {{LINE}} px wide, twice in each turn. At 150 mm a turn takes {{TURN150}} px. In Tower A's P1, which is 18 m long, a turn at 100 mm takes {{SMALL100}} px and a line is {{SMALLLINE}} px. The turns run together in every option, and only their tone changes. On 22 December the owner chose to draw each spiral zone as one band at this size, and the true turns once zoomed in (<a href="https://github.com/muhammadbayoumi/Xadd-in/issues/1454">#1454</a>). It is not built, and it goes with any option.</p>
+
+<h2>Where an option fails</h2>
+<p>A line needs 3:1 on what lies under it (WCAG 2.2, 1.4.11), and 3.10:1 on the paper (#623 Q2). Two colours under {{NEAR}} by CIEDE2000 are called too near. That limit is this study's own.</p>
+{{FAILS}}
+<h2>The checks in this look</h2>
+<p>Contrast is WCAG 2.2's. Difference is CIEDE2000 (Sharma, Wu and Dalal, 2005). Colour blindness is simulated by Machado, Oliveira and Fernandes, 2009, at full severity. The ratios are of whole colours: a line under a pixel wide is drawn fainter.</p>
+{{CHECKS}}
+
+<h2>Printed sheets</h2>
+<p>Nothing changes. PDF, DWG and DXF take their colours from <code>PrintPalette</code>, black on white, and the two projects that write them have no reference to the screen's palette. As a test, every screen colour was changed to one blue: {{PDFS}} of {{PDFS}} PDFs came out the same byte for byte, and {{DXFS}} of {{DXFS}} DXFs too, apart from their dates. A DWG is not the same twice even with one palette, so it was not compared. It is written by the same code as the DXF.</p>
+<p>One trap for the build: the concrete's dark fill (#1273) must be given to the web page alone. Changing the fill's role in RebarX's scene would take the light grey concrete out of the print, which the owner chose on #1258.</p>
+<h3>The page Drawing</h3>
+<p>It shows Sheet 2 on white paper with black words, but its bars, spiral, rings and laps in the screen's colours, not in print's. So an option changes this page too. In a dark look A's and B's bars are nearly white, so the sheet must take the light look's values there.</p>
+<div data-board="sheet"></div>
+
+<h2>Every colour today</h2>
+<p>Widths in the web window are millimetres at the pane's fit, and they grow with the zoom. Details holds no drawing in the window. The details on Sheet 2 take the same roles.</p>
+{{INVENTORY}}
+<h2>What was decided before</h2>
+<div class="scroll"><table><tr><th>Where<th>Date<th>What it settled{{DECISIONS}}</table></div>
+{{SVGS}}
+<script>
+{{SCRIPT}}
+</script>
+</body>
+</html>

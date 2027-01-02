@@ -1,12 +1,24 @@
+import { post } from '../host';
+import type { Shape } from '../lucide';
+import { shownProject } from '../frame/PageRoom';
+
+/** Open a side tab without changing the page. */
+export function openTab(tab: string) {
+  post('open', { project: shownProject(), page: '', tab });
+}
+
 // The fields of the page in the middle, by the names of their messages. A field that the page sends is one text, one whole number or one flag:
 // the window refuses a list, an object, and a message over 100,000 characters. A name whose task has not come has no field yet.
 export interface BodyToWindow {
+  topic: { page: string; table: string; topic: string };
+  finished: { turn: number };
   /** Where the cursor is: the page as `table` gave it, the table, the row (negative on the new-row line) and the column's name, empty when there is no cell. */
-  select: { page: string; table: string; row: number; column: string; here: boolean; went?: boolean };
+  select: { page: string; table: string; row: number; column: string; here: boolean; went?: boolean; fault?: boolean };
   /** The text of a cell that is still open. `open` false: it was closed and nothing was taken, and the other fields say nothing. */
   draft: { page: string; table: string; row: number; column: string; text: string; open: boolean };
   /** A text that was taken, with the page's number for it. `back`: a refused text is taken back, and the cell has the project's value again. */
   typed: { edit: number; page: string; table: string; row: number; column: string; text: string; back: boolean };
+  switch: { edit: number; page: string; table: string; topic: string; line: string; option: number };
   add: { page: string; table: string; edit: number; row: number };
   /** Comma-separated row ids. */
   delete: { edit: number; page: string; table: string; rows: string };
@@ -44,6 +56,8 @@ export interface Marked {
 export interface More extends Marked {
   /** The text it opens with: the shown one. */
   open?: string;
+  /** What a copy gives, where it is neither the shown text nor the one it opens with. */
+  copy?: string;
   /** The column's. */
   side?: 'left' | 'middle' | 'right';
   /** The column's; a filled column's values are derived. */
@@ -74,12 +88,15 @@ export interface Column extends Marked {
 export type ChangedCell = { row: number; at: number; text: string } & More;
 
 export interface RowStatus extends Marked {
+  total?: true;
   state?: 'new' | 'adding' | 'deleting';
   says?: string;
   reason?: string;
 }
 
 export interface TableHead {
+  above?: { title: string; lines: string[] }[];
+  lines?: string[];
   addOff?: string;
   deleteOff?: string;
   deletes: boolean;
@@ -90,6 +107,9 @@ export interface TableHead {
   copied: string[];
   extra?: Record<number, string[]>;
   caption?: string;
+  kinds?: boolean;
+  /** The tab that explains the columns. */
+  about?: string;
   /** Why there is no such table: then it shows nothing else. */
   none?: string;
   /** The next four are there only in a table that takes rows. */
@@ -99,9 +119,44 @@ export interface TableHead {
   /** A narrow column at the left, for the new row's star. */
   numbered?: boolean;
   columns: Column[];
+  /** A Copy button stands at the right end of the heading, with the window's words. `name` is what a screen reader hears. */
+  copy?: { label: string; name: string; done: string; refused: string };
+}
+
+export interface RecordTopic {
+  id: string; group: string; title: string; icon: Shape[];
+  own: number;
+  fault?: 'error' | 'warning';
+  rows?: RecordRow[];
+  choices?: RecordChoices;
+}
+
+export interface RecordRow {
+  id: string; name: string;
+  column?: string; unit?: string; unitColumn?: string;
+  control: 'words' | 'text' | 'lines' | 'list' | 'box';
+  value?: string;
+  blank: string; own: boolean;
+}
+
+export interface RecordChoices {
+  column: string;
+  name: string; value: string; usual: string; one: string; all: string; note: string; line: string;
+  items: { id: string; group: string; title: string; words: string; note?: string;
+    options: string[]; chosen: number; usual: number; always?: string }[];
 }
 
 export interface BodyToPage {
+  sketch: { sketch: null | { caption: string; says: string; svg: string;
+    links: { entity: string; table: string; row: number; column: string }[] } };
+  topic: { page: string; topic: string };
+  record: {
+    page: string; id: string;
+    of: { project: string; page: string };
+    opening: string; undo: boolean; redo: boolean; topics: RecordTopic[];
+    faultsTab?: string;
+  };
+  finish: { turn: number };
   /** A whole table of a page, whose tables stand in the order of `tables`. `last` is the highest edit number the window received. */
   table: {
     page: string;
@@ -138,5 +193,5 @@ export interface BodyToPage {
   };
   /** Row 0 names the new-row line, or with an empty column no cell: the table gets the keyboard alone. With stay the keyboard is not
    * moved: the row was picked on a drawing. With edit, the number of the undo or redo that it answers, it waits for any open cell. */
-  go: { page: string; table: string; row: number; column: string; stay?: boolean; edit?: number };
+  go: { page: string; table: string; row: number; column: string; line?: string; stay?: boolean; edit?: number; turn?: number };
 }

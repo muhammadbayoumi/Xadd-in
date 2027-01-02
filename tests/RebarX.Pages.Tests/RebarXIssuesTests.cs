@@ -6,6 +6,7 @@ using mbi.platform.window;
 using mbi.rebarx.core;
 using mbi.rebarx.ui;
 using mbi.window.core;
+using RebarX.UI.Tests;
 using Xunit;
 
 namespace RebarX.Pages.Tests
@@ -100,15 +101,70 @@ namespace RebarX.Pages.Tests
             Assert.Equal("Cage · Rings · P1 / 2", RebarXIssues.Place(Found(TableRuleIds.WrongType, Severity.Error, TableEntities.Row(Rings, Zone))));
         }
 
+        [Theory]
+        [InlineData("Stock length", "Settings · Stock & cutting · Stock length")]
+        [InlineData("Spiral at a cage joint", "Settings · Cage joints · Spiral at a cage joint")]
+        [InlineData("Warning choices", "Settings · Warnings")]
+        [InlineData("Missing column", "Settings")]
+        [InlineData(null, "Settings")]
+        public void Settings_name_the_topic_and_go_to_the_column_when_present(string header, string place)
+        {
+            string table = RebarXTables.Settings.TableId;
+            var subject = header == null ? TableEntities.Table(table) : TableEntities.Cell(table, "", header);
+            var finding = Found(TableRuleIds.WrongType, Severity.Error, subject);
+            Assert.Equal(place, RebarXIssues.Place(finding));
+            var target = RebarXIssues.SettingDestination(finding);
+            Assert.Equal(RebarXPages.SettingsPage, target.PageOrTabId);
+            if (place == "Settings") Assert.True(target.Entity.IsEmpty);
+            else Assert.Equal(TableEntities.Column(table, header), target.Entity);
+        }
+
+        [Fact]
+        public void A_unit_keeps_its_own_destination_and_only_the_first_subject_counts()
+        {
+            var unit = TableEntities.Column(RebarXTables.Settings.TableId,
+                RebarXTables.HeaderOf(PileTables.Settings, PileTables.ProjectionUnit));
+            var finding = Found("V-01", Severity.Warning, unit);
+            Assert.Equal(unit, RebarXIssues.SettingDestination(finding).Entity);
+            Assert.StartsWith("Settings · Pile head · ", RebarXIssues.Place(finding));
+            Assert.Null(RebarXIssues.SettingDestination(Found("V-01", Severity.Warning, TableEntities.Row(Rings, Zone), unit)));
+        }
+
+        [Theory]
+        [InlineData("P-06 off", "1 warning is turned off in Settings.")]
+        [InlineData("P-06 off, S-01 off", "2 warnings are turned off in Settings.")]
+        [InlineData("P-08 off", null)]
+        public void The_note_counts_hidden_warning_rules_once_and_leaves_out_information(string choices, string expected)
+        {
+            var settings = RebarXTables.Settings;
+            var cells = new object[settings.Columns.Count];
+            cells[settings.Columns.ToList().IndexOf(settings.FindColumn("Warning choices"))] = choices;
+            var piles = Example.Rows()[PileTables.Piles];
+            piles[0][1] = "P2";
+            var book = Example.Workbook(Sheet.Read(settings, cells), Sheet.Read(RebarXTables.Piles, piles),
+                Sheet.Read(RebarXTables.PileTypes, Sheet.Row("P1", 1200, 75, 18000, 3),
+                    Sheet.Row("P2", 1200, 75, 18000, 3), Sheet.Row("P3", 1200, 75, 18000, 3)),
+                Sheet.Read(RebarXTables.LongitudinalZones, Sheet.Row("P1", 1, 18000, 32, 25)));
+            var read = RebarXRead.Of(RebarXTables.All.ToDictionary(t => t, t => ReadResult.Of(book.Tables[t.TableId])), TextHasher.Instance);
+            Assert.Equal(2, read.Schedule.Issues.Count(i => i.RuleId == "P-06"));
+            Assert.Contains(read.Schedule.Issues, i => i.RuleId == "P-08");
+            Assert.Equal(expected, RebarXIssues.WarningNote(read));
+        }
+
         [Fact]
         public void Only_the_first_subject_can_give_the_row_a_destination()
         {
             var options = new RebarXIssues().Options(null, null, null);
             EntityRef row = TableEntities.Row(Rings, Zone);
-            EntityRef hidden = TableEntities.Table(RebarXTables.Parties.TableId);
+            EntityRef hidden = TableEntities.Table("unknown");
             Assert.True(options.CanGoTo(Found("Z-02", Severity.Error, row, hidden)));
             Assert.False(options.CanGoTo(Found("Z-02", Severity.Error, hidden, row)));
             Assert.False(options.CanGoTo(Found("Z-02", Severity.Error)));
+            var settings = Found("V-01", Severity.Warning, TableEntities.Table(RebarXTables.Settings.TableId));
+            Assert.True(options.CanGoTo(settings));
+            var limited = new RebarXIssues(hasPage: id => id == RebarXPages.CagePage).Options(null, null, null);
+            Assert.False(limited.CanGoTo(settings));
+            Assert.True(limited.CanGoTo(Found("Z-02", Severity.Error, row)));
         }
 
         [Fact]

@@ -54,7 +54,7 @@ The owner also asked for a switch in Settings, on by default. The drawing follow
 1. An ordinary cut in a lap moves to the nearest clear position in the same zone using the rule above.
    A clear length of at least 400 mm leaves 200 mm at either end. A shorter one uses its midpoint.
    When equally near, use the upper one. If the whole zone is lapped, keep its cut and label it **AT LAP**.
-2. **Show lap sections** is on by default, including for a missing or blank value. Add a detail when
+2. **Show lap sections** is off by default, including for a missing or blank value. With Yes, add a detail when
    S-01 flags the lap or the number of occupied bar positions changes within the lap.
 3. Use the midpoint of the stretch with the tightest gap. Label the section **AT LAP** and use the
    same depth and letter on the elevation, in the window and on the sheet. A forced section

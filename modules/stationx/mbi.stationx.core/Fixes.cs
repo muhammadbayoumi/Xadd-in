@@ -6,7 +6,7 @@ namespace mbi.stationx.core
 {
     /// <summary>
     /// What a fix does (design 4.4.4). The first three kinds write table cells, and they alone carry changes. The next
-    /// five offer an action, which the shell runs after its confirmation; the last only selects a cell.
+    /// five, and AddColumn, offer an action, which the shell runs after its confirmation; GoToCell only selects a cell.
     /// </summary>
     public enum SuggestionKind
     {
@@ -36,6 +36,9 @@ namespace mbi.stationx.core
 
         /// <summary>Selects a cell, where only the user knows the value.</summary>
         GoToCell = 8,
+
+        /// <summary>Adds a missing column to a table, with the layout's header.</summary>
+        AddColumn = 9,
     }
 
     /// <summary>

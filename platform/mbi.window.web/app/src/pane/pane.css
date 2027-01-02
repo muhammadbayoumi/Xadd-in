@@ -6,7 +6,7 @@
   border: 0;
 }
 
-.pane-content:not([hidden]), .drawings, .drawing-column {
+.pane-content:not([hidden]), .drawings, .drawings > .drawing-first, .drawing-column, .drawing-left {
   display: flex;
   flex-direction: column;
   flex: 1;
@@ -26,28 +26,58 @@
 }
 
 .pane-notes { max-height: 60px; overflow: auto; padding: 0 8px; }
-.pane-none { margin: auto; text-align: center; }
+.pane-notes, .pane-none { overflow-wrap: anywhere; }
+.pane-none { margin: auto; text-align: center; overflow: auto; }
 .drawings { overflow: auto; background: var(--drawing-paper); }
-.drawing-column { display: contents; }
+.drawings > .drawing-first, .drawing-column, .drawing-left { display: contents; }
 .drawing-part { position: relative; flex: none; min-width: 0; }
+/* The paper already includes its margins. Give fixed.ts its 16 px outside the paper, and the name its line under it. */
+.drawing-part[data-print] { box-sizing: content-box; padding-bottom: 16px; overflow: clip; }
+.drawing-part[data-print] > .drawing { inset: -16px -16px 0; }
+.drawing-part[data-print] > .drawing:focus-visible::after { inset: 16px 16px 0; }
+.drawing-part.pane-none { display: grid; place-items: center; margin: 0; }
+.drawing-jumps { flex: none; padding: 0 8px 8px; }
+.drawing-jumps .button[role=radio] {
+  max-width: 160px;
+  display: block;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.drawings[data-grouped], .drawings[data-grouped] > * { overflow-anchor: none; }
 
 /* data-several and no :has(), which styles every shape again for each node that comes or goes in a drawing. */
 @container (min-width: 700px) {
   .frame[data-expanded] .drawings[data-several] { flex-direction: row; }
-  .frame[data-expanded] .drawing-column { display: flex; }
-  .frame[data-expanded] .drawings[data-several] > * { flex: 1; }
+  .frame[data-expanded] .drawings[data-several] > * {
+    display: flex;
+    overflow: auto;
+  }
 }
 
 .pane-tabs, .pane-tabs .tabs { display: flex; align-items: center; gap: 4px; }
 .pane-tabs { flex: none; height: 45px; box-sizing: border-box; padding: 0 8px; border-bottom: 1px solid var(--color-border); }
 .pane-tabs .tabs { min-width: 0; margin-right: auto; }
 .pane-tabs .button[role=tab] {
-  min-width: 0;
+  flex: none;
+  touch-action: none;
+  user-select: none;
+  min-width: 40px;
   height: 28px;
   padding: 0 10px;
   border: 1px solid transparent;
   color: var(--color-muted-foreground);
 }
+.pane-tabs[data-spacing="tight"] .button[role=tab] { padding-inline: 6px; }
+/* Five short names beside Move in the 280px pane, at full type size and with the same minimum targets. */
+.pane-tabs[data-spacing="compact"] { padding-inline: 4px; gap: 2px; }
+.pane-tabs[data-spacing="compact"] .tabs { gap: 2px; }
+.pane-tabs[data-spacing="compact"] .button[role=tab] { padding-inline: 2px; }
+
+/* If even that would cut words, show the current tab with a menu of all the names. */
+.pane-tabs:not([data-spacing="overflow"]) .pane-all { position: absolute; }
+.pane-tabs[data-spacing="overflow"] .tabs { flex: 1; overflow: hidden; gap: 0; padding-block: 2px; }
+.pane-tabs[data-spacing="overflow"] .button[role=tab] { flex: 0 0 100%; }
 .pane-tabs .button[role=tab]:hover { background: var(--color-accent); }
 .pane-tabs .button[aria-selected=true] {
   background: var(--color-control-raised);
@@ -55,41 +85,74 @@
   color: var(--color-foreground);
   box-shadow: 0 1px 2px var(--color-border);
 }
+
+/* Docking is a row of four icons. Their shape stays visible even when another side is selected. */
+.menu.pane-move {
+  min-width: 0;
+  width: 196px;
+  border-radius: calc(var(--button-corner, 8px) + 6px);
+  box-shadow: 0 3px 10px var(--menu-shadow), 0 8px 20px var(--menu-shadow);
+}
+.pane-move .menu-words { font-weight: 600; font-size: 13px; padding-block: 6px; }
+.pane-move .pane-docks { display: flex; gap: 8px; padding-inline: 4px; }
+.pane-move .pane-docks button { width: 28px; justify-content: center; padding: 0; }
+.menu.pane-move button svg { visibility: visible; stroke-width: 2; }
+.pane-move .pane-docks svg { margin: 0; width: 18px; height: 18px; }
+.pane-move .pane-docks button[aria-checked=true] {
+  background: var(--color-accent);
+  color: var(--menu-on-accent, var(--color-foreground));
+}
+.pane-move > button > kbd { padding-inline-start: 8px; font-size: 13px; }
+:root[data-theme="contrast"] .pane-docks button[aria-checked=true] {
+  box-shadow: inset 0 0 0 1px currentColor;
+}
+
+/* Disable native window dragging on the title while a tab is on its way there. */
+.top[data-tab-target] { app-region: no-drag; }
+.top[data-tab-target] .top-page {
+  outline: 1px dashed var(--color-ring);
+  outline-offset: -3px;
+}
+.top[data-tab-target="over"] .top-page {
+  outline-style: solid;
+  background: var(--color-accent);
+}
+button[data-dragging] { cursor: grabbing; }
+.tab-ghost {
+  position: fixed;
+  z-index: 5;
+  inset: 0 auto auto 0;
+  max-width: 240px;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  pointer-events: none;
+  padding: 4px 10px;
+  border: 1px solid var(--color-border-control-hover);
+  border-radius: var(--button-corner, 8px);
+  background: var(--color-popover);
+  color: var(--color-foreground);
+  box-shadow: 0 3px 10px var(--window-shadow);
+}
+
 .pane-choice { flex: 1; min-width: 0; overflow: hidden; }
 .pane-choice .choice {
   display: flex;
   width: max-content;
-  gap: 2px;
-  padding: 2px;
-  border-radius: var(--button-corner);
-  background: var(--color-muted);
 }
 .pane-choice .choice[inert] { position: absolute; visibility: hidden; }
 .pane-choice .button[role=radio] {
-  height: 24px;
-  min-width: 28px;
   padding: 0 10px;
-  border: 1px solid transparent;
-  border-radius: calc(var(--button-corner) - 2px);
-  background: transparent;
   font-size: 12px;
   line-height: 16px;
-  color: var(--color-muted-foreground);
 }
-.pane-choice .button[role=radio]:hover { color: var(--color-foreground); }
 .pane-choice .button[role=radio]:focus-visible {
   outline: 2px solid var(--color-ring);
   outline-offset: -2px;
 }
-.pane-choice .button[aria-checked=true] {
-  background: var(--color-card);
-  border-color: var(--color-border-control-hover);
-  color: var(--color-foreground);
-}
 .pane-choice .dropdown { width: 100%; }
 .pane-choice [role=option][data-tip]::before { content: "⚠"; }
-.pane-notes button {
-  display: block;
+.pane-none button, .pane-notes button {
   max-width: 100%;
   padding: 0;
   border: 0;
@@ -99,3 +162,4 @@
   text-decoration: underline;
   cursor: pointer;
 }
+.pane-notes button { display: block; text-align: start; }

@@ -137,9 +137,28 @@ namespace mbi.stationx.core
         /// A cell that is neither a number nor text, as C-01 and C-06 report it: a bool as Excel spells it, and
         /// anything else in the invariant culture.
         /// </summary>
-        private static string AsText(object raw)
+        internal static string AsText(object raw)
         {
             return raw is bool flag ? (flag ? "TRUE" : "FALSE") : Convert.ToString(raw, CultureInfo.InvariantCulture);
+        }
+
+        /// <summary>
+        /// Whether a cell is blank, as rule 2 reads it: null, or text that is empty or only white space.
+        /// </summary>
+        internal static bool Blank(object raw)
+        {
+            string text = raw as string;
+            return raw == null || (text != null && string.IsNullOrWhiteSpace(text));
+        }
+
+        /// <summary>
+        /// A cell as a name or a text: the text trimmed, or a cell that is not text as <see cref="AsText"/> writes
+        /// it.
+        /// </summary>
+        internal static string Text(object raw)
+        {
+            string text = raw as string;
+            return text != null ? text.Trim() : AsText(raw);
         }
 
         /// <summary>
@@ -256,7 +275,7 @@ namespace mbi.stationx.core
         }
 
         /// <summary>The fix that selects the cell, where only the user knows the value.</summary>
-        private static FixSuggestion GoTo()
+        internal static FixSuggestion GoTo()
         {
             return new FixSuggestion(SuggestionKind.GoToCell, null, null);
         }

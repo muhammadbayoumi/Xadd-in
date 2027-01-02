@@ -154,11 +154,12 @@ namespace mbi.window.web
             return new CopiedText(text, xml, failed, false);
         }
 
-        internal string Go(int row, string header = null, int? edit = null)
+        internal string Go(int row, string header = null, int? edit = null, string line = null)
         {
             string name = header ?? Columns().FirstOrDefault(column => column.Kind == "typed")?.Name;
             if (name == null) return null;
             JsonText go = WebMessages.Message(WebMessages.Go).Add("page", _page).Add("table", Id).Add("row", row).Add("column", name);
+            if (line != null) go.Add("line", line);
             // The undo or redo it answers: it waits for a cell that is open, and the page leaves out one pressed before its last Add.
             return (edit.HasValue ? go.Add("edit", edit.Value) : go).ToString();
         }
@@ -283,6 +284,8 @@ namespace mbi.window.web
             TablePart part = _session.Part;
             var head = new JsonText();
             AddText(head, "caption", part.Caption);
+            if (part.Kinds) head.Add("kinds", true);
+            AddText(head, "about", part.About);
             AddText(head, "none", part.WhyNoRows);
             string off = _session.AddReason;
             // A missing row has its own refusal unless the entire project is read-only.
@@ -365,6 +368,8 @@ namespace mbi.window.web
             }
 
             if (cell.Opens != cell.Text) Say("open", cell.Opens);
+            // Only a blank that shows a value copies neither text.
+            if (cell.Copies != cell.Text && cell.Copies != cell.Opens) Say("copy", cell.Copies);
             if (cell.Text.Length > 0 && cell.Side != (column.Right ? TextSide.Right : TextSide.Left)) Say("side", NameOf(cell.Side));
             if (cell.Kind != column.Values) Say("kind", NameOf(cell.Kind));
             string says = Written(cell.Says) ?? string.Empty;

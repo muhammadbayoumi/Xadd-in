@@ -5,6 +5,8 @@ using System.Threading.Tasks;
 using mbi.platform.editing;
 using mbi.platform.hosting;
 using mbi.platform.modules;
+using mbi.platform.projects;
+using mbi.platform.validation;
 using mbi.rebarx.pages;
 using mbi.rebarx.project;
 using mbi.window.core;
@@ -54,7 +56,18 @@ namespace mbi.rebarx.ui
         public IProduct Product => _host == null ? null : Paged.Product;
 
         // Made when a window asks for it, and not in Initialize: nothing of that window can then stop RebarX's own button.
-        private RebarXPaged Paged => _paged ?? (_paged = new RebarXPaged(_host.Log, SheetFontFile.Read));
+        private RebarXPaged Paged => _paged ?? (_paged = new RebarXPaged(_host.Log, SheetFontFile.Read, new RebarXExport(
+            _host.Dialogs, _host.Log, Background, workbook: Service<IResultWorkbook>(), hasher: Service<IContentHasher>())));
+
+        private T Service<T>() where T : class => _host.TryGetService(out T service) ? service : null;
+
+        // The host's background, or null where it gives none.
+        private IValidationScheduler Background()
+        {
+            IValidationScheduler background;
+            _host.TryGetService(out background);
+            return background;
+        }
 
         /// <inheritdoc/>
         public IProductPages CreatePages(IProject project, IProductProject open)
@@ -100,7 +113,7 @@ namespace mbi.rebarx.ui
             _host.TryGetService(out store);
             WorkbookRef workbook = context.Workbook;
             _host.Shell.OpenOrActivate(
-                new RebarXWindow(reader, sheets, hasher, workbook, () => DateTimeOffset.Now, creation, store, () => ClaimUndoNotice(workbook)),
+                new RebarXWindow(reader, sheets, hasher, workbook, () => DateTimeOffset.Now, creation, store, () => ClaimUndoNotice(workbook), Service<IResultWorkbook>()),
                 workbook);
             return Task.CompletedTask;
         }
@@ -127,6 +140,7 @@ namespace mbi.rebarx.ui
             private readonly ITableReader _reader;
             private readonly IResultSheets _sheets;
             private readonly IContentHasher _hasher;
+            private readonly IResultWorkbook _results;
             private readonly WorkbookRef _workbook;
             private readonly Func<DateTimeOffset> _clock;
             private readonly IWorkbookTableCreation _creation;
@@ -141,8 +155,9 @@ namespace mbi.rebarx.ui
             /// </summary>
             public RebarXWindow(ITableReader reader, IResultSheets sheets, IContentHasher hasher, WorkbookRef workbook,
                                 Func<DateTimeOffset> clock, IWorkbookTableCreation creation, IWorkbookTableStore store,
-                                Func<bool> claimUndoNotice)
+                                Func<bool> claimUndoNotice, IResultWorkbook results)
             {
+                _results = results;
                 _reader = reader;
                 _sheets = sheets;
                 _hasher = hasher;
@@ -158,7 +173,7 @@ namespace mbi.rebarx.ui
             public string Glyph => null;
 
             public IShellContent Create(IShellContext context) =>
-                new RebarXContent(context, _reader, _sheets, _hasher, _workbook, _clock, _creation, _store, _claimUndoNotice);
+                new RebarXContent(context, _reader, _sheets, _hasher, _workbook, _clock, _creation, _store, _claimUndoNotice, _results);
         }
     }
 }

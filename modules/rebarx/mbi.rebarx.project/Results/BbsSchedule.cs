@@ -81,15 +81,15 @@ namespace mbi.rebarx.ui.results
             new ResultColumn("Member", ResultColumnKind.Text),
             new ResultColumn("Bar mark", ResultColumnKind.Text),
             new ResultColumn("Type and size", ResultColumnKind.Text),
-            new ResultColumn("No. of members", ResultColumnKind.Number, "0"),
-            new ResultColumn("No. in each", ResultColumnKind.Number, "0"),
-            new ResultColumn("Total no.", ResultColumnKind.Number, "0"),
-            new ResultColumn("Length", ResultColumnKind.Number, "0"),
+            new ResultColumn("No. of members", ResultColumnKind.Number, "#,##0"),
+            new ResultColumn("No. in each", ResultColumnKind.Number, "#,##0"),
+            new ResultColumn("Total no.", ResultColumnKind.Number, "#,##0"),
+            new ResultColumn("Length", ResultColumnKind.Number, "#,##0"),
             new ResultColumn("Shape code", ResultColumnKind.Text),
-            new ResultColumn("A", ResultColumnKind.Number, "0"),
-            new ResultColumn("B", ResultColumnKind.Number, "0"),
+            new ResultColumn("A", ResultColumnKind.Number, "#,##0"),
+            new ResultColumn("B", ResultColumnKind.Number, "#,##0"),
             new ResultColumn("C", ResultColumnKind.Number, "0.00"),
-            new ResultColumn("Mass", ResultColumnKind.Number, "0.0"),
+            new ResultColumn("Mass", ResultColumnKind.Number, "#,##0.0"),
         });
 
         /// <summary>
@@ -118,6 +118,16 @@ namespace mbi.rebarx.ui.results
             return Of(input, PileSchedule.Build(input.Project));
         }
 
+        // A type with nothing to write, as an Error or a Warning left all of its bars out.
+        internal static bool LeavesOut(PileTypeSchedule type) => type.Blocked.Count > 0 && type.Bars.Count == 0;
+
+        /// <summary>The type of the schedule with a mark, null for none, for the words of its findings: which of its bars are made (#1904).</summary>
+        internal static Func<string, PileTypeSchedule> TypeOf(PileSchedule schedule)
+        {
+            Dictionary<string, PileTypeSchedule> types = schedule.Types.GroupBy(t => t.Mark, PileMarks.Comparer).ToDictionary(g => g.Key, g => g.First(), PileMarks.Comparer);
+            return mark => types.TryGetValue(mark, out PileTypeSchedule type) ? type : null;
+        }
+
         private static BbsSchedule Of(PileInput input, PileSchedule schedule)
         {
 
@@ -125,7 +135,7 @@ namespace mbi.rebarx.ui.results
             var leftOut = new List<BbsLeftOut>();
             foreach (PileTypeSchedule type in schedule.Types)
             {
-                if (type.Blocked.Count > 0 && type.Bars.Count == 0) leftOut.Add(new BbsLeftOut(type.Mark, NotCalculated(schedule, type)));
+                if (LeavesOut(type)) leftOut.Add(new BbsLeftOut(type.Mark, NotCalculated(schedule, type)));
                 else written.Add(type);
             }
 

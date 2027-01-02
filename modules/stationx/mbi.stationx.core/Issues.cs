@@ -30,7 +30,9 @@ namespace mbi.stationx.core
 
         /// <summary>Creates a reference to a cell.</summary>
         /// <param name="table">The table's name.</param>
-        /// <param name="row">The 0-based row in the read; -1 for the whole table.</param>
+        /// <param name="row">
+        /// The 0-based row in the read; -1 for the whole table, or for the whole column when a column is named.
+        /// </param>
         /// <param name="column">The column's header; null for the whole row.</param>
         public SourceRef(string table, int row, string column)
         {
@@ -42,7 +44,9 @@ namespace mbi.stationx.core
         /// <summary>The table's name; null for <see cref="None"/>.</summary>
         public string Table { get; }
 
-        /// <summary>The 0-based row in the read; -1 for the whole table.</summary>
+        /// <summary>
+        /// The 0-based row in the read; -1 for the whole table, or for the whole column when a column is named.
+        /// </summary>
         public int Row { get; }
 
         /// <summary>The column's header; null for the whole row.</summary>
@@ -162,14 +166,25 @@ namespace mbi.stationx.core
     /// <summary>The rule ids this assembly raises, in one place (design 4.5).</summary>
     internal static class Rules
     {
+        internal const string TableMissing = "T-01";
+        internal const string ColumnMissing = "T-02";
+        internal const string SettingRepeated = "T-03";
+        internal const string NotUsed = "T-04";
+        internal const string TableCopy = "T-08";
         internal const string ValueImpossible = "C-04";
         internal const string TextForNumber = "C-01";
         internal const string RequiredBlank = "C-02";
         internal const string ErrorValue = "C-03";
+        /// <summary>C-05: a formula in a cell StationX reads, which <see cref="FormulaRules"/> reports.</summary>
+        internal const string Formulas = "C-05";
         internal const string UnknownChoice = "C-06";
+        internal const string Tolerance = "G-01";
+        internal const string StartIncomplete = "H-01";
         internal const string ElementFieldsDoNotFit = "H-02";
         internal const string ElementLength = "H-03";
         internal const string ClothoidJointRadius = "H-04";
+        /// <summary>H-05: an element's No. that is blank or shared, which the reader reports from T2's rows.</summary>
+        internal const string ElementNumberBlankOrShared = "H-05";
         internal const string NoElements = "H-06";
         internal const string PviSharedStation = "V-01";
         internal const string CurveAtFirstOrLastPvi = "V-02";
@@ -183,6 +198,38 @@ namespace mbi.stationx.core
         internal const string NoSurfaceRows = "X-06";          // not in the design's catalogue: #100 item 1
         internal const string NoAxis = "A-01";
         internal const string OffsetSharedStation = "A-03";
+    }
+
+    /// <summary>
+    /// The reasons of H-02 (<see cref="Rules.ElementFieldsDoNotFit"/>): why an element's fields do not fit its kind.
+    /// The table reader raises them from T2's cells and <see cref="HorizontalAlignment.Build"/> from the model's
+    /// elements, and the words are the same for both.
+    /// </summary>
+    internal static class Misfits
+    {
+        /// <summary>A straight with a radius given. A Warning: the radius is ignored.</summary>
+        internal const string StraightWithRadius = "straight-with-radius";
+
+        /// <summary>A straight with only a turn given. A Warning: the turn is ignored.</summary>
+        internal const string StraightWithTurn = "straight-with-turn";
+
+        /// <summary>An arc without a start radius.</summary>
+        internal const string ArcWithoutRadius = "arc-without-radius";
+
+        /// <summary>An arc without a turn.</summary>
+        internal const string ArcWithoutTurn = "arc-without-turn";
+
+        /// <summary>An arc whose end radius differs from its start radius.</summary>
+        internal const string ArcRadiiDiffer = "arc-radii-differ";
+
+        /// <summary>A clothoid with both radii blank.</summary>
+        internal const string ClothoidWithoutRadius = "clothoid-without-radius";
+
+        /// <summary>A clothoid whose two radii are equal, so that it is an arc.</summary>
+        internal const string ClothoidRadiiEqual = "clothoid-radii-equal";
+
+        /// <summary>A clothoid without a turn.</summary>
+        internal const string ClothoidWithoutTurn = "clothoid-without-turn";
     }
 
     /// <summary>Builds issues with data written in the invariant culture (design 4.4.1, rule 2).</summary>

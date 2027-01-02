@@ -30,8 +30,8 @@ namespace RebarX.UI.Tests.Drawing
             string[] pdf = CadSheetText.FromPdf(SheetPdf.Write(sheet, font));
             Assert.Contains("A = 1150", pdf);
             Assert.Contains("A = 1075", pdf);
-            Assert.Contains(pdf, text => text.StartsWith("SPIRAL 02, 03"));
-            Assert.Contains(pdf, text => text.StartsWith("RING 04"));
+            Assert.Contains(pdf, text => text.StartsWith("SPIRAL · CAGE 01"));
+            Assert.Contains(pdf, text => text.StartsWith("RING · CAGE 01"));
 
             using (var stream = new MemoryStream())
             {

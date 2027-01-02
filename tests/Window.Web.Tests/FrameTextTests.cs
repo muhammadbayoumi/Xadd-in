@@ -40,6 +40,7 @@ namespace Window.Web.Tests
         public event Action<string> BodyChanged { add { } remove { } }
         public PageData Body(string id) => throw new InvalidOperationException();
         public PagePlace PlaceOf(string tableId, RowSnapshot row) => null;
+        void IProductPages.Opened(string pageId) { }
         void IProductPages.Typing(TypedRow row) { }
 
         private static XElement Read(string json)
@@ -58,6 +59,23 @@ namespace Window.Web.Tests
                 status == null ? null : new[] { status });
             var open = new FrameProject(project, this, shapes);
             return Read(frame.Write(new[] { open }, open, page.Id, null, new StartBody("Body")));
+        }
+
+        [Theory]
+        [InlineData(".")]
+        [InlineData(" ")]
+        public void Sidebar_uses_the_users_group(string group)
+        {
+            var before = System.Globalization.CultureInfo.CurrentCulture;
+            try
+            {
+                var culture = new System.Globalization.CultureInfo("de-DE");
+                culture.NumberFormat.NumberGroupSeparator = group;
+                System.Globalization.CultureInfo.CurrentCulture = culture;
+                var root = Show(new WindowPage("items", "Items") { Count = 1234 });
+                Assert.Equal("1" + group + "234", root.Descendants("pages").Single().Elements().First().Element("count").Value);
+            }
+            finally { System.Globalization.CultureInfo.CurrentCulture = before; }
         }
 
         [Fact]
@@ -94,7 +112,11 @@ namespace Window.Web.Tests
             Assert.Equal("4", root.Element("forward").Element("press").Value);
             Assert.False((bool)root.Element("back").Element("on"));
             Assert.Equal("No page before this one", root.Element("back").Element("why").Value);
-            Assert.All(root.Descendants("press"), press => Null(press.Parent.Element("key")));
+            Assert.All(page.Descendants("press"), press => Null(press.Parent.Element("key")));
+            Assert.Equal("Alt+ArrowLeft", root.Element("back").Element("key").Value);
+            Assert.Equal("Alt+ArrowRight", root.Element("forward").Element("key").Value);
+            Assert.Equal("Ctrl+B", root.Element("sidebar").Element("key").Value);
+            Assert.Equal("Ctrl+\\", root.Element("sidePane").Element("key").Value);
             Assert.Equal(5, (int)root.Element("sidebar").Element("press"));
             Assert.Equal(6, (int)root.Element("sidePane").Element("press"));
             string path = Path.Combine(AppContext.BaseDirectory, "../../../../Web.Tests/js/frame.data.js");
@@ -169,7 +191,7 @@ namespace Window.Web.Tests
             CultureInfo.CurrentCulture = new CultureInfo("de-DE");
             var root = Show(new WindowPage("one", "One") { Count = 1005 }, null,
                 "rect 1 2 3 4", "rect 1 2 3 4 5", "line 1 2 3 4", "polyline 1 2 3 4");
-            Assert.Equal("1,005", root.Descendants("count").First().Value);
+            Assert.Equal("1.005", root.Descendants("count").First().Value);
             Null(root.Descendants("count").Last());
             var fields = root.Descendants("fields").ToArray();
             Assert.Null(fields[0].Element("rx"));

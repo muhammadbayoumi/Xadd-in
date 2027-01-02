@@ -4,6 +4,7 @@
 using System;
 using System.Linq;
 using System.Reflection;
+using System.Runtime.InteropServices;
 using mbi.platform.editing;
 using mbiXaddin.Infrastructure.Engines;
 using mbiXaddin.Infrastructure.Interop;
@@ -43,7 +44,7 @@ namespace mbiXaddin.PlatformBridge
             try
             {
                 active = workbook.ActiveSheet;
-                sheet = WorksheetRenderer.AddSheetAtEnd(workbook, plan.SheetName);
+                sheet = WorksheetRenderer.AddProjectSheet(workbook, plan.SheetName);
                 if (string.Equals(sheet.Name, plan.SheetName, StringComparison.Ordinal))
                 {
                     Excel.Worksheet added = sheet;
@@ -51,7 +52,7 @@ namespace mbiXaddin.PlatformBridge
                     return added;
                 }
 
-                // AddSheetAtEnd keeps Excel's own name when naming fails; such a sheet is never kept (design 4.2.4).
+                // Excel keeps its own name when naming fails. Such a sheet is never kept (design 4.2.4).
                 try { sheet.Delete(); }
                 catch (Exception) { /* the name is what is reported; a sheet left behind is Excel's empty "SheetN" */ }
                 throw new InvalidOperationException("The sheet '" + plan.SheetName + "' could not be named.");
@@ -238,7 +239,7 @@ namespace mbiXaddin.PlatformBridge
         private static void TotalRowOff(Excel.Worksheet sheet, Excel.ListObject table)
         {
             if (!table.ShowTotals) return;
-            table.ShowTotals = false;
+            TurnTotals(sheet, table, false);
             if (!table.ShowTotals) return;
 
             Excel.Range totals = null;
@@ -253,10 +254,54 @@ namespace mbiXaddin.PlatformBridge
             // In one piece, so that a reference to several of them goes along too.
             WorksheetRenderer.WithRange(sheet, row, 1, row, columns, cells =>
                 WorksheetRenderer.WithRange(sheet, row, RawTable.SheetColumns - columns + 1, row, RawTable.SheetColumns, aside => cells.Cut(aside)));
-            table.ShowTotals = false;
+            TurnTotals(sheet, table, false);
             WorksheetRenderer.WithRange(sheet, row, RawTable.SheetColumns - columns + 1, row, RawTable.SheetColumns,
                                         aside => aside.Delete(Excel.XlDeleteShiftDirection.xlShiftUp));
             if (table.ShowTotals) throw new InvalidOperationException("Excel keeps the total row of the table '" + table.Name + "'.");
+        }
+
+        // Shows the table's total row, or takes it off, and leaves every cell under the table where it stood. Excel moves those cells
+        // down a row or up one, in the table's columns alone, unless a table under it holds them, so a note under the results would
+        // come apart from what stands beside it (#1856). Excel is asked whether they moved, and only then is a row of cells taken out
+        // under the total row, or put back where it was. The row that a total row takes is empty by now, and the results' own.
+        internal static void TurnTotals(Excel.Worksheet sheet, Excel.ListObject table, bool shown)
+        {
+            int lastRow, columns;
+            Excel.Range range = null;
+            try
+            {
+                range = table.Range;
+                ExcelResultSheetReader.Size(range, out int rows, out columns);
+                lastRow = range.Row + rows - 1;
+            }
+            finally { ComInterop.Release(range); }
+
+            // The first cell that is not the total row's: a cell held so goes along with what Excel moves.
+            int under = shown && !table.ShowTotals ? lastRow + 2 : lastRow + 1, moved = 0;
+            if (under > RawTable.LastSheetRow)
+            {
+                table.ShowTotals = shown;
+                return;
+            }
+
+            WorksheetRenderer.WithCell(sheet, under, 1, cell =>
+            {
+                table.ShowTotals = shown;
+                moved = cell.Row - under;
+            });
+            if (moved == 0) return;
+            try
+            {
+                if (moved > 0)
+                    WorksheetRenderer.WithRange(sheet, under, 1, under, columns, r => r.Delete(Excel.XlDeleteShiftDirection.xlShiftUp));
+                else
+                    WorksheetRenderer.WithRange(sheet, lastRow, 1, lastRow, columns, r => r.Insert(
+                        Excel.XlInsertShiftDirection.xlShiftDown, Excel.XlInsertFormatOrigin.xlFormatFromRightOrBelow));
+            }
+            catch (COMException)
+            {
+                // What the user has under the results keeps Excel from it. The results are worth more than the place of a note.
+            }
         }
 
         // A kept table resized to its new height without its total row, its header on headerRow and its first column 1 (the

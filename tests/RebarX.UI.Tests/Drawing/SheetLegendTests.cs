@@ -49,6 +49,20 @@ namespace RebarX.UI.Tests.Drawing
             Assert.Equal(new[] { "NTS", "REV", "CHK", "APP", "NO." }, entries.Select(e => e.Symbol));
         }
 
+        [Theory]
+        [InlineData("N-01", " (NOTE 2)")]
+        [InlineData("N-02", " (NOTE 2)")]
+        [InlineData("N-03", "")]
+        public void BarAndBundlePointersFollowSteel(string off, string pointer)
+        {
+            var schedule = RebarXSheet2Tests.Schedule();
+            var type = schedule.Types.Single();
+            var notes = SheetNotes.Lines(type, schedule.Preferences, new[] { "H: STEEL" }, print: id => id != off);
+            var entries = SheetLegend.Of(type, new[] { View("12 H25", "13\u00D72H32") }, notes);
+            Assert.Equal("BARS: NUMBER, STEEL" + pointer + ", SIZE mm", entries[0].Meaning);
+            Assert.Equal("BUNDLES \u00D7 BARS IN EACH, STEEL" + pointer + ", SIZE mm", entries[1].Meaning);
+        }
+
         /// <summary>Continuation lines do not count toward the steel note number.</summary>
         [Fact]
         public void Steel()
@@ -59,14 +73,19 @@ namespace RebarX.UI.Tests.Drawing
             Assert.Equal("BUNDLES \u00D7 BARS IN EACH, STEEL (NOTE 3), SIZE mm", entries[1].Meaning);
         }
 
-        /// <summary>Different cut-offs give depths, not levels.</summary>
-        [Fact]
-        public void Depth()
+        /// <summary>Different cut-offs give levels, but not where the user chose depths (#1739).</summary>
+        [Theory]
+        [InlineData(VaryingLevels.HighestToLowest, "0.425", true)]
+        [InlineData(VaryingLevels.CutOffAndToe, "0.425", false)]
+        [InlineData(VaryingLevels.FromCutOff, "+0.425", true)]
+        [InlineData(VaryingLevels.FromCutOff, "\u00B10.000", true)]
+        public void Different_cut_offs(VaryingLevels way, string text, bool level)
         {
             var type = RebarXSheet2Tests.Schedule(new[] { new PileRow(0, "A", "P1", 0, 0, -2, -20),
-                new PileRow(1, "B", "P1", 3, 0, -3, -21) }).Types.Single();
+                new PileRow(1, "B", "P1", 3, 0, -3, -21) }).Types.Single().WithLevels(way);
             Assert.Null(type.CutOff);
-            Assert.DoesNotContain(SheetLegend.Of(type, new[] { View("0.425") }, Array.Empty<string>()), e => e.Level);
+            Assert.Equal(level ? new[] { text } : new string[0],
+                SheetLegend.Of(type, new[] { View(text) }, Array.Empty<string>()).Where(e => e.Level).Select(e => e.Symbol));
         }
 
         /// <summary>The schedule and lists explain only the notes and common blocks.</summary>

@@ -64,6 +64,10 @@ namespace mbi.platform.projects
         private ProjectFileResults _results;
         private ProjectFileResults _fresh;
 
+        // How often results were worked out and saves taken, so that the results can say which of those they are from (_from): a save that ends late, and has
+        // joined another program's change by then, brings some of its own (#2801).
+        private int _turn, _from;
+
         // The questions that wait, as a file would hold them.
         private string _questions;
 
@@ -307,7 +311,11 @@ namespace mbi.platform.projects
         {
             var given = new ProjectFileResults(results, inputFingerprint, Hasher);
             var written = ResultSheetsWrite.Written(results.Sheets.Select(sheet => new WrittenResultSheet(sheet.Name, true, false, FingerprintOf(sheet), null, null, sheet.PageSetup != null)));
-            lock (_gate) _results = _fresh = given;
+            lock (_gate)
+            {
+                _results = _fresh = given;
+                _from = ++_turn;
+            }
             return written;
         }
 
@@ -421,7 +429,7 @@ namespace mbi.platform.projects
             {
                 var kept = new Kept(Copy(), _questions, new WindowNames(Edits.Current));
                 var content = new ProjectFileContent(kept.Tables.Values.ToList(), results, kept.Questions, _date1904);
-                var saving = new Saving(path, over, content, kept, noResults, Named.ToDictionary(v => v, v => NamesOf(v)));
+                var saving = new Saving(path, over, content, kept, noResults, Named.ToDictionary(v => v, v => NamesOf(v))) { Turn = ++_turn, Tables = Edits.Current.Fingerprint };
                 _saves.Add(saving);
                 return saving;
             }
@@ -528,7 +536,10 @@ namespace mbi.platform.projects
                     _kept.Version = saved.Version;
                     _kept.Steps = steps;
                     _kept.Wrote = join?.Joined;
-                    if (_kept.HasCome) _results = content.Results;
+
+                    // A joined project's results are the right ones while the window's tables are those that this was taken with. Any that were worked out since of
+                    // other tables are newer; and none are no better than those that stand.
+                    if (content.Results != null && (saving.Turn > _from || Edits.Current.Fingerprint == saving.Tables)) _results = content.Results;
                     _path = saving.Path;
                     _name = FilePaths.NameOf(_path);
                     _savedAt = _clock();
@@ -621,7 +632,7 @@ namespace mbi.platform.projects
             var told = new List<Joined>();
             IReadOnlyDictionary<string, IReadOnlyDictionary<string, string>> names;
             SaveJoin join = Again(kept, new SaveSide(_now.Values.ToList(), _questions), NamesOf, told, out names);
-            PutIn(new Incoming(join.Side, names, told) { BookNames = _book == null ? null : Through(_book, join.Joined), WroteNames = _wrote == null ? null : Through(_wrote, join.Joined) });
+            PutIn(new Incoming(join, names, told) { BookNames = _book == null ? null : Through(_book, join.Joined), WroteNames = _wrote == null ? null : Through(_wrote, join.Joined) });
         }
 
         private void TellChange()
@@ -636,6 +647,12 @@ namespace mbi.platform.projects
             _incoming = incoming;
             SaveSide side = incoming.Side;
             TableContent[] others = side.Tables.Where(t => !ReferenceEquals(t, _now[t.TableId])).ToArray();
+            foreach (TableContent table in side.Tables)
+            {
+                TableContent was = _now[table.TableId];
+                bool isSame = HoldsTheSame(table, was);
+                Edits.NamesAnother(table.TableId, incoming.Join.Joined.Others(table.TableId, KeysOf(table.TableId, was), isSame, incoming.RenamedOf(table.TableId)), isSame);
+            }
             _tables.Put(others);
             foreach (TableContent table in others) Edits.MarkChanged(ChangeOrigin.Manual, table.TableId);
             try
@@ -800,14 +817,22 @@ namespace mbi.platform.projects
         // The window's tables joined with what came, on their way into them.
         private sealed class Incoming
         {
-            internal Incoming(SaveSide side, IReadOnlyDictionary<string, IReadOnlyDictionary<string, string>> names, IReadOnlyList<Joined> told)
+            internal Incoming(SaveJoin join, IReadOnlyDictionary<string, IReadOnlyDictionary<string, string>> names, IReadOnlyList<Joined> told)
             {
-                Side = side;
+                Join = join;
                 Names = names;
                 Told = told;
             }
 
-            internal SaveSide Side { get; }
+            // What comes in, its rows by the names they had here before it.
+            internal SaveJoin Join { get; }
+
+            internal SaveSide Side => Join.Side;
+
+            /// <summary>What the workbook's formulas made of the tables before the join; null for a save.</summary>
+            internal IReadOnlyDictionary<string, WorkedOut> Worked { get; set; }
+
+            internal IReadOnlyDictionary<string, string> RenamedOf(string tableId) => Worked != null && Worked.TryGetValue(tableId, out WorkedOut table) && table.HasRenamed ? table.Renamed : null;
 
             // What the rows of the file are called now.
             internal IReadOnlyDictionary<string, IReadOnlyDictionary<string, string>> Names { get; }
@@ -850,6 +875,12 @@ namespace mbi.platform.projects
             internal Kept Kept { get; }
 
             internal string NoResults { get; }
+
+            /// <summary>When it was taken, among the times that results were worked out.</summary>
+            internal int Turn { get; set; }
+
+            /// <summary>The fingerprint of the window's tables as it was taken.</summary>
+            internal string Tables { get; set; }
 
             /// <summary>For each version it may be written over, what the window called its rows as this was taken.</summary>
             internal IReadOnlyDictionary<Kept, IReadOnlyDictionary<string, IReadOnlyDictionary<string, string>>> Names { get; }

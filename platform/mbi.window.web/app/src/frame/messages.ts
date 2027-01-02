@@ -4,13 +4,20 @@ import type { Choice } from '../pane/messages';
 // The fields of what stands round the page, by the names of their messages. A field that the page sends is one text, one whole number or one flag:
 // the window refuses a list, an object, and a message over 100,000 characters.
 export interface FrameToWindow {
-  press: { button: number; confirmed: boolean };
+  detach: { project: string; tab: string };
+  pin: { project: string; tab: string; action: 'show' | 'return' | 'page' };
+  // The row action asks for the cursor's values by key or menu.
+  press: { button: number; confirmed: boolean; rowKey?: boolean; turn?: number; paneActive?: boolean };
   open: { project: string; page: string; tab: string };
-  drag: { edge: 'sidebar' | 'pane'; state: 'moving' | 'done'; width: number } | { edge: 'sidebar' | 'pane'; state: 'restored' };
+  drag: { edge: 'sidebar' | 'pane'; state: 'moving' | 'done'; width: number }
+    | { edge: 'pane-height'; state: 'moving' | 'done'; height: number }
+    | { edge: 'sidebar' | 'pane' | 'pane-height'; state: 'restored' };
   setting: { id: string; value: string };
 }
 
 export interface FrameButton {
+  menu?: number;
+  current?: true;
   id: string;
   press: number;
   label: string;
@@ -20,6 +27,12 @@ export interface FrameButton {
   why: string | null;
   confirm: { title: string; text: string | null; label: string } | null;
   key: string | null;
+}
+
+export interface WindowQuestion {
+  title: string;
+  text: string | null;
+  answers: { answer: 'cancel' | 'second' | 'action'; press: number; label: string }[];
 }
 
 export interface FrameGroup {
@@ -49,6 +62,13 @@ export interface FrameProject {
 }
 
 interface FramePage {
+  title?: string;
+  projects?: {
+    open: FrameButton;
+    add: FrameButton;
+    headers: string[];
+    rows: { id: string; show: number; cells: string[]; close: FrameButton }[];
+  } | null;
   state: 'content' | 'empty' | 'loading';
   main: FrameButton | null;
   more: FrameButton[];
@@ -74,7 +94,9 @@ export interface SettingsRow {
   help: string | null;
   kind: 'list' | 'switch' | 'button' | 'words';
   value: string;
-  choices: { value: string; text: string }[];
+  // A list with icons for all choices can show them side by side.
+  // colour is the name of a variable of the theme: a patch of it stands before the words.
+  choices: { value: string; text: string; glyph?: string; colour?: string }[];
 }
 
 // The note is shown only while a Windows contrast theme is on.
@@ -92,16 +114,21 @@ export type Limits = { least: number; most: number } | null;
 // A width of 0 is a region that is not there.
 export interface Widths {
   sidebar: { width: number; over: boolean; edge: Limits };
-  pane: { width: number; left: boolean; expanded: boolean; edge: Limits };
+  pane: { width: number; left: boolean; expanded: boolean; edge: Limits; dock?: 'left' | 'right' | 'top' | 'bottom'; height?: number };
 }
 
 export interface FrameToPage {
+  standalone: { project: string; tab: string; title: string };
   caption: { over: '' | 'minimize' | 'maximize' | 'close'; held: boolean; active: boolean; maximized: boolean };
+  pressed: { button: number; turn?: number };
   frame: {
+    rowTurn?: number;
     open: { project: string; page: string; tab: string | null } | null;
     projects: FrameProject[];
     page: FramePage | null;
     tabs: { id: string; title: string }[];
+    pinned?: { id: string; title: string }[];
+    standalone?: boolean;
     status: {
       id: string;
       text: string;
@@ -113,11 +140,15 @@ export interface FrameToPage {
     back: FrameButton;
     forward: FrameButton;
     top: FrameButton[];
+    keys?: FrameButton[];
+    openLines?: FrameGroup & { number: number };
     account: FrameAccount | null;
     sidebar: FrameButton;
     sidePane: FrameButton | null;
     move?: FrameButton[];
+    ask?: WindowQuestion;
   };
   widths: Widths;
+  pageBar: { shown: boolean };
   settings: { open: boolean; sections: SettingsSection[] };
 }

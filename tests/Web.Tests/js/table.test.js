@@ -1,10 +1,13 @@
-import { say as draw } from './drawing.js';
-import { test, equal, until, browser, press, click } from './run.js';
+import { say as draw, SHEET } from './drawing.js';
+import { frame } from './frame.data.js';
+import { test, equal, until, browser, press, click, mouse, type } from './run.js';
 import { openPage } from './page.js';
 import { ducts, sizes, tableOf, changed } from './tables.js';
+import { steps } from './products.data.js';
+import { pane } from './pane.data.js';
 
 // The built page with a table on it. Every colour is made up, so a colour that is seen here came from the role it is named for.
-const roles = { background: 'rgb(1, 1, 1)', card: 'rgb(2, 2, 2)', muted: 'rgb(3, 3, 3)', border: 'rgb(4, 4, 4)', foreground: 'rgb(5, 5, 5)', 'muted-foreground': 'rgb(6, 6, 6)',
+const roles = { background: 'rgb(1, 1, 1)', card: 'rgb(2, 2, 2)', muted: 'rgb(3, 3, 3)', border: 'rgb(4, 4, 4)', foreground: 'rgb(5, 5, 5)', 'muted-foreground': 'rgb(6, 6, 6)', tertiary: 'rgb(12, 12, 12)',
   'tertiary-foreground': 'rgb(7, 7, 7)', 'destructive-600': 'rgb(8, 8, 8)', 'warning-600': 'rgb(9, 9, 9)', 'warning-300': 'rgb(10, 10, 10)', 'brand-link': 'rgb(11, 11, 11)' };
 
 async function openTables(messages, { width = 800, height = 600, theme = 'clay.light', dark = false } = {}) {
@@ -35,6 +38,173 @@ async function openTables(messages, { width = 800, height = 600, theme = 'clay.l
   const sign = (element) => element.querySelector('svg')?.getAttribute('data-sign') ?? null;
   return { page, all, grids, grid, card, head, rows, row, newRow, cell, texts, style, place, scroll, sign, covered };
 }
+
+test('The value key matches cells and precedes Add', async () => {
+  const message = tableOf(2, 3, { head: { caption: '', kinds: true, add: 'Add pile type', columns: [{}, {}, { kind: 'derived' }] },
+    rows: { 2: { more: [{ at: 1, kind: 'inherited' }] } } });
+  const { page, all, grid, cell, style, place } = await openTables(message, { width: 1600 });
+  const [key] = all('.table-caption .table-kinds'), [add] = all('.table-caption .button');
+  equal(key?.textContent, 'Typed · Inherited ↓ · Derived');
+  equal([key.nextElementSibling === add, !!(key.compareDocumentPosition(grid) & Node.DOCUMENT_POSITION_FOLLOWING),
+    place(key).left === place(key.parentElement).left, place(key).right + place(add).height <= place(add).left], [true, true, true, true]);
+  equal(style(key).fontSize, '14px');
+  const look = e => [style(e).color, style(e).fontStyle, style(e).fontWeight];
+  equal([...key.children].map(look), [0, 1, 2].map(at => look(cell(2, at))));
+  equal([key, ...key.children].every(e => e.tabIndex < 0 && !e.hasAttribute('role')), true);
+  await painted(page);
+  page.sent.length = 0;
+  await click(key);
+  equal(page.sent, []);
+  page.say({ ...message, head: { ...message.head, kinds: false } });
+  equal(all('.table-kinds').length, 0);
+});
+
+test('The value key yields to Add beside Drawing', async () => {
+  const message = tableOf(2, 3, { head: { caption: '', kinds: true, add: 'Add pile type' } });
+  for (const width of [1100, 600]) {
+    const widths = { t: 'widths', v: 1, sidebar: { width: width === 600 ? 0 : 320, over: false, edge: null },
+      pane: { width: width === 600 ? 280 : 332, expanded: false, left: false, edge: null } };
+    const { page, all, place } = await openTables([widths, frame, { ...message, page: frame.open.page }, pane], { width });
+    draw(page, 'P1', SHEET);
+    await painted(page);
+    const [key] = all('.table-kinds'), [add] = all('.table-caption .button');
+    equal(key?.hidden, width === 600);
+    const button = place(add);
+    equal([add.textContent, button.right <= place(add.parentElement).right, add.scrollWidth <= add.clientWidth], ['Add pile type', true, true]);
+    page.say({ ...widths, pane: { ...widths.pane, width: 0 } });
+    await painted(page);
+    equal([place(key).width > 0, place(add).width, place(add).height], [true, button.width, button.height]);
+  }
+});
+
+const headingMessages = page => page.sent.filter(m => ['typed', 'select', 'open'].includes(m.t));
+
+test('Heading help keeps the row and grid focus', async () => {
+  const { page, grid, head, cell, scroll, card } = await openTables(tableOf(80, 4, { head: { about: 'guide' } }));
+  await click(cell(3, 1));
+  await until(() => page.sent.some(m => m.here && m.row === 3));
+  scroll(900);
+  page.sent.length = 0;
+  await click(head()[2]);
+  equal(headingMessages(page), [
+    { t: 'select', v: 1, page: 'made', table: 'made', row: 3, column: 'C2', here: true },
+    { t: 'open', v: 1, project: '', page: '', tab: 'guide' },
+  ]);
+  equal([card.scrollTop <= 68, page.document.activeElement === grid, cell(3, 2).hasAttribute('data-cursor')], [true, true, true]);
+  await click(head()[2]);
+  equal(page.sent.filter(m => m.t === 'select').length, 1);
+  await press('ArrowRight');
+  equal(cell(3, 3).hasAttribute('data-cursor'), true);
+});
+
+test('Heading help takes text before a refusal', async () => {
+  const { page, grid, head, cell } = await openTables(tableOf(2, 3, { head: { about: 'guide' } }));
+  grid.focus();
+  await press('ArrowRight');
+  await type('abc');
+  page.sent.length = 0;
+  await click(head()[2]);
+  equal(headingMessages(page).map(m => m.t), ['typed', 'select', 'open']);
+  const typed = headingMessages(page)[0];
+  equal(typed.text, 'abc');
+  const refusal = { state: 'refused', reason: 'A number.', held: '1.25' };
+  page.say(changed({ t: 'answer', edit: typed.edit, ...refusal, cells: [{ row: 1, at: 1, text: 'abc', ...refusal }] }));
+  equal([cell(1, 1).textContent, cell(1, 1).dataset.state, cell(1, 2).hasAttribute('data-cursor')], ['abc', 'refused', true]);
+});
+
+test('Heading help uses the shown project and tab', async () => {
+  const messages = steps.ducts.map(m => m.t === 'table' ? { ...m, head: { ...m.head, about: 'issues' } } : m);
+  const { page, head } = await openTables(messages, { width: 1100 });
+  await click(head()[1]);
+  equal(page.sent.filter(m => m.t === 'open'), [{ t: 'open', v: 1, project: 'project-1', page: '', tab: 'issues' }]);
+});
+
+test('Heading help on an empty table uses the new line', async () => {
+  const { page, head, newRow } = await openTables(tableOf(0, 3, { head: { about: 'guide' } }));
+  await until(() => page.sent.some(m => m.t === 'select'));
+  page.sent.length = 0;
+  await click(head()[1]);
+  const messages = headingMessages(page);
+  equal(messages.map(m => m.t), ['select', 'open']);
+  equal([messages[0].row < 0, messages[0].column, messages[0].here], [true, 'C1', true]);
+  equal(newRow().querySelector('[data-cursor]').dataset.at, '1');
+});
+
+test('Heading help with and without read-only rows', async () => {
+  for (const count of [0, 1]) {
+    const { page, head } = await openTables(tableOf(count, 3, { head: { about: 'guide', readOnly: 'Busy', newRow: undefined, add: undefined } }));
+    await until(() => page.sent.some(m => m.t === 'select'));
+    page.sent.length = 0;
+    await click(head()[1]);
+    equal(headingMessages(page).map(m => m.t), count ? ['select', 'open'] : ['open']);
+  }
+});
+
+test('Heading help keeps names, tips and blank heads', async () => {
+  for (const about of [undefined, 'guide']) {
+    const { page, head, grid, style } = await openTables(tableOf(2, 3, { head: { about, numbered: true, deletes: true,
+      columns: [{ mark: 'error', note: 'Fault', tip: 'Tip' }, { tip: 'Tip' }] } }));
+    const [mark, first, second, third] = head();
+    equal([first.textContent, first.tabIndex, first.dataset.tip, second.dataset.tip, third.dataset.tip], ['Name', -1, 'Fault', 'Tip', undefined]);
+    equal(style(first).cursor === 'help', !!about);
+    await until(() => page.sent.some(m => m.t === 'select'));
+    page.sent.length = 0;
+    if (!about) await click(second);
+    await click(mark);
+    await click(grid.querySelector('th.table-action'));
+    first.dispatchEvent(new page.MouseEvent('mousedown', { bubbles: true, button: 2 }));
+    equal(headingMessages(page), []);
+    if (about) {
+      const down = new page.MouseEvent('mousedown', { bubbles: true, cancelable: true });
+      first.querySelector('svg').dispatchEvent(down);
+      page.dispatchEvent(new page.MouseEvent('mousemove', { clientX: 500, clientY: 200 }));
+      page.dispatchEvent(new page.MouseEvent('mouseup', { clientX: 500, clientY: 200 }));
+      equal([down.defaultPrevented, page.getSelection().toString(), grid.querySelector('[data-cursor]').dataset.at], [true, '', '0']);
+    }
+  }
+});
+
+test('Leading keys stay together up to half the card', async () => {
+  const message = tableOf(40, 14, { head: { keys: [0, 1, 3], numbered: true } });
+  const { card, cell, head, place, style, scroll } = await openTables(message, { width: 600 });
+  const edge = place(cell(1, 1)).right, width = edge - place(head()[0]).left;
+  scroll(680, 10000);
+  const stays = () => place(cell(21, 1)).right === edge;
+  equal([stays(), place(head()[2]).right, place(cell(21, 3)).right < edge], [true, edge, true]);
+  equal([0, 1].map(at => style(cell(21, at), '::after').backgroundColor), ['rgba(0, 0, 0, 0)', roles.border]);
+  card.style.width = '260px';
+  await until(() => !stays());
+  equal([width > 130, place(cell(21, 0)).left], [true, place(head()[0]).right]);
+  card.style.width = '500px';
+  await until(stays);
+});
+
+test('A number under the second key has the mark', async () => {
+  const { cell, place, scroll } = await openTables(tableOf(4, 14, { head: { keys: [0, 1] } }), { width: 600 });
+  scroll(0, place(cell(1, 2)).width - 12);
+  equal([place(cell(1, 2)).left < place(cell(1, 1)).right, cell(1, 2).dataset.cut, cell(1, 1).dataset.cut], [true, 'left', undefined]);
+});
+
+test('Fittings keeps the number and new fitting words', async () => {
+  const { head } = steps.fittings.find(each => each.t === 'table');
+  const message = tableOf(3, 10, { head, name: () => 'D-01', text: (row, at) => at === 1 ? String(row) : at === 2 ? 'Bend' : String(at * row) });
+  for (const theme of ['clay.light', 'clay.dark', 'supabase.light', 'supabase.dark', 'contrast']) {
+    const { page, grid, cell, head, place, newRow, scroll, style } = await openTables(message, { width: 600, theme, dark: theme.endsWith('.dark') });
+    grid.focus();
+    await press('ArrowRight');
+    await press('F2');
+    equal(!!grid.parentElement.querySelector('input')?.offsetHeight, false);
+    await press('Shift+ArrowDown');
+    const edge = place(cell(1, 0)).right;
+    for (const left of [0, 10000]) {
+      scroll(0, left);
+      const words = newRow().querySelector('b'), box = place(words);
+      equal([place(head()[1]).left, place(cell(1, 1)).left, place(cell(2, 1)).left], [edge, edge, edge]);
+      equal([box.right > edge, page.document.elementFromPoint(box.right - 2, box.top + 5) === words], [true, true]);
+      equal([1, 2, 3].map(row => style(cell(row, 1)).backgroundColor), [theme === 'contrast' ? roles.tertiary : roles.card, roles.card, roles.card]);
+    }
+  }
+});
 
 test('A table shows its titles, rows and new-row line', async () => {
   const { page, head, rows, texts, cell, style, grid, newRow, place, card } = await openTables([{ ...ducts, head: { ...ducts.head, deletes: true, keys: [0] } }, sizes]);
@@ -283,6 +453,7 @@ test('A table that is not there says why, alone', async () => {
   const { page, all } = await openTables({ ...tableOf(0, 3, { head: { none: 'The table is not here.' } }) });
   const table = page.document.querySelector('.table');
   equal([table.textContent, all('th', table).length], ['Made upThe table is not here.', 0]);
+  equal(table.querySelector('.table-card').clientHeight, table.querySelector('.table-none').offsetHeight);
 });
 
 test('Inherited values are italic with an arrow', async () => {
@@ -368,6 +539,372 @@ test('No picture shows the columns of the size before', async () => {
     await until(() => seen.length > before);
   }
   equal(seen, [0, 0, 0, 0]);
+});
+
+test('Two notices leave a heading and a whole row', async () => {
+  for (const [width, height] of [[1100, 640], [600, 400]]) {
+    const frame = structuredClone(steps.ducts.find(each => each.t === 'frame'));
+    frame.page.banners = ['Copy', 'Rows are old'].map((text, id) => ({ id: text, text, kind: id ? 'warning' : 'info', actions: [], close: null }));
+    const made = tableOf(20, 14, { head: { above: [{ title: 'Results', lines: ['Summary'] }], lines: ['First line', 'Second line'] } });
+    made.page = steps.ducts.find(each => each.t === 'table').page;
+    const { page, card, place, head, row, scroll, newRow } = await openTables([frame, made], { width, height });
+    await painted(page);
+    await painted(page);
+    const pane = card.closest('.tables');
+    equal(page.document.querySelectorAll('.banner').length, 2);
+    equal(place(row(1)).top, place(head()[0]).bottom);
+    equal(pane.scrollHeight > pane.clientHeight, width === 600);
+    if (width === 600) {
+      equal(card.scrollWidth > card.clientWidth, true);
+      equal(card.clientHeight, 68);
+      pane.scrollTop = 0;
+      await painted(page);
+      const wheel = () => mouse('mouseWheel', place(card).left + 20, place(card).top + 10, { deltaX: 0, deltaY: 34 });
+      await wheel();
+      await until(() => card.scrollTop > 0);
+      equal(pane.scrollTop, 0);
+      scroll(card.scrollHeight);
+      await painted(page);
+      await wheel();
+      await until(() => pane.scrollTop > 0);
+    } else {
+      const style = page.getComputedStyle(pane);
+      equal(card.parentElement.clientHeight, pane.clientHeight - parseFloat(style.paddingTop) - parseFloat(style.paddingBottom));
+    }
+    scroll(card.scrollHeight);
+    equal(place(newRow()).bottom, place(card).top + card.clientTop + card.clientHeight);
+  }
+});
+
+test('Go and keys show the whole cell on a short page', async () => {
+  const tables = ['a', 'b', 'c'];
+  const results = tableOf(11, 12, { head: { add: undefined, newRow: undefined, readOnly: 'Calculated' }, rows: { 11: { total: true } } });
+  const { page, grids, place } = await openTables(tables.map(id => ({ ...results, id, tables })), { width: 600, height: 180 });
+  await painted(page);
+  const pane = grids()[0].closest('.tables');
+  page.say({ t: 'go', v: 1, page: 'made', table: 'c', row: 10, column: 'C1' });
+  for (const id of [10, 11]) {
+    if (id === 11) { pane.scrollTop = 0; await press('ArrowDown'); }
+    const cell = grids()[2].querySelector('[data-cursor]');
+    equal(place(cell).top >= place(grids()[2].querySelector('th')).bottom, true);
+    equal([cell.parentElement.dataset.row, place(cell).top >= place(pane).top, place(cell).bottom <= place(pane).bottom], [String(id), true, true]);
+  }
+});
+
+async function secondTable() {
+  const tables = ['a', 'b'], made = tableOf(12);
+  const { page, grids, place } = await openTables(tables.map(id => ({ ...made, id, tables })), { width: 1100, height: 640 });
+  await painted(page);
+  const pane = grids()[1].closest('.tables');
+  page.say({ t: 'go', v: 1, page: 'made', table: 'b', row: 10, column: 'C1' });
+  const current = () => grids()[1].querySelector('[data-cursor]');
+  const below = () => place(current()).bottom - place(pane).bottom;
+  equal([current().parentElement.dataset.row, below()], ['10', 0]);
+  const lower = async () => {
+    page.frameElement.style.height = '400px';
+    await painted(page);
+    await painted(page);
+  };
+  return { page, pane, below, lower };
+}
+
+test('A lower page follows the second table just enough', async () => {
+  const { page, pane, below, lower } = await secondTable();
+  await press('7');
+  await press('8');
+  await press('ArrowLeft');
+  const input = page.document.activeElement;
+  await lower();
+  equal(below(), 0);
+  equal([page.document.activeElement === input, input.value, input.selectionStart, input.selectionEnd], [true, '78', 1, 1]);
+  await press('9');
+  equal(input.value, '798');
+  const top = pane.scrollTop;
+  page.frameElement.style.height = '410px';
+  await painted(page);
+  equal([below() <= 0, pane.scrollTop], [true, top]);
+});
+
+test('A lower page leaves a row scrolled away alone', async () => {
+  const { page, pane, below, lower } = await secondTable();
+  pane.scrollTop -= 70;
+  await painted(page);
+  const top = pane.scrollTop;
+  equal(below(), 70);
+  await lower();
+  equal([pane.scrollTop, below() > 0], [top, true]);
+  pane.scrollTop += below();
+  await painted(page);
+  page.frameElement.style.height = '330px';
+  await painted(page);
+  equal(below() <= 0, true);
+});
+
+// The browser scrolls by itself when the cards above get lower or higher, and that is not the user.
+test('A row keeps its place among several tables', async () => {
+  for (const [counts, from, to] of [[[12, 12], 300, 640], [[60, 12, 12], 300, 640], [[60, 12, 12], 1000, 420]]) {
+    const tables = counts.map((_, at) => 'abc'[at]);
+    const { page, grids, place } = await openTables(counts.map((count, at) => ({ ...tableOf(count), id: tables[at], tables })), { width: 1100, height: from });
+    await painted(page);
+    page.say({ t: 'go', v: 1, page: 'made', table: tables.at(-1), row: 12, column: 'C1' });
+    await painted(page);
+    page.frameElement.style.height = `${to}px`;
+    await painted(page);
+    await painted(page);
+    const cell = place(grids().at(-1).querySelector('[data-cursor]')), pane = place(grids()[0].closest('.tables'));
+    equal([from, cell.top >= pane.top, cell.bottom <= pane.bottom], [from, true, true]);
+  }
+});
+
+test('A row keeps its place while the edge is dragged', async () => {
+  const tables = ['a', 'b'];
+  const { page, grids, place } = await openTables([3, 12].map((count, at) => ({ ...tableOf(count), id: tables[at], tables })), { width: 1100, height: 610 });
+  await painted(page);
+  page.say({ t: 'go', v: 1, page: 'made', table: 'b', row: 12, column: 'C1' });
+  const pane = grids()[0].closest('.tables');
+  for (let height = 609; height > 580; height--) {
+    page.frameElement.style.height = `${height}px`;
+    await painted(page);
+    equal([height, place(grids()[1].querySelector('[data-cursor]')).bottom <= place(pane).bottom], [height, true]);
+  }
+});
+
+// Every card hears the page scroll. The one with the cursor says what the user sees of its row.
+test('A new size heeds what the user scrolled last', async () => {
+  const tables = ['a', 'b', 'c'];
+  const { page, grids, place } = await openTables([12, 60, 12].map((count, at) => ({ ...tableOf(count), id: tables[at], tables })), { width: 1100, height: 300 });
+  await painted(page);
+  const pane = grids()[0].closest('.tables'), card = grids()[1].parentElement;
+  const go = (table, row) => page.say({ t: 'go', v: 1, page: 'made', table, row, column: 'C1' });
+  const scroll = async (box, by) => {
+    box.scrollTop += by;
+    await painted(page);
+  };
+  const to = async (height) => {
+    page.frameElement.style.height = `${height}px`;
+    await painted(page);
+    await painted(page);
+  };
+  const inSight = (at) => {
+    const cell = place(grids()[at].querySelector('[data-cursor]')), view = place(pane);
+    return cell.top >= view.top && cell.bottom <= view.bottom;
+  };
+  go('b', 30);
+  await scroll(pane, 5);
+  await to(340);
+  equal(inSight(1), true);
+  // The card alone is scrolled away and back, and the page between.
+  await scroll(card, -500);
+  await scroll(pane, 3);
+  await scroll(card, 500);
+  await to(380);
+  equal(inSight(1), true);
+  // Scrolled away downwards.
+  go('a', 1);
+  equal(inSight(0), true);
+  await scroll(pane, 300);
+  await to(420);
+  equal(inSight(0), false);
+});
+
+test('A press on an open drawing shows its row after it', async () => {
+  const [widths, frame, first] = steps.ducts, tables = first.tables;
+  const { page, grids, place } = await openTables([widths, frame, ...tables.map(id => ({ ...tableOf(60, 14), id, page: first.page, tables }))], { width: 1100, height: 640 });
+  await painted(page);
+  const pane = grids()[0].closest('.tables');
+  for (const [at, row, column] of [[0, 40, 13], [1, 50, 12], [0, 2, 1]]) {
+    page.say({ ...widths, pane: { ...widths.pane, width: 780, expanded: true, edge: null } });
+    await painted(page);
+    equal(pane.clientHeight, 0);
+    page.say({ t: 'go', v: 1, page: first.page, table: tables[at], row, column: `C${column}`, stay: true });
+    await painted(page);
+    page.say(widths);
+    await painted(page);
+    await painted(page);
+    const card = grids()[at].parentElement, cell = card.querySelector('[data-cursor]');
+    equal([cell?.parentElement.dataset.row, cell?.dataset.at], [String(row), String(column)]);
+    const { top, bottom, left, right } = place(cell), view = place(card), room = place(pane);
+    equal([top >= place(card.querySelector('th')).bottom, bottom <= view.top + card.clientTop + card.clientHeight, top >= room.top, bottom <= room.bottom,
+      left >= place(cell.parentElement.children[0]).right, right <= view.left + card.clientLeft + card.clientWidth], Array(6).fill(true));
+  }
+  // It was owed once. A row that the user leaves later stays away.
+  const card = grids()[0].parentElement;
+  card.scrollTop = 900;
+  await painted(page);
+  page.frameElement.style.height = '600px';
+  await painted(page);
+  await painted(page);
+  equal(card.scrollTop, 900);
+});
+
+test('Banners and a side pane keep the edit in sight', async () => {
+  const [widths, frame, first] = steps.ducts;
+  const tables = first.tables.map(id => ({ ...tableOf(6, 8), id, page: first.page, tables: first.tables }));
+  const closed = { ...widths, pane: { ...widths.pane, width: 0 } };
+  const { page, grids, place } = await openTables([closed, frame, ...tables], { width: 1100, height: 640 });
+  await painted(page);
+  page.say({ t: 'go', v: 1, page: first.page, table: tables[1].id, row: 6, column: 'C7' });
+  await press('7');
+  await press('8');
+  await press('ArrowLeft');
+  const input = page.document.activeElement, card = grids()[1].parentElement, pane = card.closest('.tables');
+  const banner = { id: 'copy', text: 'Copy', kind: 'info', actions: [], close: null };
+  const height = pane.clientHeight, width = card.clientWidth;
+  for (const message of [{ ...frame, page: { ...frame.page, banners: [banner] } }, widths, frame]) {
+    page.say(message);
+    await painted(page);
+    await painted(page);
+    if (message.t === 'widths') equal(card.clientWidth < width, true);
+    else equal(pane.clientHeight < height, message !== frame);
+    equal([page.document.activeElement === input, input.value, input.selectionStart, input.selectionEnd], [true, '78', 1, 1]);
+    equal([place(input).top >= place(pane).top, place(input).bottom <= place(pane).bottom,
+      place(input).right <= place(card).left + card.clientLeft + card.clientWidth], [true, true, true]);
+  }
+  await press('9');
+  equal(input.value, '798');
+});
+
+test('A go while hidden keeps the last visible height', async () => {
+  const { page, card, row, place, head } = await openTables(tableOf(500), { width: 1100, height: 640 });
+  const go = { t: 'go', v: 1, page: 'made', table: 'made', row: 300, column: 'C1' };
+  page.say(go);
+  page.document.body.style.display = 'none';
+  await painted(page);
+  page.say(go);
+  page.frameElement.style.height = '320px';
+  await painted(page);
+  page.document.body.style.display = '';
+  await painted(page);
+  await painted(page);
+  equal(!!row(300), true);
+  equal([place(row(300)).top >= place(head()[0]).bottom, place(row(300)).bottom <= place(card).top + card.clientTop + card.clientHeight], [true, true]);
+});
+
+test('A wide text cell shows its beginning', async () => {
+  const columns = [{}, { title: 'Long title '.repeat(20), side: 'left' }];
+  const { grid, place, cell } = await openTables(tableOf(3, 4, { head: { columns }, text: () => 'Words' }), { width: 600, height: 400 });
+  grid.focus();
+  await press('ArrowRight');
+  equal(place(cell(1, 1)).left, place(cell(1, 0)).right);
+});
+
+test('A wide number column shows the value while typing', async () => {
+  const columns = [{}, { title: 'Long title '.repeat(20) }];
+  const { page, grid, place, cell, card } = await openTables(tableOf(3, 4, { head: { columns } }), { width: 600, height: 400 });
+  grid.focus();
+  await press('ArrowRight');
+  const edge = place(card).left + card.clientLeft + card.clientWidth;
+  equal([place(cell(1, 1)).width > card.clientWidth, place(cell(1, 1)).right - edge, cell(1, 1).dataset.cut], [true, 0, undefined]);
+  await press('7');
+  await press('8');
+  const input = page.document.activeElement;
+  equal([input.value, place(input).right <= edge, place(input).right > place(cell(1, 0)).right, grid.parentElement.querySelector('.table-editor').dataset.cut], ['78', true, true, undefined]);
+});
+
+test('New row words fit across both keys', async () => {
+  const head = { keys: [0, 1], newRow: 'New item here' };
+  const { newRow, place, cell } = await openTables(tableOf(3, 12, { head }), { width: 600 });
+  const end = place(newRow().querySelector('b')).right;
+  equal([end > place(cell(1, 0)).right, end < place(cell(1, 1)).right, newRow().hasAttribute('data-long')], [true, true, false]);
+});
+
+test('A drag leaves a cell half under the second key', async () => {
+  const { page, cell, place, scroll } = await openTables(tableOf(3, 12, { head: { keys: [0, 1] } }), { width: 600 });
+  scroll(0, place(cell(1, 2)).width / 2);
+  const edge = place(cell(1, 1)).right, y = place(cell(1, 2)).top + 12;
+  await mouse('mousePressed', edge + 8, y, { button: 'left', buttons: 1, clickCount: 1 });
+  await mouse('mouseMoved', edge - 8, y, { button: 'left', buttons: 1 });
+  await painted(page);
+  await mouse('mouseReleased', edge - 8, y, { button: 'left', clickCount: 1 });
+  equal(cell(1, 1).hasAttribute('data-cursor'), true);
+});
+
+test('A smaller card keeps row one below the heading', async () => {
+  const { page, card, cell, head, place } = await openTables(tableOf(30, 6, { name: () => 'A long name for the first column' }), { width: 1100, height: 640 });
+  await painted(page);
+  // Cutting the name puts its words below the table before the surrounding layout gives it room again.
+  card.parentElement.style.width = '260px';
+  for (const low of ['125px', '110px']) {
+    card.parentElement.style.height = low;
+    await painted(page);
+    await painted(page);
+    equal(card.clientHeight, 68);
+    card.parentElement.style.height = '230px';
+    await painted(page);
+    await painted(page);
+    equal([card.clientHeight > 68, place(cell(1, 0)).top - place(head()[0]).bottom], [true, 0]);
+  }
+});
+
+test('A smaller card scrolls only to the cell edges', async () => {
+  const { page, card, grid, cell, covered, place, scroll } = await openTables(tableOf(500, 14), { width: 1100, height: 640 });
+  await painted(page);
+  const current = cell(10, 6);
+  await click(current);
+  await painted(page);
+  card.style.height = '220px';
+  card.style.width = '400px';
+  await painted(page);
+  await painted(page);
+  const edge = () => [place(current).bottom - place(card).top - card.clientTop - card.clientHeight,
+    place(current).right - place(card).left - card.clientLeft - card.clientWidth];
+  equal(edge(), [0, 0]);
+  equal([page.document.activeElement === grid, current.hasAttribute('data-cursor'), ...covered()], Array(6).fill(true));
+  scroll(3400, 480);
+  card.style.height = '180px';
+  card.style.width = '350px';
+  await painted(page);
+  await painted(page);
+  equal([card.scrollTop, card.scrollLeft, ...covered()], [3400, 480, true, true, true, true]);
+});
+
+test('A smaller card before its first size keeps its row', async () => {
+  const { page, card, cell, head, place } = await openTables({ ...tableOf(500, 14), cursor: { row: 40, column: 'C9' } }, { width: 1100, height: 640 });
+  page.frameElement.style.height = '320px';
+  page.frameElement.style.width = '700px';
+  await painted(page);
+  await painted(page);
+  const { top, bottom, right } = place(cell(40, 9));
+  equal([top >= place(head()[0]).bottom, bottom - place(card).top - card.clientTop - card.clientHeight,
+    right <= place(card).left + card.clientLeft + card.clientWidth], [true, 0, true]);
+});
+
+test('A hidden card is back with its row in sight', async () => {
+  const { page, card, cell, head, place, scroll } = await openTables(tableOf(500, 5), { width: 1100, height: 640 });
+  scroll(6800);
+  const current = cell(212, 2);
+  await click(current);
+  await painted(page);
+  for (const [display, height] of [['none', 640], ['none', 320], ['', 320]]) {
+    page.document.body.style.display = display;
+    page.frameElement.style.height = `${height}px`;
+    await painted(page);
+    await painted(page);
+  }
+  equal([place(current).top >= place(head()[0]).bottom, place(current).bottom - place(card).top - card.clientTop - card.clientHeight], [true, 0]);
+});
+
+test('A smaller card keeps the editor and its caret', async () => {
+  const { page, card, cell, place, scroll } = await openTables(tableOf(500, 14), { width: 1100, height: 640 });
+  await click(cell(10, 6));
+  await press('7');
+  await press('8');
+  await press('ArrowLeft');
+  const input = page.document.activeElement;
+  equal([input.value, input.selectionStart], ['78', 1]);
+  page.frameElement.style.height = '320px';
+  page.frameElement.style.width = '500px';
+  await painted(page);
+  await painted(page);
+  equal([page.document.activeElement === input, input.value, input.selectionStart, input.selectionEnd], [true, '78', 1, 1]);
+  equal([place(input).bottom <= place(card).top + card.clientTop + card.clientHeight,
+    place(input).right <= place(card).left + card.clientLeft + card.clientWidth], [true, true]);
+  // The user can look at other rows in the middle of a value, and the size of the window does not take them back.
+  scroll(3400);
+  page.frameElement.style.height = '300px';
+  await painted(page);
+  await painted(page);
+  equal([card.scrollTop, page.document.activeElement === input, input.value], [3400, true, '78']);
 });
 
 test('A higher window shows more rows', async () => {
@@ -480,8 +1017,9 @@ test('The columns fit when a scrollbar comes with rows', async () => {
 });
 
 // The Piles table as RebarX has it, beside the sidebar and the pane where the window has them.
-async function openPiles(count, width, height, theme) {
-  const titles = ['Pile', 'Type', 'Easting (m)', 'Northing (m)', 'Cut-off (m)', 'Toe (m)', 'Working platform (m)', 'On key plan', 'Cap'], words = [0, 1, 7];
+// As wide in square brackets, a unit is no unit to the table: so the columns do not stand closer (issue 2543).
+async function openPiles(count, width, height, theme, closer = width === 1100) {
+  const titles = ['Pile', 'Type', 'Easting (m)', 'Northing (m)', 'Cut-off (m)', 'Toe (m)', 'Working platform (m)', 'On key plan', 'Cap'].map(title => closer ? title : title.replace('(m)', '[m]')), words = [0, 1, 7];
   const values = ['', 'P1', '512340.200', '2731118.450', '-12.75', '-120.50', '0.50', 'Yes', 'C-10'];
   const lists = { 1: ['P1', 'P2'], 7: ['Yes', 'No'], 8: ['C-10'] };
   const piles = await openTables(tableOf(count, 9, { name: (row) => `A-${row}`, text: (row, at) => (row === 3 && at === 4 ? '' : values[at]),
@@ -495,7 +1033,9 @@ async function openPiles(count, width, height, theme) {
   const wrong = () => {
     const left = place(cell(1, 0)).right, right = bin().left, found = [];
     for (const each of rows().flatMap((row) => [...row.querySelectorAll('td[data-at]')].slice(1))) {
-      const range = page.document.createRange(), text = each.textContent;
+      const range = page.document.createRange(), text = each.textContent, sign = each.querySelector('svg[data-sign]'), icon = sign && style(sign).visibility !== 'hidden' ? sign : null;
+      // A sign is there whole or not at all, also beside a cell with no number.
+      if (icon && place(icon).right > left + 0.8 && place(icon).left < right - 0.8 && (place(icon).left < left - 0.8 || place(icon).right > right + 0.8)) found.push(`the sign of ${text} is cut`);
       if (!text) { if (each.dataset.cut) found.push('a mark on nothing'); continue; }
       range.selectNodeContents(each.firstElementChild);
       const box = range.getBoundingClientRect(), short = Math.max(left - box.left, box.right - right), seen = place(each).right > left + 1 && place(each).left < right - 1;
@@ -504,12 +1044,11 @@ async function openPiles(count, width, height, theme) {
       if (short < -0.8 && each.dataset.cut) found.push(`${text} is whole and has a mark`);
       if (!marked) continue;
       // The mark lies in what is in sight of its cell, clear of a sign, and shows wherever there is room for it.
-      const cellAt = place(each), from = cellAt.left + parseFloat(mark.left), to = from + parseFloat(mark.width), icon = each.querySelector('svg[data-sign]');
-      // A sign before the number leaves the mark what is after it: 10 of its own, and 1 at each side.
-      const before = icon && place(icon).left < cellAt.left + 20 && place(icon).right > left ? place(icon).right : 0;
-      const room = before ? right - before : Math.min(right, cellAt.right - parseFloat(style(each).paddingRight)) - Math.max(left, cellAt.left);
-      if (to > from && (from < left - 0.8 || to > right + 0.8 || (icon && place(icon).left < right && place(icon).right > left && to > place(icon).left && from < place(icon).right))) found.push(`the mark of ${text} lies at ${from} to ${to}`);
-      if (mark.overflow !== 'clip' || mark.opacity !== '1' || (room > (before ? 12 : 26) && to - from < 10)) found.push(`the mark of ${text} is not seen in ${room}`);
+      const cellAt = place(each), from = cellAt.left + parseFloat(mark.left), to = from + parseFloat(mark.width), shows = !mark.clipPath.startsWith('inset(0') || parseFloat(mark.width) >= 8.8;
+      const room = Math.min(right, cellAt.right) - Math.max(left, cellAt.left);
+      if (shows && (from < left - 0.8 || to > right + 0.8 || (icon && place(icon).left < right && place(icon).right > left && to > place(icon).left && from < place(icon).right))) found.push(`the mark of ${text} lies at ${from} to ${to}`);
+      if (mark.overflow !== 'clip' || mark.opacity !== '1' || (room >= 10) !== shows && Math.abs(room - 9.5) > 0.8) found.push(`the mark of ${text} is not seen in ${room}`);
+      if (shows && to - from < 8.7) found.push(`the mark of ${text} is cut in ${room}`);
     }
     return found;
   };
@@ -653,14 +1192,20 @@ test('An open box shows a number that is whole', async () => {
   }
 });
 
-test('An edge and the bar stand at the first cell', async () => {
+test('The current bar starts at the table edge', async () => {
   for (const theme of ['clay.light', 'clay.dark', 'supabase.light', 'supabase.dark', 'contrast']) for (const numbered of [true, false]) {
-    const { grid, cell, row, page, style, place } = await openTables(tableOf(4, 3, { head: { numbered }, rows: { 2: { mark: 'warning', note: 'Warning.' }, 3: { mark: 'error', note: 'Error.' } } }), { theme, dark: theme.endsWith('.dark') });
+    const { grid, card, cell, row, page, style, place, scroll } = await openTables(tableOf(4, 12, { head: { numbered }, rows: { 2: { mark: 'warning', note: 'Warning.' }, 3: { mark: 'error', note: 'Error.' } } }), { width: 600, theme, dark: theme.endsWith('.dark') });
     grid.focus();
     await press('ArrowDown', { times: 3 });
     const at = [theme, numbered], shadow = (id) => style(cell(id, 0)).boxShadow, plain = theme === 'contrast';
-    equal([at, shadow(1), shadow(2).startsWith(roles['warning-600']), shadow(3).startsWith(roles['destructive-600']), shadow(4).startsWith('rgb(11, 11, 11)')], [at, 'none', !plain, !plain, !plain]);
-    if (numbered) equal([at, [2, 3, 4].map((id) => style(row(id).querySelector('.table-left')).boxShadow)], [at, ['none', 'none', 'none']]);
+    const bars = () => [...row(4).cells].filter(td => style(td).boxShadow.includes(roles['brand-link'])).map(td => place(td).left - place(card).left - card.clientLeft);
+    equal([at, bars()], [at, plain ? [] : [0]]);
+    equal(style(row(4).firstElementChild).backgroundImage, style(cell(4, 0)).backgroundImage);
+    scroll(0, 200);
+    equal([at, card.scrollLeft > 0, bars()], [at, true, plain ? [] : [0]]);
+    // Faults still belong to the first data cell, inside any column for selecting rows.
+    equal([at, shadow(1), shadow(2).startsWith(roles['warning-600']), shadow(3).startsWith(roles['destructive-600'])], [at, 'none', !plain, !plain]);
+    if (numbered) equal([at, [2, 3].map((id) => style(row(id).firstElementChild).boxShadow)], [at, ['none', 'none']]);
     // What waits there leaves the edge as it is.
     page.say(changed({ cells: [{ row: 2, at: 0, text: 'N', state: 'waiting' }] }));
     equal([at, style(cell(2, 0), '::before').left], [at, plain ? '2px' : '4px']);
@@ -727,9 +1272,61 @@ test('Cut-off is whole at 1100 beside the plan', async () => {
   }
 });
 
+test('Toe and its heading are whole beside the plan', async () => {
+  for (const count of [4, 500]) for (const theme of ['clay.light', 'supabase.dark', 'contrast']) {
+    const { page, card, cell, head, bin, place, wrong } = await openPiles(count, 1100, 640, theme), at = [count, theme];
+    equal([at, cell(1, 5).dataset.cut, cell(2, 5).dataset.cut, place(cell(1, 5)).right <= bin().left + 0.5, card.dataset.tight, wrong()], [at, undefined, undefined, true, 'more', []]);
+    equal([at, bin().width >= 24], [at, true]);
+    for (const each of head().filter(each => each.textContent).slice(0, 6)) {
+      const range = page.document.createRange();
+      range.selectNodeContents(each.firstElementChild);
+      const words = range.getBoundingClientRect(), box = place(each);
+      equal([at, each.textContent, words.left >= box.left, words.right <= box.right + 0.5, words.top >= box.top, words.bottom <= box.bottom], [at, each.textContent, true, true, true, true]);
+    }
+  }
+});
+
+test('A closer number that is cut has its mark', async () => {
+  const { page, card, cell, bin, place, wrong } = await openPiles(4, 1100, 640, 'clay.light'), seen = [];
+  // Narrower by a pixel at a time, for as long as the columns stand closer: Toe, then Cut-off, goes under the bin.
+  for (let width = 1100; width >= 1010; width--) {
+    page.frameElement.style.width = `${width}px`;
+    await painted(page);
+    await painted(page);
+    if (card.dataset.tight !== 'more') continue;
+    const cut = [4, 5].filter(at => cell(2, at).dataset.cut && place(cell(2, at)).left < bin().left);
+    if (cut.length) seen.push(width);
+    equal([width, wrong()], [width, []]);
+  }
+  equal(seen.length > 3, true);
+});
+
+test('Pile count is whole beside the drawing', async () => {
+  const titles = ['Type', 'Diameter (mm)', 'Cover (mm)', 'Cage length (mm)', 'Pile count', 'Mass per pile (kg)', 'Mass (kg)', 'Checks', 'Bottom cover (mm)'];
+  const values = ['', '1,200', '75', '18,000', '24', '1,724.7', '41,392.8', '3 warnings', '75'];
+  const { page, card, cell, head, rows, place } = await openTables(tableOf(3, 9, { name: (row) => `P${row}`, text: (row, at) => values[at], rows: { 1: { more: [{ at: 3, mark: 'warning', note: 'Too long.' }] } },
+    head: { deletes: true, keys: [0], columns: titles.map((title, at) => ({ title, side: at === 0 || at === 7 ? 'left' : 'right' })) } }), { width: 1100, height: 640 });
+  page.say({ t: 'widths', v: 1, sidebar: { width: 320, over: false, edge: null }, pane: { width: 332, expanded: false, left: false, edge: null } });
+  await painted(page);
+  await painted(page);
+  const bin = place(rows()[0].querySelector('.table-action')).left;
+  equal([card.dataset.tight, [1, 2, 3, 4].map(at => [cell(1, at).textContent, cell(1, at).dataset.cut, place(cell(1, at)).right <= bin + 0.5])],
+    ['more', ['1,200', '75', '18,000', '24'].map(text => [text, undefined, true])]);
+  for (const each of head().filter(each => each.textContent)) equal([each.textContent, each.firstElementChild.scrollHeight <= 34], [each.textContent, true]);
+});
+
+test('Columns stand closer only for one more', async () => {
+  // At 600 by 400 with no pane the same table has room for as many either way, or for more: the card says which it took.
+  for (const width of [1600, 600]) {
+    const { card, cell, bin, place } = await openPiles(4, width, 400, 'clay.light', true);
+    const seen = [0, 1, 2, 3, 4, 5, 6, 7, 8].filter(at => place(cell(1, at)).right <= bin().left + 0.5).length;
+    equal([width, card.dataset.tight === 'more', seen >= (width === 1600 ? 9 : 6)], [width, width === 600 && card.dataset.tight === 'more', true]);
+  }
+});
+
 test('The mark keeps off a sign in a narrow strip', async () => {
   const { page, cell, bin, place, wrong } = await openPiles(4, 600, 400, 'clay.light'), start = 600 - (bin().left - place(cell(2, 4)).left);
-  for (let seen = 46; seen >= 16; seen -= 3) {
+  for (let seen = 46; seen >= 4; seen -= 3) {
     page.frameElement.style.width = `${start + seen}px`;
     await painted(page);
     await painted(page);
@@ -840,4 +1437,11 @@ test('No line runs through the words of the new row', async () => {
   const short = await openTables({ ...tableOf(4, 14), head: { ...tableOf(4, 14).head, newRow: 'x' } }, { width: 600 });
   short.scroll(0, 60);
   equal(short.style(short.newRow().querySelector('.table-first'), '::after').backgroundColor, roles.border);
+});
+
+test('New row words select the first typed column', async () => {
+  const { head } = steps.fittings.find(each => each.t === 'table');
+  const { grid, newRow } = await openTables(tableOf(3, 10, { head }));
+  await click(newRow().querySelector('b'));
+  equal(grid.querySelector('[data-cursor]')?.dataset.at, '2');
 });

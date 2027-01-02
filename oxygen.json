@@ -1,7 +1,7 @@
 {
   "oxygen": {
-    "tag": "v0.1.5",
-    "commit": "52a10d904239d99769845f5644c4e3a3da8067f9"
+    "tag": "v0.1.8",
+    "commit": "f06992c2c76982a88b5df817fe334219c9b1d0da"
   },
   "platform": "winforms-net48",
   "outputs": [
@@ -18,6 +18,10 @@
       "to": "platform/mbi.platform/DesignSystem/Generated/clay-NOTICE.txt"
     },
     {
+      "from": "notices/mbi-NOTICE.txt",
+      "to": "platform/mbi.platform/DesignSystem/Generated/mbi-NOTICE.txt"
+    },
+    {
       "from": "notices/supabase-NOTICE.txt",
       "to": "platform/mbi.platform/DesignSystem/Generated/supabase-NOTICE.txt"
     },
@@ -28,6 +32,13 @@
   ],
   "offers": {
     "clay": {
+      "themes": [
+        "light",
+        "dark"
+      ],
+      "palettes": []
+    },
+    "mbi": {
       "themes": [
         "light",
         "dark"

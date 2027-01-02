@@ -127,7 +127,8 @@ namespace mbi.rebarx.project
         public string Calculate()
         {
             WorkbookSnapshot piles = Piles();
-            _project.WriteResults(RebarXInputs.SheetsOf(piles, _clock(), _project.Name), piles.Fingerprint);
+            var sheets = RebarXInputs.SheetsOf(RebarXSheets.DefaultSize, piles, _clock(), _project.Name, _reads, _project.Hasher, Core.ReadOf(_reads));
+            _project.WriteResults(sheets, piles.Fingerprint);
             Calculated?.Invoke();
             return null;
         }

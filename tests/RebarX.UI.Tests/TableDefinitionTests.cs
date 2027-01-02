@@ -103,7 +103,7 @@ namespace RebarX.UI.Tests
                     "Coordinate grid | Choice | optional |  | WGS 84 / UTM zone 38N",
                     "Bar projection unit | Choice | optional |  | d; mm",
                     "Maximum aggregate size | Number | optional | mm",
-                    "Show lap sections | Boolean | optional | ",
+                    "Lap sections | Choice | optional |  | None; Where needed; Every lap",
                     "Maximum lifted cage length | Number | optional | mm",
                     "Spiral at a cage joint | Choice | optional |  | Lap; Closing turns; Lap and closing turns",
                     "Full stock bars | Choice | optional |  | From top; From bottom",
@@ -112,6 +112,15 @@ namespace RebarX.UI.Tests
                     "Spiral height in the pile cap | Number | optional | mm",
                     "Spiral and rings 75 mm from head | Boolean | optional | ",
                     "Legal owner | Choice | optional |  | Contractor; Contractor's designer; Owner's consultant; Owner's designer; PMO; Owner",
+                    "Zone lengths | Choice | optional |  | Beside the line; In a break of the line",
+                    "Levels where cut-offs differ | Choice | optional |  | From highest to lowest; Levels at cut-off and toe only; Above or below the cut-off",
+                    "Cage sections | Choice | optional |  | Every cage; Same steel once",
+                    "Warning choices | Text | optional | ",
+                    "Drawing number prefix | Text | optional | ",
+                    "Document type | Text | optional | ",
+                    "Drawing title | Text | optional | ",
+                    "Scale | Text | optional | ",
+                    "Note choices | Text | optional | ",
                 },
                 [PileTables.Types] = new[]
                 {
@@ -128,6 +137,7 @@ namespace RebarX.UI.Tests
                 {
                     "Type | Text | required | ", "No. | Number | required | ", "Length | Number | required | mm",
                     "Count | Number | required | ", "Bar | Number | required | mm", "Bars per bundle | Number | optional | ",
+                    "Raise lap by | Number | optional | mm",
                 },
                 [PileTables.Spiral] = new[]
                 {
@@ -194,6 +204,7 @@ namespace RebarX.UI.Tests
         {
             Assert.Equal(new[]
                          {
+                             "Settings Drawing number prefix", "Settings Document type", "Settings Drawing title", "Settings Scale",
                              "PileTypes Type", "LongitudinalZones Type", "SpiralZones Type", "RingZones Type", "Piles Pile", "Piles Type",
                              "Piles Cap", "PileCaps Cap", "Parties Name", "Revisions Rev", "Revisions Description", "References Type",
                              "References Document no.",
@@ -233,10 +244,12 @@ namespace RebarX.UI.Tests
                     + RebarXTables.HeaderOf(PileTables.Settings, RebarXTables.ProjectName) + ", Legal owner, "
                     + RebarXTables.HeaderOf(PileTables.Settings, RebarXTables.DrawnBy) + ", "
                     + RebarXTables.HeaderOf(PileTables.Settings, RebarXTables.CheckedBy) + " and "
-                    + RebarXTables.HeaderOf(PileTables.Settings, RebarXTables.ApprovedBy) + ". Each line of "
+                    + RebarXTables.HeaderOf(PileTables.Settings, RebarXTables.ApprovedBy)
+                    + ". Set Drawing number prefix, Document type, Drawing title and Scale here. Each line of "
                     + RebarXTables.HeaderOf(PileTables.Settings, RebarXTables.Notes)
                     + " prints as one note under the sheet's own notes. Maximum lifted cage length is the longest cage the crane "
-                    + "lifts; a blank one takes the Stock length. The CSL tubes run CSL tube projection above the cut-off, and the "
+                    + "lifts; a blank one takes the Stock length. Cage sections. Draw a section in every cage, or one for all cages with the same steel. "
+                    + "Lap sections. Add a section at laps with short spacing or a changed bar count, or at every lap. None by default. The CSL tubes run CSL tube projection above the cut-off, and the "
                     + "concrete is cast Over-casting above it. A blank CSL tube diameter, CSL tube projection, Minimum spacers per level, "
                     + "Maximum spacer level spacing, Over-casting, Position tolerance or Verticality tolerance takes the value a new project "
                     + "starts with. Units: millimetres; laps in bar diameters (d), bar projection in d or mm; 1:N for the verticality tolerance, "
@@ -247,7 +260,8 @@ namespace RebarX.UI.Tests
                     + " is counted from Piles. A blank CSL tube count takes one tube per 300 mm of the Diameter, at least 4 and at most 8; "
                     + "a typed count is 0 (none) to 16. Test pile Yes marks a type whose piles are test piles. Units: millimetres.",
                 Zones(PileTables.Longitudinal, "longitudinal bars", " Its Count is every bar, bundled or not; Bars per bundle is 2 or 3 where they "
-                                                                   + "stand side by side in bundles, and blank for single bars."),
+                                                                   + "stand side by side in bundles, and blank for single bars. Raise lap by raises the lap "
+                                                                   + "at the end of the zone, where the bar size changes, and is blank to use Settings."),
                 Zones(PileTables.Spiral, "spiral"),
                 Zones(PileTables.Rings, "rings"),
                 "One row for each pile. Each row is one pile of its type: a type with rows here is counted from them, and one "
@@ -291,8 +305,9 @@ namespace RebarX.UI.Tests
                 Assert.Equal(table.KeyHeaders.Count, table.KeyHeaders.Distinct().Count());
                 used.UnionWith(core.Except(new[]
                 {
-                    RebarXTables.Zone, RebarXTables.Length, RebarXTables.LegalOwner, RebarXTables.DrawnBy, RebarXTables.CheckedBy,
+                    RebarXTables.Zone, RebarXTables.Length, RebarXTables.LegalOwner, RebarXTables.WarningChoices, RebarXTables.NoteChoices, RebarXTables.DrawnBy, RebarXTables.CheckedBy,
                     RebarXTables.ApprovedBy, RebarXTables.Notes, RebarXTables.BarSizes,
+                    RebarXTables.DrawingNumberPrefix, RebarXTables.DocumentType, RebarXTables.DrawingTitle, RebarXTables.Scale,
                 }));
             }
 
@@ -370,12 +385,18 @@ namespace RebarX.UI.Tests
                 CellValue.FromText("TEST PILE TYPE <type>"), CellValue.FromText("Key plan piles"), CellValue.FromText("WGS 84 / UTM zone 38N"),
                 CellValue.FromText("d"),
                 CellValue.Empty,   // Maximum aggregate size
-                CellValue.FromBoolean(true),   // Show lap sections
+                CellValue.FromText("None"),  // Lap sections
                 CellValue.Empty,     // the crane's limit, blank for the stock length (#1222)
                 CellValue.FromText("Lap"), CellValue.FromText("From top"),     // the spiral at a joint between cages
                 CellValue.FromText("ACI 318-25"),   // the code a cage is checked against (#1522)
                 CellValue.FromBoolean(false), CellValue.Empty, CellValue.FromBoolean(true),
                 CellValue.FromText("Contractor"),   // the title block's legal owner (#1557)
+                CellValue.FromText("Beside the line"),   // the elevation's zone lengths (#2520)
+                CellValue.FromText("From highest to lowest"),   // the levels where cut-offs differ (#1739)
+                CellValue.FromText("Every cage"),
+                CellValue.Empty,   // Warning choices
+                CellValue.Empty, CellValue.Empty, CellValue.Empty, CellValue.Empty, // Title block
+                CellValue.Empty,   // Note choices
             }, RebarXTables.Settings.Columns.Select(c => row[c.Header]));
             Assert.Equal(12000, PilePreferences.DefaultStockLength);
             Assert.Equal(100, PilePreferences.DefaultMinClearSpacing);

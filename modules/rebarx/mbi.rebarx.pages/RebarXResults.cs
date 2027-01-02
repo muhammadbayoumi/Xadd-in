@@ -98,7 +98,7 @@ namespace mbi.rebarx.ui
             {
                 return new[]
                 {
-                    Column(zones, Turns, RebarXColumnWords.Turns, null, "0.0",
+                    Column(zones, Turns, RebarXColumnWords.Turns, null, "#,##0.0",
                            (read, index, row) => Number(ZoneOf(read, table, index)?.Turns)),
                     Column(zones, SpiralLength, RebarXColumnWords.SpiralLength, Millimetres, TableNumbers.Whole,
                            (read, index, row) => Number(ZoneOf(read, table, index)?.SpiralLength)),
@@ -124,10 +124,11 @@ namespace mbi.rebarx.ui
 
         /// <summary>
         /// What a type's Checks cell says (Q3 A, -7945365417): its Errors and its Warnings counted, "1 error", "2 warnings",
-        /// the two joined by " · " as the Issues tab joins them (#1438); empty where the core found neither. An Info is not
+        /// the two joined by " · " as the Issues tab joins them (#1438); OK where neither is shown. An Info is not
         /// counted: the grid marks errors and warnings only (TableEditor.Answers.cs, Severity.Info).
         /// </summary>
-        internal static string ChecksWords(int errors, int warnings) => Counts.ErrorsAndWarnings(errors, warnings);
+        internal static string ChecksWords(int errors, int warnings) =>
+            errors == 0 && warnings == 0 ? "OK" : Counts.ErrorsAndWarnings(errors, warnings);
 
         // A result column in its table's place, with its unit (null where it has none), its value for each row the window
         // holds: the dash for a row the read does not hold with the values the window holds (RebarXRead.TryRead), and for every
@@ -173,17 +174,15 @@ namespace mbi.rebarx.ui
             });
         }
 
-        private static CellValue ChecksOf(RebarXRead read, string mark)
+        internal static CellValue ChecksOf(RebarXRead read, string mark)
         {
             // A row with no mark is no type the core can name.
             if (mark.Length == 0) return Dash;
             int errors, warnings;
             bool noZones;
             read.Findings(mark, out errors, out warnings, out noZones);
-            string words = ChecksWords(errors, warnings);
             // A type just typed is not finished, not wrong (#1886).
-            if (words.Length == 0 && noZones) words = NoCageYet;
-            return words.Length == 0 ? CellValue.Empty : CellValue.FromText(words);
+            return CellValue.FromText(noZones && errors == 0 && warnings == 0 ? NoCageYet : ChecksWords(errors, warnings));
         }
 
         private static CageZone ZoneOf(RebarXRead read, string table, int index)
@@ -210,10 +209,10 @@ namespace mbi.rebarx.ui
                 : count + " (last " + string.Join(", ", bars.GroupBy(b => b.From).Select(cage => Whole(cage.Last().Bar.Length))) + ")");
         }
 
-        private static CellValue RingCount(IReadOnlyList<BarPlacement> bars) => bars == null ? Dash : CellValue.FromNumber(bars.Sum(b => b.PerPile));
+        internal static CellValue RingCount(IReadOnlyList<BarPlacement> bars) => bars == null ? Dash : CellValue.FromNumber(bars.Sum(b => b.PerPile));
 
         // A ring zone's cut length, mm: the one length of its rings, or each of them in mark order where they differ.
-        private static CellValue CutLengths(IReadOnlyList<BarPlacement> bars)
+        internal static CellValue CutLengths(IReadOnlyList<BarPlacement> bars)
         {
             if (bars == null || bars.Count == 0) return Dash;
             List<int> lengths = bars.Select(b => b.Bar.Length).Distinct().ToList();

@@ -47,7 +47,8 @@ namespace Core.Tests
         // How each licence the file names ends, so a text that was cut short fails.
         private static readonly Dictionary<string, string> LastWords = new Dictionary<string, string>
         {
-            { "MIT License", "OTHER DEALINGS IN THE SOFTWARE." },
+            // With no full stop: Microsoft's file for WinUI, which mbi's notice copies, ends without one.
+            { "MIT License", "OTHER DEALINGS IN THE SOFTWARE" },
             // WebView2's alone. The works in its own notice end in the same words, so the notice's first line stands with them.
             { "BSD 3-Clause License", "EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE. --- NOTICE.txt ---" },
             { "for the works in its notice too", "StringTemplate4 4.0.9-rc1 - BSD 3-Clause" },
@@ -98,6 +99,7 @@ namespace Core.Tests
                 {
                     "platform/mbi.cad/ACadSharp-LICENSE.txt",
                     "platform/mbi.platform/DesignSystem/Generated/clay-NOTICE.txt",
+                    "platform/mbi.platform/DesignSystem/Generated/mbi-NOTICE.txt",
                     "platform/mbi.platform/DesignSystem/Generated/supabase-NOTICE.txt",
                     "platform/mbi.platform/Window/lucide-LICENSE.txt",
                     "platform/mbi.window.web/app/react-LICENSE.txt",

@@ -8,6 +8,7 @@ using mbi.platform.drawing;
 using mbi.platform.editing;
 using mbi.platform.modules;
 using mbi.platform.validation;
+using mbi.platform.window;
 using mbi.samples;
 using mbi.window.core;
 using mbi.window.pages;
@@ -82,6 +83,415 @@ namespace Window.Web.Tests
         }
 
         [Fact]
+        public void A_title_tab_survives_resize_page_switches_and_return_to_the_pane()
+        {
+            var talk = Ducts(WindowSettings.Install.WithSidePaneAtStart(true));
+            Ready(talk, Run);
+            void Pin(string tab, string action) => talk.Receive(PageMessage.Read(WebMessages.Message("pin")
+                .Add("project", project.Key).Add("tab", tab).Add("action", action).ToString()));
+            string Frame() => Run().Last(m => m.StartsWith("{\"t\":\"frame\""));
+            Pin("missing", "show");
+            Assert.Empty(Run());
+            talk.Resize(510, 550);
+            Run();
+            Pin("drawing", "show");
+            Assert.Contains("\"pinned\":[{\"id\":\"drawing\"", Frame());
+            talk.Resize(1450, 760);
+            Assert.Contains(Run(), m => m.Contains("\"expanded\":true"));
+            Pin("", "page");
+            string page = Frame();
+            Assert.DoesNotContain("\"tab\":\"drawing\"", page);
+            Assert.Contains("\"pinned\"", page);
+            Pin("issues", "show");
+            string issues = Frame();
+            Assert.Contains("\"tab\":\"issues\"", issues);
+            Assert.Contains("\"id\":\"drawing\"", issues);
+            Pin("drawing", "show");
+            Assert.Contains("\"tab\":\"drawing\"", Frame());
+            Pin("drawing", "return");
+            string restored = Frame();
+            Assert.Contains("\"tab\":\"drawing\"", restored);
+            Assert.Contains("\"move\"", restored);
+            Assert.Contains("\"pinned\":[{\"id\":\"issues\"", restored);
+        }
+
+        // What the main window last said of its frame, and of its widths where they changed.
+        private static string Frame(IEnumerable<string> messages) => messages.Last(m => m.StartsWith("{\"t\":\"frame\"", StringComparison.Ordinal));
+        private static string Widths(IEnumerable<string> messages) => messages.Last(m => m.StartsWith("{\"t\":\"widths\"", StringComparison.Ordinal));
+
+        private string[] Title(WindowTalk talk, string tab, string action = "show")
+        {
+            talk.Receive(PageMessage.Read(WebMessages.Message("pin").Add("project", project.Key).Add("tab", tab).Add("action", action).ToString()));
+            return Run();
+        }
+
+        private string[] Go(WindowTalk talk, string page, string tab)
+        {
+            talk.Receive(PageMessage.Read(WebMessages.Message("open").Add("project", project.Key).Add("page", page).Add("tab", tab).ToString()));
+            return Run();
+        }
+
+        private static DrawingBody Tall(string title = "View", double width = 1)
+        {
+            // 1 m by 50 m, so that the height decides.
+            var line = new Polyline(default, new[] { new Point2(0, 0), new Point2(width, 50) }, false, new StrokeStyle("drawing.structure", LineKind.Solid, 1, SizeUnit.Device));
+            return new DrawingBody(new[] { DrawingView.Of("v", title, new Scene(default, new[] { new Layer("a", "drawing.structure", new[] { line }, 0) }, 1, "v"), PrintPalette.Default) }, "v");
+        }
+
+        // The paper has 16 px round what is drawn.
+        private static string PaperHeight(int px) => " " + Math.Round((px - 32) * 25.4 / 96, 3).ToString(CultureInfo.InvariantCulture) + @"\""";
+
+        private WindowTalk WithTabs(out Pages pages, params string[] tabs)
+        {
+            project = DuctX.Sample(this);
+            ends.Add(project);
+            pages = new Pages { Tabs = tabs.Select(id => new SideTab(id, id)).ToArray(), Drawing = Tall() };
+            var talk = Talk(WindowSettings.Install.WithSidePaneAtStart(true));
+            talk.Add(new FrameProject(project, pages, Array.Empty<string>()));
+            return talk;
+        }
+
+        [Fact]
+        public void Another_page_leaves_the_title_tab()
+        {
+            var talk = Ducts(WindowSettings.Install.WithSidePaneAtStart(true));
+            Ready(talk, Run);
+            var title = Title(talk, "drawing");
+            Assert.Contains("\"tab\":\"drawing\"", Frame(title));
+            Assert.DoesNotContain("\"move\":", Frame(title));
+            var all = Go(talk, "fittings", "");
+            Assert.Contains("\"page\":\"fittings\",\"tab\":\"issues\"", Frame(all));
+            Assert.Contains("\"move\":", Frame(all));
+            Assert.Contains("\"expanded\":false", Widths(all));
+        }
+
+        [Fact]
+        public void A_title_tab_that_the_product_turns_off_leaves_the_title()
+        {
+            var talk = WithTabs(out var pages, "tab", "two", "three");
+            Ready(talk, Run);
+            Title(talk, "tab");
+            Title(talk, "two");
+            pages.Tabs = new[] { new SideTab("tab", "tab"), new SideTab("two", "two", inactive: InactiveReason.NotDecided), new SideTab("three", "three") };
+            pages.Tell();
+            var all = Run();
+            Assert.Contains("\"tab\":\"three\"", Frame(all));
+            Assert.Contains("\"pinned\":[{\"id\":\"tab\",\"title\":\"tab\"}]", Frame(all));
+            Assert.Contains("\"expanded\":false", Widths(all));
+            // On again it is a tab of the pane, as any new one.
+            pages.Tabs = new[] { new SideTab("tab", "tab"), new SideTab("two", "two"), new SideTab("three", "three") };
+            pages.Tell();
+            Assert.Contains("\"pinned\":[{\"id\":\"tab\",\"title\":\"tab\"}]", Frame(Run()));
+        }
+
+        [Fact]
+        public void A_tab_returns_from_the_page_and_a_link_finds_it_in_the_title()
+        {
+            var talk = Ducts(WindowSettings.Install.WithSidePaneAtStart(true));
+            Ready(talk, Run);
+            talk.Receive(PageMessage.Read(WebMessages.Message("pin").Add("project", "another").Add("tab", "drawing").Add("action", "show").ToString()));
+            Assert.Empty(Run());
+            Title(talk, "drawing");
+            Assert.Contains("\"tab\":\"issues\"", Frame(Title(talk, "", "page")));
+            var link = Go(talk, "", "drawing");
+            Assert.Contains("\"tab\":\"drawing\"", Frame(link));
+            Assert.Contains("\"expanded\":true", Widths(link));
+            Title(talk, "", "page");
+            var back = Frame(Title(talk, "drawing", "return"));
+            Assert.Contains("\"tab\":\"drawing\"", back);
+            Assert.DoesNotContain("\"pinned\":[{", back);
+        }
+
+        [Fact]
+        public void Returning_another_tab_leaves_the_open_title_tab()
+        {
+            var talk = WithTabs(out _, "tab", "two", "three");
+            Ready(talk, Run);
+            Title(talk, "tab");
+            Title(talk, "two");
+            var all = Title(talk, "tab", "return");
+            Assert.Contains("\"tab\":\"two\"", Frame(all));
+            Assert.Contains("\"pinned\":[{\"id\":\"two\",\"title\":\"two\"}]", Frame(all));
+            Assert.DoesNotContain("widths", Kinds(all));
+        }
+
+        [Fact]
+        public void A_tab_returned_from_the_page_opens_in_the_pane()
+        {
+            var talk = WithTabs(out _, "tab", "two", "three");
+            Ready(talk, Run);
+            Title(talk, "two");
+            Assert.DoesNotContain("\"tab\":\"two\"", Frame(Title(talk, "", "page")));
+            Assert.Contains("\"tab\":\"two\"", Frame(Title(talk, "two", "return")));
+        }
+
+        [Fact]
+        public void The_side_pane_is_after_a_title_tab_as_it_was_before()
+        {
+            var talk = WithTabs(out _, "tab", "two", "three");
+            Ready(talk, Run);
+            Title(talk, "tab");
+            Title(talk, "two");
+            string page = Frame(Title(talk, "", "page"));
+            Press(talk, Button(page, "Side pane"));
+            Assert.Contains("\"pane\":{\"width\":0,", Widths(Run()));
+            Title(talk, "tab");
+            var second = Title(talk, "two");
+            Assert.Contains("\"tab\":\"two\"", Frame(second));
+            Assert.Contains("\"pane\":{\"width\":0,", Widths(Title(talk, "", "page")));
+
+            // In the title the button brings the pane, with the tab that is still in it.
+            Press(talk, Button(Frame(Title(talk, "two")), "Side pane"));
+            var all = Run();
+            Assert.Contains("\"tab\":\"three\"", Frame(all));
+            Assert.DoesNotContain("\"pane\":{\"width\":0,", Widths(all));
+            Assert.Contains("\"expanded\":false", Widths(all));
+        }
+
+        [Fact]
+        public void A_title_tab_closes_the_sidebar_that_lies_over_the_page()
+        {
+            var talk = Ducts(WindowSettings.Install.WithSidePaneAtStart(true));
+            Ready(talk, Run);
+            Title(talk, "drawing");
+            Title(talk, "", "page");
+            talk.Resize(600, 700);
+            Run();
+            Say(talk, "ready", @",""protocol"":1");
+            Press(talk, Button(Frame(Run()), "Expand navigation"));
+            Assert.Contains("\"over\":true", Widths(Run()));
+            Assert.Contains("\"sidebar\":{\"width\":0,\"over\":false", Widths(Title(talk, "drawing")));
+        }
+
+        [Fact]
+        public void A_title_tab_and_a_page_over_the_pane_draw_at_their_own_height()
+        {
+            var talk = WithTabs(out var pages, "tab", "two");
+            pages.Page = Tall("Page");
+            Ready(talk, Run);
+            string Drawn(IEnumerable<string> all, string room) => all.Last(m => m.StartsWith("{\"t\":\"drawing\"", StringComparison.Ordinal) && m.Contains("\"room\":\"" + room + "\""));
+            // The top row and the drawing's own choices: 45 and 44. The pane's row of tabs is not there.
+            Assert.Contains(PaperHeight(700 - 45 - 44), Drawn(Title(talk, "tab"), "side"));
+            string pane = Frame(Title(talk, "tab", "return"));
+            Press(talk, Button(pane, "Bottom"));
+            // 655 under the top row, half of it the pane's.
+            Assert.Contains(PaperHeight(655 - 327 - WindowSizes.StatusLineHeight - 44), Drawn(Run(), "page"));
+        }
+
+        [Fact]
+        public void A_separate_window_follows_its_tab()
+        {
+            var talk = WithTabs(out var pages, "tab", "two");
+            Ready(talk, Run);
+            var child = new List<string>();
+            var view = SeparateTab(talk, child, "tab");
+            Assert.Contains(child, m => m.StartsWith("{\"t\":\"standalone\"", StringComparison.Ordinal) && m.Contains("\"title\":\"tab\""));
+            string[] Told()
+            {
+                Run();
+                var all = child.ToArray();
+                child.Clear();
+                return all;
+            }
+            Told();
+            view.Resize(1000, 500);
+            Assert.Contains(PaperHeight(500 - 44), child.Last(m => m.StartsWith("{\"t\":\"drawing\"", StringComparison.Ordinal)));
+            Told();
+            view.Resize(800, 500);
+            Assert.Contains("\"width\":800", Widths(Told()));
+            pages.Drawing = Tall(width: 2);
+            pages.Tell();
+            Assert.Contains("drawing", Kinds(Told()));
+            pages.Drawing = Tall(width: 3);
+            pages.TellBody("two");
+            Assert.Empty(Told());
+            pages.TellBody("tab");
+            Assert.Contains("drawing", Kinds(Told()));
+            bool activated = false;
+            view.Activated += () => activated = true;
+            Go(talk, "", "tab");
+            Assert.True(activated);
+            pages.Tabs = new[] { new SideTab("tab", "tab", inactive: InactiveReason.NotDecided), new SideTab("two", "two") };
+            pages.Tell();
+            Run();
+            Assert.True(view.IsClosed);
+        }
+
+        [Fact]
+        public void A_title_tab_moved_to_a_window_leaves_the_title_and_takes_no_place_when_it_closes()
+        {
+            var talk = WithTabs(out _, "tab", "two", "three");
+            Ready(talk, Run);
+            Title(talk, "two");
+            Title(talk, "tab");
+            DetachedTab view = null;
+            talk.Detaching += made => view = made;
+            talk.Receive(PageMessage.Read(WebMessages.Message("detach").Add("project", project.Key).Add("tab", "tab").ToString()));
+            var all = Run();
+            Assert.Contains("\"tab\":\"three\"", Frame(all));
+            Assert.Contains("\"pinned\":[{\"id\":\"two\",\"title\":\"two\"}]", Frame(all));
+            Assert.Contains("\"expanded\":false", Widths(all));
+            Title(talk, "two");
+            view.Dispose();
+            all = Run();
+            Assert.Contains("\"tab\":\"two\"", Frame(all));
+            Assert.DoesNotContain("widths", Kinds(all));
+        }
+
+        [Fact]
+        public void A_window_that_closes_opens_no_pane_in_another_project()
+        {
+            var talk = WithTabs(out _, "tab", "two");
+            Ready(talk, Run);
+            var view = SeparateTab(talk, new List<string>(), "tab");
+            var other = DuctX.Sample(this);
+            ends.Add(other);
+            talk.Add(new FrameProject(other, new Pages { Tabs = new[] { new SideTab("tab", "tab") }, Drawing = Tall() }, Array.Empty<string>()));
+            Assert.True(talk.Show(other.Key));
+            Press(talk, Button(Frame(Run()), "Side pane"));
+            Assert.Contains("\"pane\":{\"width\":0,", Widths(Run()));
+            view.Dispose();
+            Assert.Empty(Run());
+        }
+
+        [Fact]
+        public void A_tab_whose_window_fails_comes_back()
+        {
+            var talk = WithTabs(out _, "tab", "two");
+            Ready(talk, Run);
+            int asked = 0;
+            talk.Detaching += _ =>
+            {
+                asked++;
+                throw new InvalidOperationException("No window.");
+            };
+            var detach = PageMessage.Read(WebMessages.Message("detach").Add("project", project.Key).Add("tab", "tab").ToString());
+            for (int i = 1; i <= 2; i++)
+            {
+                Assert.Throws<InvalidOperationException>(() => talk.Receive(detach));
+                Assert.Equal(i, asked);
+                Run();
+                Say(talk, "ready", @",""protocol"":1");
+                Assert.Contains("\"tab\":\"tab\"", Frame(Run()));
+            }
+        }
+
+        [Fact]
+        public void Detached_tabs_are_live_separate_and_close_with_their_project()
+        {
+            var talk = Ducts(WindowSettings.Install.WithSidePaneAtStart(true));
+            Ready(talk, Run);
+            var views = new List<DetachedTab>();
+            var child = new List<string>();
+            talk.Detaching += view =>
+            {
+                views.Add(view);
+                view.Connect(child.Add, 1000, 720);
+                view.Receive(PageMessage.Read(@"{""t"":""ready"",""v"":1,""protocol"":1}"));
+            };
+            void Detach(string tab, string owner = null) => talk.Receive(PageMessage.Read(WebMessages.Message("detach")
+                .Add("project", owner ?? project.Key).Add("tab", tab).ToString()));
+            Detach("drawing", "another");
+            Detach("unknown");
+            Assert.Empty(views);
+            Detach("drawing");
+            var drawing = Assert.Single(views);
+            Run();
+            Assert.Contains("drawing", Kinds(child));
+            Assert.DoesNotContain("table", Kinds(child));
+            bool activated = false;
+            drawing.Activated += () => activated = true;
+            Detach("drawing");
+            Assert.True(activated);
+            Assert.Single(views);
+            child.Clear();
+            Detach("issues");
+            Run();
+            Assert.Contains("findings", Kinds(child));
+            Assert.Equal(2, views.Count);
+            child.Clear();
+            Say(talk, "setting", @",""id"":""theme"",""value"":""dark""");
+            Run();
+            Assert.Equal(2, Kinds(child).Count(name => name == "theme"));
+            drawing.Dispose();
+            Assert.Contains(Run(), m => m.Contains("\"tab\":\"drawing\""));
+            Assert.False(views[1].IsClosed);
+            Assert.True(talk.Remove(project.Key));
+            Assert.True(views[1].IsClosed);
+        }
+
+        [Fact]
+        public void Ready_repeats_the_open_tabs_facts_once()
+        {
+            project = DuctX.Sample(this);
+            ends.Add(project);
+            var pages = new DuctX().CreatePages(project, project.Open);
+            var product = new WithBody(pages, id => id == "drawing" ? new FactsBody("Details", null, "No selection.") : pages.Body(id));
+            ends.Add(product);
+            var talk = Talk();
+            talk.Add(new FrameProject(project, product, Array.Empty<string>()));
+            talk.Receive(PageMessage.Read(WebMessages.Message("open").Add("project", project.Key).Add("page", "").Add("tab", "drawing").ToString()));
+            string Reload() => Assert.Single(Ready(talk, Run), m => m.StartsWith("{\"t\":\"facts\""));
+            string first = Reload();
+            Assert.EndsWith("\"none\":\"No selection.\",\"sections\":[]}", first);
+            Assert.Equal(first, Reload());
+        }
+
+        [Fact]
+        public void Issues_follow_the_open_tab_and_ready_repeats_the_whole_list()
+        {
+            var talk = Ducts();
+            void Open(string page, string tab) => talk.Receive(PageMessage.Read(WebMessages.Message("open")
+                .Add("project", project.Key).Add("page", page).Add("tab", tab).ToString()));
+            string[] Issues() => Run().Where(m => m.StartsWith("{\"t\":\"findings\"")).ToArray();
+            Ready(talk, Run);
+            Open(DuctX.SettingsPage, "");
+            Open("", "issues");
+            var waiting = Assert.Single(Issues());
+            Assert.Contains("\"rows\":[]", waiting);
+            Assert.Contains("""{"name":"Checking for issues","slow":"The checks are taking longer than 10 seconds. The list fills when they finish.","after":10000}""", waiting);
+            project.Check();
+            var list = Assert.Single(Issues());
+            PaneViewTests.AssertFixture(list, project.Key);
+            project.Check();
+            Assert.Empty(Issues());
+            Assert.Contains(list, Ready(talk, Run));
+            talk.Receive(PageMessage.Read(WebMessages.Message("choose").Add("project", project.Key)
+                .Add("tab", "issues").Add("what", "finding").Add("value", "1").ToString()));
+            Assert.Contains(Run(), m => m.StartsWith("{\"t\":\"go\"") && m.Contains("\"table\":\"ducts\",\"row\":2") && m.Contains("\"stay\":false"));
+            Open("", "drawing");
+            Run();
+            var row = project.Edits.Current.Tables["ducts"].Rows.Last();
+            project.Edits.Submit(new EditBatch("Size").Set("ducts", new RowRef(row.Key, row.SheetRow), "Size", CellValue.FromText("A")));
+            project.Check();
+            Assert.Empty(Issues());
+            Open("", "issues");
+            Assert.Contains("\"empty\":\"No issues.\",\"note\":null", Assert.Single(Issues()));
+        }
+
+        [Fact]
+        public void A_broken_finding_destination_reports_the_note_before_throwing_on_its_own_turn()
+        {
+            project = DuctX.Sample(this);
+            ends.Add(project);
+            var pages = new DuctX().CreatePages(project, project.Open);
+            var list = (FindingsBody)pages.Body("issues");
+            var broken = new FindingsBody(list.Place, _ => throw new InvalidOperationException("Destination"),
+                (_, outcome) => outcome.ToString(), list.Options);
+            var product = new WithBody(pages, id => id == "issues" ? broken : pages.Body(id));
+            ends.Add(product);
+            var talk = Talk();
+            talk.Add(new FrameProject(project, product, Array.Empty<string>()));
+            project.Check();
+            talk.Receive(PageMessage.Read(WebMessages.Message("open").Add("project", project.Key).Add("page", "").Add("tab", "issues").ToString()));
+            Ready(talk, Run);
+            talk.Receive(PageMessage.Read(WebMessages.Message("choose").Add("project", project.Key)
+                .Add("tab", "issues").Add("what", "finding").Add("value", "1").ToString()));
+            Assert.Contains("\"note\":\"NotThisTable\"", Assert.Single(sent));
+            Assert.Equal("Destination", Assert.Throws<InvalidOperationException>(() => Run()).Message);
+        }
+
+        [Fact]
         public void Empty_fittings_can_undo_the_deletion_of_all_ducts()
         {
             WindowTalk talk = Ducts();
@@ -136,7 +546,7 @@ namespace Window.Web.Tests
                 .Select(m => m.Replace(WindowFrame.PlaceOf(project.Key, "losses"), "9:project-1losses")).ToArray();
         }
 
-        private sealed class WithBody : IProductPages
+        internal sealed class WithBody : IProductPages
         {
             private readonly IProductPages pages;
             private readonly Func<string, PageData> body;
@@ -145,11 +555,81 @@ namespace Window.Web.Tests
             public event Action ContentChanged { add => pages.ContentChanged += value; remove => pages.ContentChanged -= value; }
             public event Action StatusChanged { add => pages.StatusChanged += value; remove => pages.StatusChanged -= value; }
             public event Action<PagePlace> Going { add => pages.Going += value; remove => pages.Going -= value; }
-            public event Action<string> BodyChanged { add => pages.BodyChanged += value; remove => pages.BodyChanged -= value; }
+            private Action<string> bodyChanged;
+            public event Action<string> BodyChanged { add { pages.BodyChanged += value; bodyChanged += value; } remove { pages.BodyChanged -= value; bodyChanged -= value; } }
+            public void TellBody(string id) => bodyChanged?.Invoke(id);
             public PageData Body(string id) => body(id);
             public PagePlace PlaceOf(string tableId, RowSnapshot row) => pages.PlaceOf(tableId, row);
+            void IProductPages.Opened(string pageId) { }
             void IProductPages.Typing(TypedRow row) { }
             public void Dispose() => pages.Dispose();
+        }
+
+        [Fact]
+        public void A_detached_drawing_shows_the_selected_zone_as_Settings_says()
+        {
+            project = DuctX.Sample(this);
+            ends.Add(project);
+            var pages = new DuctX().CreatePages(project, project.Open);
+            var drawing = (DrawingBody)pages.Body("drawing");
+            var product = new WithBody(pages, id => id != "drawing" ? pages.Body(id)
+                : new DrawingBody(drawing.Views, drawing.Shown.Id, drawing.Show, range: new Bounds(0, 0, 1, 1)));
+            ends.Add(product);
+            var talk = Talk(WindowSettings.Install.WithSidePaneAtStart(true));
+            talk.Add(new FrameProject(project, product, Array.Empty<string>()));
+            Ready(talk, Run);
+            var child = new List<string>();
+            DetachedTab view = null;
+            talk.Detaching += tab =>
+            {
+                view = tab;
+                tab.Connect(child.Add, 1000, 720);
+                tab.Receive(PageMessage.Read(@"{""t"":""ready"",""v"":1,""protocol"":1}"));
+            };
+            talk.Receive(PageMessage.Read(WebMessages.Message("detach").Add("project", project.Key).Add("tab", "drawing").ToString()));
+            Run();
+            Assert.DoesNotContain(child, m => m.Contains("\"band\""));
+            Say(talk, "setting", @",""id"":""zone"",""value"":""band""");
+            Assert.Contains("\"band\"", child.Last());
+            Say(talk, "setting", @",""id"":""zone"",""value"":""bars""");
+            Assert.DoesNotContain("\"band\"", child.Last());
+            int before = child.Count;
+            view.Dispose();
+            Say(talk, "setting", @",""id"":""zone"",""value"":""band""");
+            Assert.Equal(before, child.Count);
+        }
+
+        [Fact]
+        public void A_sketch_over_the_tables_goes_while_its_tab_has_a_window_of_its_own()
+        {
+            project = DuctX.Sample(this);
+            ends.Add(project);
+            var pages = new DuctX().CreatePages(project, project.Open);
+            var guide = DuctX.SizeGuide();
+            var product = new WithBody(pages, id => id != DuctX.DuctsPage ? pages.Body(id)
+                : new TablesBody(null, new[] { new TablePart(DuctX.Ducts) },
+                    () => new TableSketch("drawing", "Overview", guide.Says, guide.Scene, 480, 128, guide.Print)));
+            ends.Add(product);
+            var talk = Talk(WindowSettings.Install.WithSidePaneAtStart(true));
+            talk.Add(new FrameProject(project, product, Array.Empty<string>()));
+            Ready(talk, Run);
+            Say(talk, "open", @",""project"":""" + project.Key + @""",""tab"":"""",""page"":""" + DuctX.DuctsPage + @"""");
+            bool Overview() => Run().Any(m => m.Contains("Overview"));
+            Assert.False(Overview());
+            DetachedTab view = null;
+            talk.Detaching += tab =>
+            {
+                view = tab;
+                tab.Connect(_ => { }, 1000, 720);
+                tab.Receive(PageMessage.Read(@"{""t"":""ready"",""v"":1,""protocol"":1}"));
+            };
+            Say(talk, "detach", @",""project"":""" + project.Key + @""",""tab"":""drawing""");
+            Assert.NotNull(view);
+            Assert.False(Overview());
+            view.Dispose();             // the drawing comes back to the pane
+            Assert.False(Overview());
+            Say(talk, "open", @",""project"":""" + project.Key + @""",""page"":"""",""tab"":""issues""");
+            Assert.True(Overview());
         }
 
         private static int Button(string frame, string label)
@@ -169,6 +649,145 @@ namespace Window.Web.Tests
                 failed = false;
                 return null;
             }
+        }
+
+        private DetachedTab SeparateTab(WindowTalk talk, List<string> child, string id = "drawing")
+        {
+            DetachedTab view = null;
+            talk.Detaching += tab =>
+            {
+                view = tab;
+                tab.Connect(child.Add, 1000, 720);
+                tab.Receive(PageMessage.Read(@"{""t"":""ready"",""v"":1,""protocol"":1}"));
+            };
+            talk.Receive(PageMessage.Read(WebMessages.Message("detach").Add("project", project.Key).Add("tab", id).ToString()));
+            Run();
+            return view;
+        }
+
+        private WindowTalk WithDrawing(Func<DrawingBody, DrawingBody> make, FramePlaces places = null, Func<string> title = null)
+        {
+            project = DuctX.Sample(this);
+            ends.Add(project);
+            var pages = new DuctX().CreatePages(project, project.Open);
+            var drawing = (DrawingBody)pages.Body("drawing");
+            var product = new WithBody(pages, id => id == "drawing" ? make(drawing) : pages.Body(id));
+            ends.Add(product);
+            var talk = Talk(WindowSettings.Install.WithSidePaneAtStart(true), places);
+            talk.Add(new FrameProject(project, product, Array.Empty<string>(), title));
+            Ready(talk, Run);
+            return talk;
+        }
+
+        private PageMessage Choose(string what, string value, string tab = "drawing") => PageMessage.Read(WebMessages.Message("choose")
+            .Add("project", project.Key).Add("page", "").Add("tab", tab).Add("what", what).Add("value", value).ToString());
+
+        private void ShowAnotherProject(WindowTalk talk)
+        {
+            var other = PumpX.Sample(this);
+            ends.Add(other);
+            IProductPages pages = new PumpX().CreatePages(other, other.Open);
+            ends.Add(pages);
+            talk.Add(new FrameProject(other, pages, Array.Empty<string>()));
+            Assert.True(talk.Show(other.Key));
+            Run();
+        }
+
+        [Theory]
+        [InlineData(false)]
+        [InlineData(true)]
+        public void A_link_in_a_separate_window_shows_its_own_project(bool behind)
+        {
+            var talk = WithDrawing(d => new DrawingBody(d.Views, d.Shown.Id, d.Show, notes: new[] { new BodyNote("See fittings", () => PagePlace.Of("fittings")) }));
+            var view = SeparateTab(talk, new List<string>());
+            if (behind) ShowAnotherProject(talk);
+            view.Receive(Choose("note", "See fittings"));
+            string frame = Run().Last(m => m.StartsWith("{\"t\":\"frame\""));
+            Assert.Contains("\"open\":{\"project\":\"" + project.Key + "\",\"page\":\"fittings\"", frame);
+        }
+
+        [Theory]
+        [InlineData(false)]
+        [InlineData(true)]
+        public void A_pick_in_a_separate_window_moves_its_own_projects_cursor(bool behind)
+        {
+            var talk = Ducts(WindowSettings.Install.WithSidePaneAtStart(true));
+            Ready(talk, Run);
+            var view = SeparateTab(talk, new List<string>());
+            if (behind) ShowAnotherProject(talk);
+            view.Receive(PageMessage.Read(WebMessages.Message("picked").Add("project", project.Key).Add("page", "").Add("tab", "drawing")
+                .Add("room", "side").Add("entity", "row:ducts/D-02").ToString()));
+            Assert.Contains(Run(), m => m.StartsWith("{\"t\":\"go\"") && m.Contains("\"table\":\"ducts\",\"row\":2"));
+        }
+
+        [Theory]
+        [InlineData(false)]
+        [InlineData(true)]
+        public void An_issue_in_a_separate_window_moves_its_own_projects_cursor(bool behind)
+        {
+            var talk = Ducts(WindowSettings.Install.WithSidePaneAtStart(true));
+            Ready(talk, Run);
+            var child = new List<string>();
+            var view = SeparateTab(talk, child, "issues");
+            project.Check();
+            Run();
+            Assert.Contains("\"id\":1,", child.Last(m => m.StartsWith("{\"t\":\"findings\"")));
+            if (behind) ShowAnotherProject(talk);
+            view.Receive(Choose("finding", "1", "issues"));
+            Assert.Contains(Run(), m => m.StartsWith("{\"t\":\"go\"") && m.Contains("\"table\":\"ducts\""));
+        }
+
+        [Theory]
+        [InlineData(false)]
+        [InlineData(true)]
+        public void A_choice_is_dropped_while_a_button_works(bool separate)
+        {
+            int chosen = 0;
+            Action during = () => { };
+            var button = new FrameButton(new ButtonSlot(ButtonScope.Fixed, "job", null, new ButtonAction(() => during())), "Job");
+            var choice = new RowChoice("Pile", new[] { new ChoiceRowItem("A"), new ChoiceRowItem("B") }, "A", _ => chosen++);
+            var talk = WithDrawing(d => new DrawingBody(d.Views, d.Shown.Id, d.Show, choice), new FramePlaces(() => new[] { button }));
+            Say(talk, "ready", @",""protocol"":1");
+            string frame = Run().Last(m => m.StartsWith("{\"t\":\"frame\""));
+            var view = separate ? SeparateTab(talk, new List<string>()) : null;
+            void Pick()
+            {
+                if (separate) view.Receive(Choose("choice", "B"));
+                else talk.Receive(Choose("choice", "B"));
+            }
+            during = Pick;
+            int at = frame.IndexOf(",\"label\":\"Job\"", StringComparison.Ordinal);
+            string press = "\"press\":";
+            string id = frame.Substring(frame.LastIndexOf(press, at, StringComparison.Ordinal) + press.Length).Split(',')[0];
+            Say(talk, "press", @",""button"":" + id + @",""confirmed"":false");
+            Assert.Equal(0, chosen);
+            Run();
+            Pick();
+            Assert.Equal(1, chosen);
+        }
+
+        [Fact]
+        public void A_separate_windows_title_follows_the_projects_name()
+        {
+            string name = "Project 1";
+            var talk = WithDrawing(d => d, title: () => name);
+            var view = SeparateTab(talk, new List<string>());
+            Assert.Equal("Project 1 / Drawing", view.Title);
+            int told = 0;
+            view.TitleChanged += () => told++;
+            void Refresh(string page)
+            {
+                talk.Receive(PageMessage.Read(WebMessages.Message("open").Add("project", project.Key).Add("page", page).Add("tab", "").ToString()));
+                Run();
+            }
+            name = "Tower";
+            Refresh("fittings");
+            Refresh("ducts");
+            Assert.Equal(("Tower / Drawing", 1), (view.Title, told));
+            view.Dispose();
+            name = "Bridge";
+            Refresh("fittings");
+            Assert.Equal(("Tower / Drawing", 1), (view.Title, told));
         }
 
         [Fact]
@@ -194,6 +813,107 @@ namespace Window.Web.Tests
             // Loaded again, it gets all of it again.
             Assert.Equal(all, Ready(talk, Run));
             Assert.Empty(infos);
+        }
+
+        // The page holds the table's keys until this answer, and by no clock: one that never comes would leave the table deaf.
+        [Theory]
+        [InlineData("refused", "abc", true, false)]
+        [InlineData("off", "1200", false, false)]
+        [InlineData("done, and nothing opened", "1200", true, false)]
+        [InlineData("failed", "1200", true, true)]
+        public void Every_press_by_a_rows_key_is_answered(string how, string value, bool on, bool fails)
+        {
+            var action = new FrameButton(new ButtonSlot(ButtonScope.Fixed, "row", null,
+                new ButtonAction(() => { if (fails) throw new InvalidOperationException("No."); }, () => on, () => "Not now.",
+                    shortcut: new ButtonShortcut(ConsoleKey.Enter, ConsoleModifiers.Control))), "Open row");
+            var talk = Ducts(places: new FramePlaces(() => new[] { action }));
+            int button = Button(Ready(talk, Run)[2], "Open row");
+            string page = WindowFrame.PlaceOf(project.Key, "ducts");
+            Say(talk, "select", $",\"page\":\"{page}\",\"table\":\"ducts\",\"row\":2,\"column\":\"Length\",\"here\":true");
+            Say(talk, "typed", $",\"page\":\"{page}\",\"table\":\"ducts\",\"row\":2,\"column\":\"Length\",\"edit\":1,\"text\":\"{value}\",\"back\":false");
+            Run();
+            try { Say(talk, "press", @",""button"":" + button + @",""confirmed"":false,""rowKey"":true"); }
+            catch (InvalidOperationException) when (fails) { }
+            string[] kinds = Kinds(Run());
+            Assert.True(kinds.Count(k => k == "pressed") == 1, how + ": " + string.Join(", ", kinds));
+        }
+
+        [Theory]
+        [InlineData("Length", "abc", false)]
+        [InlineData("Mark", "D-01", false)]
+        [InlineData("Length", "1200", true)]
+        public void A_page_shortcut_waits_for_the_cell(string column, string value, bool opens)
+        {
+            int runs = 0;
+            var action = new FrameButton(new ButtonSlot(ButtonScope.Fixed, "row", null,
+                new ButtonAction(() => runs++, shortcut: new ButtonShortcut(ConsoleKey.Enter, ConsoleModifiers.Control))), "Open row");
+            var talk = Ducts(places: new FramePlaces(() => new[] { action }));
+            int button = Button(Ready(talk, Run)[2], "Open row");
+            string page = WindowFrame.PlaceOf(project.Key, "ducts");
+            Say(talk, "select", $",\"page\":\"{page}\",\"table\":\"ducts\",\"row\":2,\"column\":\"{column}\",\"here\":true");
+            Say(talk, "typed", $",\"page\":\"{page}\",\"table\":\"ducts\",\"row\":2,\"column\":\"{column}\",\"edit\":1,\"text\":\"{value}\",\"back\":false");
+            Say(talk, "press", @",""button"":" + button + @",""confirmed"":false,""rowKey"":true");
+            var messages = Run();
+            Assert.Equal(opens, runs == 1);
+            if (opens) return;
+            Assert.Contains(messages, m => m.Contains("\"refused\""));
+            Press(talk, button);
+            Assert.Equal(1, runs);
+        }
+
+        // Only the press that Ctrl+Enter sends with the value waits for it. The next button that the user presses is another wish.
+        [Fact]
+        public void A_refused_cell_stops_no_other_button()
+        {
+            var talk = Ducts();
+            int button = Button(Ready(talk, Run)[2], "Collapse navigation");
+            string page = WindowFrame.PlaceOf(project.Key, "ducts");
+            Say(talk, "typed", $",\"page\":\"{page}\",\"table\":\"ducts\",\"row\":2,\"column\":\"Length\",\"edit\":1,\"text\":\"abc\",\"back\":false");
+            Run();
+            Press(talk, button);
+            Assert.Contains("widths", Kinds(Run()));
+        }
+
+        [Fact]
+        public void A_refused_cell_loses_nothing_that_is_typed_after_it()
+        {
+            var talk = Ducts();
+            Ready(talk, Run);
+            string page = WindowFrame.PlaceOf(project.Key, "ducts");
+            void Type(int edit, string text) => Say(talk, "typed",
+                $",\"page\":\"{page}\",\"table\":\"ducts\",\"row\":2,\"column\":\"Length\",\"edit\":{edit},\"text\":\"{text}\",\"back\":false");
+            Type(1, "abc");
+            Type(2, "1200");
+            Assert.Equal(CellValue.FromNumber(1200), project.Edits.Current.Tables["ducts"].Rows.Single(r => r.Key == "D-02")["Length"]);
+        }
+
+        // The cursor now belongs to the other page.
+        [Fact]
+        public void A_press_after_another_page_runs()
+        {
+            var talk = Ducts();
+            Ready(talk, Run);
+            string page = WindowFrame.PlaceOf(project.Key, "ducts");
+            Say(talk, "typed", $",\"page\":\"{page}\",\"table\":\"ducts\",\"row\":2,\"column\":\"Length\",\"edit\":1,\"text\":\"abc\",\"back\":false");
+            Say(talk, "open", $",\"project\":\"{project.Key}\",\"page\":\"fittings\",\"tab\":\"\"");
+            int button = Button(Run().Last(m => m.StartsWith("{\"t\":\"frame\"")), "Collapse navigation");
+            Press(talk, button);
+            Assert.Contains("widths", Kinds(Run()));
+        }
+
+        // The card asks after the press, and its yes comes with nothing between it and the refused cell.
+        [Fact]
+        public void The_yes_of_a_card_is_never_stopped_by_a_refused_cell()
+        {
+            int runs = 0;
+            var ask = new FrameButton(new ButtonSlot(ButtonScope.Fixed, "ask", null,
+                new ButtonAction(() => runs++, confirm: new ConfirmRequest("Run?", null, "Run"))), "Ask first");
+            var talk = Ducts(places: new FramePlaces(() => new[] { ask }));
+            int button = Button(Ready(talk, Run)[2], "Ask first");
+            string page = WindowFrame.PlaceOf(project.Key, "ducts");
+            Say(talk, "typed", $",\"page\":\"{page}\",\"table\":\"ducts\",\"row\":2,\"column\":\"Length\",\"edit\":1,\"text\":\"abc\",\"back\":false");
+            Say(talk, "press", @",""button"":" + button + @",""confirmed"":true");
+            Assert.Equal(1, runs);
         }
 
         [Fact]
@@ -277,7 +997,7 @@ namespace Window.Web.Tests
             ends.Add(project);
             // 1 m by 50 m, so that the height decides; its paper has 16 px round it.
             var line = new Polyline(default, new[] { new Point2(0, 0), new Point2(1, 50) }, false, new StrokeStyle("drawing.structure", LineKind.Solid, 1, SizeUnit.Device));
-            var tall = DrawingView.Of("v", "View", new Scene(default, new[] { new Layer("a", "drawing.structure", new[] { line }, 0) }, 1, "v"));
+            var tall = DrawingView.Of("v", "View", new Scene(default, new[] { new Layer("a", "drawing.structure", new[] { line }, 0) }, 1, "v"), PrintPalette.Default);
             WindowTalk talk = Talk(WindowSettings.Install.WithSidePaneAtStart(true));
             talk.Add(new FrameProject(project, new Pages { Tabs = new[] { new SideTab("tab", "Tab") }, Drawing = new DrawingBody(new[] { tall }, "v") }, Array.Empty<string>()));
             string Height(int px) => " " + Math.Round((px - 32) * 25.4 / 96, 3).ToString(CultureInfo.InvariantCulture) + @"\""";
@@ -390,6 +1110,58 @@ namespace Window.Web.Tests
             Press(talk, Button(frame, "Side pane"));
             Assert.Contains(@"""pane"":{""width"":332,", Run()[0]);
             Assert.Null(choices);
+        }
+
+        [Fact]
+        public void The_active_side_drawing_gains_half_the_sidebar_until_reopened_without_saving_a_width()
+        {
+            WindowTalk talk = Ducts(WindowSettings.Install.WithSidePaneAtStart(true));
+            int toggle = Button(Ready(talk, Run)[2], "Collapse navigation");
+            Say(talk, "press", @",""button"":" + toggle + @",""confirmed"":false,""paneActive"":true");
+            var collapsed = Run();
+            Assert.Contains(@"""pane"":{""width"":492,", collapsed[0]);
+            Assert.Contains("drawing", Kinds(collapsed));
+            Press(talk, toggle);
+            Assert.Contains(@"""pane"":{""width"":332,", Run()[0]);
+            Press(talk, toggle);
+            Assert.Contains(@"""pane"":{""width"":332,", Run()[0]);
+            Assert.Equal(0, kept);
+        }
+
+        [Fact]
+        public void Another_tab_after_the_drawing_gains_no_width()
+        {
+            WindowTalk talk = Ducts(WindowSettings.Install.WithSidePaneAtStart(true));
+            int toggle = Button(Ready(talk, Run)[2], "Collapse navigation");
+            Say(talk, "open", @",""project"":""" + project.Key + @""",""page"":"""",""tab"":""issues""");
+            Run();
+            Say(talk, "press", @",""button"":" + toggle + @",""confirmed"":false,""paneActive"":true");
+            Assert.Contains(@"""pane"":{""width"":332,", Run()[0]);
+        }
+
+        // The pane still says that it was the active side: only what it shows decides.
+        [Theory]
+        [InlineData(false, 332)]
+        [InlineData(true, 492)]
+        public void A_side_pane_gains_width_for_a_sheet_and_not_for_nothing(bool sheet, int width)
+        {
+            DrawingView view = sheet
+                ? DrawingView.Of("v", "View", new Sheet(SheetSize.A4, new[] { Viewport.PaperSpace("paper",
+                    new Scene(new Point2(0, 0), new[] { SheetFrame.Build(SheetSize.A4, SheetFrame.DefaultMarginMm) }, 1, "p"), SheetSize.A4) }, PrintPalette.Default))
+                : DrawingView.None("v", "View", "No rows");
+            project = DuctX.Sample(this);
+            ends.Add(project);
+            WindowTalk talk = Talk(WindowSettings.Install.WithSidePaneAtStart(true));
+            talk.Add(new FrameProject(project, new Pages
+            {
+                Tabs = new[] { new SideTab("tab", "Tab") },
+                Drawing = new DrawingBody(new[] { view }, "v")
+            }, Array.Empty<string>()));
+            int toggle = Button(Ready(talk, Run)[2], "Collapse navigation");
+            Say(talk, "press", @",""button"":" + toggle + @",""confirmed"":false,""paneActive"":true");
+            string widths = Run()[0];
+            Assert.Contains(@"""sidebar"":{""width"":0,", widths);
+            Assert.Contains($@"""pane"":{{""width"":{width},", widths);
         }
 
         [Fact]
@@ -603,7 +1375,7 @@ namespace Window.Web.Tests
             using var sample = DuctX.Sample(this);
             using var talk = Talk();
             var line = new Polyline(default, new[] { new Point2(0, 0), new Point2(1, 50) }, false, new StrokeStyle("drawing.structure", LineKind.Solid, 1, SizeUnit.Device));
-            var tall = DrawingView.Of("v", "View", new Scene(default, new[] { new Layer("a", "drawing.structure", new[] { line }, 0) }, 1, "v"));
+            var tall = DrawingView.Of("v", "View", new Scene(default, new[] { new Layer("a", "drawing.structure", new[] { line }, 0) }, 1, "v"), PrintPalette.Default);
             talk.Add(new FrameProject(sample, new Pages { Page = new DrawingBody(new[] { tall }, "v", marked: new[] { new mbi.platform.EntityRef("row", "one") }) }, Array.Empty<string>()));
             var all = Ready(talk, Run);
             Assert.Equal("""{"t":"marked","v":1,"room":"page","entities":["row:one"]}""", all.Last());
@@ -646,7 +1418,7 @@ namespace Window.Web.Tests
                 var line = new Polyline(entity, new[] { new Point2(0, 0), new Point2(1, 8) }, false,
                     new StrokeStyle("drawing.structure", LineKind.Solid, 1, SizeUnit.Paper));
                 var scene = new Scene(default, new[] { new Layer("a", "drawing.structure", new[] { line }, 0) }, 1, "v");
-                var sheet = new Sheet(SheetSize.A4, new[] { new Viewport("one", scene, PaperTransform.AtRatio(new Bounds(20, 20, 120, 120), 100, 1, default)) });
+                var sheet = new Sheet(SheetSize.A4, new[] { new Viewport("one", scene, PaperTransform.AtRatio(new Bounds(20, 20, 120, 120), 100, 1, default)) }, PrintPalette.Default);
                 return new DrawingBody(new[] { DrawingView.Of("v", "Sheet", sheet) }, "v", picked: e => { picks.Add(room); return null; });
             }
             var pages = new Pages { Tabs = new[] { new SideTab("tab", "Tab") }, Drawing = Body("side"), Page = Body("page") };
@@ -684,7 +1456,7 @@ namespace Window.Web.Tests
             using var sample = DuctX.Sample(this);
             using var talk = Talk(WindowSettings.Install.WithSidePaneAtStart(true));
             var line = new Polyline(default, new[] { new Point2(0, 0), new Point2(1, 8) }, false, new StrokeStyle("drawing.structure", LineKind.Solid, 1, SizeUnit.Device));
-            var body = new DrawingBody(new[] { DrawingView.Of("v", "View", new Scene(default, new[] { new Layer("a", "drawing.structure", new[] { line }, 0) }, 1, "v")) }, "v");
+            var body = new DrawingBody(new[] { DrawingView.Of("v", "View", new Scene(default, new[] { new Layer("a", "drawing.structure", new[] { line }, 0) }, 1, "v"), PrintPalette.Default) }, "v");
             talk.Add(new FrameProject(sample, new Pages { Tabs = new[] { new SideTab("tab", "Tab"), new SideTab("two", "Two") }, Drawing = body, Page = body }, Array.Empty<string>()));
             Ready(talk, Run);
             foreach (string tab in new[] { "two", "tab" })
@@ -711,11 +1483,46 @@ namespace Window.Web.Tests
             public event Action ContentChanged;
             public event Action StatusChanged { add { } remove { } }
             public event Action<PagePlace> Going { add { } remove { } }
-            public event Action<string> BodyChanged { add { } remove { } }
+            public event Action<string> BodyChanged;
+            public void TellBody(string id) => BodyChanged?.Invoke(id);
             public PageData Body(string id) => id == "tab" ? (PageData)Drawing : Fails ? throw new InvalidOperationException("No body.") : Page ?? new StartBody("Now");
             public PagePlace PlaceOf(string tableId, RowSnapshot row) => null;
+            void IProductPages.Opened(string pageId) { }
             void IProductPages.Typing(TypedRow row) { }
             public void Dispose() { }
+        }
+
+        // Empty words take the page's tables away, so none may come for a page that has one.
+        [Fact]
+        public void A_record_after_results_is_not_taken_away()
+        {
+            WindowTalk talk = Ducts();
+            Ready(talk, Run);
+            void Open(string page) => Say(talk, "open", @",""project"":""" + project.Key + @""",""page"":""" + page + @""",""tab"":""""");
+            Open("losses");
+            Run();
+            Open("settings");
+            Assert.Equal(new[] { "frame", "record", "table" }, Kinds(Run()));
+            Open("start");
+            Assert.Equal(new[] { "frame", "words" }, Kinds(Run()));
+        }
+
+        // The first page with no table takes the tables away. On the next one there is nothing left to take.
+        [Fact]
+        public void Of_two_pages_with_no_table_only_the_first_clears_the_page()
+        {
+            WindowTalk talk = Ducts();
+            SampleProject next = DuctX.Sample(this);
+            ends.Add(next);
+            talk.Add(new FrameProject(next, new DuctX().CreatePages(next, next.Open), Array.Empty<string>()));
+            Ready(talk, Run);
+            string[] Start(string project)
+            {
+                Say(talk, "open", @",""project"":""" + project + @""",""page"":""start"",""tab"":""""");
+                return Kinds(Run());
+            }
+            Assert.Equal(new[] { "frame", "words" }, Start(project.Key));
+            Assert.Equal(new[] { "frame" }, Start(next.Key));
         }
 
         [Fact]
@@ -726,13 +1533,13 @@ namespace Window.Web.Tests
             void Open(string page) => Say(talk, "open", @",""project"":""" + project.Key + @""",""page"":""" + page + @""",""tab"":""""");
             Open("losses");
             Assert.Equal(new[] { "frame", "table" }, Kinds(Run()));
-            Open("settings");
+            Open("start");
             string[] all = Run();
             Assert.Equal(new[] { "frame", "words" }, Kinds(all));
             Assert.Equal(WebMessages.WordsText(""), all[1]);
             // Once: there is nothing left to take away.
             Open("start");
-            Assert.Equal(new[] { "frame" }, Kinds(Run()));
+            Assert.DoesNotContain("words", Kinds(Run()));
             Open("ducts");
             Assert.Equal(new[] { "frame", "table", "table" }, Kinds(Run()));
             Open("start");

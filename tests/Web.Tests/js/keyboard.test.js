@@ -3,23 +3,28 @@ import { openPage } from './page.js';
 import { full } from './frame.data.js';
 import { pane } from './pane.data.js';
 import { settings } from './settings.data.js';
+import { form, values } from './record.data.js';
 import { ducts, sizes, tableOf } from './tables.js';
 import { say as draw, SHEET } from './drawing.js';
 
-const grid = '[role=grid]', current = '.side [aria-current=page]', first = '.top-side button';
+const grid = '[role=grid]', current = '.side [aria-current=page]', first = '.top-side button', tab = '.pane [role=tab][aria-selected=true]';
 const words = { t: 'words', v: 1, text: 'Done' };
 const loading = { ...full, page: { ...full.page, state: 'loading' } };
 const question = { ...full, page: { ...full.page, main: { ...full.page.main, confirm: { title: 'Continue?', text: null, label: 'Continue' } } } };
 
-async function open(width = 1100, height = 640, tables = true, id = 'clay.light') {
+// atStart: the window opens with "Side pane at start" on, so the pane is open when the first frame comes.
+async function open(width = 1100, height = 640, tables = true, id = 'clay.light', atStart = false) {
   await browser('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] });
   const page = await openPage(width, height), doc = page.document;
   const get = selector => doc.querySelector(selector), all = selector => [...doc.querySelectorAll(selector)];
   const active = () => doc.activeElement;
   const check = selector => equal(active().matches(selector) ? selector : active().outerHTML.slice(0, 120), selector);
-  const widths = (side = width === 1100 ? 260 : 0, right = width === 1100 ? 332 : 0, left = false) =>
+  // Under 600 logical pixels an open side pane has the page's room by itself: the window says it is expanded, as wide as the
+  // window, with no edge to drag.
+  const alone = atStart && width < 600;
+  const widths = (side = width === 1100 ? 260 : 0, right = width === 1100 ? 332 : alone ? width : 0, left = false, expanded = alone) =>
     page.say({ t: 'widths', v: 1, sidebar: { width: side, over: width < 1100, edge: side && width === 1100 ? { least: 216, most: 420 } : null },
-      pane: { width: right, expanded: false, left, edge: right ? { least: 332, most: 460 } : null } });
+      pane: { width: right, expanded, left, edge: right && !expanded ? { least: 332, most: 460 } : null } });
   page.say({ t: 'theme', v: 1, id, dark: id.endsWith('.dark'), contrast: id === 'contrast',
     values: { '--color-ring': 'rgb(23, 81, 195)', '--drawing-focus': 'rgb(23, 81, 195)', '--color-border': 'rgb(4, 4, 4)' } });
   widths();
@@ -30,6 +35,417 @@ async function open(width = 1100, height = 640, tables = true, id = 'clay.light'
   await new Promise(resolve => page.requestAnimationFrame(() => page.requestAnimationFrame(resolve)));
   return { page, doc, get, all, active, check, widths };
 }
+
+function withShortcut(on) {
+  return { ...full, page: { ...full.page, more: [{ ...full.page.more[0], key: 'Ctrl+Enter', on }] } };
+}
+
+async function confirmBeforePress(on) {
+  const { page, get } = await open();
+  page.say(withShortcut(on));
+  get(grid).focus();
+  await type('102');
+  page.sent.length = 0;
+  await press('Ctrl+Enter');
+  equal(page.sent.slice(-2).map(m => [m.t, m.text ?? m.button]), [['typed', '102'], ['press', 2]]);
+  equal(get('.table-editor input:focus'), null);
+}
+
+test('Ctrl+Enter types before a disabled action', () => confirmBeforePress(false));
+test('Ctrl+Enter types before an enabled action', () => confirmBeforePress(true));
+
+test('Held Ctrl+Enter presses once and keeps the row', async () => {
+  const { page, get } = await open();
+  page.say(withShortcut(true));
+  get(grid).focus();
+  await press('Ctrl+Enter', { times: 3 });
+  equal(page.sent.filter(m => m.t === 'press').map(m => m.button), [2]);
+  equal(get('[data-cursor]').parentElement.dataset.row, '1');
+});
+
+test('History and side keys work on an Arabic keyboard', async () => {
+  const { page, get } = await open();
+  get(grid).focus();
+  page.sent.length = 0;
+  const presses = () => page.sent.filter(m => m.t === 'press').map(m => m.button);
+  await press('Alt+ArrowLeft');
+  await press('Alt+ArrowRight');
+  await press('Ctrl+Alt+b');
+  equal(presses(), []);
+
+  page.say({ ...full, back: { ...full.back, on: true, why: null }, forward: { ...full.forward, on: true, why: null } });
+  await press('Ctrl+b', { times: 3, as: 'لا' });
+  await browser('Input.dispatchKeyEvent', { type: 'rawKeyDown', modifiers: 2, key: 'ذ', code: 'Backslash', windowsVirtualKeyCode: 220 });
+  await press('Alt+ArrowLeft');
+  await press('Alt+ArrowRight');
+  equal(presses(), [5, 6, 3, 4]);
+});
+
+test('Other frame keys leave an open cell alone', async () => {
+  const { page, get } = await open();
+  page.say({ ...full, back: { ...full.back, on: true, why: null } });
+  get(grid).focus();
+  await type('77');
+  await press('Ctrl+B');
+  await press('Alt+ArrowLeft');
+  equal(page.sent.filter(m => ['typed', 'press'].includes(m.t)).map(m => m.button), [5, 3]);
+  equal(get('.table-editor input:focus').value, '77');
+});
+
+test('Held Ctrl+Enter in an open cell acts once', async () => {
+  const { page, get } = await open();
+  page.say(withShortcut(true));
+  get(grid).focus();
+  await type('102');
+  page.sent.length = 0;
+  await press('Ctrl+Enter', { times: 3 });
+  equal(page.sent.filter(m => ['typed', 'press'].includes(m.t)).map(m => m.t), ['typed', 'press']);
+});
+
+test('Ctrl+Enter takes the choice marked in the list', async () => {
+  const { page, get } = await open();
+  page.say(withShortcut(true));
+  await click(get('[data-row="1"] [data-at="1"]'));
+  await press('F4');
+  await press('ArrowDown');
+  equal(get('.list:popover-open [data-current]').textContent, 'B');
+  page.sent.length = 0;
+  await press('Ctrl+Enter');
+  equal(page.sent.filter(m => ['typed', 'press'].includes(m.t)).map(m => [m.t, m.text ?? m.button]), [['typed', 'B'], ['press', 2]]);
+});
+
+test('An open list keeps the regions where they are', async () => {
+  const { page, get } = await open();
+  await click(get('[data-row="1"] [data-at="1"]'));
+  await press('F4');
+  page.sent.length = 0;
+  for (const key of ['Ctrl+B', 'Ctrl+\\']) await press(key);
+  equal([!!get('.list:popover-open'), page.sent.filter(m => m.t === 'press')], [true, []]);
+  await press('Escape');
+  await press('Ctrl+B');
+  equal(page.sent.filter(m => m.t === 'press').length, 1);
+});
+
+test('An open menu keeps Ctrl+Enter from the page', async () => {
+  const { page, get } = await open();
+  page.say(withShortcut(true));
+  get('.nav-foot').focus();
+  await press('ArrowDown');
+  await until(() => get('.menu:popover-open'));
+  await press('Ctrl+Enter');
+  equal(page.sent.filter(m => m.t === 'press'), []);
+});
+
+test('Ctrl+Enter of the number pad acts too', async () => {
+  const { page, get } = await open();
+  page.say(withShortcut(true));
+  get(grid).focus();
+  page.sent.length = 0;
+  get(grid).dispatchEvent(new page.KeyboardEvent('keydown', { key: 'Enter', code: 'NumpadEnter', keyCode: 13, ctrlKey: true, bubbles: true, cancelable: true }));
+  equal(page.sent.filter(m => m.t === 'press').map(m => m.button), [2]);
+});
+
+async function rowPress() {
+  const { page, get } = await open();
+  page.say(withShortcut(true));
+  get(grid).focus();
+  await type('102');
+  await press('Ctrl+Enter');
+  equal(page.sent.at(-1).rowKey, true);
+  await type('9');
+  equal(get('.table-editor input:focus'), null);
+  return { page, get };
+}
+
+test('Ctrl+Enter holds keys until the cursor moves', async () => {
+  const { page, get } = await rowPress();
+  page.say({ t: 'answer', v: 1, page: 'ducts', id: 'ducts', edit: 1, cells: [] });
+  await type('8');
+  equal(get('.table-editor input:focus'), null);
+  page.say({ t: 'go', v: 1, page: 'ducts', table: 'ducts', row: 2, column: 'Length' });
+  await type('7');
+  equal(get('.table-editor input:focus').value, '987');
+  equal(get('[data-cursor]').parentElement.dataset.row, '2');
+});
+
+test('A refused Ctrl+Enter leaves the cell usable', async () => {
+  const { page, get } = await rowPress();
+  page.say({ t: 'answer', v: 1, page: 'ducts', id: 'ducts', edit: 1, state: 'refused', cells: [
+    { row: 1, at: 0, state: 'refused', text: '102', held: 'D-01', reason: 'Already used.' },
+  ] });
+  equal(get('.table-editor input:focus'), null);
+  page.say(pressed);
+  await type('7');
+  equal(get('.table-editor input:focus').value, '97');
+  equal(get('[data-row="1"] [data-at="0"]').hasAttribute('data-cursor'), true);
+});
+
+test('The cell recovers after a late Ctrl+Enter reply', async () => {
+  const { page, get } = await rowPress();
+  await new Promise(resolve => setTimeout(resolve, 1100));
+  await type('7');
+  equal(get('.table-editor input:focus'), null);
+  page.say(pressed);
+  equal(get('.table-editor input:focus').value, '97');
+  equal(get('[data-row="1"] [data-at="0"]').hasAttribute('data-cursor'), true);
+});
+
+// The window's answer to a press that carries rowKey, when it opened nothing. After one that opens a cell, `go` is the answer.
+const pressed = { t: 'pressed', v: 1, button: 2 };
+const pageKey = async () => {
+  const { page, get } = await open();
+  page.say(withShortcut(true));
+  get(grid).focus();
+  await press('Ctrl+Enter');
+  return { page, get, box: () => get('.table-editor:not([hidden]) input')?.value ?? null };
+};
+
+test('A press that opened nothing gives the keys back', async () => {
+  const { page, box } = await pageKey();
+  page.say(pressed);
+  await type('13');
+  equal(box(), '13');
+});
+
+test('A slow answer lets no key into the old cell', async () => {
+  const { page, box } = await pageKey();
+  await new Promise(resolve => setTimeout(resolve, 1200));
+  await type('9');
+  equal([box(), page.sent.filter(({ t }) => t === 'draft').length], [null, 0]);
+});
+
+test('A press of the mouse ends the wait for the answer', async () => {
+  const { get, box } = await pageKey();
+  await click(get('[data-row="2"] [data-at="2"]'));
+  await type('5');
+  equal(box(), '5');
+});
+
+test('A go to no cell ends the wait', async () => {
+  const { page, get, box } = await pageKey();
+  await type('7');
+  page.say({ t: 'go', v: 1, page: 'ducts', table: 'ducts', row: 0, column: '', turn: page.sent.find(({ t }) => t === 'press').turn });
+  await type('5');
+  equal(box(), '5');
+});
+
+test('Keys typed on the way go to the new cell', async () => {
+  const { page, get, box } = await pageKey();
+  await type('90');
+  equal(box(), null);
+  page.say({ t: 'go', v: 1, page: 'ducts', table: 'ducts', row: 2, column: 'Length' });
+  await type('00');
+  equal([box(), get('[data-cursor]').parentElement.dataset.row], ['9000', '2']);
+});
+
+// The window asks the cursor's row before it runs a press with rowKey. A save with it would be lost beside a refused value.
+test('No other key of the frame asks for the row', async () => {
+  const { page, get } = await open();
+  page.say(withShortcut(true));
+  get(grid).focus();
+  await press('Ctrl+S');
+  await type('abc');
+  await press('Ctrl+S');
+  equal(page.sent.filter(m => m.t === 'press').map(m => [m.button, m.rowKey ?? null]), [[7, null], [7, null]]);
+});
+
+test('A button of the page does not ask for the row', async () => {
+  const { page, get } = await open();
+  page.say(withShortcut(true));
+  await click(get('.top [aria-label="Side pane"]'));
+  equal(page.sent.filter(m => m.t === 'press').map(m => [m.button, m.rowKey ?? null]), [[6, null]]);
+});
+
+test('Ctrl+Enter on a closed cell asks for its row', async () => {
+  const { page, get } = await open();
+  page.say(withShortcut(true));
+  get(grid).focus();
+  await press('Ctrl+Enter');
+  equal(page.sent.filter(m => m.t === 'press').map(m => [m.button, m.rowKey ?? null]), [[2, true]]);
+});
+
+// A draft that came back is open while the keyboard is on a button. Its value goes before the press, and can be refused.
+test('An open cell is asked for from a button too', async () => {
+  const { page, get, check } = await open(1100, 640, false);
+  page.say(withShortcut(true));
+  get(first).focus();
+  page.say({ ...ducts, draft: { row: 2, at: 2, text: 'abc' } });
+  check(first);
+  page.sent.length = 0;
+  await press('Ctrl+Enter');
+  equal(page.sent.filter(m => ['typed', 'press'].includes(m.t)).map(m => [m.t, m.text ?? m.rowKey ?? null]), [['typed', 'abc'], ['press', true]]);
+});
+
+test('The menu asks for the cursor row too', async () => {
+  const { page, get } = await open();
+  page.say(withShortcut(true));
+  get(grid).focus();
+  await click(get('.top-more > button'));
+  await click(get('[role=menuitem][aria-keyshortcuts="Control+Enter"]'));
+  equal(page.sent.filter(m => m.t === 'press').map(m => [m.button, m.rowKey]), [[2, true]]);
+});
+
+test('Ctrl+Enter on a button asks for the cursor row', async () => {
+  const { page, get } = await open();
+  page.say(withShortcut(true));
+  get(first).focus();
+  await press('Ctrl+Enter');
+  equal(page.sent.filter(m => m.t === 'press').map(m => [m.button, m.rowKey]), [[2, true]]);
+});
+
+
+test('Down tells the cursor before the row action', async () => {
+  const { page, get } = await open();
+  page.say(withShortcut(true));
+  const table = get(grid);
+  table.focus();
+  page.sent.length = 0;
+  for (const key of ['ArrowDown', 'Enter']) table.dispatchEvent(new page.KeyboardEvent('keydown',
+    { key, code: key, ctrlKey: key === 'Enter', bubbles: true, cancelable: true }));
+  equal(page.sent.map(m => [m.t, m.row ?? m.button]), [['select', 2], ['press', 2]]);
+});
+
+test('A reply returns edits and moves in order', async () => {
+  const { page, box } = await pageKey();
+  await type('1250');
+  await press('Enter');
+  await type('x');
+  await press('Escape');
+  await press('Tab');
+  await press('ArrowRight');
+  await press('Delete');
+  await type('13');
+  await press('ArrowLeft');
+  await type('2');
+  equal(box(), null);
+  page.say(pressed);
+  equal(page.sent.filter(m => ['typed', 'clear'].includes(m.t)).map(m => [m.t, m.row ?? m.rows, m.text ?? m.columns]),
+    [['typed', 1, '1250'], ['clear', '2', '6:Length']]);
+  equal(box(), '123');
+});
+
+test('A paste waits with the keys around it', async () => {
+  const { page, get, box } = await pageKey();
+  await type('1');
+  const data = new page.DataTransfer();
+  data.setData('text/plain', '25');
+  get(grid).dispatchEvent(new page.ClipboardEvent('paste', { bubbles: true, cancelable: true, clipboardData: data }));
+  await press('Ctrl+Z');
+  await type('0');
+  equal(page.sent.filter(m => ['paste', 'undo'].includes(m.t)), []);
+  page.say(pressed);
+  equal(box(), '1250');
+});
+
+test('A move waits for the named table to be drawn', async () => {
+  const { page, get, box } = await pageKey();
+  const turn = page.sent.at(-1).turn;
+  await type('90');
+  page.say({ ...full, rowTurn: turn, open: { ...full.open, page: 'made' } });
+  page.say({ ...sizes, page: 'made', tables: ['sizes', 'made'] });
+  page.say({ t: 'go', v: 1, turn, page: 'made', table: 'made', row: 2, column: 'C1' });
+  await type('0');
+  equal(box(), null);
+  page.say({ ...tableOf(3), tables: ['sizes', 'made'] });
+  await type('0');
+  equal([box(), get('.table-editor input:focus').getAttribute('aria-label')], ['9000', 'Column 1, N-0002']);
+});
+
+test('A move to a record gives the keyboard back', async () => {
+  const { page } = await pageKey();
+  const turn = page.sent.at(-1).turn;
+  page.say({ ...full, rowTurn: turn, open: form.of });
+  page.say(form);
+  page.say(values);
+  page.say({ t: 'go', v: 1, turn, page: form.page, table: form.id, row: 7, column: 'C0' });
+  page.sent.length = 0;
+  await press('ArrowDown');
+  equal(page.sent.filter(m => m.t === 'select').map(m => m.column), ['C1']);
+});
+
+test('Replacing the table forgets its held keys', async () => {
+  const { page, get, box } = await pageKey();
+  await type('90');
+  page.say(tableOf(2));
+  get(grid).focus();
+  await type('2');
+  page.say(pressed);
+  equal(box(), '2');
+});
+
+test('A click drops earlier keys and their reply', async () => {
+  const { page, get, box } = await pageKey();
+  await type('90');
+  await click(get('[data-row="2"] [data-at="2"]'));
+  page.say(pressed);
+  await type('2');
+  equal(box(), '2');
+});
+
+
+test('A move waits for the row as well as the grid', async () => {
+  const { page, get, box } = await pageKey();
+  await type('12');
+  page.say({ t: 'go', v: 1, page: 'ducts', table: 'ducts', row: 3, column: 'Length' });
+  await type('5');
+  equal(box(), null);
+  page.say({ t: 'rows', v: 1, id: 'ducts', order: [1, 2, 3], cells: [{ row: 3, at: 0, text: 'D-03' }] });
+  await type('0');
+  equal([box(), get('[data-cursor]').parentElement.dataset.row], ['1250', '3']);
+});
+
+test('A new project drops the previous keys', async () => {
+  const { page, get, box } = await pageKey();
+  await type('9');
+  page.say({ ...full, open: { ...full.open, project: 'project-2' } });
+  page.say(ducts);
+  get(grid).focus();
+  await type('5');
+  page.say(pressed);
+  equal(box(), '5');
+});
+
+test('An older reply cannot release the next keys', async () => {
+  const { page, get, box } = await pageKey();
+  const turn = page.sent.at(-1).turn;
+  await click(get('[data-row="2"] [data-at="2"]'));
+  await press('Ctrl+Enter');
+  const next = page.sent.at(-1).turn;
+  await type('5');
+  page.say({ ...pressed, turn });
+  equal(box(), null);
+  page.say({ ...pressed, turn: next });
+  equal(box(), '5');
+});
+
+
+
+// Whether every key of the page is held, wherever the keyboard is.
+const deaf = (page) => {
+  const key = new page.KeyboardEvent('keydown', { key: 'F4', code: 'F4', keyCode: 115, bubbles: true, cancelable: true });
+  page.document.body.dispatchEvent(key);
+  return key.defaultPrevented;
+};
+
+test('A go that no cell can take ends the wait', async () => {
+  const made = { ...full, open: { ...full.open, page: 'made' } };
+  const answers = [['cancel', 'Cancel'], ['second', "Don't save"], ['action', 'Save']].map(([answer, label], at) => ({ answer, press: 901 + at, label }));
+  for (const [name, table, more, then] of [
+    ['a reason in place of rows', tableOf(0, 4, { head: { none: 'Not there.' } }), { row: 0 }],
+    ['a column that is not there', tableOf(3), { column: 'Hidden' }],
+    ['words in place of the page', null, {}, { t: 'words', v: 1, text: 'It cannot be shown.' }],
+    ['a question over the page', null, {}, { ...made, ask: { title: 'Save?', text: 'Else it is lost.', answers } }],
+  ]) {
+    const { page } = await pageKey(), { turn } = page.sent.find(({ t }) => t === 'press');
+    await type('9');
+    page.say({ ...made, rowTurn: turn });
+    if (table) page.say(table);
+    page.say({ t: 'go', v: 1, turn, page: 'made', table: 'made', row: 2, column: 'C1', ...more });
+    if (then) page.say(then);
+    await new Promise(resolve => page.requestAnimationFrame(() => page.requestAnimationFrame(resolve)));
+    equal([name, deaf(page)], [name, false]);
+  }
+});
 
 test('The first frame waits for the table', async () => {
   const { page, check, get } = await open(1100, 640, false);
@@ -42,7 +458,7 @@ test('The first frame waits for the table', async () => {
 });
 
 test('F6 goes both ways in the order on screen', async () => {
-  const { get, widths, check } = await open();
+  const { page, get, widths, check } = await open();
   get(grid).focus();
   for (const key of ['F6', 'Shift+F6']) {
     for (const stop of key === 'F6' ? ['.pane *', first, current, grid] : [current, first, '.pane *', grid]) {
@@ -51,6 +467,10 @@ test('F6 goes both ways in the order on screen', async () => {
     }
   }
   widths(260, 332, true);
+  get(first).focus();
+  for (const stop of [current, '.pane *', grid]) { await press('F6'); check(stop); }
+  page.say({ t: 'widths', v: 1, sidebar: { width: 260, over: false, edge: null },
+    pane: { width: 840, height: 250, dock: 'top', expanded: false, left: false, edge: null } });
   get(first).focus();
   for (const stop of [current, '.pane *', grid]) { await press('F6'); check(stop); }
 });
@@ -194,6 +614,67 @@ test('A lost pane stop falls back to the tab or top', async () => {
   widths(260, 0);
   await Promise.resolve();
   check(first);
+});
+
+test('Under 600 a pane open at start has the focus', async () => {
+  // As "Side pane at start" has the window: the pane is open when the first frame comes.
+  const { check } = await open(599, 640, true, 'clay.light', true);
+  check(tab);
+});
+
+test('A frame by itself takes no focus in the pane', async () => {
+  // A press on an empty place of the pane, to scroll it by the arrows: on the tabs they would open another tab.
+  const { page, get, check } = await open(599, 640, true, 'clay.light', true);
+  get(tab).blur();
+  check('body');
+  page.say({ ...full, status: [{ ...full.status[0], text: 'Checked' }] });
+  check('body');
+});
+
+// Enter on a status item that opens a tab, at 599 wide. between: what passes between the window's two answers, the widths that
+// open the pane over the page and the frame that draws its tabs. held: what has the focus when the frame comes.
+async function fromStatus(between, held) {
+  const frame = await open(599, 640, false), { page, get, check, widths } = frame;
+  // As the window has it while the pane is closed: no tab is open, so the pane draws no tabs.
+  const issues = [{ ...full.status[0], opensTab: 'issues' }];
+  page.say({ ...full, open: { ...full.open, tab: null }, status: issues });
+  get('button.status-item').focus();
+  await press('Enter');
+  equal(page.sent.at(-1), { t: 'open', v: 1, project: 'project-1', page: '', tab: 'issues' });
+  widths(0, 599, false, true);
+  await between(page);
+  check(held);
+  page.say({ ...full, open: { ...full.open, tab: 'issues' }, status: issues });
+  return frame;
+}
+
+test('Under 600 a status item gives the pane the focus', async () => {
+  // The frame comes in the window's next turn: the page is hidden, and the browser has not drawn yet.
+  const { check } = await fromStatus(() => Promise.resolve(), 'button.status-item');
+  check(tab);
+});
+
+test('The same when the frame comes after a drawing', async () => {
+  // Drawn away, the item no longer has the focus: the browser leaves it on the document.
+  const drawn = page => new Promise(resolve => page.requestAnimationFrame(() => page.requestAnimationFrame(resolve)));
+  const { check } = await fromStatus(drawn, 'body');
+  check(tab);
+});
+
+test('At 1100 a pane at start leaves focus on the page', async () => {
+  const { check } = await open(1100, 640, true, 'clay.light', true);
+  check(grid);
+});
+
+test('Under 600 the pane button keeps the focus', async () => {
+  const { page, get, check, widths } = await open(599, 640, false);
+  get('.top [aria-label="Side pane"]').focus();
+  await press('Enter');
+  equal(page.sent.at(-1), { t: 'press', v: 1, button: full.sidePane.press, confirmed: false });
+  widths(0, 599, false, true);
+  await Promise.resolve();
+  page.say(full);
+  check('.top [aria-label="Side pane"]');
 });
 
 test('From nowhere F6 skips handles and empty regions', async () => {
@@ -349,7 +830,7 @@ test('Sidebar ends and letters on two layouts', async () => {
   }
   let taken;
   page.addEventListener('keydown', event => { taken = event.defaultPrevented; });
-  await press('Alt+ArrowLeft');
+  await press('Alt+ArrowUp');
   equal(taken, false);
   page.say({ ...full, projects: [{ ...full.projects[0], title: 'برج' }] });
   await press('f', { as: 'ب' });
@@ -521,7 +1002,8 @@ test('Tab, the page menu and Settings at 320 by 256', async () => {
   for (const section of all('.settings-sections button')) {
     section.focus();
     await press('Enter');
-    const rows = all('.settings-row button');
+    // The checked radio is the group's one Tab stop. Arrows reach its other choices.
+    const rows = all('.settings-row button').filter(button => button.tabIndex >= 0);
     for (let i = 0; i < all('.settings button').length && rows.length; i++) {
       await press('Tab');
       if (active() === rows[0]) { inside(active()); rows.shift(); }

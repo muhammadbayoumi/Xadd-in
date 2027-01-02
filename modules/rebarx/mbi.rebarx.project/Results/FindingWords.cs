@@ -17,7 +17,8 @@ namespace mbi.rebarx.ui.results
     /// </summary>
     internal static class FindingWords
     {
-        private const string StillListed = " has no drawings. The bar schedule still lists its bars.";
+        private static string NoDrawings(string type, PileTypeSchedule scheduled)
+            => type + (scheduled != null && BbsSchedule.LeavesOut(scheduled) ? " has no drawings and no bar schedule." : " has no drawings. Its bar schedule is still written.");
 
         /// <summary>A cell as these words name it: "Count in Longitudinal zones".</summary>
         internal static string Cell(string table, string column) => RebarXTables.HeaderOf(table, column) + " in " + RebarXTables.Words(table);
@@ -51,15 +52,19 @@ namespace mbi.rebarx.ui.results
         internal static string Of(BarRole role)
             => Bars[role == BarRole.Longitudinal ? OutputKind.LongitudinalBars : role == BarRole.Spiral ? OutputKind.SpiralBars : OutputKind.RingBars];
 
-        /// <summary>The issue's title and line; false for a rule with no words here, or a form of one.</summary>
-        internal static bool TryWord(Issue issue, IssueWords.Reader data, BarShapeReference reference, out string title, out string detail)
+        /// <summary>
+        /// The issue's title and line; false for a rule with no words here, or a form of one.
+        /// <paramref name="scheduled"/> gives the type as it was calculated, null for one whose bars are all made.
+        /// </summary>
+        internal static bool TryWord(Issue issue, IssueWords.Reader data, BarShapeReference reference, Func<string, PileTypeSchedule> scheduled,
+                                     out string title, out string detail)
         {
             title = null;
             detail = null;
             switch (issue.RuleId)
             {
                 case PileRules.ValueImpossible:
-                    Value(issue, data, out title, out detail);
+                    Value(issue, data, scheduled, out title, out detail);
                     return true;
                 case PileRules.TypeWithoutMark:
                     title = "A row of Pile types has no Type.";
@@ -88,6 +93,26 @@ namespace mbi.rebarx.ui.results
                     detail = ZoneDifference(data, data.Number("to"), data.Number("from"), data.Text("role"));
                     return true;
                 case PileRules.ProjectNameTooLong:
+                    if (data.Has("printed") || data.Has("outside"))
+                    {
+                        var source = issue.Cells.First();
+                        if (source.Table == PileTables.Types)
+                        {
+                            title = "The pile type name is too long for the drawing title box.";
+                            detail = "Only the name prints (" + data.Text("printed") + "). Shorten Type in Pile types to bring back the drawing title.";
+                            return true;
+                        }
+                        string field = Cell(source.Table, source.Column);
+                        title = field + " is too long for its box on the drawing.";
+                        detail = "";
+                        if (data.Has("printed"))
+                            detail = (source.Table == PileTables.Parties ? "Legal owner shows " : "The drawing shows ")
+                                + "“" + data.Text("printed") + "”. ";
+                        if (data.Has("outside")) detail += source.Table == PileTables.Parties
+                            ? "The name prints past the edges of the party’s box. " : "The text prints past the edges of the box. ";
+                        detail += "Shorten " + field + ".";
+                        return true;
+                    }
                     title = "The project's name is too long for its block on the sheets.";
                     detail = "It prints past the block's edges. Shorten it in Settings.";
                     return true;
@@ -210,7 +235,7 @@ namespace mbi.rebarx.ui.results
                              + " or " + Cell(PileTables.Types, PileTables.Cover) + ", or use smaller bars.";
                     return true;
                 case PileRules.ClearSpacing:
-                    ClearSpacing(issue, data, out title, out detail);
+                    ClearSpacing(issue, data, scheduled, out title, out detail);
                     return true;
                 default:
                     return DetailingWords.TryWord(issue, data, out title, out detail);
@@ -240,14 +265,16 @@ namespace mbi.rebarx.ui.results
         }
 
         // S-01: bars closer than the minimum, or, as an Error, bars that run into each other (#1839).
-        private static void ClearSpacing(Issue issue, IssueWords.Reader data, out string title, out string detail)
+        // They are not said to be made as typed: another finding can have replaced a value of theirs, or left them out (#2918).
+        private static void ClearSpacing(Issue issue, IssueWords.Reader data, Func<string, PileTypeSchedule> scheduled,
+                                         out string title, out string detail)
         {
             string type = data.Text("type"), bars = data.Has("bundle") ? "bundles" : "main bars";
-            string where = (data.Has("lap") ? " at the lap from " : " from ") + data.Mm("from") + " to " + data.Mm("to") + " mm";
+            string where = (data.Has("lap") ? " at the lap from " : " from ") + Stretch(data.Number("from"), data.Number("to"));
             if (issue.Severity == IssueSeverity.Error)
             {
                 title = type + "'s " + bars + " run into each other" + where + ".";
-                detail = type + StillListed + " Type fewer or smaller bars: " + Cell(PileTables.Longitudinal, PileTables.Count) + ".";
+                detail = NoDrawings(type, scheduled(type)) + " Type fewer or smaller bars: " + Cell(PileTables.Longitudinal, PileTables.Count) + ".";
                 return;
             }
             string clear = data.Mm("clear"), minimum = data.Mm("minimum");
@@ -262,11 +289,21 @@ namespace mbi.rebarx.ui.results
             // At the joint K-15 is raised for, the reason is the same: the bundles lap level there (#1222).
             bool level = data.Has("level");
             detail = (level ? "Two cages meet there, so " + (data.Count("level") == 2 ? "both" : "all " + data.Text("level"))
-                              + " bars of each bundle lap at one place, which its own warning explains. The bars are made as typed" : "They are made as typed")
-                     + ", but concrete may not flow between them. Correct "
+                              + " bars of each bundle lap at one place, which its own warning explains. " : "")
+                     + "Concrete may not flow between them. Correct "
                      + (level ? RebarXTables.HeaderOf(PileTables.Longitudinal, PileTables.BarsPerBundle) + ", " : "")
                      + RebarXTables.HeaderOf(PileTables.Longitudinal, PileTables.Count) + " or " + Cell(PileTables.Longitudinal, PileTables.Bar) + ", or "
                      + Cell(PileTables.Settings, PileTables.MinClearSpacing) + ".";
+        }
+
+        // The cage's top is the cut-off: a lap in the pile cap stands above it, and its levels are below nought (#825).
+        private static string Stretch(double from, double to)
+        {
+            string text = IssueWords.Reader.Millimetres(Math.Abs(from));
+            if (text == "0" || from > 0) return text + " to " + IssueWords.Reader.Millimetres(to) + " mm";
+            string end = IssueWords.Reader.Millimetres(Math.Abs(to));
+            if (end == "0") return text + " mm above the cut-off down to it";
+            return to < 0 ? text + " to " + end + " mm above the cut-off" : text + " mm above the cut-off to " + end + " mm below it";
         }
 
         // K-01: a lap of half a stock bar or more. It is used as typed while it can be cut, and else a blank lap's is.
@@ -280,7 +317,7 @@ namespace mbi.rebarx.ui.results
                 detail = "Lap starts may coincide or be too close together. Check " + LapOf(data.Text("role")) + ", or " + LongerStock + ".";
                 return;
             }
-            title = type + "'s " + Lap(data.Text("role")) + " is " + lap;
+            title = type + "'s " + Lap(data.Text("role")) + (data.Has("bar") ? " for " + BarShapes.TypeAndSize(data.Number("bar"), reference) : "") + " is " + lap;
             string rule = "A lap must leave at least " + Number(PilePreferences.LeastLeftOfStock) + " mm of each stock bar";
             string level = data.Has("level")
                 ? " Where the stock bar is too short for the selected stagger, the bars in each bundle lap at one level."
@@ -300,7 +337,7 @@ namespace mbi.rebarx.ui.results
             else
             {
                 title += ", half a " + stock + " or more.";
-                detail = "That lap is used, but the laps take much of the steel." + level
+                detail = "That lap is used, but where bars lap, it takes much of the steel." + level
                        + " Correct " + LapOf(data.Text("role")) + ", or " + LongerStock + ".";
             }
         }
@@ -326,7 +363,7 @@ namespace mbi.rebarx.ui.results
         }
 
         // V-01: a value that cannot be used, in the words of its column.
-        private static void Value(Issue issue, IssueWords.Reader data, out string title, out string detail)
+        private static void Value(Issue issue, IssueWords.Reader data, Func<string, PileTypeSchedule> scheduled, out string title, out string detail)
         {
             title = null;
             detail = null;
@@ -372,7 +409,7 @@ namespace mbi.rebarx.ui.results
                 // A pitch or a spacing not more than its bar, which is the range's least.
                 string type = data.Text("type");
                 title = header + typed + ", not more than its " + With(data.Number("min"), unit) + " bar: the bars run into each other.";
-                detail = (issue.Blocks.Count > 0 ? type + " has no drawings. " + LeftOut(issue) : type + StillListed) + correct;
+                detail = (issue.Blocks.Count > 0 ? type + " has no drawings. " + LeftOut(issue) : NoDrawings(type, scheduled(type))) + correct;
                 return;
             }
             string range = Range(data, unit);
@@ -549,6 +586,7 @@ namespace mbi.rebarx.ui.results
         private static string NoneOf(string field)
             => field == PileTables.LapLongitudinal || field == PileTables.LapSpiral || field == PileTables.LapRing ? "the code's lap"
              : field == PileTables.SpiralIntoCapLength ? "the default height"
+             : field == PileTables.RaiseLapBy ? "Settings"
              : field == PileTables.MaxLiftedCageLength ? "the stock length" : "none";
 
         // V-01 on where a zone starts or ends, which no table holds: both come from the Lengths, its own and those above it.

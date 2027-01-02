@@ -379,7 +379,8 @@ namespace mbi.project.file
                 x.WriteEndElement();
             }
             Start(x, "sheetViews");
-            Start(x, "sheetView", "tabSelected", isFirst ? "1" : null, "workbookViewId", "0", "showGridLines", printed == null ? null : "0");
+            Start(x, "sheetView", "tabSelected", isFirst ? "1" : null, "workbookViewId", "0", "rightToLeft", "0",
+                  "showGridLines", printed == null ? null : "0");
             if (sheet.FrozenRows > 0)
             {
                 string under = "A" + Text(sheet.FrozenRows + 1);
@@ -437,7 +438,7 @@ namespace mbi.project.file
             if (printed != null)
             {
                 Element(x, "pageMargins", "left", Number(printed.LeftMm / 25.4), "right", "0", "top", Number(printed.TopMm / 25.4), "bottom", "0", "header", "0", "footer", "0");
-                Element(x, "pageSetup", "paperSize", "9", "orientation", "portrait", "scale", "100");
+                Element(x, "pageSetup", "paperSize", "9", "orientation", "portrait", "scale", Text(printed.PrintPercent));
                 int count = printed.PageRows.Count - 1;
                 if (count > 0)
                 {

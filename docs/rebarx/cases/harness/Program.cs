@@ -91,10 +91,13 @@ internal static class Program
         BbsSchedule bbs = BbsSchedule.Of(input);
         var title = new TitleBlock(input.LegalOwnerName, Setting(workbook, RebarXTables.ProjectName), "", Setting(workbook, RebarXTables.DrawnBy),
                                    Setting(workbook, RebarXTables.CheckedBy), Setting(workbook, RebarXTables.ApprovedBy),
-                                   TitleBlock.DefaultStatus, "", null);
+                                   TitleBlock.DefaultStatus, Setting(workbook, RebarXTables.DrawingNumberPrefix), null,
+                                   Setting(workbook, RebarXTables.DocumentType), Setting(workbook, RebarXTables.DrawingTitle),
+                                   Setting(workbook, RebarXTables.Scale));
         var font = new TrueTypeFont(File.ReadAllBytes(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Fonts), "segoeui.ttf")));
 
-        var types = schedule.Types.Select(type => Type(type, input, schedule, title, font, outDir)).ToList();
+        var numbers = new ProjectSheets(Paper, schedule, input);
+        var types = schedule.Types.Select(type => Type(type, input, schedule, title, font, outDir, numbers)).ToList();
         Write(Path.Combine(outDir, "print.json"), PackVariables.Print());
         Write(Path.Combine(outDir, "facts.json"), O(
             "findings", RebarXFindings.Of(workbook, CancellationToken.None).Findings
@@ -106,25 +109,30 @@ internal static class Program
             "types", types));
     }
 
+    // The cases are kept on the paper they were checked on.
+    private static SheetSize Paper => SheetSize.A1;
+
     // One type: its sheets, and the facts the case studies' review.py checks against the standards.
-    private static object Type(PileTypeSchedule type, PileInput input, PileSchedule schedule, TitleBlock title, TrueTypeFont font, string outDir)
+    private static object Type(PileTypeSchedule type, PileInput input, PileSchedule schedule, TitleBlock title, TrueTypeFont font, string outDir, ProjectSheets numbers)
     {
         PilePreferences p = input.Project.Preferences;
         var sheets = new List<object>();
-        IReadOnlyList<string> notes = null;
-        string leftOut = null;
+        var fit = numbers[type.Mark];
+        IReadOnlyList<string> notes = fit?.Notes;
+        string leftOut = null, zoneWarning = null;
+        IReadOnlyList<string> omitted = Array.Empty<string>();
         Action<int, Func<Sheet>> export = (number, make) =>
         {
             string name = type.Mark + " - Sheet " + number;
             try
             {
-                notes = notes ?? RebarXListsSheet.Fit(type, schedule, input, font).Notes;
+                omitted = Array.Empty<string>();
                 Sheet sheet = make();
                 File.WriteAllBytes(Path.Combine(outDir, name + ".pdf"), SheetPdf.Write(sheet, font));
                 File.WriteAllText(Path.Combine(outDir, name + ".svg"), SheetSvg.Write(sheet, font, "sheet"));
                 using (FileStream s = File.Create(Path.Combine(outDir, name + ".dwg"))) SheetCad.WriteDwg(s, sheet);
                 using (FileStream s = File.Create(Path.Combine(outDir, name + ".dxf"))) SheetCad.WriteDxf(s, sheet);
-                sheets.Add(O("name", name, "refused", null));
+                sheets.Add(O("name", name, "refused", null, "boxes_left_out", omitted));
             }
             catch (Exception ex) when (ex is ArgumentException || ex is InvalidOperationException)
             {
@@ -132,25 +140,23 @@ internal static class Program
             }
         };
         // The version is a constant, so that a sheet changes only when what it draws does.
-        export(2, () => { leftOut = RebarXSheet2.DetailsLeftOut(type);
-                          return RebarXSheet2.Of(type, title, notes, input.Parties, input.Revisions, input.References, schedule.KeyPlan(type),
-                                                 RebarXSheet3.SheetsOf(type), "cases"); });
-        bool three;
-        try { three = RebarXSheet3.Needed(type); }
-        catch (ArgumentException) { three = false; }   // A type with no cuts: sheet 2's refusal says why.
-        if (three)
-            export(3, () => RebarXSheet3.Of(type, title, notes, input.Parties, input.Revisions, input.References, schedule.KeyPlan(type),
-                                            RebarXSheet3.SheetsOf(type), "cases"));
-
-        if (type.Zones.Count != 0)
-            export(RebarXScheduleSheet.NumberOf(type), () => RebarXScheduleSheet.Of(type, title, notes, input.Parties,
-                input.Revisions, input.References, schedule.KeyPlan(type), RebarXScheduleSheet.NumberOf(type), "cases"));
+        if (fit != null)
+        {
+            export(fit.First, () => { leftOut = RebarXSheet2.DetailsLeftOut(Paper, type);
+                return RebarXSheet2.Of(Paper, type, title, notes, input.Parties, input.Revisions, input.References,
+                    schedule.KeyPlan(type), numbers.Total, "cases", names => omitted = names, first: fit.First, zoneWarning: message => zoneWarning = message.Detail); });
+            if (RebarXSheet3.Needed(Paper, type))
+                export(fit.Sections, () => RebarXSheet3.Of(Paper, type, title, notes, input.Parties, input.Revisions, input.References,
+                    schedule.KeyPlan(type), numbers.Total, "cases", names => omitted = names, first: fit.First));
+            export(fit.Schedule, () => RebarXScheduleSheet.Of(Paper, type, title, notes, input.Parties,
+                input.Revisions, input.References, schedule.KeyPlan(type), numbers.Total, "cases", names => omitted = names, first: fit.First));
+        }
 
         // The A4 bar schedule (#2634) stands beside the sheets where the type has a page. It is no sheet, so it is not in `sheets`.
         // It is refused as a sheet's export is refused: nothing is written, and the reason is printed.
         try
         {
-            byte[] pdf = BarSchedulePdf.Write(type, input.Project.Preferences, title, input.Revisions, font);
+            byte[] pdf = BarSchedulePdf.Write(Paper, type, input.Project.Preferences, title, input.Revisions, font, number: fit?.Schedule);
             if (pdf != null) File.WriteAllBytes(Path.Combine(outDir, type.Mark + " - Bar schedule.pdf"), pdf);
         }
         catch (Exception ex) when (ex is ArgumentException || ex is InvalidOperationException)
@@ -177,7 +183,7 @@ internal static class Program
         catch (ArgumentException) { }
         return O("mark", type.Mark, "diameter", type.Row.Diameter, "cover", type.Cover, "cage", type.Row.CageLength,
                  "bottom_cover", type.Row.BottomCover, "piles", type.Piles, "kg_per_pile", Finite(type.KgPerPile), "sheets", sheets,
-                 "notes", notes, "details_left_out", leftOut,
+                 "notes", notes, "details_left_out", leftOut, "zone_warning", zoneWarning,
                  "zones", type.Zones.Select(z => O("table", z.Table, "from", z.From, "to", z.To, "clear", z.ClearSpacing)).ToList(),
                  "long_zones", type.LongitudinalZones.Select(z => O("from", z.From, "to", z.To, "count", z.Count, "bar", z.Bar)).ToList(),
                  "spiral_zones", type.SpiralZones.Select(z => O("from", z.From, "to", z.To, "bar", z.Bar, "pitch", z.Pitch)).ToList(),

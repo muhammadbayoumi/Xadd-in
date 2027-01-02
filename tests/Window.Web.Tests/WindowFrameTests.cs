@@ -62,6 +62,64 @@ namespace Window.Web.Tests
             Assert.Throws<ArgumentNullException>(() => new WindowFrame(sent.Add, later.Enqueue, null));
 
         [Fact]
+        public void Reading_parts_adds_no_visit_and_missing_parts_leave_both_buttons_off()
+        {
+            using var frame = Start(false);
+            string place = WindowFrame.PlaceOf(project.Key, "ducts");
+            frame.TakeParts(place, new[] { "a", "b" }, "a");
+            frame.Changed();
+            Assert.Null(Run());
+            Assert.False(frame.OpenPart("missing"));
+            Assert.True(frame.OpenPart("b"));
+            Assert.DoesNotContain("No page before this one", Run("frame"));
+            frame.TakeParts(place, new[] { "a" }, "a");
+            string message = Run("frame");
+            Assert.Contains("No page before this one", message);
+            Assert.Contains("No page after this one", message);
+            Assert.False(frame.OpenPart("b"));
+        }
+
+        // A product may name another opening part at each reading. Nobody went anywhere then.
+        [Fact]
+        public void Another_opening_part_adds_no_visit()
+        {
+            using var frame = Start(false);
+            string place = WindowFrame.PlaceOf(project.Key, "ducts");
+            frame.TakeParts(place, new[] { "a", "b" }, "a");
+            frame.TakeParts(place, new[] { "a", "b" }, "b");
+            Assert.Null(Run());
+            Assert.Equal("a", frame.PartOf(place));
+            // The first one is gone, and the user was there: the page opens the part that opens it now.
+            frame.TakeParts(place, new[] { "b", "c" }, "c");
+            Assert.Null(Run());
+            Assert.Equal("c", frame.PartOf(place));
+        }
+
+        [Fact]
+        public void A_project_that_was_closed_leaves_no_open_part()
+        {
+            using var frame = Start(false);
+            string place = WindowFrame.PlaceOf(project.Key, "ducts");
+            frame.TakeParts(place, new[] { "a", "b" }, "a");
+            Assert.True(frame.OpenPart("b"));
+            frame.Remove(project.Key);
+            while (later.Count > 0) later.Dequeue()();
+            Assert.Null(frame.PartOf(place));
+        }
+
+        [Fact]
+        public void Opening_a_part_closes_the_sidebar_over_the_page()
+        {
+            using var frame = Start(false);
+            regions.Resize(600);
+            regions.Change(s => s.ToggleSidebar());
+            Assert.True(regions.SidebarOpen);
+            frame.TakeParts(WindowFrame.PlaceOf(project.Key, "ducts"), new[] { "a", "b" }, "a");
+            Assert.True(frame.OpenPart("b"));
+            Assert.False(regions.SidebarOpen);
+        }
+
+        [Fact]
         public void Only_visibility_changes_queue_a_frame()
         {
             using var frame = Start(false);
@@ -303,8 +361,42 @@ namespace Window.Web.Tests
         public event Action StatusChanged;
         public event Action<PagePlace> Going { add { } remove { } }
         public event Action<string> BodyChanged { add { } remove { } }
+        void IProductPages.Opened(string pageId) => order.Add("opened " + pageId);
+
+        [Fact]
+        public void Only_showing_a_different_project_or_page_calls_Opened_before_both_bodies()
+        {
+            Content = pages.Content;
+            using var other = new WindowFrameTests { Content = Content };
+            using var frame = new WindowFrame(sent.Add, later.Enqueue, regions);
+            void Check(WindowFrameTests owner, params string[] expected)
+            {
+                while (later.Count > 0) later.Dequeue()();
+                Assert.Equal(expected, owner.order);
+                owner.order.Clear();
+            }
+
+            frame.Add(new FrameProject(project, this, Array.Empty<string>()));
+            frame.ShowPane(true);
+            Check(this, "opened ducts", "ducts", "drawing");
+            frame.Add(new FrameProject(other.project, other, Array.Empty<string>()));
+            Check(other);
+            frame.Open(other.project.Key, "ducts");
+            Check(other, "opened ducts", "ducts", "drawing");
+            frame.Ready();
+            Check(other, "ducts", "drawing");
+            frame.Open(other.project.Key, "fittings");
+            Check(other, "opened fittings", "fittings");
+            frame.Open(other.project.Key, "ducts");
+            Check(other, "opened ducts", "ducts");
+            frame.Remove(other.project.Key);
+            Check(this, "opened ducts", "ducts", "drawing");
+            frame.Remove(project.Key);
+            Check(this);
+            Assert.Empty(other.order);
+        }
         private int reads;
-        public PageData Body(string id) { reads++; return new StartBody("Now shown"); }
+        public PageData Body(string id) { reads++; order.Add(id); return new StartBody("Now shown"); }
         public PagePlace PlaceOf(string tableId, RowSnapshot row) => null;
         void IProductPages.Typing(TypedRow row) { }
 

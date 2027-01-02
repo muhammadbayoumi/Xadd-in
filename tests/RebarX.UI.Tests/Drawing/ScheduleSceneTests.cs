@@ -14,7 +14,7 @@ namespace RebarX.UI.Tests.Drawing
     /// <summary>Schedule figures from cases 01, 11, 12 (P3) and 16, and the paper layout of #788.</summary>
     public class ScheduleSceneTests
     {
-        private static readonly Bounds Room = RebarXSheet3.Room;
+        private static readonly Bounds Room = RebarXSheet3.Room(SheetSize.A1);
 
         private static PileTypeSchedule Case(int number = 1, int? piles = 4, int pitch = 150,
                                              BarShapeReference edition = BarShapeReference.Bs8666Of2020)
@@ -61,7 +61,7 @@ namespace RebarX.UI.Tests.Drawing
         [InlineData(1, "H12 H20 H25 TOTAL PER PILE, kg 180.7 57.0 462.4 700.1 4 PILES, kg 722.5 227.9 1849.6 2800.0")]
         [InlineData(11, "H12 H20 H25 TOTAL PER PILE, kg 238.7 57.0 358.4 654.1 4 PILES, kg 954.4 227.9 1433.4 2615.7")]
         [InlineData(12, "H12 H20 H25 TOTAL PER PILE, kg 236.0 70.7 616.5 923.2 2 PILES, kg 471.9 141.3 1233.1 1846.3")]
-        [InlineData(16, "H12 H16 H20 H32 TOTAL PER PILE, kg 64.8 587.1 107.9 4382.7 5142.5 4 PILES, kg 259.3 2348.1 431.6 17530.9 20569.9")]
+        [InlineData(16, "H12 H16 H20 H32 TOTAL PER PILE, kg 64.8 587.1 100.2 4382.7 5134.8 4 PILES, kg 259.3 2348.1 400.7 17530.9 20539.0")]
         public void Summary(int number, string expected) =>
             Assert.Equal("TYPE AND SIZE " + expected, Text(ScheduleScene.Layers(Case(number), Room).Last(l => l.Role == SheetRoles.TableBorder)));
 
@@ -183,6 +183,22 @@ namespace RebarX.UI.Tests.Drawing
             Assert.Contains("NOT IN THIS SCHEDULE: LONGITUDINAL, SPIRAL, RINGS. SEE THE WARNINGS.", texts);
             Assert.Contains("BAR\nMARK", texts);
             Assert.DoesNotContain("SUMMARY", texts);
+        }
+
+        /// <summary>A ring zone with no room makes the schedule partial: the line is on the sheet, in the table's width, and the total is of what is written (#2975).</summary>
+        [Fact]
+        public void Ring_zone_left_out()
+        {
+            var type = BarScheduleFormTests.RingZones(150, (0, 6000, 12), (6000, 12000, 32));
+            const string line = "NOT IN THIS SCHEDULE: THE RINGS FROM 6000 TO 12000. SEE THE WARNINGS.";
+            var labels = Labels(type).ToList();
+            Assert.Contains("TOTAL WRITTEN", labels.Select(l => l.Text));
+            double f = ScheduleScene.Factor(type, Room);
+            Label left = labels.Single(l => l.Text == line);
+            Assert.Equal((2.5 + 4 + 4.5) * f, left.Anchor.Y - labels.Single(l => l.Text == "SUMMARY").Anchor.Y, 8);
+            Label Wide(double ems) => ScheduleScene.Layers(type, Room, null, _ => ems).SelectMany(l => l.Primitives).OfType<Label>().Single(l => l.Text == line);
+            Assert.Equal(left.Size, Wide(1).Size, 8);
+            Assert.Equal(left.Size / 2, Wide(2 * 211 * f * Label.CapHeightPerEm / left.Size).Size, 8);
         }
 
         /// <summary>Edition determines steel and machine culture cannot change any text.</summary>

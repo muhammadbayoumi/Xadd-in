@@ -152,6 +152,24 @@ namespace Platform.Tests.Window
         private static List<string> Places(TableEditor editor) =>
             editor.Columns.Cast<DataGridViewColumn>().Select(c => c.Name + "@" + c.Index + "/" + c.DisplayIndex).ToList();
 
+        [Theory]
+        [InlineData(".")]
+        [InlineData(" ")]
+        public void One_cell_copies_the_row_digits(string group)
+        {
+            With((form, editor) =>
+            {
+                editor.NumberFormat = new System.Globalization.NumberFormatInfo { NumberDecimalSeparator = ",", NumberGroupSeparator = group };
+                editor.CurrentCell = editor.Rows[0].Cells["Length"];
+                Assert.Equal("1" + group + "234,123456789", editor.CurrentCell.FormattedValue);
+                string cell = editor.GetClipboardContent().GetText();
+                editor.Rows[0].Selected = true;
+                string field = editor.GetClipboardContent().GetText().Split('\t')[1];
+                Assert.Equal("1234,12345678901", field);
+                Assert.Equal(field, cell);
+            }, read: Read(new[] { T("A"), N(1234.12345678901), N(4), T("P1"), N(16), T("Bored") }));
+        }
+
         [Fact]
         public void A_unit_stands_after_the_header_s_words_and_the_column_keeps_its_name()
         {
@@ -421,7 +439,7 @@ namespace Platform.Tests.Window
             {
                 editor.NumberFormat = System.Globalization.CultureInfo.GetCultureInfo("de-DE").NumberFormat;
                 editor.Rows[0].Selected = true;
-                Assert.Equal("1234,123456789", editor.Rows[0].Cells["Length"].FormattedValue);
+                Assert.Equal("1.234,123456789", editor.Rows[0].Cells["Length"].FormattedValue);
                 Assert.Equal("A\t1234,12345678901\t4\tP1\t16\tBored\r\n", editor.GetClipboardContent().GetText());
             }, read: Read(new[] { T("A"), N(1234.12345678901), N(4), T("P1"), N(16), T("Bored") }));
         }
@@ -461,7 +479,7 @@ namespace Platform.Tests.Window
                 DataObject data = editor.GetClipboardContent();
                 string text = data.GetText();
                 Assert.Equal(whole ? "A\t" + number.ToString("G15", editor.NumberFormat) + "\t4\tP1\t16\tBored\r\n"
-                    : number.ToString(TableEditor.GeneralNumberFormat, editor.NumberFormat), text);
+                    : number.ToString("G15", editor.NumberFormat), text);
                 editor.NumberFormat = System.Globalization.CultureInfo.GetCultureInfo("de-DE").NumberFormat;
                 editor.ClearSelection();
                 editor.CurrentCell = editor.Rows[1].Cells[whole ? "Pile" : "Length"];

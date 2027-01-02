@@ -410,7 +410,7 @@ namespace mbi.rebarx.core
         /// <summary>How many of the bars one pile takes here.</summary>
         public int PerPile { get; }
 
-        /// <summary>Where the stretch the bars serve starts, mm down from the top of the cage.</summary>
+        /// <summary>Where the stretch the bars serve starts, mm down from the top of the cage; below 0 for a bar that goes up into the pile cap (#825).</summary>
         public double From { get; }
 
         /// <summary>Where the stretch the bars serve ends, mm down from the top of the cage.</summary>
@@ -442,7 +442,7 @@ namespace mbi.rebarx.core
         /// <summary>The mark of the <see cref="ScheduleBar"/> it is counted in, such as "P1-02".</summary>
         public string Mark { get; }
 
-        /// <summary>Where it starts, mm down from the top of the cage.</summary>
+        /// <summary>Where it starts, mm down from the top of the cage; below 0 where it goes up into the pile cap (#825).</summary>
         public double From { get; }
 
         /// <summary>Where it ends, mm down from the top of the cage.</summary>
@@ -555,7 +555,7 @@ namespace mbi.rebarx.core
             To = to;
             _tightestFrom = tightestFrom;
             _tightestTo = tightestTo;
-            if (detail && tightestTo > tightestFrom) SectionAt = (tightestFrom + tightestTo) / 2;
+            if (detail) SectionAt = tightestTo > tightestFrom ? (tightestFrom + tightestTo) / 2 : (from + to) / 2;
         }
 
         /// <summary>True where a forced cut already shows the same bars as the requested detail.</summary>
@@ -837,6 +837,29 @@ namespace mbi.rebarx.core
         public BarShapeReference ShapeReference { get; }
 
         /// <summary>
+        /// The ring zones whose rings are left out alone, having no room inside the main bars (F-01), from the top (#2975); none
+        /// where every ring is left out with <see cref="Blocked"/>.
+        /// </summary>
+        public IReadOnlyList<RingZoneRow> RingZonesLeftOut { get; internal set; } = new RingZoneRow[0];
+
+        /// <summary>Where the drawing writes a zone's length (#2520).</summary>
+        public ZoneLengths ZoneLengths { get; internal set; }
+
+        /// <summary>Ordinary section frequency on all drawing surfaces.</summary>
+        public CageSections CageSections { get; internal set; }
+
+        /// <summary>How the drawings write the type's levels where <see cref="CutOffs"/> differ (#1739).</summary>
+        public VaryingLevels VaryingLevels { get; internal set; }
+
+        /// <summary>The same type, its levels written another way: for a sheet that has no room for the way chosen (#1739).</summary>
+        public PileTypeSchedule WithLevels(VaryingLevels way)
+        {
+            var other = (PileTypeSchedule)MemberwiseClone();
+            other.VaryingLevels = way;
+            return other;
+        }
+
+        /// <summary>
         /// The type's number of piles: its rows in the piles table, or, with none, the number typed; 0 when V-01 refused
         /// that number, and every bar type is stopped.
         /// </summary>
@@ -964,6 +987,15 @@ namespace mbi.rebarx.core
         /// above the cut-off, or when the piles table has no row of the type. The piles need not share one cut-off.
         /// </summary>
         public PileRange Toe { get; internal set; }
+
+        /// <summary>The cut-offs of the type's piles, m, the lowest and the highest (#1739). Null where one is blank or refused, or the type has no pile.</summary>
+        public PileRange CutOffs { get; internal set; }
+
+        /// <summary>
+        /// Each pile's toe below its own cut-off, m, the least and the most (#1739): the cage's foot where it runs past the toe is
+        /// not taken for it, as <see cref="BelowCage"/> does. Null where <see cref="Toe"/> is.
+        /// </summary>
+        public PileRange ToeDepths { get; internal set; }
 
         /// <summary>
         /// The shaft below the cage, mm, the least and the most of the type's piles: each pile's cut-off less its toe, less the

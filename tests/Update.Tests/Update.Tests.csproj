@@ -15,6 +15,13 @@
   </ItemGroup>
 
   <ItemGroup>
+    <!-- SignedXml is part of System.Security in the add-in and the shared framework on net8. -->
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <PackageReference Include="Newtonsoft.Json" Version="13.0.3" />
+    <Compile Include="..\..\mbiXaddin\Infrastructure\Update\UpdateSession.cs" Link="UpdateSession.cs" />
+    <Compile Include="..\..\mbiXaddin\Core\HashUtility.cs" Link="HashUtility.cs" />
+    <Compile Include="..\..\mbiXaddin\Infrastructure\Update\BackgroundUpdateService.cs" Link="BackgroundUpdateService.cs" />
+    <Compile Include="..\..\mbiXaddin\Infrastructure\Update\DeploymentMaintenance.cs" Link="DeploymentMaintenance.cs" />
     <!-- Pure, dependency-free update-decision core (System-only), linked under net8 — same
          source-linking pattern as Core.Tests / Icon.Tests (the net48 VSTO project can't be
          ProjectReference'd). Later review steps (11A/12A/13A/16A) add more linked pure files here. -->

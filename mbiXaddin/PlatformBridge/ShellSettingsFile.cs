@@ -38,6 +38,11 @@ namespace mbiXaddin.PlatformBridge
         internal const string FileName = "window.json";
         private const string PlacementsName = "placements";
         private const string WindowSettingsName = "windowSettings";
+        private const string ColouredBarsName = "colouredBars";
+        private const string PageBarName = "pageBar";
+        private const string BarColourName = "barColour";
+        private const string SpiralColourName = "spiralColour";
+        private const string RingColourName = "ringColour";
         private const string LookName = "look";
         private const string ThemeName = "theme";
         private const string BannersName = "banners";
@@ -47,6 +52,8 @@ namespace mbiXaddin.PlatformBridge
         private const string PartsName = "parts";
         private const string SidebarWidthName = "sidebarWidth";
         private const string SidePaneWidthName = "sidePaneWidth";
+        private const string SidePaneHeightName = "sidePaneHeight";
+        private const string PaneDockName = "paneDock";
         private const string PaneOnLeftName = "paneOnLeft";
         private const string DamagedMessage = "window.json is damaged; what it kept is not used.";
 
@@ -116,6 +123,11 @@ namespace mbiXaddin.PlatformBridge
                 if (now == had) return false;
                 root[WindowSettingsName] = new JObject
                 {
+                    [ColouredBarsName] = now.ColouredBars,
+                    [PageBarName] = now.PageBar,
+                    [BarColourName] = now.Drawing.Bars.ToString(),
+                    [SpiralColourName] = now.Drawing.Spiral.ToString(),
+                    [RingColourName] = now.Drawing.Rings.ToString(),
                     [LookName] = now.Look.ToString(),
                     [ThemeName] = now.Theme.ToString(),
                     [BannersName] = now.Banners.ToString(),
@@ -147,6 +159,8 @@ namespace mbiXaddin.PlatformBridge
                 var entry = new JObject();   // an edge never dragged is not written, so a later opening width reaches it
                 if (now.SidebarWidth != null) entry[SidebarWidthName] = now.SidebarWidth;
                 if (now.SidePaneWidth != null) entry[SidePaneWidthName] = now.SidePaneWidth;
+                if (now.SidePaneHeight != null) entry[SidePaneHeightName] = now.SidePaneHeight;
+                if (now.Dock == PaneDock.Top || now.Dock == PaneDock.Bottom) entry[PaneDockName] = now.Dock.ToString();
                 entry[PaneOnLeftName] = now.PaneOnLeft;
                 root[PartsName] = entry;
                 return true;
@@ -218,7 +232,13 @@ namespace mbiXaddin.PlatformBridge
                 EnumOf(entry, BannersName, install.Banners),
                 BoolOf(entry, SidebarAtStartName, install.SidebarAtStart),
                 BoolOf(entry, SidePaneAtStartName, install.SidePaneAtStart),
-                EnumOf(entry, CollapseName, install.Collapse));
+                EnumOf(entry, CollapseName, install.Collapse),
+                BoolOf(entry, ColouredBarsName, install.ColouredBars),
+                new DrawingColours(
+                    EnumOf(entry, BarColourName, install.Drawing.Bars),
+                    EnumOf(entry, SpiralColourName, install.Drawing.Spiral),
+                    EnumOf(entry, RingColourName, install.Drawing.Rings)),
+                BoolOf(entry, PageBarName, install.PageBar));
         }
 
         // The parts a file's object holds, or null with no entry. A width that is missing, not a whole number or under 1 is
@@ -228,8 +248,9 @@ namespace mbiXaddin.PlatformBridge
             var entry = root?[PartsName] as JObject;
             if (entry == null) return null;
 
-            int? Width(string name) => IntOf(entry, name) is int width && width >= 1 ? width : (int?)null;
-            return new KeptParts(Width(SidebarWidthName), Width(SidePaneWidthName), BoolOf(entry, PaneOnLeftName, KeptParts.Install.PaneOnLeft));
+            int? Size(string name) => IntOf(entry, name) is int size && size >= 1 ? size : (int?)null;
+            var side = BoolOf(entry, PaneOnLeftName, KeptParts.Install.PaneOnLeft) ? PaneDock.Left : PaneDock.Right;
+            return new KeptParts(Size(SidebarWidthName), Size(SidePaneWidthName), EnumOf(entry, PaneDockName, side), Size(SidePaneHeightName));
         }
 
         // A read's object. It takes a turn too, because another program's swap leaves a moment with no file. With no turn it

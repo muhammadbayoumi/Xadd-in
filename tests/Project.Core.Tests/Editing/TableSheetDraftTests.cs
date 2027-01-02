@@ -108,7 +108,7 @@ namespace Platform.Tests.Editing
 
         [Fact]
         public void A_column_keeps_its_number_format() =>
-            Assert.Equal(new[] { null, "0.000", null, null }, TableSheetDraft.For(S).Columns.Select(c => c.NumberFormat));
+            Assert.Equal(new[] { null, "0.000", "[<1000]General;#,##0", null }, TableSheetDraft.For(S).Columns.Select(c => c.NumberFormat));
 
         // #1768: Excel's Text, which keeps a name such as 1-01 as typed; the window's own format of the column stays none.
         [Fact]

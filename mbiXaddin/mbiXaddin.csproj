@@ -39,7 +39,9 @@
     <ApplicationVersion>$(addinVersion)</ApplicationVersion>
     <AutoIncrementApplicationRevision>false</AutoIncrementApplicationRevision>
     <UpdateEnabled>true</UpdateEnabled>
-    <UpdateInterval>7</UpdateInterval>
+    <!-- Check the registered local deployment manifest on each load. Only an
+         explicitly enabled background release replaces it. -->
+    <UpdateInterval>0</UpdateInterval>
     <UpdateIntervalUnits>days</UpdateIntervalUnits>
     <ProductName>mbiXaddin</ProductName>
     <PublisherName>Muhammad Bayoumi</PublisherName>
@@ -326,6 +328,7 @@
     <Compile Include="Core\Licensing\LicensePlan.cs" />
     <Compile Include="Infrastructure\UI\FileListDialog.cs" />
     <Compile Include="Infrastructure\UI\DialogHelper.cs" />
+    <Compile Include="Infrastructure\UI\DialogOwner.cs" />
     <Compile Include="Infrastructure\UI\ConfirmChain.cs" />
     <Compile Include="Infrastructure\UI\NativeConfirm.cs" />
     <Compile Include="Infrastructure\UI\DialogTheme.cs" />
@@ -428,6 +431,9 @@
     <Compile Include="UI\Commands\IconCommand.cs" />
     <Compile Include="UI\Commands\UpdateCommand.cs" />
     <Compile Include="Infrastructure\Update\UpdateService.cs" />
+    <Compile Include="Infrastructure\Update\UpdateSession.cs" />
+    <Compile Include="Infrastructure\Update\BackgroundUpdateService.cs" />
+    <Compile Include="Infrastructure\Update\DeploymentMaintenance.cs" />
     <Compile Include="UI\TaskPane\Views\UpdateRequiredView.cs">
       <SubType>UserControl</SubType>
     </Compile>
@@ -469,6 +475,8 @@
     <Compile Include="PlatformBridge\TableWriteMap.cs" />
     <Compile Include="PlatformBridge\ExcelTableStore.cs" />
     <Compile Include="PlatformBridge\RowsInOneCall.cs" />
+    <Compile Include="PlatformBridge\BlocksInPlace.cs" />
+    <Compile Include="PlatformBridge\ExcelTableBody.cs" />
     <Compile Include="PlatformBridge\NewColumns.cs" />
     <Compile Include="PlatformBridge\ExcelTableColumns.cs" />
     <Compile Include="PlatformBridge\ExcelTableRows.cs" />
@@ -485,11 +493,14 @@
     <Compile Include="PlatformBridge\ExcelResultSheetReader.cs" />
     <Compile Include="PlatformBridge\ExcelResultSheetSteps.cs" />
     <Compile Include="PlatformBridge\ExcelResultSheetContent.cs" />
+    <Compile Include="PlatformBridge\ExcelPrintedSheets.cs" />
+    <Compile Include="PlatformBridge\PrintedWrite.cs" />
     <Compile Include="PlatformBridge\ExcelResultWriter.cs" />
     <Compile Include="PlatformBridge\ExcelResultWriteResult.cs" />
     <Compile Include="PlatformBridge\ResultSheetsMap.cs" />
     <Compile Include="PlatformBridge\ExcelResultSheets.cs" />
     <Compile Include="PlatformBridge\NativeDpiApi.cs" />
+    <Compile Include="PlatformBridge\FolderDialog.cs" />
     <Compile Include="PlatformBridge\ShellSettingsFile.cs" />
     <Compile Include="PlatformBridge\ExcelAnchorSource.cs" />
     <Compile Include="PlatformBridge\NativeShellWindowApi.cs" />
@@ -614,6 +625,10 @@
       <Name>mbi.project.core</Name>
       <Private>True</Private>
     </ProjectReference>
+    <ProjectReference Include="..\platform\mbi.project.file\mbi.project.file.csproj">
+      <Name>mbi.project.file</Name>
+      <Private>True</Private>
+    </ProjectReference>
     <ProjectReference Include="..\platform\mbi.drawing.core\mbi.drawing.core.csproj">
       <Name>mbi.drawing.core</Name>
       <Private>True</Private>
@@ -628,10 +643,6 @@
     </ProjectReference>
     <ProjectReference Include="..\platform\mbi.window.webview\mbi.window.webview.csproj">
       <Name>mbi.window.webview</Name>
-      <Private>True</Private>
-    </ProjectReference>
-    <ProjectReference Include="..\platform\mbi.project.file\mbi.project.file.csproj">
-      <Name>mbi.project.file</Name>
       <Private>True</Private>
     </ProjectReference>
     <ProjectReference Include="..\platform\mbi.cad\mbi.cad.csproj">
@@ -691,10 +702,6 @@
   <ItemGroup Condition=" '$(Configuration)' == 'Debug' ">
     <Compile Include="PlatformBridge\HoldWatch.cs" />
     <Compile Include="PlatformBridge\WebWindowRun.cs" />
-    <!-- The gallery's own copy of a workbook, which its tests hold. -->
-    <Compile Include="..\tools\gallery\ProjectCopy.cs">
-      <Link>PlatformBridge\Shared\ProjectCopy.cs</Link>
-    </Compile>
   </ItemGroup>
   <PropertyGroup>
     <VisualStudioVersion Condition="'$(VisualStudioVersion)' == ''">10.0</VisualStudioVersion>

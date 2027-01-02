@@ -37,6 +37,15 @@ namespace mbi.window.web
         /// <summary>An edge was dragged, or moved by a key.</summary>
         public const string Drag = "drag";
 
+        /// <summary>Move a tab into its own native window.</summary>
+        public const string Detach = "detach";
+
+        /// <summary>Show a tab in the title bar, select the page again, or return a tab to its pane.</summary>
+        public const string Pin = "pin";
+
+        /// <summary>A single tab in a window with a native title bar.</summary>
+        public const string Standalone = "standalone";
+
         /// <summary>The user chose <c>value</c> for the setting <c>id</c>, both strings. A button's value is empty.</summary>
         public const string Setting = "setting";
 
@@ -48,6 +57,12 @@ namespace mbi.window.web
 
         /// <summary>A value was typed. On the new-row line it adds the row.</summary>
         public const string Typed = "typed";
+
+        /// <summary>An option was chosen on one line of a record topic.</summary>
+        public const string Switch = "switch";
+
+        /// <summary>The page has sent any text of the open cell for this turn.</summary>
+        public const string Finished = "finished";
 
         /// <summary>A row is to be added, as the Add button does.</summary>
         public const string Add = "add";
@@ -94,6 +109,18 @@ namespace mbi.window.web
         /// </summary>
         public const string Settings = "settings";
 
+        /// <summary>Whether the page draws a mark beside the open row.</summary>
+        public const string PageBar = "pageBar";
+
+        /// <summary>The topics of a record and what their rows show.</summary>
+        public const string Record = "record";
+
+        /// <summary>A topic opened on the page or reached through history.</summary>
+        public const string Topic = "topic";
+
+        /// <summary>The optional picture over the tables, independent of their contents.</summary>
+        public const string Sketch = "sketch";
+
         /// <summary>A whole table: its columns and its rows.</summary>
         public const string Table = "table";
 
@@ -106,6 +133,9 @@ namespace mbi.window.web
         /// <summary>Put the cursor on a row, a cell or the new-row line, or give a table the keyboard alone.</summary>
         public const string Go = "go";
 
+        /// <summary>A row action ended without a cell to go to.</summary>
+        public const string Pressed = "pressed";
+
         /// <summary>What each room holds beside its drawing: choices, notes, or why there is none.</summary>
         public const string Pane = "pane";
 
@@ -115,18 +145,27 @@ namespace mbi.window.web
         /// <summary>The state of the three buttons in the title bar.</summary>
         public const string Caption = "caption";
 
+        /// <summary>Ask the page to finish the open cell and reply with the turn.</summary>
+        public const string Finish = "finish";
+
+        /// <summary>The open tab's complete list of issues, its check state, note and optional row to focus.</summary>
+        public const string Findings = "findings";
+
+        /// <summary>The open tab's read-only names and values.</summary>
+        public const string Facts = "facts";
+
         /// <summary>Message names the page sends to the window.</summary>
         public static readonly IReadOnlyList<string> ToWindow = Array.AsReadOnly(new[]
         {
-            Ready, Failed, Picked, Press, Open, Drag, Setting, Select,
-            Draft, Typed, Add, Delete, Paste, Fill, Clear, Undo, Redo, Choose
+            Ready, Failed, Picked, Press, Open, Topic, Drag, Setting, Select,
+            Draft, Typed, Switch, Add, Delete, Paste, Fill, Clear, Undo, Redo, Choose, Finished, Detach, Pin
         });
 
         /// <summary>Message names the window sends to the page.</summary>
         public static readonly IReadOnlyList<string> ToPage = Array.AsReadOnly(new[]
         {
-            Theme, Drawing, Words, Frame, Widths, Settings, Table, Rows,
-            Answer, Go, Pane, Marked, Caption
+            Theme, Drawing, Words, Frame, Widths, Settings, Record, Topic, Table, Rows,
+            Answer, Go, Pane, Marked, Caption, Finish, Findings, Facts, Pressed, Standalone, PageBar, Sketch
         });
 
         /// <summary>Writes the state of the title bar buttons for the page to draw.</summary>

@@ -28,7 +28,7 @@ namespace RebarX.Core.Tests
                                             bool roundAsCode = true,
                                             BarsPastZoneChange past = BarsPastZoneChange.OneLap, double pastLength = double.NaN,
                                             double diameter = 1200,
-                                            double[] rings = null)
+                                            double[] rings = null, double lifted = Input.AnyCage)
         {
             zones = zones ?? Owners;
             rings = rings ?? new[] { 0, cage, 25, 1600 };       // from, to, bar, spacing
@@ -41,7 +41,7 @@ namespace RebarX.Core.Tests
                                                   roundAsCode, BarShapeReference.Bs8666Of2005, KeyPlanPiles.Type,
                                                   cover: 75, projection: projection, embedment: 75,
                                                   barsPastZoneChange: past, barsPastZoneChangeLength: pastLength,
-                                                  maxLiftedCageLength: Input.AnyCage, bottomCover: 75);      // one cage (#1222)
+                                                  maxLiftedCageLength: lifted, bottomCover: 75);
             var longitudinal = new List<LongitudinalZoneRow>();
             for (int i = 0; i < zones.Length / 4; i++)
                 longitudinal.Add(new LongitudinalZoneRow(i, "p", zones[4 * i], zones[4 * i + 1], zones[4 * i + 2], zones[4 * i + 3]));
@@ -303,6 +303,17 @@ namespace RebarX.Core.Tests
         }
 
         [Fact]
+        public void A_lap_rise_that_needs_more_bars_to_reach_a_cage_joint_is_not_suggested()
+        {
+            // Raising the H25 lap by 1,000 moves the joint to 21,500. The two H20 lines added at 9,300
+            // then need two bars each to reach it. Their zone ends at 30,000 and cannot describe that run.
+            PileSchedule schedule = Example(cage: 40000, lifted: 23000, past: BarsPastZoneChange.None,
+                zones: new double[] { 0, 10500, 6, 25, 10500, 30000, 8, 20, 30000, 40000, 4, 16 });
+            Issue notice = Assert.Single(Notices(schedule, HalfLap), i => i.Data["bar"] == "25");
+            Assert.False(notice.Data.ContainsKey("rise"));
+        }
+
+        [Fact]
         public void A_lap_rise_that_cuts_another_runs_whole_stock_bar_short_is_not_suggested()
         {
             // #1595's review and the owner's answer (#1447 -7979059092, «ميقترحش الرفع ده»): 10 T25 to 11,700, 10 more from
@@ -406,6 +417,32 @@ namespace RebarX.Core.Tests
             Assert.Equal("p-02", half.Data[CuttingKeys.Mark]);
             Assert.Equal(suggests, half.Data.ContainsKey(CuttingKeys.Rise));
             Assert.DoesNotContain(schedule.Issues, i => i.RuleId == PileRules.NoRoom);
+        }
+
+        /// <summary>
+        /// K-04 suggests no lap rise that would run bars into each other (#1906). The 4 T16 bars run down the T32 lap to 12,920,
+        /// over a 12 m stock bar; risen 925, that lap stands among all 14 T16 bars of zone 1. At Ø340 there is no room for it
+        /// there, and at Ø400 there is. At Ø290 the bars already collide at the lap as it is, so the rise adds no collision.
+        /// </summary>
+        [Theory]
+        [InlineData(290, true, true)]
+        [InlineData(340, false, false)]
+        [InlineData(400, false, true)]
+        public void A_lap_rise_that_would_run_bars_into_each_other_gives_no_suggestion(double diameter, bool collide, bool suggests)
+        {
+            var input = new Input { Preferences = Input.With(lapLong: 60, addedStart: AddedBarsStart.AtZoneTop, pastSize: BarPastSizeChange.Smaller) }
+                .WithLongitudinal(0, 11000, 14, 16, 11000, 14000, 4, 32);
+            input.Types[0] = new PileTypeRow(0, "P1", diameter, 75, 14000, 1);
+            input.Spiral[0] = new SpiralZoneRow(0, "P1", 0, 14000, 10, 150);
+            input.Rings.Clear();
+            input.Piles.Clear();
+
+            PileSchedule schedule = input.Build();
+
+            Issue half = Expect.Single(schedule, HalfLap);
+            Assert.Equal("P1-02", half.Data[CuttingKeys.Mark]);
+            Assert.Equal(suggests, half.Data.ContainsKey(CuttingKeys.Rise));
+            Assert.Equal(collide, schedule.Types[0].BarsCollide);
         }
 
         [Fact]

@@ -6,6 +6,26 @@ using System.Linq;
 
 namespace mbi.rebarx.core
 {
+    /// <summary>How often to repeat unchanged reinforcement.</summary>
+    public enum CageSections
+    {
+        /// <summary>Show every cage.</summary>
+        EveryCage,
+        /// <summary>Show the first cage of each run.</summary>
+        SameSteelOnce
+    }
+
+    /// <summary>Which laps get an additional section.</summary>
+    public enum LapSections
+    {
+        /// <summary>No extra cuts.</summary>
+        None,
+        /// <summary>Spacing fails or the bar count changes.</summary>
+        WhereNeeded,
+        /// <summary>Every joint between cages.</summary>
+        EveryLap
+    }
+
     /// <summary>
     /// The names of the tables and columns the piles calculation reads, as issues cite them. The workbook's tables are
     /// defined from these names in mbi.rebarx.ui, which gives each column its header words and each table its sheet.
@@ -93,8 +113,11 @@ namespace mbi.rebarx.core
         /// <summary>Optional maximum aggregate size, mm, used for the default limit at a lap.</summary>
         public const string MaxAggregateSize = "MaxAggregateSize";
 
-        /// <summary>Whether to show additional cross-sections at critical laps.</summary>
-        public const string ShowLapSections = "ShowLapSections";
+        /// <summary>Ordinary section frequency.</summary>
+        public const string CageSections = "CageSections";
+
+        /// <summary>Additional sections at laps.</summary>
+        public const string LapSections = "LapSections";
 
         /// <summary>Column: which bar runs on past a change of bar size (<see cref="BarPastSizeChange"/>).</summary>
         public const string BarPastSizeChange = "BarPastSizeChange";
@@ -237,6 +260,12 @@ namespace mbi.rebarx.core
         /// <summary>Column: how a test pile type's sheet is titled (<see cref="mbi.rebarx.core.TestPileTitle"/>), in the preferences (#1132).</summary>
         public const string TestPileTitle = "TestPileTitle";
 
+        /// <summary>Column: where a zone's length stands on the drawing (<see cref="mbi.rebarx.core.ZoneLengths"/>), in the preferences (#2520).</summary>
+        public const string ZoneLengths = "ZoneLengths";
+
+        /// <summary>Column: how a level is written where the piles' cut-offs differ (<see cref="mbi.rebarx.core.VaryingLevels"/>), in the preferences (#1739).</summary>
+        public const string VaryingLevels = "VaryingLevels";
+
         /// <summary>Column: which piles the setting-out table lists (<see cref="mbi.rebarx.core.SettingOutPiles"/>), in the preferences (#1132).</summary>
         public const string SettingOutPiles = "SettingOutPiles";
 
@@ -275,6 +304,12 @@ namespace mbi.rebarx.core
         /// blank is 1, single bars (#1501).
         /// </summary>
         public const string BarsPerBundle = "BarsPerBundle";
+
+        /// <summary>
+        /// Column: how far the lap at the end of a longitudinal zone, where the bar size changes, is raised, mm; blank leaves it
+        /// where Settings places it (#1628).
+        /// </summary>
+        public const string RaiseLapBy = "RaiseLapBy";
 
         /// <summary>Column: a zone's bar diameter, mm.</summary>
         public const string Bar = "Bar";
@@ -506,7 +541,7 @@ namespace mbi.rebarx.core
     {
         /// <summary>
         /// From the zone's top at its spacing, with a ring at its bottom where the spacing leaves none: the default, the
-        /// owner's choice.
+        /// owner's choice. Where little is left at the cage's end, no ring stands there and every gap stays the spacing (Z-13, #298).
         /// </summary>
         FromTopWithBottomRing = 0,
 
@@ -599,6 +634,35 @@ namespace mbi.rebarx.core
 
         /// <summary>"SHOP DRAWING: PILE TYPE &lt;type&gt; REINFORCEMENT (TEST PILE)".</summary>
         PileTypeTestPile = 1,
+    }
+
+    /// <summary>
+    /// Where the pile's elevation writes a reinforcement zone's words, its steel and its length in one line (#2520, the
+    /// owner's answer of 2026-12-28: both offered, the first the default).
+    /// </summary>
+    public enum ZoneLengths
+    {
+        /// <summary>Beside the dimension line: the default.</summary>
+        BesideTheLine = 0,
+
+        /// <summary>In a break of the dimension line.</summary>
+        InTheLine = 1,
+    }
+
+    /// <summary>
+    /// How a pile type's drawings write its levels where its piles' cut-offs differ (#1739, the owner's answer of 2026-12-28:
+    /// every way offered, the first the default). Where the piles share one cut-off, its levels are written whatever this says.
+    /// </summary>
+    public enum VaryingLevels
+    {
+        /// <summary>The level at the highest pile, to the level at the lowest: the default.</summary>
+        HighestToLowest = 0,
+
+        /// <summary>The cut-off and the toe from the highest to the lowest, the rest as depths above or below the cut-off.</summary>
+        CutOffAndToe = 1,
+
+        /// <summary>From the cut-off, which is ±0.000: + up and − down.</summary>
+        FromCutOff = 2,
     }
 
     /// <summary>Whether a pile is one of the chosen piles a key plan of <see cref="KeyPlanPiles.ChosenPiles"/> shows.</summary>
@@ -760,6 +824,9 @@ namespace mbi.rebarx.core
         /// <param name="barPastSizeChange">Which bar runs on where the bar size changes.</param>
         /// <param name="addedBarsStart">Where longitudinal bars added going down start.</param>
         /// <param name="lapClearSpacing">How S-01 counts the bars at a lap.</param>
+        /// <param name="cageSections">Ordinary section frequency.</param>
+        /// <param name="lapSections">Which laps to detail.</param>
+        /// <param name="everyRingGap">Whether to report differences confined to the last ring gap.</param>
         /// <param name="ringDistribution">How a ring zone's rings are spread.</param>
         /// <param name="spiralEndTurns">The spiral's extra turns at its ends.</param>
         /// <param name="roundAsCode">
@@ -816,10 +883,11 @@ namespace mbi.rebarx.core
         /// <param name="detailingReference">The code the cage is checked against (#1522); a value outside the enum is refused.</param>
         /// <param name="projectionUnit">Unit for the projection, defaulting to bar diameters.</param>
         /// <param name="maxAggregateSize">Maximum aggregate size in mm. Blank keeps the usual minimum along laps.</param>
-        /// <param name="showLapSections">Show a detail at a lap with a spacing warning or a change in the number of places.</param>
         /// <param name="transverseBelowHead">Start the spiral and rings below the pile head. Null denotes an invalid cell.</param>
         /// <param name="spiralIntoCap">Continue the head spiral and rings above cut-off as loose bars.</param>
         /// <param name="spiralIntoCapLength">Their height in mm, or NaN to stop 75 mm below the shortest projection.</param>
+        /// <param name="zoneLengths">Where a zone's length stands on the drawing (#2520); a value outside the enum is refused.</param>
+        /// <param name="varyingLevels">How the levels are written where a type's piles have different cut-offs.</param>
         public PilePreferences(double stockLength, double lapLongitudinal, double lapSpiral, double lapRing,
                                double minClearSpacing, BarPastSizeChange barPastSizeChange = BarPastSizeChange.Larger,
                                AddedBarsStart addedBarsStart = AddedBarsStart.AtZoneTop,
@@ -845,11 +913,14 @@ namespace mbi.rebarx.core
                                double maxLiftedCageLength = double.NaN,
                                SpiralAtCageJoint spiralAtCageJoint = SpiralAtCageJoint.Lap,
                                ProjectionUnit projectionUnit = ProjectionUnit.BarDiameters, double maxAggregateSize = double.NaN,
-                               bool showLapSections = DefaultShowLapSections,
                                FullStockBars fullStockBars = FullStockBars.FromTop,
                                DetailingReference detailingReference = DetailingReference.Aci318Of2025,
                                bool spiralIntoCap = false, double spiralIntoCapLength = double.NaN,
-                               bool? transverseBelowHead = DefaultTransverseBelowHead)
+                               bool? transverseBelowHead = DefaultTransverseBelowHead,
+                               ZoneLengths zoneLengths = ZoneLengths.BesideTheLine,
+                               VaryingLevels varyingLevels = VaryingLevels.HighestToLowest,
+                               bool everyRingGap = false, CageSections cageSections = CageSections.EveryCage,
+                               LapSections lapSections = LapSections.None)
         {
             StockLength = stockLength;
             LapLongitudinal = lapLongitudinal;
@@ -857,11 +928,13 @@ namespace mbi.rebarx.core
             LapRing = lapRing;
             MinClearSpacing = minClearSpacing;
             MaxAggregateSize = maxAggregateSize;
-            ShowLapSections = showLapSections;
+            CageSections = cageSections;
+            LapSections = lapSections;
             BarPastSizeChange = barPastSizeChange;
             AddedBarsStart = addedBarsStart;
             LapClearSpacing = lapClearSpacing;
             RingDistribution = ringDistribution;
+            EveryRingGap = everyRingGap;
             SpiralEndTurns = spiralEndTurns;
             TransverseBelowHead = transverseBelowHead;
             SpiralIntoCap = spiralIntoCap;
@@ -897,6 +970,8 @@ namespace mbi.rebarx.core
             SpiralAtCageJoint = spiralAtCageJoint;
             FullStockBars = fullStockBars;
             DetailingReference = detailingReference;
+            ZoneLengths = zoneLengths;
+            VaryingLevels = varyingLevels;
         }
 
         /// <summary>The same settings again, for <see cref="UsablePreferences"/> to change: a project keeps its own as typed.</summary>
@@ -924,11 +999,11 @@ namespace mbi.rebarx.core
         /// <summary>Maximum aggregate size, mm. NaN means unknown.</summary>
         public double MaxAggregateSize { get; }
 
-        /// <summary>Show additional sections at critical laps in new projects and where the setting is blank.</summary>
-        public const bool DefaultShowLapSections = true;
+        /// <summary>Ordinary section frequency.</summary>
+        public CageSections CageSections { get; }
 
-        /// <summary>Whether to show additional sections at critical laps.</summary>
-        public bool ShowLapSections { get; }
+        /// <summary>Which laps to detail.</summary>
+        public LapSections LapSections { get; }
 
         // #1222, #1692. EN 1536 7.5.2.6–7: the 80 mm allowance applies along the lap only.
         // The project treats 100 as the default. Any other specified minimum holds everywhere.
@@ -949,6 +1024,9 @@ namespace mbi.rebarx.core
 
         /// <summary>How a ring zone's rings are spread; a value outside the enum is refused.</summary>
         public RingDistribution RingDistribution { get; internal set; }
+
+        /// <summary>Whether to report a differing last gap even when the other ring gaps match.</summary>
+        public bool EveryRingGap { get; }
 
         /// <summary>The spiral's extra turns at its ends; a value outside the enum is refused.</summary>
         public SpiralEndTurns SpiralEndTurns { get; internal set; }
@@ -1201,6 +1279,12 @@ namespace mbi.rebarx.core
         /// <summary>How a test pile type's sheet is titled; a value outside the enum is refused.</summary>
         public TestPileTitle TestPileTitle { get; }
 
+        /// <summary>Where a zone's length stands on the drawing; a value outside the enum is refused.</summary>
+        public ZoneLengths ZoneLengths { get; }
+
+        /// <summary>How levels are written where the piles' cut-offs differ; a value outside the enum is refused.</summary>
+        public VaryingLevels VaryingLevels { get; }
+
         /// <summary>Which piles the setting-out table lists; a value outside the enum is refused.</summary>
         public SettingOutPiles SettingOutPiles { get; }
 
@@ -1365,12 +1449,16 @@ namespace mbi.rebarx.core
         /// How many of the bars are bundled side by side, a whole number 1 to <see cref="PileTables.MaxBarsPerBundle"/> that
         /// divides <paramref name="count"/>; NaN when blank, single bars (#1501).
         /// </param>
+        /// <param name="raiseLapBy">
+        /// How far the lap at the zone's end, where the bar size changes, is raised, mm; null when blank, NaN when not a number (#1628).
+        /// </param>
         public LongitudinalZoneRow(int row, string type, double from, double to, double count, double bar,
-                                   double barsPerBundle = double.NaN)
+                                   double barsPerBundle = double.NaN, double? raiseLapBy = null)
             : base(row, type, from, to, bar)
         {
             Count = count;
             BarsPerBundle = barsPerBundle;
+            RaiseLapBy = raiseLapBy;
         }
 
         /// <summary>The number of bars, as read; a whole number when valid.</summary>
@@ -1381,6 +1469,9 @@ namespace mbi.rebarx.core
         /// <see cref="Count"/> divided by it.
         /// </summary>
         public double BarsPerBundle { get; }
+
+        /// <summary>How far the lap at the zone's end is raised, mm, as read; null when blank (#1628).</summary>
+        public double? RaiseLapBy { get; }
 
         internal override BarRole Role
         {
@@ -1576,10 +1667,12 @@ namespace mbi.rebarx.core
         /// <param name="piles">The piles.</param>
         /// <param name="caps">The pile caps; null, as a project without the table, is none.</param>
         /// <param name="projectNameFits">Whether the name fits its sheet block. Omit when unknown.</param>
+        /// <param name="titleOverflows">Cells that exceed their sheet boxes and any shortened text printed instead.</param>
         public PileProject(PilePreferences preferences, IEnumerable<PileTypeRow> types,
                            IEnumerable<LongitudinalZoneRow> longitudinal, IEnumerable<SpiralZoneRow> spiral,
                            IEnumerable<RingZoneRow> rings, IEnumerable<PileRow> piles, IEnumerable<PileCapRow> caps = null,
-                           bool projectNameFits = true)
+                           bool projectNameFits = true,
+                           Func<IEnumerable<PileTypeSchedule>, IEnumerable<(SourceRef Cell, string Printed)>> titleOverflows = null)
         {
             if (preferences == null) throw new ArgumentNullException(nameof(preferences));
             Preferences = preferences;
@@ -1590,7 +1683,10 @@ namespace mbi.rebarx.core
             Piles = Copy(piles);
             Caps = Copy(caps);
             ProjectNameFits = projectNameFits;
+            TitleOverflows = titleOverflows ?? (_ => Array.Empty<(SourceRef, string)>());
         }
+
+        internal Func<IEnumerable<PileTypeSchedule>, IEnumerable<(SourceRef Cell, string Printed)>> TitleOverflows { get; }
 
         /// <summary>Whether the name fits its sheet block. True when the interface cannot measure it.</summary>
         public bool ProjectNameFits { get; }

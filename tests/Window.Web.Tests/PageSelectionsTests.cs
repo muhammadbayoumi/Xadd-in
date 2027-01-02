@@ -25,6 +25,25 @@ namespace Window.Web.Tests
         private static PagePlace Length(string key) => PagePlace.Of("ducts", TableEntities.Cell("ducts", key, "Length"));
 
         [Fact]
+        public void Go_reports_which_place_was_reached_even_without_a_row_key()
+        {
+            var owner = new FrameProject(project, this, Array.Empty<string>());
+            frame.Add(owner);
+            Flush();
+            Assert.Equal(TableGoTo.Shown, selections.Go(owner, PagePlace.Of(mbi.samples.DuctX.StartPage)));
+            Assert.Equal(TableGoTo.NotThisTable, selections.Go(owner, PagePlace.Of("missing")));
+            Assert.Equal(TableGoTo.NotThisTable, selections.Go(owner, PagePlace.Of("fittings", TableEntities.Table("ducts"))));
+            Assert.Equal(TableGoTo.Gone, selections.Go(owner, Length("missing")));
+            Assert.Equal(TableGoTo.Shown, selections.Go(owner, Length("D-02")));
+            var batch = new EditBatch("Delete");
+            foreach (var item in project.Edits.Current.Tables["ducts"].Rows) batch.DeleteRow("ducts", Row(item.Key));
+            Edit(batch);
+            sent.Clear();
+            Assert.Equal(TableGoTo.Shown, selections.Go(owner, PagePlace.Of("ducts", TableEntities.Column("ducts", "Size"))));
+            Assert.Empty(sent);
+        }
+
+        [Fact]
         public void Going_waits_for_the_change_that_deletes_the_requested_row()
         {
             StartGoing("fittings");
@@ -46,6 +65,28 @@ namespace Window.Web.Tests
             Assert.Empty(tabled);
             Assert.Empty(framed);
             Assert.Contains("\"table\":\"ducts\",\"row\":2,\"column\":\"Length\",\"stay\":false", Assert.Single(sent));
+        }
+
+        // A finding about a setting, and Go to cell for a refused one, ask for a cell of the record.
+        [Fact]
+        public void A_place_in_a_record_takes_the_cursor_to_its_cell()
+        {
+            StartGoing("ducts");
+            Going(PagePlace.Of(mbi.samples.DuctX.SettingsPage, TableEntities.Column("settings", "Air density")));
+            Flush();
+            Assert.Equal(mbi.samples.DuctX.SettingsPage, frame.PageId);
+            Assert.Contains("\"table\":\"settings\",\"row\":1,\"column\":\"Air density\",\"stay\":false", Assert.Single(sent, m => m.StartsWith("{\"t\":\"go\"")));
+        }
+
+        // Help and the drawings follow the cursor by the page's selection.
+        [Fact]
+        public void The_cursor_in_a_record_is_the_selection_of_its_page()
+        {
+            StartGoing(mbi.samples.DuctX.SettingsPage);
+            var channel = Content.Page(mbi.samples.DuctX.SettingsPage).Selection;
+            selections.Select(PageMessage.Read(WebMessages.Message(WebMessages.Select).Add("page", WindowFrame.PlaceOf(project.Key, mbi.samples.DuctX.SettingsPage))
+                .Add("table", "settings").Add("row", 1).Add("column", "Air density").Add("here", true).ToString()));
+            Assert.Equal(("settings", "Air density"), (channel.Current.TableId, channel.Current.Column));
         }
 
         [Fact]
@@ -459,7 +500,10 @@ namespace Window.Web.Tests
             sent.Clear();
             pane.Receive(PageMessage.Read("{\"t\":\"picked\",\"v\":1,\"room\":\"side\",\"project\":\"" + project.Key + "\",\"tab\":\"drawing\",\"entity\":\"row:ducts/D-01\"}"));
             Flush();
-            Assert.Contains("\"page\":\"" + WindowFrame.PlaceOf(project.Key, "ducts") + "\",\"table\":\"ducts\",\"row\":1,\"column\":\"Length\",\"stay\":true", Assert.Single(sent));
+            // The cursor is on that row already, so its mark comes back at once.
+            Assert.Equal(2, sent.Count);
+            Assert.Contains("\"entities\":[\"row:ducts/D-01\"]", sent[0]);
+            Assert.Contains("\"page\":\"" + WindowFrame.PlaceOf(project.Key, "ducts") + "\",\"table\":\"ducts\",\"row\":1,\"column\":\"Length\",\"stay\":true", sent[1]);
         }
     }
 }

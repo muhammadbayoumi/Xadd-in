@@ -75,12 +75,12 @@ namespace RebarX.Core.Tests.Support
                                         BarsPastZoneChange pastChange = BarsPastZoneChange.None,
                                         double pastChangeLength = double.NaN,
                                         BundleLapStagger stagger = BundleLapStagger.OnePointThreeLaps,
-                                        string steel = null, string concrete = null, double lifted = AnyCage)
+                                        string steel = null, string concrete = null, double lifted = AnyCage, LapSections lapSections = LapSections.None)
         {
             return new PilePreferences(stock, lapLong, lapSpiral, lapRing, minimum, pastSize, addedStart, lapSpacing,
                                     rings, endTurns, roundAsCode, shapes, keyPlan, projection: projection, embedment: embedment,
                                     barsPastZoneChange: pastChange, barsPastZoneChangeLength: pastChangeLength,
-                                    bundleLapStagger: stagger, steelGrade: steel, concreteGrade: concrete, maxLiftedCageLength: lifted, bottomCover: 75);
+                                    bundleLapStagger: stagger, steelGrade: steel, concreteGrade: concrete, maxLiftedCageLength: lifted, bottomCover: 75, lapSections: lapSections);
         }
 
         /// <summary>P1's longitudinal zones, each (from, to, count, bar), in place of the one full-length zone.</summary>
@@ -247,10 +247,13 @@ namespace RebarX.Core.Tests.Support
             foreach (Issue issue in schedule.Issues.Where(i => i.RuleId == PileRules.BarsOutsideZone && i.Data["type"] == type.Mark))
             {
                 Assert.Equal(IssueSeverity.Warning, issue.Severity);
-                Assert.Equal(Number(issue, "zones"), (double)issue.Cells.Count);
+                // One cell a zone, though two groups of its bars can each have an entry (#2191).
+                List<double> levels = Enumerable.Range(1, (int)Number(issue, "zones"))
+                    .Select(i => Number(issue, "typed" + i.ToString(CultureInfo.InvariantCulture))).Distinct().ToList();
+                Assert.Equal(levels.Count, issue.Cells.Count);
                 for (int i = 0; i < issue.Cells.Count; i++)
                 {
-                    double typed = Number(issue, "typed" + (i + 1).ToString(CultureInfo.InvariantCulture));
+                    double typed = levels[i];
                     string problem = issue.Data["problem"];
                     var zone = type.LongitudinalZones.Single(z => (problem == "added" || problem == "lapAbove" ? z.From : z.To) == typed);
                     Cell(issue.Cells[i], PileTables.Longitudinal, zone.Row,

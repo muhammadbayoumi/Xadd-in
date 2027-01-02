@@ -11,6 +11,9 @@ namespace mbi.window.pages
     /// </summary>
     public interface IProjectWindow
     {
+        /// <summary>The workbook table shown or selected on this project's current page, or null if there is none.</summary>
+        string CurrentTableName(OpenProject project);
+
         /// <summary>Whether a cell or a new row of the project is open and holds something typed, which is not in its tables yet.</summary>
         bool IsTyping(OpenProject project);
 
@@ -18,6 +21,9 @@ namespace mbi.window.pages
         /// <param name="project">The project.</param>
         /// <param name="ended">Null once nothing is open any more, or why the row could not be finished, in words for the user.</param>
         void EndTyping(OpenProject project, Action<string> ended);
+
+        /// <summary>Opens the first unfinished cell of the project, if one remains.</summary>
+        void GoToTyping(OpenProject project);
 
         /// <summary>
         /// Asks for a name and a place for the project's file, with its name and folder of now to begin with. Windows' own dialog asks

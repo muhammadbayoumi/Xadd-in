@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
+using System.Drawing;
 using System.IO;
 using System.Linq;
 using System.Net;
@@ -164,7 +165,7 @@ namespace Window.WebView.Tests
                     Assert.Contains("WebView2 reports RenderProcessExited, Crashed.", _log.Warnings);
                     Process.GetProcessById((int)shown.Core.BrowserProcessId).Kill();
                     Until(() => shown.Ready == 3);
-                    Assert.Contains(_log.Warnings, line => line.StartsWith("WebView2 reports BrowserProcessExited, "));
+                    Assert.Contains("A process of the page's browser ended: NewBrowser.", _log.Warnings);
                     using (var second = new Shown(this)) Assert.Equal(shown.Core.BrowserProcessId, second.Core.BrowserProcessId);
                     Assert.Empty(_log.Errors);
                     Task<CoreWebView2Environment> next = _engine.EnvironmentAsync();
@@ -319,7 +320,9 @@ namespace Window.WebView.Tests
         {
             Run(() =>
             {
-                // The page's own turns, which ask again, are 20 s apart here.
+                // The page's own turns, which ask again, are 20 s apart here. The watch takes them to come each second, so it follows nothing.
+                _engine.Dispose();
+                _engine = new WebEngine(_root, new Told { Follows = false });
                 using (WebWindow window = Waiting(out int[] ready, out Func<WebViewBrowser> held, 600000))
                 {
                     Until(() => ready[0] == 1);
@@ -378,6 +381,426 @@ namespace Window.WebView.Tests
                 // Its folder is not used again.
                 using (var next = new Shown(this)) Assert.Equal(Path.Combine(_root, "2"), next.Core.Environment.UserDataFolder.TrimEnd('\\'));
                 Assert.Empty(_log.Errors);
+            });
+        }
+
+        // Windows takes the keyboard from the browser's window as another window of the thread comes to the front, and waits for it. Excel's
+        // own window is on that thread; a plain one stands for it here.
+        [RealBrowserFact]
+        public void Going_back_to_the_program_ends_while_the_browser_hangs() => Freed((window, program) => ShowWindow(program, 9), closes: false);
+
+        [RealBrowserFact]
+        public void Going_back_to_the_program_ends_after_the_X_too() => Freed((window, program) =>
+        {
+            SendMessage(window, 0x0112, new IntPtr(0xF060), IntPtr.Zero);
+            ShowWindow(program, 9);
+        }, closes: true);
+
+        // A new size is told to the browser's window too, whoever gives it: the taskbar, or Windows' own keys (#2556).
+        [RealBrowserFact]
+        public void A_size_that_Windows_gives_ends_too() => Freed((window, program) => ShowWindow(window, 6), closes: false);
+
+        [RealBrowserFact]
+        public void A_busy_program_does_not_end_a_browser_that_answers()
+        {
+            Run(() =>
+            {
+                using (var shown = new Shown(this))
+                {
+                    uint browser = shown.Core.BrowserProcessId;
+                    // As in a long calculation: no message is read, and the watch asks several times.
+                    Thread.Sleep(9000);
+                    Held(() => false, 1500);
+                    Assert.Equal(browser, shown.Core.BrowserProcessId);
+                    Assert.Equal("1", Script(shown.Core, "1"));
+                    Assert.Equal(1, shown.Ready);
+                    Assert.Empty(_log.Warnings);
+                }
+            });
+        }
+
+        // Nobody is held where the thread has its turns, whatever the browser does.
+        [RealBrowserFact]
+        public void A_browser_that_hangs_while_the_program_goes_on_is_not_ended()
+        {
+            Run(() =>
+            {
+                using (var shown = new Shown(this))
+                using (Process browser = BrowserOf(shown.Window))
+                {
+                    Assert.Equal(0, NtSuspendProcess(browser.Handle));
+                    try
+                    {
+                        // Long enough without a turn that the browser is asked, and turns again before its time to answer is over.
+                        Thread.Sleep(3000);
+                        Held(() => false, 9000);
+                    }
+                    finally
+                    {
+                        NtResumeProcess(browser.Handle);
+                    }
+
+                    Held(() => false, 1000);
+                    Assert.False(browser.HasExited);
+                    Assert.Equal("1", Script(shown.Core, "1"));
+                    Assert.Empty(_log.Warnings);
+                }
+            });
+        }
+
+        // A script that never ends: the browser answers, and the page does not. Closing the window then waits for nobody.
+        [RealBrowserFact]
+        public void A_page_that_hangs_is_told_from_its_browser_and_holds_no_closing()
+        {
+            Run(() =>
+            {
+                using (var shown = new Shown(this))
+                {
+                    int silent = 0;
+                    shown.Page.WhenSilent(() => silent++);
+                    Held(() => false, 7000);
+                    Assert.Equal(0, silent);
+
+                    _ = shown.Core.ExecuteScriptAsync("while (true) { }");
+                    shown.Page.WhenSilent(() => silent++);
+                    shown.Page.WhenSilent(() => silent++);
+                    Assert.InRange(Held(() => silent > 0, 20000), 0, 1000);
+                    Assert.Equal(1, silent);
+                    var clock = Stopwatch.StartNew();
+                    SendMessage(shown.Window.Handle, 0x0112, new IntPtr(0xF060), IntPtr.Zero);
+                    Until(() => shown.Window.IsDisposed);
+                    Assert.InRange(clock.ElapsedMilliseconds, 0, 4000);
+                    Assert.Empty(_log.Warnings);
+                    Assert.Empty(_log.Errors);
+                }
+            });
+        }
+
+        // As the taskbar minimizes it, once the hang is known: the thread is never held, the browser is ended, and the page comes back (#2556).
+        [RealBrowserFact]
+        public void A_new_size_ends_a_browser_that_hangs_and_holds_nobody()
+        {
+            Run(() =>
+            {
+                using (WebWindow window = Waiting(out int[] ready, out _, 30000))
+                {
+                    Until(() => ready[0] == 1);
+                    using (Process browser = BrowserOf(window))
+                    using (Rescue(browser, out Func<bool> rescued))
+                    {
+                        Held(() => false, 1500);
+                        Assert.Equal(0, NtSuspendProcess(browser.Handle));
+                        Assert.InRange(Held(() => false, 3200), 0, 500);
+                        var clock = Stopwatch.StartNew();
+                        SendMessage(window.Handle, 0x0112, new IntPtr(0xF020), IntPtr.Zero);
+                        Assert.InRange(clock.ElapsedMilliseconds, 0, 500);
+                        Assert.Equal(FormWindowState.Normal, window.WindowState);
+                        Assert.InRange(Held(() => window.WindowState == FormWindowState.Minimized, 10000), 0, 1500);
+                        Assert.Equal(FormWindowState.Minimized, window.WindowState);
+                        Assert.InRange(clock.ElapsedMilliseconds, 0, 6000);
+                        Assert.False(rescued());
+                        Until(() => ready[0] == 2);
+                    }
+                }
+            });
+        }
+
+        // The same press while the window stands behind the program, and not minimized.
+        [RealBrowserFact]
+        public void Coming_in_front_holds_nobody_while_the_browser_hangs()
+        {
+            Run(() =>
+            {
+                using (var program = new Form { Text = "Program", StartPosition = FormStartPosition.Manual, Location = new Point(900, 40) })
+                using (WebWindow window = Waiting(out int[] ready, out _, 30000))
+                {
+                    Until(() => ready[0] == 1);
+                    WebView2 view = window.Controls.OfType<WebView2>().Single();
+                    window.ComeInSight();
+                    view.Focus();
+                    Until(() => Script(view.CoreWebView2, "document.hasFocus()") == "true");
+                    program.Show();
+                    program.Activate();
+                    Held(() => false, 1500);
+                    Assert.Equal(program.Handle, GetActiveWindow());
+                    using (Process browser = BrowserOf(window))
+                    using (Rescue(browser, out Func<bool> rescued))
+                    {
+                        Assert.Equal(0, NtSuspendProcess(browser.Handle));
+                        Assert.InRange(Held(() => false, 3200), 0, 500);
+                        var clock = Stopwatch.StartNew();
+                        window.ComeInSight();
+                        Assert.InRange(clock.ElapsedMilliseconds, 0, 500);
+                        Assert.InRange(Held(() => ready[0] == 2, 30000), 0, 1500);
+                        Assert.Equal(2, ready[0]);
+                        // Ended for the window that waits, and not by this test.
+                        Assert.False(rescued());
+                        Assert.False(window.WaitsForBrowser);
+                    }
+                }
+            });
+        }
+
+        // Windows makes the window the active one as another goes, or the user goes to it. That waits for the browser before any message
+        // reaches the window, so only the browser's end shortens it (#2924): it was 6.1 s.
+        [RealBrowserFact]
+        public void Windows_making_it_active_holds_the_thread_no_longer_than_a_silent_browser_has_left()
+        {
+            Run(() =>
+            {
+                using (var program = new Form { Text = "Program", StartPosition = FormStartPosition.Manual, Location = new Point(900, 40) })
+                using (WebWindow window = Waiting(out int[] ready, out _, 30000))
+                {
+                    Until(() => ready[0] == 1);
+                    program.Show();
+                    program.Activate();
+                    Held(() => false, 1500);
+                    using (Process browser = BrowserOf(window))
+                    using (Rescue(browser, out Func<bool> rescued))
+                    {
+                        Assert.Equal(0, NtSuspendProcess(browser.Handle));
+                        Assert.InRange(Held(() => false, 3200), 0, 500);
+                        var clock = Stopwatch.StartNew();
+                        SetActiveWindow(window.Handle);
+                        Assert.InRange(clock.ElapsedMilliseconds, 0, 4500);
+                        Assert.Equal(window.Handle, GetActiveWindow());
+                        Held(() => ready[0] == 2, 30000);
+                        Assert.Equal(2, ready[0]);
+                        Assert.False(rescued());
+                    }
+                }
+            });
+        }
+
+        /// <summary>The host's watch, and what it was told last.</summary>
+        private sealed class Told : IHoldWatch, IThreadTurns
+        {
+            private IThreadTurns _turns;
+            public TimeSpan Silent;
+            public bool Follows = true;
+            public IDisposable Start(TimeSpan most, Action late) => HoldWatch.Instance.Start(most, late);
+
+            public IThreadTurns Follow(int browser, TimeSpan most, TimeSpan answer, Action hangs)
+            {
+                if (Follows) _turns = HoldWatch.Instance.Follow(browser, most, answer, hangs);
+                return this;
+            }
+
+            public void Turn(IntPtr control, TimeSpan silent)
+            {
+                Silent = silent;
+                _turns?.Turn(control, silent);
+            }
+
+            public void Dispose() => _turns?.Dispose();
+        }
+
+        // The watch hears what the browser owes: a second for each turn it missed, as the close asks it anew too, and nothing from the moment
+        // it answers.
+        [RealBrowserFact]
+        public void The_watch_is_told_what_the_browser_owes_and_of_its_answer_as_it_comes()
+        {
+            Run(() =>
+            {
+                var watch = new Told { Follows = false };
+                _engine.Dispose();
+                _engine = new WebEngine(_root, watch);
+                // The page's own turns are 20 s apart here, so each of these is the test's.
+                using (WebWindow window = Waiting(out int[] ready, out Func<WebViewBrowser> held, 600000))
+                {
+                    Until(() => ready[0] == 1);
+                    using (Process browser = BrowserOf(window))
+                    using (Rescue(browser, out Func<bool> rescued))
+                    {
+                        Until(() => held().Answered);
+                        held().Ask();
+                        Until(() => held().Answered);
+                        Assert.Equal(0, NtSuspendProcess(browser.Handle));
+                        for (int missed = 0; missed < 3; missed++)
+                        {
+                            held().Ask();
+                            Assert.Equal(TimeSpan.FromSeconds(missed), watch.Silent);
+                        }
+
+                        watch.Silent = TimeSpan.Zero;
+                        held().AskAnew();
+                        Assert.Equal(TimeSpan.FromSeconds(2), watch.Silent);
+                        NtResumeProcess(browser.Handle);
+                        Until(() => held().Answered);
+                        Assert.Equal(TimeSpan.Zero, watch.Silent);
+                        watch.Silent = TimeSpan.FromSeconds(9);
+                        held().AskAnew();
+                        Assert.Equal(TimeSpan.Zero, watch.Silent);
+                        Assert.False(rescued());
+                    }
+                }
+            });
+        }
+
+        // RebarX pressed in Excel, or the question before closing, while the window is minimized (#2853).
+        [RealBrowserFact]
+        public void Coming_in_sight_holds_nobody_while_the_browser_hangs()
+        {
+            Run(() =>
+            {
+                using (WebWindow window = Waiting(out int[] ready, out _, 30000))
+                {
+                    Until(() => ready[0] == 1);
+                    window.WindowState = FormWindowState.Maximized;
+                    Held(() => false, 500);
+                    window.WindowState = FormWindowState.Minimized;
+                    Held(() => false, 1500);
+                    // With a browser that answers it is there at once, as it was.
+                    window.ComeInSight();
+                    Assert.Equal(FormWindowState.Maximized, window.WindowState);
+                    window.WindowState = FormWindowState.Minimized;
+                    Held(() => false, 1500);
+                    using (Process browser = BrowserOf(window))
+                    using (Rescue(browser, out Func<bool> rescued))
+                    {
+                        Assert.Equal(0, NtSuspendProcess(browser.Handle));
+                        Assert.InRange(Held(() => false, 3200), 0, 500);
+                        var clock = Stopwatch.StartNew();
+                        window.ComeInSight();
+                        Assert.InRange(clock.ElapsedMilliseconds, 0, 500);
+                        Assert.InRange(Held(() => window.WindowState != FormWindowState.Minimized, 10000), 0, 1500);
+                        Assert.Equal(FormWindowState.Maximized, window.WindowState);
+                        Assert.False(rescued());
+                        Until(() => ready[0] == 2);
+                    }
+                }
+            });
+        }
+
+        // The turns that a question missed are its own: one asked as the browser answers again is new, and no size may end the browser for it.
+        [RealBrowserFact]
+        public void A_browser_that_answered_again_does_not_count_as_one_that_hangs()
+        {
+            Run(() =>
+            {
+                // Its own turns come every 100 s, so the test gives them.
+                using (WebWindow window = Waiting(out int[] ready, out Func<WebViewBrowser> held, 3000000))
+                {
+                    Until(() => ready[0] == 1);
+                    using (Process browser = BrowserOf(window))
+                    {
+                        Assert.Equal(0, NtSuspendProcess(browser.Handle));
+                        try
+                        {
+                            for (int turn = 0; turn < 5; turn++) held().Ask();
+                            Assert.True(held().Hangs);
+                        }
+                        finally
+                        {
+                            NtResumeProcess(browser.Handle);
+                        }
+
+                        Until(() => held().Answered);
+                        held().AskAnew();
+                        Assert.False(held().Hangs);
+                    }
+                }
+            });
+        }
+
+        // The page has not run it, so nothing says that it lives.
+        [RealBrowserFact]
+        public void A_question_to_the_page_that_fails_is_no_answer()
+        {
+            Run(() =>
+            {
+                WebViewBrowser asked;
+                using (WebWindow window = Waiting(out int[] ready, out Func<WebViewBrowser> held, 30000))
+                {
+                    Until(() => ready[0] == 1);
+                    asked = held();
+                    asked.AskPage();
+                    Until(() => asked.PageAnswered);
+                }
+
+                asked.AskPage();
+                Held(() => false, 500);
+                Assert.False(asked.PageAnswered);
+            });
+        }
+
+        // The window sees it before Windows has let the folder go, and before WebView2 tells it (#2773).
+        [RealBrowserFact]
+        public void The_folder_of_a_browser_that_has_just_gone_is_not_used_again()
+        {
+            Run(() =>
+            {
+                using (WebWindow window = Waiting(out int[] ready, out Func<WebViewBrowser> held, 30000))
+                {
+                    Until(() => ready[0] == 1);
+                    Assert.False(held().HasGone);
+                    using (Process browser = BrowserOf(window))
+                    {
+                        browser.Kill();
+                        browser.WaitForExit();
+                    }
+
+                    // No message is read since, so nobody has told it.
+                    Assert.True(held().HasGone);
+                    held().Dispose();
+                    Assert.DoesNotContain(_log.Warnings, line => line.StartsWith("WebView2 reports"));
+                    using (var next = new Shown(this)) Assert.Equal(Path.Combine(_root, "2"), next.Core.Environment.UserDataFolder.TrimEnd('\\'));
+                }
+            });
+        }
+
+        // All windows of an engine share a browser, and any of them can hear of its end first.
+        [RealBrowserFact]
+        public void The_folder_of_a_browser_that_was_ended_is_not_used_again_whoever_tells_it()
+        {
+            Run(() =>
+            {
+                Task<CoreWebView2Environment> first = _engine.EnvironmentAsync();
+                Until(() => first.IsCompleted);
+                _engine.IsEnded(first);
+                _engine.Forget(first);
+                _engine.Forget(first);
+                Task<CoreWebView2Environment> next = _engine.EnvironmentAsync();
+                Until(() => next.IsCompleted);
+                Assert.Equal(Path.Combine(_root, "2"), next.Result.UserDataFolder.TrimEnd('\\'));
+            });
+        }
+
+        private void Freed(Action<IntPtr, IntPtr> holds, bool closes)
+        {
+            Run(() =>
+            {
+                using (var program = new Form { Text = "Program", StartPosition = FormStartPosition.Manual, Location = new Point(900, 40) })
+                using (WebWindow window = Waiting(out int[] ready, out Func<WebViewBrowser> held, 30000))
+                {
+                    Until(() => ready[0] == 1);
+                    // As in Excel: the program is minimized while the web window is open.
+                    program.Show();
+                    program.WindowState = FormWindowState.Minimized;
+                    WebView2 view = window.Controls.OfType<WebView2>().Single();
+                    Until(() =>
+                    {
+                        window.Activate();
+                        view.Focus();
+                        Held(() => false, 200);
+                        return Script(view.CoreWebView2, "document.hasFocus()") == "true";
+                    });
+                    using (Process browser = BrowserOf(window))
+                    using (Rescue(browser, out Func<bool> rescued))
+                    {
+                        Assert.Equal(0, NtSuspendProcess(browser.Handle));
+                        var clock = Stopwatch.StartNew();
+                        holds(window.Handle, program.Handle);
+                        long gone = clock.ElapsedMilliseconds;
+                        long longest = Held(() => browser.HasExited, 12000);
+                        Assert.False(rescued(), "The thread waited for the browser: " + gone + " ms.");
+                        Assert.InRange(Math.Max(gone, longest), 0, 10000);
+                        // The page comes back by itself, in another folder.
+                        Until(() => closes ? window.IsDisposed : ready[0] == 2);
+                        if (!closes) Assert.Equal(Path.Combine(_root, "2"), window.Controls.OfType<WebView2>().Single().CoreWebView2.Environment.UserDataFolder.TrimEnd('\\'));
+                        Assert.Single(_log.Warnings, "The page's browser held the window's thread and was ended.");
+                    }
+                }
             });
         }
 
@@ -457,6 +880,9 @@ namespace Window.WebView.Tests
         }
 
         [DllImport("user32.dll")] private static extern IntPtr SendMessage(IntPtr window, int message, IntPtr wParam, IntPtr lParam);
+        [DllImport("user32.dll")] private static extern IntPtr GetActiveWindow();
+        [DllImport("user32.dll")] private static extern IntPtr SetActiveWindow(IntPtr window);
+        [DllImport("user32.dll")] private static extern bool ShowWindow(IntPtr window, int how);
         [DllImport("ntdll.dll")] private static extern int NtSuspendProcess(IntPtr process);
         [DllImport("ntdll.dll")] private static extern int NtResumeProcess(IntPtr process);
 
