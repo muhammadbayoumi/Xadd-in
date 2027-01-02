@@ -1,0 +1,259 @@
+diff --git a/b/platform/mbi.window.web/app/src/controls/start.css b/b/platform/mbi.window.web/app/src/controls/start.css
+new file mode 100644
+index 0000000..60b5e82
+--- /dev/null
++++ b/b/platform/mbi.window.web/app/src/controls/start.css
+@@ -0,0 +1,92 @@
++/* MOCK, on a branch that never merges: a start page's box to type in, and the closed projects in the sidebar. Every size and colour is
++   one that a control has already, and is named beside it. */
++
++/* A line to type in, and under it the values and the button: the input box, with a second row. */
++.start-box {
++  box-sizing: border-box;
++  width: 100%;
++  max-width: 550px;                          /* the card's widest: controls/card.css */
++  text-align: start;
++  display: grid;
++  gap: 8px;                                  /* between an empty page's buttons: controls/empty.css */
++  padding: 8px;                              /* the input box's */
++  border: 1px solid var(--input-edge, var(--color-input));
++  border-radius: var(--card-corner);
++  background: var(--color-field);
++}
++
++.start-box:hover {
++  border-color: var(--input-hover-edge, var(--color-border-control-hover));
++}
++
++.start-box:has(.start-line > :focus) {
++  outline: 1px solid var(--color-ring);      /* the input box's */
++  outline-offset: 2px;
++}
++
++.start-line {
++  display: flex;
++  height: 32px;                              /* a row of the sidebar: controls/navigation.css */
++  padding: 0 8px;
++  cursor: text;
++}
++
++.start-line > input {
++  flex: 1;
++  min-width: 0;
++  padding: 0;
++  border: 0;
++  outline: 0;
++  background: none;
++  color: var(--color-foreground);
++  font: inherit;
++}
++
++.start-line > input::placeholder {
++  color: var(--color-tertiary-foreground);
++  opacity: 1;
++}
++
++.start-box > footer {
++  display: flex;
++  flex-wrap: wrap;
++  align-items: center;
++}
++
++.start-box > footer > .button:last-child {
++  margin-inline-start: auto;
++}
++
++/* As wide as the box, so the line on the file stays one line. */
++.empty:has(> .start-box) > p { max-width: 550px; }
++
++/* What the typed letters find. */
++.start-found b { flex: none; font-weight: 600; }
++.start-found .list-rows > * { gap: 8px; }
++.start-found small { flex: none; color: var(--color-muted-foreground); font-size: 12px; }
++.start-found [data-current] small { color: var(--list-on-accent, var(--color-muted-foreground)); } /* a contrast theme's only pair */
++.empty .start-found > p { max-width: none; padding: 4px 10px; text-align: start; } /* a row's own room */
++
++/* The closed projects, under the open ones. Words begin where a row's icon does. */
++.nav-recent { margin-top: 14px; }            /* the sidebar's gap */
++.nav-recent > .nav-heading { padding-left: 11px; } /* a row's own */
++
++/* The product this start is of. */
++.product-start > header { display: grid; justify-items: center; gap: 4px; margin-bottom: 8px; }
++.product-start > header svg { width: 32px; height: 32px; margin-bottom: 4px; }
++.product-start > header h2 { font: 600 16px/20px "Segoe UI Semibold", "Segoe UI", sans-serif; } /* a card's title */
++.empty.product-start > p { max-width: 550px; }
++.start-recent { box-sizing: border-box; width: 100%; max-width: 550px; text-align: start; }
++.start-recent h3 { margin: 0; padding: 8px 11px 4px; font: 400 12px/16px "Segoe UI", sans-serif; color: var(--color-muted-foreground); }
++.start-recent .nav-row { gap: 16px; }
++.start-recent .nav-row > span { flex: 0 1 42%; }
++.start-recent small { font-size: 12px; color: var(--color-muted-foreground); }
++.start-recent small.fade { flex: 1; }
++/* The name stands at one height in every product, whatever is under it. */
++.empty.product-start { align-content: start; padding-top: max(16px, calc(50vh - 176px)); padding-bottom: 16px; }
++/* A short window: the mark stands beside the name. */
++@media (max-height: 450px) {
++  .product-start > header { grid-template-columns: auto auto; justify-content: center; align-items: center; column-gap: 8px; margin-bottom: 0; }
++  .product-start > header svg { width: 20px; height: 20px; margin: 0; }
++  .product-start > header p { grid-column: 1 / -1; }
++}
+diff --git a/a/platform/mbi.window.web/app/src/frame/PageRoom.tsx b/b/platform/mbi.window.web/app/src/frame/PageRoom.tsx
+index 92d52ca..ae48c0c 100644
+--- a/a/platform/mbi.window.web/app/src/frame/PageRoom.tsx
++++ b/b/platform/mbi.window.web/app/src/frame/PageRoom.tsx
+@@ -8,6 +8,7 @@ import { OpenMenu } from './OpenMenu';
+ import type { FrameToPage } from './messages';
+ import { kindOf, PressButton, sameButton } from './PressButton';
+ import { ProjectsList } from './ProjectsList';
++import { ProductStart } from './StartParts';
+ 
+ // What stands in the page beside its body: the banners over it, and the start page or the loading lines in its place. Each is a
+ // place of its own and none is round the body, so one that fails to draw takes nothing from it.
+@@ -168,7 +169,9 @@ function cover({ page, body }: Filled) {
+   left = null;
+ }
+ 
+-function StartPage({ start: { title, text, notice, actions, choice }, openLines }: { start: NonNullable<Start>; openLines?: Frame['openLines'] }) {
++function StartPage({ start, openLines }: { start: NonNullable<Start>; openLines?: Frame['openLines'] }) {
++  const { title, text, notice, actions, choice } = start;
++  if (start.product) return <ProductStart start={start} openLines={openLines} />;
+   // Off when all of them are.
+   const off = choice?.items.every(({ on }) => !on) ? choice.items[0] : undefined;
+   return <div className="empty">
+diff --git a/a/platform/mbi.window.web/app/src/frame/Sidebar.tsx b/b/platform/mbi.window.web/app/src/frame/Sidebar.tsx
+index 481e4da..302783f 100644
+--- a/a/platform/mbi.window.web/app/src/frame/Sidebar.tsx
++++ b/b/platform/mbi.window.web/app/src/frame/Sidebar.tsx
+@@ -195,6 +195,14 @@ function Tree(shown: Shown) {
+       {frame.top.length > 0 && frame.projects.length > 0 && <div className="nav-gap" />}
+       {frame.projects.map((project) => <Project key={project.id} project={project} open={frame.open} folds={folds} index={index}
+         fold={(key, open) => show({ folds: { ...folds, [key]: open } })} />)}
++      {/* MOCK: the projects opened last that are closed now. */}
++      {frame.recent && frame.recent.rows.length > 0 && <div className="nav-recent" role="group" aria-label={frame.recent.title}>
++        <div className="nav-heading" aria-hidden="true">{frame.recent.title}</div>
++        {frame.recent.rows.map((row) => <div key={row.id} className="nav-fold">
++          <button className="nav-row" data-tip={row.tip} onClick={() => pressButton(row.open)}>{row.mark && <Picture parts={row.mark} />}<Words>{row.name}</Words></button>
++          <button className="button" data-kind="icon" aria-label={row.remove.label} aria-description={row.name} onClick={() => pressButton(row.remove)}><Icon name="x" /></button>
++        </div>)}
++      </div>}
+     </nav>}
+     {frame.account && <Account account={frame.account} />}
+   </div>;
+diff --git a/b/platform/mbi.window.web/app/src/frame/StartParts.tsx b/b/platform/mbi.window.web/app/src/frame/StartParts.tsx
+new file mode 100644
+index 0000000..736303a
+--- /dev/null
++++ b/b/platform/mbi.window.web/app/src/frame/StartParts.tsx
+@@ -0,0 +1,74 @@
++import { useId, useLayoutEffect, useRef } from 'react';
++import { putDropDownOn } from '../controls/dropdown.js';
++import { place } from '../controls/place.js';
++import { Icon, Picture } from '../Icon';
++import { OpenMenu } from './OpenMenu';
++import { PressButton } from './PressButton';
++import type { FrameToPage, PageValue } from './messages';
++import '../controls/input.css';
++import '../looks/input.css';
++import '../controls/dropdown.css';
++import '../controls/list.css';
++import '../looks/list.css';
++import '../controls/start.css';
++
++// MOCK, on a branch that never merges: a start page with a box to type in, drawn with the window's own controls.
++type Frame = FrameToPage['frame'];
++type Start = NonNullable<NonNullable<Frame['page']>['start']>;
++type Begin = NonNullable<Start['begin']>;
++
++function Value({ value: { name, text, texts } }: { value: PageValue }) {
++  const button = useRef<HTMLButtonElement>(null), list = useRef<HTMLDivElement>(null);
++  useLayoutEffect(() => putDropDownOn(button.current!, list.current!, { read: () => ({ texts, value: text }), choose: () => {},
++    words: { search: 'Search', none: 'Nothing found', left: (count: number) => `${count} left` } }), []);
++  return <>
++    <button ref={button} className="button dropdown" data-kind="plain" aria-label={name}><span dir="auto">{text}</span><Icon name="chevron-down" /></button>
++    <div ref={list} className="list" aria-label={name} />
++  </>;
++}
++
++function Box({ begin: { hint, typed, values, button, found, none }, label }: { begin: Begin; label: string }) {
++  const box = useRef<HTMLFormElement>(null), input = useRef<HTMLInputElement>(null), list = useRef<HTMLDivElement>(null), id = useId();
++  useLayoutEffect(() => {
++    input.current!.value = typed ?? '';
++    input.current!.focus();
++    if (!found) return;
++    list.current!.popover = 'manual';
++    list.current!.showPopover();
++    // Under the box and as wide, once the page has its room.
++    const at = requestAnimationFrame(() => place(list.current!, box.current!, { width: () => box.current!.getBoundingClientRect().width }));
++    return () => cancelAnimationFrame(at);
++  }, [typed, found]);
++  return <>
++    <form className="start-box" ref={box} onSubmit={event => event.preventDefault()}>
++      <label className="start-line"><input ref={input} type="text" dir="auto" aria-labelledby={label} placeholder={hint}
++        {...(found && { role: 'combobox', 'aria-expanded': true, 'aria-controls': id })} /></label>
++      <footer>
++        {values.map(each => <Value key={each.id} value={each} />)}
++        <PressButton button={button} />
++      </footer>
++    </form>
++    {found && <div className="list start-found" ref={list} data-keys={found.length > 0 ? '' : undefined}>
++      {found.length > 0 ? <div className="list-rows" role="listbox" id={id}>
++        {found.map(({ code, words, more }, at) => <div key={code} role="option" data-current={at === 0 ? '' : undefined}>
++          <b>{code}</b><span dir="auto">{words}</span><small>{more}</small>
++        </div>)}
++      </div> : <p role="status">{none}</p>}
++    </div>}
++  </>;
++}
++
++export function ProductStart({ start: { notice, actions, begin, product, note, recent }, openLines }: { start: Start; openLines?: Frame['openLines'] }) {
++  const name = useId();
++  return <div className="empty product-start">
++    <header><Picture parts={product!.mark} /><h2 dir="auto" id={name}>{product!.name}</h2><p dir="auto">{product!.line}</p></header>
++    {begin && <Box begin={begin} label={name} />}
++    <div>{actions.map(button => button.menu === undefined ? <PressButton key={button.press} button={button} />
++      : <OpenMenu key={button.press} button={button} lines={openLines} />)}</div>
++    {recent && <section className="start-recent" aria-label={recent.title}><h3>{recent.title}</h3>
++      {recent.rows.map(row => <button key={row.id} className="nav-row"><span className="fade" dir="auto">{row.name}</span><small className="fade">{row.place}</small><small>{row.when}</small></button>)}
++    </section>}
++    {note && <p dir="auto">{note}</p>}
++    {notice !== null && <p dir="auto">{notice}</p>}
++  </div>;
++}
+diff --git a/a/platform/mbi.window.web/app/src/frame/messages.ts b/b/platform/mbi.window.web/app/src/frame/messages.ts
+index f6a0ddf..67b9c12 100644
+--- a/a/platform/mbi.window.web/app/src/frame/messages.ts
++++ b/b/platform/mbi.window.web/app/src/frame/messages.ts
+@@ -61,6 +61,9 @@ export interface FrameProject {
+   menu: { buttons: (FrameButton & { from: number })[] }[];
+ }
+ 
++/** MOCK. A value that is read and changed in one press. */
++export interface PageValue { id: string; name: string; text: string; texts: string[] }
++
+ interface FramePage {
+   title?: string;
+   projects?: {
+@@ -81,6 +84,15 @@ interface FramePage {
+     notice: string | null;
+     actions: FrameButton[];
+     choice: (Pick<FrameButton, 'id' | 'label' | 'glyph' | 'emphasis'> & { items: FrameButton[] }) | null;
++    /** A product's own way to begin: one line to type in, the values it starts with, and the button that starts without words. */
++    /** MOCK. The product this start is of: its mark, its name and one line on what it is for. */
++    product?: { mark: Shape[]; name: string; line: string };
++    /** MOCK. Words of the product's own under the buttons, such as the date of its prices. */
++    note?: string;
++    /** MOCK. The closed projects on the page itself. */
++    recent?: { title: string; rows: { id: string; name: string; place: string; when: string; open: FrameButton }[] };
++    begin?: { hint: string; typed?: string; values: PageValue[]; button: FrameButton;
++      found?: { code: string; words: string; more: string }[]; none?: string };
+   } | null;
+   /** The row of choices over the page's tables. */
+   choice: Choice | null;
+@@ -145,6 +157,8 @@ export interface FrameToPage {
+     account: FrameAccount | null;
+     sidebar: FrameButton;
+     sidePane: FrameButton | null;
++    /** MOCK. The projects opened last that are closed now, newest first. */
++    recent?: { title: string; rows: { id: string; name: string; tip: string; mark?: Shape[]; open: FrameButton; remove: FrameButton }[] };
+     move?: FrameButton[];
+     ask?: WindowQuestion;
+   };

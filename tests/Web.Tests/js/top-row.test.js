@@ -316,6 +316,28 @@ test('A button that folds gives its focus to the menu', async () => {
   equal(page.document.activeElement === at, true);
 });
 
+test('A folded export lists the full command once', async () => {
+  const frame = made();
+  const label = 'Export North foundation pile 123456789';
+  frame.page.export.others.unshift(button(26, label));
+  const { say, rows } = await openTop(frame, 740, 420);
+  for (const caption of [label, 'Export North founda…']) {
+    frame.page.export.label = caption;
+    say(frame);
+    equal(rows().filter(text => text.startsWith('Export')), [label, 'Export CAD']);
+  }
+});
+
+test('Export options turn off with the last command', async () => {
+  const frame = made();
+  frame.page.export.on = false;
+  const { find, say } = await openTop(frame);
+  equal(find('Export options').ariaDisabled, null);
+  frame.page.export.others.forEach(button => { button.on = false; });
+  say(frame);
+  equal(find('Export options').ariaDisabled, 'true');
+});
+
 test('A menu whose button folds gives the focus on', async () => {
   const { find, active, say, page } = await openTop(made(), 760, 300);
   await click(find('Export options'));

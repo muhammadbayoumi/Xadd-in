@@ -1,6 +1,8 @@
 using mbiXaddin.Core.Assets;
 using Newtonsoft.Json;
+using Newtonsoft.Json.Linq;
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using Xunit;
@@ -183,6 +185,95 @@ namespace UI.Tests
             Assert.Equal(key, c.Key);
             Assert.Equal(name, c.Name);
             Assert.Equal(arabic, c.ArabicName);
+        }
+
+        [Fact]
+        public void A_catalog_without_XKX_finds_nothing_for_UNK()
+            => Assert.Null(Read("[" + Uae + "]").FindByKey("UNK"));
+
+        [Fact]
+        public void A_catalog_whose_Kosovo_entry_uses_UNK_still_finds_it_by_UNK()
+        {
+            var c = Read("[{\"cca2\":\"XK\",\"cca3\":\"UNK\",\"name\":{\"common\":\"Kosovo\"}}]").FindByKey("UNK");
+
+            Assert.NotNull(c);
+            Assert.Equal("XK", c.Code);
+            Assert.Equal("UNK", c.Key);
+        }
+
+        [Fact]
+        public void A_country_with_its_own_UNK_key_keeps_it_alongside_XKX()
+        {
+            const string xkx = "{\"cca2\":\"XK\",\"cca3\":\"XKX\",\"name\":{\"common\":\"Kosovo\"}}";
+            const string unk = "{\"cca2\":\"ZZ\",\"cca3\":\"UNK\",\"name\":{\"common\":\"Other\"}}";
+
+            foreach (string json in new[] { "[" + xkx + "," + unk + "]", "[" + unk + "," + xkx + "]" })
+            {
+                var catalog = Read(json);
+
+                var byXkx = catalog.FindByKey("XKX");
+                Assert.NotNull(byXkx);
+                Assert.Equal("XK", byXkx.Code);
+                Assert.Equal("XKX", byXkx.Key);
+
+                var byUnk = catalog.FindByKey("UNK");
+                Assert.NotNull(byUnk);
+                Assert.Equal("ZZ", byUnk.Code);
+                Assert.Equal("UNK", byUnk.Key);
+            }
+        }
+
+        [Fact]
+        public void The_asset_names_Kosovo_with_key_XKX()
+        {
+            var c = RealAsset.Value.Find("XK");
+
+            Assert.NotNull(c);
+            Assert.Equal("XK", c.Code);
+            Assert.Equal("XKX", c.Key);
+            Assert.Equal("Kosovo", c.Name);
+        }
+
+        [Theory]
+        [InlineData("XKX")]
+        [InlineData(" xkx ")]
+        [InlineData("UNK")]
+        [InlineData(" unk ")]
+        public void The_asset_finds_Kosovo_by_XKX_and_by_legacy_UNK(string key)
+        {
+            var c = RealAsset.Value.FindByKey(key);
+
+            Assert.NotNull(c);
+            Assert.Equal("XK", c.Code);
+            Assert.Equal("XKX", c.Key);
+        }
+
+        [Theory]
+        [InlineData("XKX")]
+        [InlineData("UNK")]
+        public void The_two_letter_lookup_finds_nothing_for_XKX_or_UNK(string code)
+            => Assert.Null(RealAsset.Value.Find(code));
+
+        [Fact]
+        public void Every_border_code_in_the_asset_is_a_country_cca3_in_the_asset()
+        {
+            string path = Path.Combine(RepoRoot(), "Assets", ManifestFileName());
+            JArray countries = JArray.Parse(File.ReadAllText(path));
+
+            var cca3 = new HashSet<string>(
+                countries.OfType<JObject>()
+                    .Select(o => (string)o["cca3"])
+                    .Where(s => !string.IsNullOrWhiteSpace(s)),
+                StringComparer.Ordinal);
+
+            foreach (JObject country in countries.OfType<JObject>())
+            {
+                if (country["borders"] is JArray borders)
+                {
+                    foreach (string border in borders.Values<string>())
+                        Assert.Contains(border, cca3);
+                }
+            }
         }
 
         [Fact]

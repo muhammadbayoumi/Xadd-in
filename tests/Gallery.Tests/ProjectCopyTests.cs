@@ -29,7 +29,9 @@ namespace Gallery.Tests
                 page.Click(folded ? "document.querySelector('.top-more button')" : options);
                 Until(() => page.Is("!!document.querySelector('.menu:popover-open')"));
                 string menu = Script(window, "document.querySelector('.menu:popover-open').innerText");
-                Assert.Contains("Export PDF", folded ? menu : Script(window, "document.querySelector('.top-row').innerText"));
+                Assert.Contains("Export P1", menu);
+                Assert.Contains("Export all pile types", menu);
+                Assert.Contains("Export PDF", menu);
                 Assert.Contains("Export CAD (DWG + DXF)", menu);
             });
         }
