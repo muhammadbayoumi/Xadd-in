@@ -1,13 +1,18 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.IO;
 using System.Linq;
+using System.Threading.Tasks;
 using mbi.platform.editing;
+using mbi.platform.projects;
+using mbi.project.file;
 using mbi.rebarx.core;
 using mbi.rebarx.pages;
 using mbi.rebarx.ui;
 using mbi.rebarx.ui.results;
 using mbi.window.pages;
+using RebarX.Tests;
 using RebarX.UI.Tests;
 using Xunit;
 
@@ -76,5 +81,98 @@ namespace RebarX.Pages.Tests
             Assert.Equal("Piles could not be read while Excel was busy. Choose Recognize again.", busy.WhyNoRows);
             Assert.Equal(("Add pile", "Add pile"), (missing.Words.Add, busy.Words.Add));
         }
+
+        private static readonly string PileName = RebarXTables.HeaderOf(PileTables.Piles, PileTables.Pile);
+        private static readonly string[] LastPile = { "", "P1", "1018", "2010.8", "-2.5", CellValue.FromNumber(-20.575).ToString(), "", "", "PC1" };
+
+        private static string[] Pile(string name) => LastPile.Select((v, i) => i == 0 ? name : v).ToArray();
+
+        private static CellValue CellOf(object cell) =>
+            cell == null ? CellValue.Empty : cell is string text ? CellValue.FromText(text)
+            : cell is bool flag ? CellValue.FromBoolean(flag) : CellValue.FromNumber(Convert.ToDouble(cell, CultureInfo.InvariantCulture));
+
+        private static async Task OpenExampleAsync(Action<OpenProject, TableSession> test)
+        {
+            string path = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N") + ".xlsx");
+            var host = new NoHost();
+            var owner = new RebarXPaged(host, SheetFontOfWindows.Read, null);
+            var tables = RebarXTables.All.Select(schema =>
+            {
+                var headers = schema.Columns.Select(c => c.Header).ToArray();
+                return new TableContent(schema.TableId, schema.DefaultName, TableSheetLayout.HeaderRow, headers,
+                    Example.Rows()[schema.TableId].Select(r => (IReadOnlyList<CellValue>)Enumerable.Range(0, headers.Length)
+                        .Select(i => CellOf(i < r.Length ? r[i] : null)).ToArray()));
+            }).ToArray();
+            try
+            {
+                File.WriteAllBytes(path, ProjectFileWriter.Write(owner.Product.Format, new ProjectFileContent(tables)));
+                using var projects = new Projects(new[] { owner.Product }, new ProjectFiles(), TextHasher.Instance, host, host, () => DateTimeOffset.Now, TimeSpan.Zero);
+                var project = (await projects.OpenAsync(path)).Project;
+                Assert.NotNull(project);
+                using var pages = owner.CreatePages(project, project.Work);
+                TablePart PilesPart() => Assert.Single(Assert.IsType<TablesBody>(pages.Body(RebarXPages.PilesPage)).Tables);
+                using var session = new TableSession(project.Edits, PilesPart(), new EditNumbers(), NumberFormatInfo.InvariantInfo);
+                pages.BodyChanged += id => { if (id == RebarXPages.PilesPage) session.Take(PilesPart()); };
+                test(project, session);
+            }
+            finally { File.Delete(path); }
+        }
+
+        // Add pile starts with the last pile's values, and not its name (#2068, #1719).
+        [Fact]
+        public Task Add_copies_the_last_pile_but_not_its_name() => OpenExampleAsync((project, session) =>
+        {
+            var before = project.Edits.Current;
+            int rows = before.Tables[PileTables.Piles].Rows.Count;
+            int added = session.Add();
+            Assert.Equal(rows + 1, session.Rows.Count);
+            Assert.Equal(new[] { "", "P1", "1018", "2010.8", "-2.5", (-20.575).ToString("G15", NumberFormatInfo.InvariantInfo), "", "", "PC1" },
+                session.CellsOf(added).Take(LastPile.Length).Select(c => c.Opens));
+            Assert.Same(before, project.Edits.Current);
+
+            session.Type(1, added, PileName, "P99");
+            var stored = project.Edits.Current.Tables[PileTables.Piles].Rows;
+            Assert.Equal(rows + 1, stored.Count);
+            Assert.Equal(Pile("P99"), RebarXTables.Piles.Columns.Take(LastPile.Length).Select(c => stored[rows][c.Header].ToString()));
+        });
+
+        // The renamed type is offered; Piles' P1, which Pile types no longer holds, is marked (#1301).
+        [Fact]
+        public Task TypeList_FollowsANewType() => OpenExampleAsync((project, session) =>
+        {
+            Assert.Equal(new[] { "P1" }, Offered(session.Part, TypeColumn));
+            var row = project.Edits.Current.Tables[PileTables.Types].Rows[0];
+            Assert.Equal(EditStatus.Written, project.Edits.Submit(new EditBatch("Rename")
+                .Set(PileTables.Types, new RowRef(row.Key, row.SheetRow), RebarXTables.HeaderOf(PileTables.Types, PileTables.Type), CellValue.FromText("P7"))).Status);
+
+            Assert.Equal(new[] { "P7" }, Offered(session.Part, TypeColumn));
+            Assert.Equal("Warning: P1 is not a pile type in Pile types.",
+                session.CellsOf(session.Rows[0]).Single(c => c.Header == TypeColumn).Mark.Text);
+        });
+
+        // The renamed cap is offered; Piles' PC1, which Pile caps no longer holds, is marked (#1301).
+        [Fact]
+        public Task CapList_FollowsPileCaps() => OpenExampleAsync((project, session) =>
+        {
+            Assert.Equal(new[] { "PC1" }, Offered(session.Part, CapColumn));
+            var row = project.Edits.Current.Tables[PileTables.Caps].Rows[0];
+            Assert.Equal(EditStatus.Written, project.Edits.Submit(new EditBatch("Rename")
+                .Set(PileTables.Caps, new RowRef(row.Key, row.SheetRow), RebarXTables.HeaderOf(PileTables.Caps, PileTables.Cap), CellValue.FromText("PC2"))).Status);
+
+            Assert.Equal(new[] { "PC2" }, Offered(session.Part, CapColumn));
+            Assert.Equal("Warning: PC1 is not a pile cap in Pile caps.",
+                session.CellsOf(session.Rows[0]).Single(c => c.Header == CapColumn).Mark.Text);
+        });
+
+        // RebarX's checks trim a mark before matching it (PileMarks.Normalize): a mark with spaces around it is not marked (#1301).
+        [Fact]
+        public Task MarkWithSpaces_TypedInExcel_IsNotMarked() => OpenExampleAsync((project, session) =>
+        {
+            var row = project.Edits.Current.Tables[PileTables.Piles].Rows[0];
+            Assert.Equal(EditStatus.Written, project.Edits.Submit(new EditBatch("Spaces")
+                .Set(PileTables.Piles, new RowRef(row.Key, row.SheetRow), TypeColumn, CellValue.FromText(" p1 "))).Status);
+
+            Assert.Null(session.CellsOf(session.Rows[0]).Single(c => c.Header == TypeColumn).Mark);
+        });
     }
 }

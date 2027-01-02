@@ -1,11 +1,18 @@
+using System.Collections.Generic;
 using System.Globalization;
+using System.IO;
 using System.Linq;
+using System.Threading.Tasks;
 using mbi.platform.editing;
+using mbi.platform.projects;
 using mbi.platform.window;
+using mbi.project.file;
+using mbi.rebarx.core;
 using mbi.rebarx.pages;
 using mbi.rebarx.project;
 using mbi.rebarx.ui;
 using mbi.window.pages;
+using RebarX.UI.Tests;
 using Xunit;
 
 namespace RebarX.Pages.Tests
@@ -547,6 +554,93 @@ namespace RebarX.Pages.Tests
             session.Paste(1, session.Rows, new[] { start }, new CopiedText(text, null, false, false));
             Assert.Equal(CellState.Refused, answer.Became);
             Assert.Equal(result + " is worked out, so nothing can be pasted in it. Paste the columns on each side of it separately.", answer.Reason);
+            Assert.Same(before, _project.Edits.Current);
+        }
+
+        private static CellValue CellOf(object cell) =>
+            cell == null ? CellValue.Empty : cell is string text ? CellValue.FromText(text)
+            : cell is bool flag ? CellValue.FromBoolean(flag) : CellValue.FromNumber(System.Convert.ToDouble(cell, CultureInfo.InvariantCulture));
+
+        private async Task OpenRowsAsync(Dictionary<string, object[][]> rows)
+        {
+            var tables = RebarXTables.All.Select(schema =>
+            {
+                var held = rows.TryGetValue(schema.TableId, out var given) ? given : Example.Rows()[schema.TableId];
+                var headers = schema.Columns.Select(c => c.Header).ToArray();
+                return new TableContent(schema.TableId, schema.DefaultName, TableSheetLayout.HeaderRow, headers,
+                    held.Select(r => (IReadOnlyList<CellValue>)Enumerable.Range(0, headers.Length)
+                        .Select(i => CellOf(i < r.Length ? r[i] : null)).ToArray()));
+            }).ToArray();
+            string path = Path.Combine(_folder, System.Guid.NewGuid().ToString("N") + ".xlsx");
+            File.WriteAllBytes(path, ProjectFileWriter.Write(_owner.Product.Format, new ProjectFileContent(tables)));
+            _project = (await _projects.OpenAsync(path)).Project;
+            Assert.NotNull(_project);
+            _pages = _owner.CreatePages(_project, _project.Work);
+            _pages.StatusChanged += () => _events.Add("count " + _pages.Content.Page("piles").Count);
+            _pages.BodyChanged += _events.Add;
+        }
+
+        // Two zones of the copied type both have No. 1: the new type is added, and the repeated number is left blank.
+        [Fact]
+        public async Task A_zone_number_twice_does_not_refuse_the_new_type()
+        {
+            var rows = new Dictionary<string, object[][]>
+            {
+                [PileTables.Types] = new[] { Example.Rows()[PileTables.Types][0], Sheet.Row("P2", 900, 75, 12000, 4) },
+                [PileTables.Longitudinal] = new[]
+                {
+                    Sheet.Row("P1", 1, 10000, 20, 25), Sheet.Row("P2", 1, 6000, 8, 20),
+                    Sheet.Row("P1", 2, 8000, 10, 25), Sheet.Row("P2", 1, 6000, 8, 20),
+                },
+                [PileTables.Spiral] = new[] { Sheet.Row("P1", 1, 18000, 12, 100), Sheet.Row("P2", 1, 12000, 10, 150) },
+                [PileTables.Rings] = new[] { Sheet.Row("P1", 1, 18000, 20, 2000) },
+            };
+            await OpenRowsAsync(rows);
+            using var session = Session();
+            session.Type(1, session.Add(), "Type", "P4");
+            Assert.Contains(_project.Edits.Current.Tables["PileTypes"].Rows, r => r["Type"].Text == "P4");
+            var copies = ZonesFor("LongitudinalZones", "P4");
+            Assert.Equal(2, copies.Length);
+            Assert.Equal(CellValue.FromNumber(1), copies[0]["No."]);
+            Assert.True(copies[1]["No."].IsBlank);
+        }
+
+        // A spiral length that holds the text "abc" is copied as blank while valid lengths are kept.
+        [Fact]
+        public async Task Add_leaves_a_refused_spiral_length_blank()
+        {
+            var example = Example.Rows();
+            example[PileTables.Spiral][0][2] = "abc";
+            await OpenRowsAsync(example);
+            using var session = Session();
+            session.Type(1, session.Add(), "Type", "P2");
+            var rows = _project.Edits.Current.Tables["SpiralZones"].Rows;
+            Assert.Equal(4, rows.Count);
+            Assert.True(rows[2]["Length"].IsBlank);
+            Assert.Equal(rows[1]["Length"], rows[3]["Length"]);
+        }
+
+        // Typing a unit with Bar projection refuses the text in the column's words and leaves the stored number unchanged.
+        [Fact]
+        public void Typing_a_projection_with_its_unit_warns_and_leaves_the_stored_number_unchanged()
+        {
+            Open();
+            var settingsRow = _project.Edits.Current.Tables["Settings"].Rows.Single();
+            Assert.Equal(EditStatus.Written, _project.Edits.Submit(new EditBatch("Projection")
+                .Set("Settings", Ref(settingsRow), "Bar projection", CellValue.FromNumber(40))).Status);
+            var record = Assert.IsType<RecordBody>(_pages.Body("settings"));
+            using var session = new TableSession(_project.Edits, record.Table, new EditNumbers(), NumberFormatInfo.InvariantInfo, _project.Findings);
+            TableAnswer answer = null;
+            session.Answered += (_, a) => answer = a;
+            var before = _project.Edits.Current;
+            session.Type(1, Assert.Single(session.Rows), "Bar projection", "40d");
+            Assert.Equal(CellState.Refused, answer.Became);
+            Assert.Contains("Choose d or mm", answer.Reason);
+            var cell = Cell(session, "Bar projection");
+            Assert.Equal(CellState.Refused, cell.State);
+            Assert.Contains("Choose d or mm", cell.Reason);
+            Assert.Equal("40", cell.Held);
+            Assert.Equal(CellValue.FromNumber(40), _project.Edits.Current.Tables["Settings"].Rows[0]["Bar projection"]);
             Assert.Same(before, _project.Edits.Current);
         }
     }
